@@ -29,7 +29,13 @@ With no `--tasks`, the CLI looks for `evals/tasks/*.json` from the repo root or 
 
 ## Pick a provider and model
 
-`muxdev` is the CLI for work on this repo; it isn't part of a release. From the repo root:
+`muxdev` is the CLI for work on this repo; it isn't part of a release. From the repo root, open the menu and pick a provider, model, tasks and budget:
+
+```sh
+go run ./harness/cmd/muxdev
+```
+
+The menu prints the matching command, so you can repeat the run. For scripts, use flags:
 
 ```sh
 go run ./harness/cmd/muxdev evals models   # providers, models, prices, and which keys are set
@@ -39,6 +45,7 @@ go run ./harness/cmd/muxdev evals run --provider opencode --model opencode-go-ki
 ```
 
 - Keys come from `.env` or your shell: `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`, `OPENCODE_API_KEY`. A missing key stops the run before the first trial.
+- Use `--task <id>` to run one task, and repeat it for more.
 - Runs default to one trial per task and a $5 budget (`--budget-usd`).
 - For a model that isn't listed, pass the provider's name for it with `--input-per-m` and `--output-per-m`. It runs with the conservative defaults (two-step tools, 32K window).
 - The command exits non-zero when the budget stops the run or a trial hits a provider, harness or grader error. Unsolved tasks don't change the exit code.

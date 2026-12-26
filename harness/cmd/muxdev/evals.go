@@ -21,6 +21,7 @@ import (
 type evalsRunOptions struct {
 	choice      eval.ModelChoice
 	tasks       string
+	taskIDs     []string
 	trials      int
 	concurrency int
 	budgetUSD   float64
@@ -30,7 +31,11 @@ type evalsRunOptions struct {
 func newEvalsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "evals",
-		Short: "Run the eval tasks against a real model",
+		Short: "Run the eval tasks against a real model; opens a menu without a subcommand",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runMenu(cmd, true)
+		},
 	}
 	cmd.AddCommand(newEvalsRunCmd(), newEvalsModelsCmd())
 	return cmd
@@ -59,6 +64,7 @@ you can afford to lose, such as a disposable VM.`,
 	flags.Float64Var(&opt.choice.InputPerM, "input-per-m", 0, "Input price in USD per million tokens, for a model that isn't listed")
 	flags.Float64Var(&opt.choice.OutputPerM, "output-per-m", 0, "Output price in USD per million tokens, for a model that isn't listed")
 	flags.StringVar(&opt.tasks, "tasks", "", "Glob of task JSON files (default: every task)")
+	flags.StringSliceVar(&opt.taskIDs, "task", nil, "Run only the task with this id; repeat for more")
 	flags.IntVar(&opt.trials, "trials", 1, "Trials per task")
 	flags.IntVar(&opt.concurrency, "concurrency", 1, "Trials to run at once; has no effect with a budget")
 	flags.Float64Var(&opt.budgetUSD, "budget-usd", 5, "Stop once this many dollars are spent; 0 means no limit")
@@ -94,6 +100,10 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 		pattern = eval.DefaultTaskGlob()
 	}
 	tasks, err := eval.LoadTasks(pattern)
+	if err != nil {
+		return err
+	}
+	tasks, err = eval.FilterTasks(tasks, opt.taskIDs)
 	if err != nil {
 		return err
 	}
@@ -138,18 +148,17 @@ func newEvalsModelsCmd() *cobra.Command {
 			}
 			table := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(table, "PROVIDER\tMODEL\tINPUT $/M\tOUTPUT $/M\tKEY")
-			for _, name := range eval.ProviderNames() {
-				models, err := eval.PricedModels(manifest, name)
-				if err != nil {
-					return err
+			providers, err := menuProviders(manifest)
+			if err != nil {
+				return err
+			}
+			for _, p := range providers {
+				key := "found"
+				if !p.KeyFound {
+					key = "set " + p.KeyEnv
 				}
-				for _, model := range models {
-					def := manifest.Providers[model.Provider]
-					key := "found"
-					if _, err := config.ResolveProviderKey(def.APIKeyEnv, model.Provider); err != nil {
-						key = "set " + def.APIKeyEnv
-					}
-					_, _ = fmt.Fprintf(table, "%s\t%s\t%.2f\t%.2f\t%s\n", name, model.ID, model.InputPerM, model.OutputPerM, key)
+				for _, model := range p.Models {
+					_, _ = fmt.Fprintf(table, "%s\t%s\t%.2f\t%.2f\t%s\n", p.Name, model.ID, model.InputPerM, model.OutputPerM, key)
 				}
 			}
 			return table.Flush()

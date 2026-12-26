@@ -113,3 +113,19 @@ func TestEvalsModelsShowsKeyStatusNotValue(t *testing.T) {
 		}
 	}
 }
+
+func TestEvalsRunRejectsUnknownTask(t *testing.T) {
+	isolate(t)
+	t.Setenv("ANTHROPIC_API_KEY", "test-key")
+	outDir := filepath.Join(t.TempDir(), "eval")
+	_, err := execute(
+		"evals", "run", "--provider", "anthropic", "--model", "claude-haiku-5-5", "--out", outDir,
+		"--tasks", filepath.Join("..", "..", "..", "evals", "tasks", "*.json"), "--task", "nope",
+	)
+	if err == nil || !strings.Contains(err.Error(), `no task has id "nope"`) {
+		t.Fatalf("error = %v, want an unknown task error", err)
+	}
+	if _, err := os.Stat(outDir); !os.IsNotExist(err) {
+		t.Fatalf("results directory exists: %v", err)
+	}
+}

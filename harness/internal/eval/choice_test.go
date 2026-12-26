@@ -90,3 +90,18 @@ func TestCountBroken(t *testing.T) {
 		t.Fatalf("CountBroken = %d, want 3", got)
 	}
 }
+
+func TestFilterTasks(t *testing.T) {
+	tasks := []PreparedTask{{Task: Task{ID: "a"}}, {Task: Task{ID: "b"}}, {Task: Task{ID: "c"}}}
+	all, err := FilterTasks(tasks, nil)
+	if err != nil || len(all) != 3 {
+		t.Fatalf("no ids: %d tasks, error %v", len(all), err)
+	}
+	some, err := FilterTasks(tasks, []string{"c", "a", "a"})
+	if err != nil || len(some) != 2 || some[0].Task.ID != "a" || some[1].Task.ID != "c" {
+		t.Fatalf("two ids: %+v, error %v", some, err)
+	}
+	if _, err := FilterTasks(tasks, []string{"a", "z"}); err == nil || !strings.Contains(err.Error(), `"z"`) {
+		t.Fatalf("unknown id error = %v", err)
+	}
+}

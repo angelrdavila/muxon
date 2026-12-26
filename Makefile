@@ -8,7 +8,7 @@ help:
 	@echo "Targets (from repo root):"
 	@echo "  make build        - build harness/muxon binary"
 	@echo "  make muxon         - go run muxon CLI (pass ARGS=...)"
-	@echo "  make dev           - go run muxdev, the project task CLI (pass ARGS=...)"
+	@echo "  make dev           - open the muxdev menu for project tasks (or pass ARGS=...)"
 	@echo "  make test         - go test ./harness/..."
 	@echo "  make vet          - go vet ./harness/..."
 	@echo "  make fmt          - gofmt harness/"

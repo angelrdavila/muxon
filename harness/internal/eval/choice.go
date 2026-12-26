@@ -156,3 +156,27 @@ func CountBroken(rows []ResultRow) int {
 	}
 	return broken
 }
+
+// FilterTasks keeps the tasks with the given ids, or every task when ids is empty.
+func FilterTasks(tasks []PreparedTask, ids []string) ([]PreparedTask, error) {
+	if len(ids) == 0 {
+		return tasks, nil
+	}
+	wanted := map[string]bool{}
+	for _, id := range ids {
+		wanted[id] = true
+	}
+	var kept []PreparedTask
+	for _, task := range tasks {
+		if wanted[task.Task.ID] {
+			kept = append(kept, task)
+			delete(wanted, task.Task.ID)
+		}
+	}
+	for _, id := range ids {
+		if wanted[id] {
+			return nil, fmt.Errorf("no task has id %q", id)
+		}
+	}
+	return kept, nil
+}

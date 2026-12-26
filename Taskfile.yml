@@ -22,7 +22,8 @@ tasks:
       - go run {{.MUXON}} {{.CLI_ARGS}}
 
   dev:
-    desc: Project task CLI (pass args after --, e.g. task dev -- evals models)
+    desc: Project task CLI, opens a menu (or pass args after --, e.g. task dev -- evals models)
+    interactive: true
     cmds:
       - go run {{.HARNESS}}/cmd/muxdev {{.CLI_ARGS}}
 
