@@ -10,6 +10,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/anthropic"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 )
 
@@ -75,5 +76,24 @@ func TestOpenCodeProviderSetsSessionHeader(t *testing.T) {
 	}
 	if client.Headers["x-opencode-session"] == "" {
 		t.Fatal("missing x-opencode-session")
+	}
+}
+
+func TestAnthropicModelUsesMessagesAPI(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "test-key")
+	m, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, b, err := NewProviderForRole(m, "worker", "claude-haiku-5-5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, ok := p.(*anthropic.Client)
+	if !ok {
+		t.Fatalf("provider type %T", p)
+	}
+	if client.BaseURL != "https://api.anthropic.com" || b.Model.Model != "claude-haiku-5-5" {
+		t.Fatalf("base url %q, model %q", client.BaseURL, b.Model.Model)
 	}
 }

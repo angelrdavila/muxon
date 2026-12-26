@@ -109,6 +109,8 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon serve` | Exits 3; IDE protocol is not in this build |
 | `muxon version` | Print build version |
 
+`muxdev` is a separate CLI for work on this repo, starting with evals against a chosen provider and model: `go run ./harness/cmd/muxdev evals run --provider anthropic --model claude-haiku-5-5`. See [evals/README.md](evals/README.md#pick-a-provider-and-model).
+
 Eval task ids: `fix-test-001`, `feature-add-001`, `lint-two-file-001`, `dep-bump-001`, `rename-001`.
 
 Global flags: `-C` / `--directory`, `--json`, `-q` / `--quiet`, `-v` / `--verbose`.

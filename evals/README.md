@@ -27,6 +27,23 @@ go run ./cmd/muxon eval basket --matrix ../evals/matrices/default.yaml --tasks '
 
 With no `--tasks`, the CLI looks for `evals/tasks/*.json` from the repo root or `harness/`. Results go to `.muxon/eval/runs/<run-id>/`.
 
+## Pick a provider and model
+
+`muxdev` is the CLI for work on this repo; it isn't part of a release. From the repo root:
+
+```sh
+go run ./harness/cmd/muxdev evals models   # providers, models, prices, and which keys are set
+go run ./harness/cmd/muxdev evals run --provider anthropic --model claude-haiku-5-5
+go run ./harness/cmd/muxdev evals run --provider deepinfra --model qwen3-32b --trials 3
+go run ./harness/cmd/muxdev evals run --provider opencode --model opencode-go-kimi --tasks 'evals/tasks/fix-*.json'
+```
+
+- Keys come from `.env` or your shell: `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`, `OPENCODE_API_KEY`. A missing key stops the run before the first trial.
+- Runs default to one trial per task and a $5 budget (`--budget-usd`).
+- For a model that isn't listed, pass the provider's name for it with `--input-per-m` and `--output-per-m`. It runs with the conservative defaults (two-step tools, 32K window).
+- The command exits non-zero when the budget stops the run or a trial hits a provider, harness or grader error. Unsolved tasks don't change the exit code.
+- The model edits and runs code on your machine without a sandbox. See the [safety gate](#live-candidate-safety-gate-v2-in-progress).
+
 ## Add a legacy task
 
 1. Add a fixture under `fixtures/<name>/`, or reuse one.

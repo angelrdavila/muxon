@@ -377,13 +377,13 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
 		}
 		msgs := append(append([]provider.Message(nil), history...), provider.Message{Role: "user", Content: toolRoundLimitSummary})
-		if budget.FitsModelCall(estimator.EstimateMessages(msgs)) {
+		if maxOutput := outputCap(caps, model); budget.FitsModelCall(estimator.EstimateMessages(msgs), maxOutput) {
 			history = msgs
 			appendMsg(history[len(history)-1])
 			resp, err := activeProv.Complete(ctx, provider.Request{
 				ModelID:         model.Model,
 				Messages:        history,
-				MaxOutputTokens: caps.MaxOutputTokens,
+				MaxOutputTokens: maxOutput,
 			})
 			if err != nil {
 				if errors.Is(err, context.Canceled) {
@@ -452,19 +452,20 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				turn.Messages[len(turn.Messages)-1].Content = baselineNote + turn.Messages[len(turn.Messages)-1].Content
 				baselineNote = ""
 			}
-			if !budget.FitsModelCall(turn.EstimatedInputTokens) {
+			maxOutput := outputCap(caps, model)
+			if !budget.FitsModelCall(turn.EstimatedInputTokens, maxOutput) {
 				if !budget.Compacted {
 					history = compactHistory(history, turn.EstimatedInputTokens/2, model.Capabilities.ContextWindow)
 					budget.Compacted = true
 					continue
 				}
-				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("token budget: estimated input %d + max output %d exceeds remaining %d", turn.EstimatedInputTokens, caps.MaxOutputTokens, budget.Remaining)), nil
+				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("token budget: estimated input %d + max output %d exceeds remaining %d", turn.EstimatedInputTokens, maxOutput, budget.Remaining)), nil
 			}
 			rates := router.RatesFromModel(model)
 			if caps.CostBudgetUSD > 0 && !rates.CanEnforce() {
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, "cost_unknown: no price basis for paid model call"), nil
 			}
-			estUSD := (float64(turn.EstimatedInputTokens)*rates.InputPerM + float64(caps.MaxOutputTokens)*rates.OutputPerM) / 1e6
+			estUSD := (float64(turn.EstimatedInputTokens)*rates.InputPerM + float64(maxOutput)*rates.OutputPerM) / 1e6
 			if !budget.FitsCost(estUSD) {
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("cost budget: estimated %.4f + spent %.4f exceeds cap %.4f", estUSD, budget.CostSpentUSD, caps.CostBudgetUSD)), nil
 			}
@@ -472,7 +473,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				ModelID:         model.Model,
 				Messages:        turn.Messages,
 				Tools:           turn.Tools,
-				MaxOutputTokens: caps.MaxOutputTokens,
+				MaxOutputTokens: maxOutput,
 			}
 			started := time.Now()
 			structuredOutput := cfg.StructuredOutput

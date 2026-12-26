@@ -21,6 +21,11 @@ tasks:
     cmds:
       - go run {{.MUXON}} {{.CLI_ARGS}}
 
+  dev:
+    desc: Project task CLI (pass args after --, e.g. task dev -- evals models)
+    cmds:
+      - go run {{.HARNESS}}/cmd/muxdev {{.CLI_ARGS}}
+
   test:
     desc: go test ./harness/...
     cmds:

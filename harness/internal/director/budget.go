@@ -69,6 +69,14 @@ func ResolveCaps(interactive bool, cfgCaps SessionCaps, maxRounds int, uc config
 	return caps
 }
 
+// outputCap returns the model's own output cap, or the session cap when it has none.
+func outputCap(caps SessionCaps, model *config.ModelDef) int {
+	if model.Capabilities.MaxOutput > 0 {
+		return model.Capabilities.MaxOutput
+	}
+	return caps.MaxOutputTokens
+}
+
 // NewBudget creates a budget tracker.
 func NewBudget(caps SessionCaps) Budget {
 	if caps.TokenBudget <= 0 {
@@ -77,9 +85,9 @@ func NewBudget(caps SessionCaps) Budget {
 	return Budget{Caps: caps, Remaining: caps.TokenBudget}
 }
 
-// FitsModelCall reports whether estimated input+output fits.
-func (b *Budget) FitsModelCall(estimatedInput int) bool {
-	return estimatedInput+b.Caps.MaxOutputTokens <= b.Remaining
+// FitsModelCall reports whether estimated input plus the output cap fits.
+func (b *Budget) FitsModelCall(estimatedInput, maxOutput int) bool {
+	return estimatedInput+maxOutput <= b.Remaining
 }
 
 // Charge subtracts usage after a model call.
