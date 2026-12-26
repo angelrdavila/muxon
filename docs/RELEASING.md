@@ -1,5 +1,10 @@
 # Releasing
 
+> **CI is off for now.** `ci.yml`, `eval.yml`, `version.yml` and `dependabot-changeset.yml` no longer
+> start on their own, so the automatic checks and "Release" pull request described below don't happen.
+> All but `dependabot-changeset.yml` can be started by hand from the Actions tab. Pushing a `v*` tag
+> still runs `release.yml`. Each workflow file says how to turn it back on.
+
 `muxon` is one Go binary (`harness/cmd/muxon`) shipped as archives for Linux, macOS and Windows,
 versioned with [changesets](https://github.com/changesets/changesets). The version lives in the
 root `package.json`, which exists only for the release tooling; nothing is published to npm
