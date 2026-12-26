@@ -1,9 +1,10 @@
 name: Eval basket
 
+# The weekly run is off for now. To turn it back on, restore:
+#   schedule:
+#     - cron: "0 8 * * 1"
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 8 * * 1"
 
 jobs:
   basket:
