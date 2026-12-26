@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const MAINTAINERS = new Set(['adavila0703'])
+const MAINTAINERS = new Set(['angelrdavila', 'adavila0703'])
 
 const version = process.argv[2]
 if (!version) {
