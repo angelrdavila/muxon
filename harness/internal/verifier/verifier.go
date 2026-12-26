@@ -2,6 +2,7 @@ package verifier
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -25,11 +26,11 @@ func Run(ctx context.Context, workspaceRoot string, argv []string) (Result, erro
 	start := time.Now()
 	out, exitCode, err := subproc.Run(ctx, workspaceRoot, argv, nil)
 	dur := time.Since(start).Milliseconds()
-	if err != nil && exitCode != 0 && exitCode != 1 {
+	if err != nil {
 		return Result{}, err
 	}
 	if exitCode < 0 {
-		return Result{}, err
+		return Result{}, fmt.Errorf("verify process ended without an exit code")
 	}
 	excerpt := excerptOutput(string(out), 20)
 	return Result{

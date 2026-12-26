@@ -2,7 +2,19 @@
   "id": "missing-func-001",
   "prompt": "add a Greeter function that returns hi",
   "fixture": "missing-func",
+  "verify_cmd": ["go", "test", "."],
   "check": {"cmd": ["go", "test", "."], "files": "checks/missing-func-001"},
   "timeout_s": 600,
-  "tags": ["go", "feature"]
+  "tags": ["go", "feature"],
+  "repository": "synthetic/missing-func",
+  "cluster": "go-feature",
+  "stratum": "micro-single-file",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/missing-func-001.patch"
 }

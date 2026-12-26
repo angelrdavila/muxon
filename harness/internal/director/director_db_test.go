@@ -197,7 +197,7 @@ func TestVerifyFailureIsLogged(t *testing.T) {
 		Manifest:  manifest,
 		TracePath: filepath.Join(t.TempDir(), "t.jsonl"),
 		MaxRounds: 10,
-		VerifyCmd: "false",
+		VerifyCmd: "go test ./does-not-exist",
 		Caps: SessionCaps{
 			MaxToolRounds:     10,
 			MaxVerifyAttempts: 1,

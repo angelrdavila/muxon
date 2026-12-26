@@ -37,11 +37,16 @@ func (writeTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	if len(a.Content) > maxWriteBytes {
 		return tools.Fail(env, "write", "content exceeds 32KiB cap"), nil
 	}
+	approval, err := env.ApproveMutation(a.Path)
+	if err != nil {
+		return tools.Fail(env, "write", err.Error()), nil
+	}
 	if err := env.Workspace.CheckFresh(a.Path); err != nil {
 		return tools.Fail(env, "write", err.Error()), nil
 	}
 	if err := env.Workspace.WriteFile(a.Path, []byte(a.Content)); err != nil {
 		return tools.Fail(env, "write", err.Error()), nil
 	}
+	approval.Record(env.Session)
 	return tools.OK(env, "write", "wrote "+a.Path, 0, 0), nil
 }

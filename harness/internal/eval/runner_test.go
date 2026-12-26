@@ -140,10 +140,42 @@ func TestBasketStopsAtBudget(t *testing.T) {
 	if header.StoppedReason != "budget" {
 		t.Fatalf("stopped %q header %+v rows %d", header.StoppedReason, header, len(rows))
 	}
-	if len(rows) != 1 {
-		t.Fatalf("rows %d, want 1", len(rows))
+	if len(rows) != 2 {
+		t.Fatalf("rows %d, want 2 terminal cells", len(rows))
 	}
 	if rows[0].CostUSD < 5 {
 		t.Fatalf("cost %v, want at least the budget", rows[0].CostUSD)
+	}
+	if rows[1].Outcome != OutcomeBudgetStopped || rows[1].Attempted {
+		t.Fatalf("second cell = %+v, want unattempted budget_stopped", rows[1])
+	}
+	if header.Complete || header.TerminalCells != 2 || header.ExpectedCells != 2 {
+		t.Fatalf("header = %+v, want complete=false with both cells recorded", header)
+	}
+}
+
+func TestTrialConfigEnablesBenchmarkPolicy(t *testing.T) {
+	task := Task{
+		ID:             "guarded",
+		Prompt:         "edit code",
+		ProtectedPaths: []string{"grader", "internal/frozen"},
+	}
+	cfg := trialConfig(task, TrialOptions{ModelID: "m0-worker"}, &config.Manifest{}, t.TempDir())
+	if cfg.BenchmarkPolicy == nil || !cfg.BenchmarkPolicy.Enabled() {
+		t.Fatal("eval trial must enable benchmark policy")
+	}
+	if got := cfg.BenchmarkPolicy.ProtectedPaths; len(got) != 2 || got[0] != "grader" || got[1] != "internal/frozen" {
+		t.Fatalf("protected paths = %v", got)
+	}
+	if err := cfg.BenchmarkPolicy.Validate(); err != nil {
+		t.Fatalf("policy is invalid: %v", err)
+	}
+}
+
+func TestTrialConfigRejectsEscapingProtectedPath(t *testing.T) {
+	task := Task{ID: "guarded", Prompt: "edit code", ProtectedPaths: []string{"../outside"}}
+	cfg := trialConfig(task, TrialOptions{ModelID: "m0-worker"}, &config.Manifest{}, t.TempDir())
+	if err := cfg.BenchmarkPolicy.Validate(); err == nil {
+		t.Fatal("escaping protected path must be rejected")
 	}
 }

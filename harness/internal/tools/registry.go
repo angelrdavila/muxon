@@ -30,14 +30,15 @@ type WorkspaceOps interface {
 
 // Env is per-run tool execution context.
 type Env struct {
-	Workspace      WorkspaceOps
-	Trusted        bool
-	Session        *SessionState
-	Policy         *security.Policy
-	Ignore         *security.IgnoreRules
-	Headless       bool
-	AllowGitCommit bool
-	FilterCommand  string
+	Workspace       WorkspaceOps
+	Trusted         bool
+	Session         *SessionState
+	Policy          *security.Policy
+	Ignore          *security.IgnoreRules
+	BenchmarkPolicy *BenchmarkPolicy
+	Headless        bool
+	AllowGitCommit  bool
+	FilterCommand   string
 	// AskUser blocks until the interactive user answers. Nil when no user is present.
 	AskUser func(ctx context.Context, question string, choices []string) (string, error)
 }
@@ -64,6 +65,8 @@ type SessionState struct {
 	OpenTodos              []string
 	AskUserUsed            int
 	ProtectedTestEdit      bool
+	ProtectedFilesChanged  []string
+	CandidateTestFiles     []string
 	VerifyAttempts         int
 	ToolRounds             int
 	EscalationsUsed        int

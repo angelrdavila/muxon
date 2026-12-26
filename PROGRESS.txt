@@ -2,11 +2,21 @@ muxon harness — implementation progress
 ======================================
 Spec / build order: docs/harness-architecture/implementation-plan.md
 Code module: harness/
-Last updated: 2026-10-13
+Last updated: 2026-12-26
 
 Summary
 -------
-Parts 1–10 are DONE for the v1 cut line in the implementation plan.
+Trustworthy eval hardening: IN PROGRESS.
+Implemented with deterministic tests: E0–E3, E5, and the E4.2 runtime ablation controls.
+E4.1 has initial protocol contract tests; the full fault-injection/golden-trace suite,
+the expanded E6 corpus and provider matrices, and all E7 live pilots remain open.
+Validation on 2026-12-26: go test ./... and go vet ./... pass; all 15 tasks pass
+`eval validate --repeat 3`. Docker integration tests are opt-in and were not run.
+No live provider matrix ran, and no confirmatory model-performance claim is made.
+All pre-contract result files and scores remain LEGACY and descriptive-only.
+
+Historical v1 cut line: Parts 1–10 are DONE as recorded below. These historical
+milestones are not E0–E7 completion claims.
 Milestone M0: PASS
 Milestone M1: pending (4.10 skipped — no API key)
 Milestone A: PASS

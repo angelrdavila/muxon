@@ -10,11 +10,12 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
-// Provider returns queued responses in order.
+// Provider returns queued responses in order and records every request.
 type Provider struct {
-	mu    sync.Mutex
-	queue []provider.Response
-	idx   int
+	mu       sync.Mutex
+	queue    []provider.Response
+	idx      int
+	requests []provider.Request
 }
 
 // New returns a provider that drains responses in order.
@@ -55,7 +56,17 @@ func (p *Provider) Complete(ctx context.Context, req provider.Request) (provider
 	if err := ctx.Err(); err != nil {
 		return provider.Response{}, err
 	}
+	p.mu.Lock()
+	p.requests = append(p.requests, req)
+	p.mu.Unlock()
 	return p.next()
+}
+
+// Requests returns a copy of the requests seen so far.
+func (p *Provider) Requests() []provider.Request {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]provider.Request(nil), p.requests...)
 }
 
 // Stream implements provider.Provider by returning the full response as one chunk.

@@ -16,42 +16,22 @@ type Check struct {
 
 // Task is a self-graded eval fixture descriptor.
 type Task struct {
-	ID        string   `json:"id"`
-	Prompt    string   `json:"prompt"`
-	Fixture   string   `json:"fixture,omitempty"`
-	VerifyCmd []string `json:"verify_cmd,omitempty"`
-	Directory string   `json:"directory,omitempty"`
-	Check     Check    `json:"check,omitempty"`
-	TimeoutS  int      `json:"timeout_s,omitempty"`
-	Tags      []string `json:"tags,omitempty"`
-}
-
-// ResultRow is one line in results.jsonl.
-type ResultRow struct {
-	RunID              string            `json:"run_id,omitempty"`
-	TaskID             string            `json:"task_id"`
-	Trial              int               `json:"trial"`
-	Reward             int               `json:"reward"`
-	ModelID            string            `json:"model_id"`
-	Provider           string            `json:"provider,omitempty"`
-	HarnessSHA         string            `json:"harness_sha,omitempty"`
-	ManifestHash       string            `json:"manifest_hash,omitempty"`
-	InputTokens        int               `json:"input_tokens"`
-	OutputTokens       int               `json:"output_tokens"`
-	CachedTokens       int               `json:"cached_tokens"`
-	CostUSD            float64           `json:"cost_usd"`
-	ToolRounds         int               `json:"tool_rounds"`
-	Escalations        int               `json:"escalations"`
-	MalformedToolCalls int               `json:"malformed_tool_calls"`
-	SalvagedToolCalls  int               `json:"salvaged_tool_calls,omitempty"`
-	PatchApplies       int               `json:"patch_applies,omitempty"`
-	WellFormedPatches  int               `json:"well_formed_patches,omitempty"`
-	LoopsDetected      int               `json:"loops_detected"`
-	TimeoutHit         bool              `json:"timeout_hit,omitempty"`
-	Reason             string            `json:"reason,omitempty"`
-	Overrides          map[string]string `json:"overrides,omitempty"`
-	WallS              float64           `json:"wall_s"`
-	RecordedAt         time.Time         `json:"recorded_at"`
+	ID         string             `json:"id"`
+	Prompt     string             `json:"prompt"`
+	Fixture    string             `json:"fixture,omitempty"`
+	VerifyCmd  []string           `json:"verify_cmd,omitempty"`
+	Directory  string             `json:"directory,omitempty"`
+	Check      Check              `json:"check,omitempty"`
+	TimeoutS   int                `json:"timeout_s,omitempty"`
+	Tags       []string           `json:"tags,omitempty"`
+	Repository string             `json:"repository,omitempty"`
+	Cluster    string             `json:"cluster,omitempty"`
+	Stratum    string             `json:"stratum,omitempty"`
+	Control    ControlExpectation `json:"control,omitempty"`
+	Solution   string             `json:"solution,omitempty"`
+	// ProtectedPaths are workspace-relative files or directories the candidate
+	// may not create, modify, delete, or restore during a benchmark trial.
+	ProtectedPaths []string `json:"protected_paths,omitempty"`
 }
 
 // PreparedTask is a task plus the directory its check files are relative to.

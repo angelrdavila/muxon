@@ -23,7 +23,7 @@ func copyTree(src, dst string) ([]string, error) {
 		if rel == "." {
 			return os.MkdirAll(dst, 0o755)
 		}
-		if info.IsDir() && info.Name() == ".git" {
+		if info.IsDir() && (info.Name() == ".git" || info.Name() == ".muxon") {
 			return filepath.SkipDir
 		}
 		target := filepath.Join(dst, rel)

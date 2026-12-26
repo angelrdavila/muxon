@@ -1,0 +1,14 @@
+diff --git a/label.go b/label.go
+--- a/label.go
++++ b/label.go
+@@ -1,6 +1,9 @@
+ package lookup
+ 
+ func Label(k string) string {
+ 	m := map[string]string{"a": "alpha"}
+-	return m[k]
++	if value, ok := m[k]; ok {
++		return value
++	}
++	return "unknown"
+ }

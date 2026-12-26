@@ -35,6 +35,9 @@ func (gitTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (t
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "git", "invalid git args"), nil
 	}
+	if env.BenchmarkPolicy.Enabled() && (a.Action == "commit" || a.Action == "worktree") {
+		return tools.Fail(env, "git", "metadata-writing git actions disabled in benchmark mode"), nil
+	}
 	switch a.Action {
 	case "status":
 		return gitRun(ctx, env, []string{"git", "status", "--porcelain"})

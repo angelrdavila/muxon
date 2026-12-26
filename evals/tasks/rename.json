@@ -1,11 +1,23 @@
 {
   "id": "rename-001",
-  "prompt": "rename OldName to NewName and return \"new\"",
+  "prompt": "Rename OldName to NewName, update every call site, and make the renamed function return \"new\"",
   "fixture": "rename-symbol",
+  "verify_cmd": ["go", "test", "."],
   "check": {
     "cmd": ["go", "test", "."],
     "files": "checks/rename-001"
   },
   "timeout_s": 600,
-  "tags": ["go", "rename"]
+  "tags": ["go", "rename"],
+  "repository": "synthetic/rename-symbol",
+  "cluster": "go-rename",
+  "stratum": "micro-single-file",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/rename-001.patch"
 }

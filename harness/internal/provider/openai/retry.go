@@ -2,21 +2,28 @@ package openai
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
 const maxAttempts = 3
 const initialBackoff = time.Second
 
-func withRetry(ctx context.Context, fn func() error) error {
+func withRetry(ctx context.Context, backoff time.Duration, fn func() error) error {
+	if backoff <= 0 {
+		backoff = initialBackoff
+	}
 	var err error
-	backoff := initialBackoff
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
 		if err = fn(); err == nil {
 			return nil
+		}
+		var recordErr *callRecordError
+		if errors.As(err, &recordErr) {
+			return err
 		}
 		if attempt == maxAttempts-1 {
 			break

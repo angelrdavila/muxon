@@ -37,40 +37,44 @@ func (deleteTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 	if env.Policy.DenyRead(a.Path) {
 		return tools.Fail(env, "delete", security.DenyReadMessage), nil
 	}
-	srcAbs, err := env.Workspace.Resolve(a.Path)
+	source, err := env.ApproveMutation(a.Path)
 	if err != nil {
 		return tools.Fail(env, "delete", err.Error()), nil
 	}
 	if a.Dest != "" {
-		dstAbs, err := env.Workspace.Resolve(a.Dest)
+		destination, err := env.ApproveMutation(a.Dest)
 		if err != nil {
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
-		if err := os.Rename(srcAbs, dstAbs); err != nil {
+		if err := os.Rename(source.AbsPath, destination.AbsPath); err != nil {
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
+		source.Record(env.Session)
+		destination.Record(env.Session)
 		return deleted(env, "moved "+a.Path+" to "+a.Dest), nil
 	}
-	st, err := os.Stat(srcAbs)
+	st, err := os.Stat(source.AbsPath)
 	if err != nil {
 		return tools.Fail(env, "delete", err.Error()), nil
 	}
 	if st.IsDir() {
-		entries, err := os.ReadDir(srcAbs)
+		entries, err := os.ReadDir(source.AbsPath)
 		if err != nil {
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
 		if len(entries) > 0 {
 			return tools.Fail(env, "delete", "directory not empty"), nil
 		}
-		if err := os.Remove(srcAbs); err != nil {
+		if err := os.Remove(source.AbsPath); err != nil {
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
+		source.Record(env.Session)
 		return deleted(env, "removed directory "+a.Path), nil
 	}
-	if err := os.Remove(srcAbs); err != nil {
+	if err := os.Remove(source.AbsPath); err != nil {
 		return tools.Fail(env, "delete", err.Error()), nil
 	}
+	source.Record(env.Session)
 	return deleted(env, "removed "+a.Path), nil
 }
 

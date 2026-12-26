@@ -52,36 +52,43 @@ type responsesHTTP struct {
 	Store           bool            `json:"store"`
 }
 
-func (c *Client) completeResponses(ctx context.Context, req provider.Request) (provider.Response, error) {
+func (c *Client) completeResponses(ctx context.Context, req provider.Request, calls *callSession) (provider.Response, error) {
 	body, err := encodeResponses(req)
 	if err != nil {
 		return provider.Response{}, err
 	}
 	var out provider.Response
-	err = withRetry(ctx, func() error {
+	err = withRetry(ctx, c.retryBackoff, func() error {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.responsesEndpoint(), bytes.NewReader(body))
 		if err != nil {
 			return err
 		}
 		c.authorize(httpReq)
+		attempt := calls.start()
+		out = provider.Response{}
 		resp, err := c.HTTPClient.Do(httpReq)
+		if resp != nil {
+			attempt.record.StatusCode = resp.StatusCode
+			attempt.record.ProviderRequestID = providerRequestID(resp.Header)
+		}
 		if err != nil {
-			return fmt.Errorf("responses: %w", err)
+			return attempt.end(out, fmt.Errorf("responses: %w", err))
 		}
 		defer resp.Body.Close()
 		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if err != nil {
-			return fmt.Errorf("responses: %w", err)
+			return attempt.end(out, fmt.Errorf("responses: %w", err))
 		}
 		if resp.StatusCode >= 400 {
-			return classifyHTTPError(resp.StatusCode, string(b))
+			var wire responsesBody
+			if json.Unmarshal(b, &wire) == nil {
+				out = responseMetadata(wire)
+			}
+			return attempt.end(out, classifyHTTPError(resp.StatusCode, string(b)))
 		}
-		decoded, err := decodeResponses(b)
-		if err != nil {
-			return err
-		}
+		decoded, decodeErr := decodeResponses(b)
 		out = decoded
-		return nil
+		return attempt.end(out, decodeErr)
 	})
 	return out, err
 }
@@ -156,32 +163,62 @@ func encodeResponses(req provider.Request) ([]byte, error) {
 	return json.Marshal(wire)
 }
 
+type responsesUsageWire struct {
+	InputTokens  *int `json:"input_tokens"`
+	OutputTokens *int `json:"output_tokens"`
+	InputDetails *struct {
+		CachedTokens *int `json:"cached_tokens"`
+	} `json:"input_tokens_details"`
+	OutputDetails *struct {
+		ReasoningTokens *int `json:"reasoning_tokens"`
+	} `json:"output_tokens_details"`
+	Cost          *float64 `json:"cost"`
+	EstimatedCost *float64 `json:"estimated_cost"`
+}
+
 type responsesBody struct {
+	ID     string            `json:"id"`
 	Output []json.RawMessage `json:"output"`
 	Error  *struct {
 		Message string `json:"message"`
 	} `json:"error"`
-	Usage struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
-		InputDetails struct {
-			CachedTokens int `json:"cached_tokens"`
-		} `json:"input_tokens_details"`
-		OutputDetails struct {
-			ReasoningTokens int `json:"reasoning_tokens"`
-		} `json:"output_tokens_details"`
-	} `json:"usage"`
+	Usage *responsesUsageWire `json:"usage"`
+}
+
+func responseMetadata(wire responsesBody) provider.Response {
+	return provider.Response{
+		ResponseID: wire.ID,
+		Usage:      normalizeResponsesUsage(wire.Usage),
+	}
+}
+
+func normalizeResponsesUsage(u *responsesUsageWire) provider.Usage {
+	if u == nil {
+		return provider.Usage{}
+	}
+	var cached, reasoning *int
+	if u.InputDetails != nil {
+		cached = u.InputDetails.CachedTokens
+	}
+	if u.OutputDetails != nil {
+		reasoning = u.OutputDetails.ReasoningTokens
+	}
+	cost := u.Cost
+	if cost == nil {
+		cost = u.EstimatedCost
+	}
+	return buildUsage(u.InputTokens, u.OutputTokens, cached, nil, reasoning, cost)
 }
 
 func decodeResponses(body []byte) (provider.Response, error) {
 	var wire responsesBody
 	if err := json.Unmarshal(body, &wire); err != nil {
-		return provider.Response{}, fmt.Errorf("responses: %w", err)
+		return responseMetadata(wire), fmt.Errorf("responses: %w", err)
 	}
+	out := responseMetadata(wire)
 	if wire.Error != nil && wire.Error.Message != "" {
-		return provider.Response{}, fmt.Errorf("responses: %s", wire.Error.Message)
+		return out, fmt.Errorf("responses: %s", wire.Error.Message)
 	}
-	var out provider.Response
 	var text []string
 	for _, raw := range wire.Output {
 		var item struct {
@@ -193,7 +230,7 @@ func decodeResponses(body []byte) (provider.Response, error) {
 			Content   json.RawMessage `json:"content"`
 		}
 		if err := json.Unmarshal(raw, &item); err != nil {
-			return provider.Response{}, fmt.Errorf("responses output: %w", err)
+			return out, fmt.Errorf("responses output: %w", err)
 		}
 		switch item.Type {
 		case "message", "":
@@ -224,12 +261,6 @@ func decodeResponses(body []byte) (provider.Response, error) {
 	}
 	if len(wire.Output) > 0 {
 		out.Replay = json.RawMessage(appendJSONArray(wire.Output))
-	}
-	out.Usage = provider.Usage{
-		InputTokens:     wire.Usage.InputTokens,
-		OutputTokens:    wire.Usage.OutputTokens,
-		CachedTokens:    wire.Usage.InputDetails.CachedTokens,
-		ReasoningTokens: wire.Usage.OutputDetails.ReasoningTokens,
 	}
 	return out, nil
 }

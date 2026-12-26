@@ -15,17 +15,19 @@ import (
 
 // Client is an OpenAI-compatible chat completions client.
 type Client struct {
-	BaseURL    string
-	APIKey     string
-	HTTPClient *http.Client
-	Headers    map[string]string
+	BaseURL      string
+	APIKey       string
+	HTTPClient   *http.Client
+	Headers      map[string]string
+	retryBackoff time.Duration
 }
 
 // NewClient returns a client with sane defaults.
 func NewClient(baseURL, apiKey string) *Client {
 	return &Client{
-		BaseURL: strings.TrimRight(baseURL, "/"),
-		APIKey:  apiKey,
+		BaseURL:      strings.TrimRight(baseURL, "/"),
+		APIKey:       apiKey,
+		retryBackoff: initialBackoff,
 		HTTPClient: &http.Client{
 			Timeout: 120 * time.Second,
 		},
@@ -36,8 +38,13 @@ type chatRequest struct {
 	Model          string              `json:"model"`
 	Messages       []chatMessage       `json:"messages"`
 	Stream         bool                `json:"stream"`
+	StreamOptions  *streamOptionsWire  `json:"stream_options,omitempty"`
 	Tools          []toolWire          `json:"tools,omitempty"`
 	ResponseFormat *responseFormatWire `json:"response_format,omitempty"`
+}
+
+type streamOptionsWire struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 type responseFormatWire struct {
@@ -81,6 +88,7 @@ type toolCallFn struct {
 }
 
 type chatResponse struct {
+	ID      string `json:"id"`
 	Choices []struct {
 		Message struct {
 			Content   string         `json:"content"`
@@ -88,73 +96,98 @@ type chatResponse struct {
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage usageWire `json:"usage"`
+	Usage *usageWire `json:"usage"`
 }
 
 type usageWire struct {
-	PromptTokens     int     `json:"prompt_tokens"`
-	CompletionTokens int     `json:"completion_tokens"`
-	Cost             float64 `json:"cost"`
-	PromptDetails    struct {
-		CachedTokens int `json:"cached_tokens"`
+	PromptTokens     *int     `json:"prompt_tokens"`
+	CompletionTokens *int     `json:"completion_tokens"`
+	Cost             *float64 `json:"cost"`
+	EstimatedCost    *float64 `json:"estimated_cost"`
+	PromptDetails    *struct {
+		CachedTokens *int `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
-	CompletionDetails struct {
-		ReasoningTokens int `json:"reasoning_tokens"`
+	CompletionDetails *struct {
+		ReasoningTokens *int `json:"reasoning_tokens"`
 	} `json:"completion_tokens_details"`
 }
 
 // Complete implements provider.Provider.
 func (c *Client) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
+	api := "openai_chat"
 	if responsesModel(req.ModelID) {
-		return c.completeResponses(ctx, req)
+		api = "openai_responses"
 	}
-	out, err := c.completeOnce(ctx, req)
+	calls, err := newCallSession(req, api)
 	if err != nil {
-		if api, ok := err.(*provider.APIError); ok && api.Kind == provider.APIErrorConstraintRejected {
+		return provider.Response{}, err
+	}
+	if responsesModel(req.ModelID) {
+		return c.completeResponses(ctx, req, calls)
+	}
+	out, err := c.completeOnce(ctx, req, calls)
+	if err != nil {
+		if apiErr, ok := err.(*provider.APIError); ok && apiErr.Kind == provider.APIErrorConstraintRejected {
 			if req.ResponseFormat.Kind == provider.FormatJSONSchema {
 				req.ResponseFormat = provider.ResponseFormat{Kind: provider.FormatJSONObject}
-				return c.completeOnce(ctx, req)
+				return c.completeOnce(ctx, req, calls)
 			}
 		}
 	}
 	return out, err
 }
 
-func (c *Client) completeOnce(ctx context.Context, req provider.Request) (provider.Response, error) {
+func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *callSession) (provider.Response, error) {
 	body, err := c.encodeRequest(req, false)
 	if err != nil {
 		return provider.Response{}, err
 	}
 	var out provider.Response
-	err = withRetry(ctx, func() error {
+	err = withRetry(ctx, c.retryBackoff, func() error {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
 		if err != nil {
 			return err
 		}
 		c.authorize(httpReq)
+		attempt := calls.start()
+		out = provider.Response{}
 		resp, err := c.HTTPClient.Do(httpReq)
+		if resp != nil {
+			attempt.record.StatusCode = resp.StatusCode
+			attempt.record.ProviderRequestID = providerRequestID(resp.Header)
+		}
 		if err != nil {
-			return err
+			return attempt.end(out, err)
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 400 {
 			b, _ := io.ReadAll(resp.Body)
-			return classifyHTTPError(resp.StatusCode, string(b))
+			var cr chatResponse
+			if json.Unmarshal(b, &cr) == nil {
+				out = decodeResponse(cr)
+			}
+			return attempt.end(out, classifyHTTPError(resp.StatusCode, string(b)))
 		}
 		var cr chatResponse
-		if err := json.NewDecoder(resp.Body).Decode(&cr); err != nil {
-			return err
-		}
+		decodeErr := json.NewDecoder(resp.Body).Decode(&cr)
 		out = decodeResponse(cr)
-		return nil
+		return attempt.end(out, decodeErr)
 	})
 	return out, err
 }
 
 // Stream implements provider.Provider.
 func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Stream, error) {
+	api := "openai_chat"
 	if responsesModel(req.ModelID) {
-		resp, err := c.completeResponses(ctx, req)
+		api = "openai_responses"
+	}
+	calls, err := newCallSession(req, api)
+	if err != nil {
+		return nil, err
+	}
+	if responsesModel(req.ModelID) {
+		resp, err := c.completeResponses(ctx, req, calls)
 		if err != nil {
 			return nil, err
 		}
@@ -170,16 +203,27 @@ func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Str
 	}
 	c.authorize(httpReq)
 	httpReq.Header.Set("Accept", "text/event-stream")
+	attempt := calls.start()
 	resp, err := c.HTTPClient.Do(httpReq)
+	if resp != nil {
+		attempt.record.StatusCode = resp.StatusCode
+		attempt.record.ProviderRequestID = providerRequestID(resp.Header)
+	}
 	if err != nil {
-		return nil, err
+		return nil, attempt.end(provider.Response{}, err)
 	}
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		return nil, fmt.Errorf("openai chat stream: %s: %s", resp.Status, string(b))
+		var cr chatResponse
+		out := provider.Response{}
+		if json.Unmarshal(b, &cr) == nil {
+			out = decodeResponse(cr)
+		}
+		streamErr := fmt.Errorf("openai chat stream: %s: %s", resp.Status, string(b))
+		return nil, attempt.end(out, streamErr)
 	}
-	return newSSEStream(resp.Body), nil
+	return newSSEStream(resp.Body, attempt), nil
 }
 
 func (c *Client) authorize(req *http.Request) {
@@ -225,6 +269,9 @@ func (c *Client) encodeRequest(req provider.Request, stream bool) ([]byte, error
 		Stream:   stream,
 		Tools:    tools,
 	}
+	if stream {
+		wire.StreamOptions = &streamOptionsWire{IncludeUsage: true}
+	}
 	if req.ResponseFormat.Kind == provider.FormatJSONObject {
 		wire.ResponseFormat = &responseFormatWire{Type: "json_object"}
 	}
@@ -257,6 +304,7 @@ func classifyHTTPError(code int, body string) error {
 
 func decodeResponse(cr chatResponse) provider.Response {
 	var out provider.Response
+	out.ResponseID = cr.ID
 	if len(cr.Choices) > 0 {
 		ch := cr.Choices[0]
 		out.Text = ch.Message.Content
@@ -273,12 +321,54 @@ func decodeResponse(cr chatResponse) provider.Response {
 	return out
 }
 
-func normalizeUsage(u usageWire) provider.Usage {
-	return provider.Usage{
-		InputTokens:     u.PromptTokens,
-		OutputTokens:    u.CompletionTokens,
-		CachedTokens:    u.PromptDetails.CachedTokens,
-		ReasoningTokens: u.CompletionDetails.ReasoningTokens,
-		ProviderCostUSD: u.Cost,
+func normalizeUsage(u *usageWire) provider.Usage {
+	if u == nil {
+		return provider.Usage{}
 	}
+	var cached, reasoning *int
+	if u.PromptDetails != nil {
+		cached = u.PromptDetails.CachedTokens
+	}
+	if u.CompletionDetails != nil {
+		reasoning = u.CompletionDetails.ReasoningTokens
+	}
+	cost := u.Cost
+	if cost == nil {
+		cost = u.EstimatedCost
+	}
+	return buildUsage(u.PromptTokens, u.CompletionTokens, cached, nil, reasoning, cost)
+}
+
+func buildUsage(input, output, cached, cacheWrite, reasoning *int, cost *float64) provider.Usage {
+	out := provider.Usage{
+		Present:  true,
+		Complete: input != nil && output != nil,
+		Fields: provider.UsageFields{
+			InputTokens:      input != nil,
+			OutputTokens:     output != nil,
+			CachedTokens:     cached != nil,
+			CacheWriteTokens: cacheWrite != nil,
+			ReasoningTokens:  reasoning != nil,
+			ProviderCostUSD:  cost != nil,
+		},
+	}
+	if input != nil {
+		out.InputTokens = *input
+	}
+	if output != nil {
+		out.OutputTokens = *output
+	}
+	if cached != nil {
+		out.CachedTokens = *cached
+	}
+	if cacheWrite != nil {
+		out.CacheWriteTokens = *cacheWrite
+	}
+	if reasoning != nil {
+		out.ReasoningTokens = *reasoning
+	}
+	if cost != nil {
+		out.ProviderCostUSD = *cost
+	}
+	return out
 }

@@ -9,6 +9,16 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
 
+func TestRunRejectsStartFailure(t *testing.T) {
+	res, err := Run(context.Background(), t.TempDir(), []string{"muxon-command-that-does-not-exist"})
+	if err == nil {
+		t.Fatalf("Run(missing command) = %+v, nil error; want start failure", res)
+	}
+	if res.Passed {
+		t.Fatalf("Run(missing command) = %+v, want passed=false", res)
+	}
+}
+
 func TestVerifierOnFixture(t *testing.T) {
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	ctx := context.Background()

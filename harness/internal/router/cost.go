@@ -13,6 +13,7 @@ func RatesFromModel(m *config.ModelDef) Rates {
 		CachedInputPerM: m.CachedInputPerM,
 		CacheWritePerM:  m.CacheWritePerM,
 		ReasoningPerM:   m.ReasoningPerM,
+		Free:            m.Free,
 	}
 }
 
@@ -23,12 +24,18 @@ type Rates struct {
 	CachedInputPerM float64
 	CacheWritePerM  float64
 	ReasoningPerM   float64
+	Free            bool
 }
 
-// CostUSD computes session cost from usage and rates.
+// CanEnforce reports whether a paid budget has a defined price basis.
+func (r Rates) CanEnforce() bool {
+	return r.Free || r.InputPerM != 0 || r.OutputPerM != 0
+}
+
+// CostUSD computes normalized list-price cost from usage and rates.
 func CostUSD(r Rates, u provider.Usage) (float64, bool) {
-	if u.ProviderCostUSD > 0 {
-		return u.ProviderCostUSD, true
+	if r.Free {
+		return 0, true
 	}
 	if r.InputPerM == 0 && r.OutputPerM == 0 {
 		return 0, false
@@ -63,4 +70,13 @@ func CostUSD(r Rates, u provider.Usage) (float64, bool) {
 		cost += float64(reasoning) * r.OutputPerM / 1e6
 	}
 	return cost, true
+}
+
+// EnforcementCostUSD returns the actual-spend budget basis: provider invoice
+// when present, otherwise normalized list-price cost.
+func EnforcementCostUSD(r Rates, u provider.Usage) (float64, bool) {
+	if u.Fields.ProviderCostUSD || u.ProviderCostUSD > 0 {
+		return u.ProviderCostUSD, true
+	}
+	return CostUSD(r, u)
 }

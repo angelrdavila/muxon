@@ -2,7 +2,19 @@
   "id": "off-by-one-001",
   "prompt": "Last should return the last index of a sequence of length n, which is n-1",
   "fixture": "off-by-one",
+  "verify_cmd": ["go", "test", "."],
   "check": {"cmd": ["go", "test", "."], "files": "checks/off-by-one-001"},
   "timeout_s": 600,
-  "tags": ["go", "fix"]
+  "tags": ["go", "fix"],
+  "repository": "synthetic/off-by-one",
+  "cluster": "go-fix",
+  "stratum": "micro-single-file",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/off-by-one-001.patch"
 }

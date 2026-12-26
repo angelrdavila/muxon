@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"time"
 )
 
 // Provider calls a model backend.
@@ -34,6 +35,48 @@ type Request struct {
 	Tools           []ToolDef
 	MaxOutputTokens int
 	ResponseFormat  ResponseFormat
+	Call            CallIdentity
+	CallRecorder    CallRecorder
+}
+
+// CallIdentity identifies a logical model call and its evaluation context.
+// CallID and CallRecord.Attempt together identify one HTTP attempt.
+type CallIdentity struct {
+	RequestID string
+	CellID    string
+	Role      string
+	CallID    string
+}
+
+// CallOutcome is the terminal result of one HTTP attempt.
+type CallOutcome string
+
+const (
+	CallOutcomeSuccess CallOutcome = "success"
+	CallOutcomeFailure CallOutcome = "failure"
+)
+
+// CallRecord is the terminal accounting record for one HTTP attempt.
+type CallRecord struct {
+	CallIdentity
+	Attempt            int
+	API                string
+	ModelID            string
+	StatusCode         int
+	Outcome            CallOutcome
+	ProviderRequestID  string
+	ProviderResponseID string
+	FinishReason       string
+	Error              string
+	Usage              Usage
+	StartedAt          time.Time
+	EndedAt            time.Time
+}
+
+// CallRecorder persists terminal call records. Implementations synchronize
+// concurrent calls according to the caller's provider concurrency policy.
+type CallRecorder interface {
+	RecordCall(CallRecord) error
 }
 
 // Message is a chat message.
@@ -67,11 +110,24 @@ type Response struct {
 	ToolCalls    []ToolCall
 	FinishReason string
 	Usage        Usage
+	ResponseID   string
 	// Replay is provider output that must be sent back unchanged on the next turn.
 	Replay json.RawMessage
 }
 
-// Usage is normalized token usage.
+// UsageFields reports which normalized usage metrics were present on the wire.
+type UsageFields struct {
+	InputTokens      bool
+	OutputTokens     bool
+	CachedTokens     bool
+	CacheWriteTokens bool
+	ReasoningTokens  bool
+	ProviderCostUSD  bool
+}
+
+// Usage is normalized token usage. Present reports whether a usage object was
+// returned. Complete reports whether input and output token counts are known;
+// optional metrics and provider cost have independent presence flags.
 type Usage struct {
 	InputTokens      int
 	OutputTokens     int
@@ -79,9 +135,13 @@ type Usage struct {
 	CacheWriteTokens int
 	ReasoningTokens  int
 	ProviderCostUSD  float64
+	Present          bool
+	Complete         bool
+	Fields           UsageFields
 }
 
-// Stream delivers completion chunks.
+// Stream delivers completion chunks. Close finalizes an unfinished recorded
+// attempt and must be called by consumers.
 type Stream interface {
 	Next() (Response, error)
 	Close() error
