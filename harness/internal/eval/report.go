@@ -127,18 +127,7 @@ func FormatRunReport(header RunHeader, rows []ResultRow, opt ReportOptions) (str
 // run or from disjoint arms in compatible runs sharing a block and schedule.
 func CompareRuns(leftHeader RunHeader, leftRows []ResultRow, rightHeader RunHeader, rightRows []ResultRow, opt CompareOptions) (string, error) {
 	if leftHeader.SchemaVersion == "" || rightHeader.SchemaVersion == "" {
-		if opt.Confirm {
-			return "", fmt.Errorf("confirmatory comparison: legacy/schema-less runs are descriptive only")
-		}
-		if leftHeader.SchemaVersion != "" || rightHeader.SchemaVersion != "" {
-			return "", fmt.Errorf("compare runs: incompatible protocols: one run is legacy/schema-less")
-		}
-		for _, row := range append(append([]ResultRow(nil), leftRows...), rightRows...) {
-			if row.SchemaVersion != "" {
-				return "", fmt.Errorf("compare legacy runs: row %q has explicit schema %q", row.TaskID, row.SchemaVersion)
-			}
-		}
-		return CompareRows(leftRows, rightRows), nil
+		return compareLegacyRuns(leftHeader, leftRows, rightHeader, rightRows, opt)
 	}
 	if leftHeader.SchemaVersion != ResultSchemaVersion || rightHeader.SchemaVersion != ResultSchemaVersion {
 		return "", fmt.Errorf("compare runs: incompatible result schemas %q and %q", leftHeader.SchemaVersion, rightHeader.SchemaVersion)
@@ -155,11 +144,8 @@ func CompareRuns(leftHeader RunHeader, leftRows []ResultRow, rightHeader RunHead
 		return "", err
 	}
 	if opt.Confirm {
-		if leftHeader.AnalysisRole != AnalysisRoleConfirmation || rightHeader.AnalysisRole != AnalysisRoleConfirmation {
-			return "", fmt.Errorf("confirmatory comparison: both blocks require analysis role %q", AnalysisRoleConfirmation)
-		}
-		if !leftHeader.Frozen || !rightHeader.Frozen {
-			return "", fmt.Errorf("confirmatory comparison: both blocks must be frozen")
+		if err := checkConfirmationBlocks(leftHeader, rightHeader); err != nil {
+			return "", err
 		}
 	}
 	leftArm, rightArm, err := comparisonArms(leftRows, rightRows, leftHeader.RunID == rightHeader.RunID, opt)
@@ -174,15 +160,47 @@ func CompareRuns(leftHeader RunHeader, leftRows []ResultRow, rightHeader RunHead
 		return "", err
 	}
 	if opt.Confirm {
-		issues := confirmationIssues(left)
-		if leftHeader.RunID != rightHeader.RunID {
-			issues = append(issues, confirmationIssues(right)...)
-		}
-		if len(issues) > 0 {
-			return "", fmt.Errorf("confirmatory comparison: %s", strings.Join(issues, "; "))
+		if err := checkConfirmationGrid(left, right); err != nil {
+			return "", err
 		}
 	}
 	return formatV2Comparison(left, leftArm, right, rightArm, pairs, opt), nil
+}
+
+func compareLegacyRuns(leftHeader RunHeader, leftRows []ResultRow, rightHeader RunHeader, rightRows []ResultRow, opt CompareOptions) (string, error) {
+	if opt.Confirm {
+		return "", fmt.Errorf("confirmatory comparison: legacy/schema-less runs are descriptive only")
+	}
+	if leftHeader.SchemaVersion != "" || rightHeader.SchemaVersion != "" {
+		return "", fmt.Errorf("compare runs: incompatible protocols: one run is legacy/schema-less")
+	}
+	for _, row := range append(append([]ResultRow(nil), leftRows...), rightRows...) {
+		if row.SchemaVersion != "" {
+			return "", fmt.Errorf("compare legacy runs: row %q has explicit schema %q", row.TaskID, row.SchemaVersion)
+		}
+	}
+	return CompareRows(leftRows, rightRows), nil
+}
+
+func checkConfirmationBlocks(left, right RunHeader) error {
+	if left.AnalysisRole != AnalysisRoleConfirmation || right.AnalysisRole != AnalysisRoleConfirmation {
+		return fmt.Errorf("confirmatory comparison: both blocks require analysis role %q", AnalysisRoleConfirmation)
+	}
+	if !left.Frozen || !right.Frozen {
+		return fmt.Errorf("confirmatory comparison: both blocks must be frozen")
+	}
+	return nil
+}
+
+func checkConfirmationGrid(left, right *runData) error {
+	issues := confirmationIssues(left)
+	if left.header.RunID != right.header.RunID {
+		issues = append(issues, confirmationIssues(right)...)
+	}
+	if len(issues) > 0 {
+		return fmt.Errorf("confirmatory comparison: %s", strings.Join(issues, "; "))
+	}
+	return nil
 }
 
 // FormatRunComparison is an alias for CompareRuns for formatting-oriented CLI
@@ -292,121 +310,180 @@ type runData struct {
 }
 
 func validateRun(header RunHeader, rows []ResultRow) (*runData, error) {
-	if header.SchemaVersion != ResultSchemaVersion {
-		return nil, fmt.Errorf("run %q: expected schema %q, got %q", header.RunID, ResultSchemaVersion, header.SchemaVersion)
+	if err := validateRunHeader(header); err != nil {
+		return nil, err
 	}
-	if header.RunID == "" {
-		return nil, fmt.Errorf("v2 run has an empty run id")
+	taskIndexes, err := indexTasks(header)
+	if err != nil {
+		return nil, err
 	}
-	if header.BlockID == "" {
-		return nil, fmt.Errorf("run %q has an empty block id", header.RunID)
-	}
-	if header.Trials <= 0 {
-		return nil, fmt.Errorf("run %q has invalid trials %d", header.RunID, header.Trials)
+	arms, armSet, err := indexArms(header)
+	if err != nil {
+		return nil, err
 	}
 	data := &runData{
 		header:        header,
 		rows:          append([]ResultRow(nil), rows...),
+		arms:          arms,
+		tasks:         append([]TaskIdentity(nil), header.Tasks...),
 		rowsByArm:     map[string][]ResultRow{},
 		cells:         map[cellKey]ResultRow{},
 		declaredTasks: len(header.Tasks) > 0,
 		declaredArms:  len(header.Arms) > 0,
 	}
-	data.tasks = append([]TaskIdentity(nil), header.Tasks...)
-	taskIndexes := map[string]int{}
-	for index, task := range data.tasks {
+	for index, row := range rows {
+		if err := validateRowIdentity(header, index, row); err != nil {
+			return nil, err
+		}
+		if err := data.validateRowSchedule(index, row, taskIndexes, armSet); err != nil {
+			return nil, err
+		}
+		if err := validateRowOutcome(header, row); err != nil {
+			return nil, err
+		}
+		if err := data.addRow(row, taskIndexes, armSet); err != nil {
+			return nil, err
+		}
+	}
+	data.completeTasks()
+	sort.Strings(data.arms)
+	return data, nil
+}
+
+func validateRunHeader(header RunHeader) error {
+	if header.SchemaVersion != ResultSchemaVersion {
+		return fmt.Errorf("run %q: expected schema %q, got %q", header.RunID, ResultSchemaVersion, header.SchemaVersion)
+	}
+	if header.RunID == "" {
+		return fmt.Errorf("v2 run has an empty run id")
+	}
+	if header.BlockID == "" {
+		return fmt.Errorf("run %q has an empty block id", header.RunID)
+	}
+	if header.Trials <= 0 {
+		return fmt.Errorf("run %q has invalid trials %d", header.RunID, header.Trials)
+	}
+	return nil
+}
+
+func indexTasks(header RunHeader) (map[string]int, error) {
+	indexes := map[string]int{}
+	for index, task := range header.Tasks {
 		if task.TaskID == "" {
 			return nil, fmt.Errorf("run %q has a task with an empty id", header.RunID)
 		}
-		if _, exists := taskIndexes[task.TaskID]; exists {
+		if _, exists := indexes[task.TaskID]; exists {
 			return nil, fmt.Errorf("run %q has duplicate task %q in its schedule", header.RunID, task.TaskID)
 		}
-		taskIndexes[task.TaskID] = index
+		indexes[task.TaskID] = index
 	}
-	armSet := map[string]bool{}
+	return indexes, nil
+}
+
+func indexArms(header RunHeader) ([]string, map[string]bool, error) {
+	var arms []string
+	set := map[string]bool{}
 	for _, arm := range header.Arms {
 		armID := arm.effectiveArmID()
 		if armID == "" {
-			return nil, fmt.Errorf("run %q has an arm with an empty id", header.RunID)
+			return nil, nil, fmt.Errorf("run %q has an arm with an empty id", header.RunID)
 		}
-		if armSet[armID] {
-			return nil, fmt.Errorf("run %q has duplicate arm %q in its header", header.RunID, armID)
+		if set[armID] {
+			return nil, nil, fmt.Errorf("run %q has duplicate arm %q in its header", header.RunID, armID)
 		}
-		armSet[armID] = true
-		data.arms = append(data.arms, armID)
+		set[armID] = true
+		arms = append(arms, armID)
 	}
-	for index, row := range rows {
-		if row.SchemaVersion != ResultSchemaVersion {
-			return nil, fmt.Errorf("run %q row %d task %q: expected schema %q, got %q", header.RunID, index, row.TaskID, ResultSchemaVersion, row.SchemaVersion)
+	return arms, set, nil
+}
+
+func validateRowIdentity(header RunHeader, index int, row ResultRow) error {
+	if row.SchemaVersion != ResultSchemaVersion {
+		return fmt.Errorf("run %q row %d task %q: expected schema %q, got %q", header.RunID, index, row.TaskID, ResultSchemaVersion, row.SchemaVersion)
+	}
+	if row.RunID != header.RunID {
+		return fmt.Errorf("run %q row %d has mismatched run id %q", header.RunID, index, row.RunID)
+	}
+	if row.BlockID != header.BlockID {
+		return fmt.Errorf("run %q row %d has mismatched block id %q", header.RunID, index, row.BlockID)
+	}
+	if row.ArmID == "" || row.TaskID == "" || row.Trial <= 0 {
+		return fmt.Errorf("run %q row %d has incomplete cell identity block=%q arm=%q task=%q trial=%d", header.RunID, index, row.BlockID, row.ArmID, row.TaskID, row.Trial)
+	}
+	if row.Trial > header.Trials {
+		return fmt.Errorf("run %q row %d task %q trial %d exceeds scheduled trials %d", header.RunID, index, row.TaskID, row.Trial, header.Trials)
+	}
+	return nil
+}
+
+func (d *runData) validateRowSchedule(index int, row ResultRow, taskIndexes map[string]int, armSet map[string]bool) error {
+	if d.declaredTasks {
+		taskIndex, ok := taskIndexes[row.TaskID]
+		if !ok {
+			return fmt.Errorf("run %q row %d has unscheduled task %q", d.header.RunID, index, row.TaskID)
 		}
-		if row.RunID != header.RunID {
-			return nil, fmt.Errorf("run %q row %d has mismatched run id %q", header.RunID, index, row.RunID)
-		}
-		if row.BlockID != header.BlockID {
-			return nil, fmt.Errorf("run %q row %d has mismatched block id %q", header.RunID, index, row.BlockID)
-		}
-		if row.ArmID == "" || row.TaskID == "" || row.Trial <= 0 {
-			return nil, fmt.Errorf("run %q row %d has incomplete cell identity block=%q arm=%q task=%q trial=%d", header.RunID, index, row.BlockID, row.ArmID, row.TaskID, row.Trial)
-		}
-		if row.Trial > header.Trials {
-			return nil, fmt.Errorf("run %q row %d task %q trial %d exceeds scheduled trials %d", header.RunID, index, row.TaskID, row.Trial, header.Trials)
-		}
-		if data.declaredTasks {
-			taskIndex, ok := taskIndexes[row.TaskID]
-			if !ok {
-				return nil, fmt.Errorf("run %q row %d has unscheduled task %q", header.RunID, index, row.TaskID)
-			}
-			if err := compatibleTaskIdentity(data.tasks[taskIndex], row); err != nil {
-				return nil, fmt.Errorf("run %q task %q: %w", header.RunID, row.TaskID, err)
-			}
-		}
-		if data.declaredArms && !armSet[row.ArmID] {
-			return nil, fmt.Errorf("run %q row %d has undeclared arm %q", header.RunID, index, row.ArmID)
-		}
-		if !knownOutcome(row.Outcome) {
-			return nil, fmt.Errorf("run %q task %q trial %d has unknown outcome %q", header.RunID, row.TaskID, row.Trial, row.Outcome)
-		}
-		if row.Reward != 0 && row.Reward != 1 {
-			return nil, fmt.Errorf("run %q task %q trial %d has non-binary reward %d", header.RunID, row.TaskID, row.Trial, row.Reward)
-		}
-		if row.Outcome == OutcomeSolved && (row.Reward != 1 || !row.ValidScored) {
-			return nil, fmt.Errorf("run %q task %q trial %d has inconsistent solved outcome, reward, and validity", header.RunID, row.TaskID, row.Trial)
-		}
-		if row.Outcome != OutcomeSolved && row.Reward != 0 {
-			return nil, fmt.Errorf("run %q task %q trial %d gives reward %d to non-solved outcome %q", header.RunID, row.TaskID, row.Trial, row.Reward, row.Outcome)
-		}
-		key := cellKey{armID: row.ArmID, taskID: row.TaskID, trial: row.Trial}
-		if _, exists := data.cells[key]; exists {
-			return nil, fmt.Errorf("run %q has duplicate cell block=%q arm=%q task=%q trial=%d", header.RunID, row.BlockID, row.ArmID, row.TaskID, row.Trial)
-		}
-		data.cells[key] = row
-		data.rowsByArm[row.ArmID] = append(data.rowsByArm[row.ArmID], row)
-		if !armSet[row.ArmID] {
-			armSet[row.ArmID] = true
-			data.arms = append(data.arms, row.ArmID)
-		}
-		if !data.declaredTasks {
-			if _, exists := taskIndexes[row.TaskID]; !exists {
-				taskIndexes[row.TaskID] = len(data.tasks)
-				data.tasks = append(data.tasks, TaskIdentity{TaskID: row.TaskID, Repository: row.Repository, Cluster: row.Cluster, Stratum: row.Stratum})
-			}
+		if err := compatibleTaskIdentity(d.tasks[taskIndex], row); err != nil {
+			return fmt.Errorf("run %q task %q: %w", d.header.RunID, row.TaskID, err)
 		}
 	}
-	if !data.declaredTasks {
-		sort.Slice(data.tasks, func(i, j int) bool { return data.tasks[i].TaskID < data.tasks[j].TaskID })
-	} else {
-		for index := range data.tasks {
-			for _, row := range rows {
-				if row.TaskID != data.tasks[index].TaskID {
-					continue
-				}
-				fillTaskIdentity(&data.tasks[index], row)
+	if d.declaredArms && !armSet[row.ArmID] {
+		return fmt.Errorf("run %q row %d has undeclared arm %q", d.header.RunID, index, row.ArmID)
+	}
+	return nil
+}
+
+func validateRowOutcome(header RunHeader, row ResultRow) error {
+	if !knownOutcome(row.Outcome) {
+		return fmt.Errorf("run %q task %q trial %d has unknown outcome %q", header.RunID, row.TaskID, row.Trial, row.Outcome)
+	}
+	if row.Reward != 0 && row.Reward != 1 {
+		return fmt.Errorf("run %q task %q trial %d has non-binary reward %d", header.RunID, row.TaskID, row.Trial, row.Reward)
+	}
+	if row.Outcome == OutcomeSolved && (row.Reward != 1 || !row.ValidScored) {
+		return fmt.Errorf("run %q task %q trial %d has inconsistent solved outcome, reward, and validity", header.RunID, row.TaskID, row.Trial)
+	}
+	if row.Outcome != OutcomeSolved && row.Reward != 0 {
+		return fmt.Errorf("run %q task %q trial %d gives reward %d to non-solved outcome %q", header.RunID, row.TaskID, row.Trial, row.Reward, row.Outcome)
+	}
+	return nil
+}
+
+func (d *runData) addRow(row ResultRow, taskIndexes map[string]int, armSet map[string]bool) error {
+	key := cellKey{armID: row.ArmID, taskID: row.TaskID, trial: row.Trial}
+	if _, exists := d.cells[key]; exists {
+		return fmt.Errorf("run %q has duplicate cell block=%q arm=%q task=%q trial=%d", d.header.RunID, row.BlockID, row.ArmID, row.TaskID, row.Trial)
+	}
+	d.cells[key] = row
+	d.rowsByArm[row.ArmID] = append(d.rowsByArm[row.ArmID], row)
+	if !armSet[row.ArmID] {
+		armSet[row.ArmID] = true
+		d.arms = append(d.arms, row.ArmID)
+	}
+	if d.declaredTasks {
+		return nil
+	}
+	if _, exists := taskIndexes[row.TaskID]; !exists {
+		taskIndexes[row.TaskID] = len(d.tasks)
+		d.tasks = append(d.tasks, TaskIdentity{TaskID: row.TaskID, Repository: row.Repository, Cluster: row.Cluster, Stratum: row.Stratum})
+	}
+	return nil
+}
+
+// completeTasks sorts inferred tasks, or fills gaps in declared identities from
+// the first matching row.
+func (d *runData) completeTasks() {
+	if !d.declaredTasks {
+		sort.Slice(d.tasks, func(i, j int) bool { return d.tasks[i].TaskID < d.tasks[j].TaskID })
+		return
+	}
+	for index := range d.tasks {
+		for _, row := range d.rows {
+			if row.TaskID == d.tasks[index].TaskID {
+				fillTaskIdentity(&d.tasks[index], row)
 				break
 			}
 		}
 	}
-	sort.Strings(data.arms)
-	return data, nil
 }
 
 func knownOutcome(outcome Outcome) bool {
@@ -613,6 +690,12 @@ func confirmationIssues(data *runData) []string {
 	if header.InvalidCells != invalid {
 		issues = append(issues, fmt.Sprintf("run %q invalid count %d does not match rows %d", header.RunID, header.InvalidCells, invalid))
 	}
+	return append(issues, cellIssues(data)...)
+}
+
+func cellIssues(data *runData) []string {
+	header := data.header
+	var issues []string
 	for _, task := range data.tasks {
 		for _, arm := range data.arms {
 			for trial := 1; trial <= header.Trials; trial++ {

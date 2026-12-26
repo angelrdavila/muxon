@@ -41,7 +41,7 @@ func TestApproveMutationProtectsMetadataPaths(t *testing.T) {
 func TestApproveMutationRejectsExistingTestEditInBenchmark(t *testing.T) {
 	env := newBenchmarkEnv(t, &BenchmarkPolicy{}, &SessionState{})
 	path := filepath.Join(env.Workspace.Root(), "sum_test.go")
-	if err := os.WriteFile(path, []byte("package sum\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("package sum\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.ApproveMutation("sum_test.go"); err == nil || !strings.Contains(err.Error(), "protected") {
@@ -69,10 +69,10 @@ func TestApproveMutationJournalsProtectedEditOutsideBenchmark(t *testing.T) {
 	session := &SessionState{}
 	env := newBenchmarkEnv(t, nil, session)
 	path := filepath.Join(env.Workspace.Root(), ".github", "workflows", "ci.yml")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("on: push\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("on: push\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	approval, err := env.ApproveMutation(".github/workflows/ci.yml")

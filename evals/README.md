@@ -2,7 +2,7 @@
 
 Local coding tasks for `muxon eval`. The runner lives in [`harness/internal/eval`](../harness/internal/eval).
 
-**Status:** Trustworthy-eval v2 is **implementation in progress**. Current tasks, commands, and result files are exploratory **LEGACY — descriptive only**. The [v2 contract](../docs/benchmarks.md#trustworthy-eval-v2-contract-implementation-in-progress) below and in the benchmark guide is implemented intent, not a claim of current CLI support; see [PROGRESS.txt](../PROGRESS.txt).
+**Status:** Trustworthy-eval v2 is **implementation in progress**. Current tasks, commands, and result files are exploratory **LEGACY — descriptive only**. Parts of the [v2 contract](../docs/benchmarks.md#trustworthy-eval-v2-contract-implementation-in-progress) below and in the benchmark guide are not implemented yet; see [PROGRESS.txt](../PROGRESS.txt).
 
 | Path | Contents |
 |------|----------|
@@ -37,12 +37,19 @@ With no `--tasks`, the CLI looks for `evals/tasks/*.json` from the repo root or 
 
 ## v2 task and admission contract (in progress)
 
-The following are requirements being implemented, not current command support:
+`muxon eval validate` checks every task and runs in CI. Run it from `harness/`:
+
+```sh
+go run ./cmd/muxon eval validate            # all tasks, three repeats
+go run ./cmd/muxon eval validate --repeat 1 # quicker while writing a task
+```
+
+Each task needs a reference patch (`solutions/<id>.patch`) and a wrong one (`solutions/<id>.wrong.patch`). Prefer a wrong patch that compiles, so it tests the check rather than the compiler. The contract:
 
 - Task and result records carry repository/cluster and stratum explicitly. Stable cell identity includes block, arm, task, and replicate, with schedule index and time block recorded separately.
 - Each task declares `change_required`, `already_fixed`, or a named integrity control and its expected base, no-op, reference, and wrong-answer behavior. Change-required tasks reject no-op; already-fixed controls may pass no-op as declared; named integrity controls use their explicit expectation.
 - Reference solutions live outside agent-accessible fixtures and hidden-check copy roots. Public tasks are development data, not a private holdout or a real-work headline.
-- The planned `muxon eval validate` checks schema, fixture/check/verification resolution, and the declared control expectations. Admission is offline; it must not fetch arbitrary dependency versions.
+- `muxon eval validate` checks that the fixture, check and solutions resolve, and that each control grades as declared. Admission is offline; it must not fetch arbitrary dependency versions.
 - Every deterministic admission control runs **three times** and must produce identical verdicts and grades all three times. Divergence quarantines the task as flaky. This control repeat does not prescribe live-model trial counts.
 
 Only an independent valid pass on an eligible director-done candidate is `solved`. Setup failures, timeouts, cancellation, budget stops, and invalid graders follow the [outcome precedence](../docs/benchmarks.md#terminal-outcomes-and-independent-grading); diagnostic `patch_valid` never overrides operational reward.
@@ -61,3 +68,5 @@ Reports must reconcile the complete per-call ledger and planned cells, distingui
 ## Live-candidate safety gate (v2, in progress)
 
 A fresh workspace is not a security sandbox. Live inference is not ready until every candidate and hidden check can execute in the required isolated, pinned non-root container with no credentials, network disabled by default, controlled mounts and resource limits, and a parent-controlled deadline. If that isolation is unavailable, fail readiness **before inference**. Never grade live-model candidate code on the host as a fallback.
+
+**Current gap:** `eval basket --live` isolates only the final grading. The agent, including its shell and verify commands, still runs on the host, so this gate is not met yet. Run live models only on a machine you can afford to lose, such as a disposable VM or CI runner.

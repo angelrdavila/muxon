@@ -26,15 +26,15 @@ func TestTaskContentHashChangesWithTask(t *testing.T) {
 func TestGraderContentHashChangesWithCheckFiles(t *testing.T) {
 	base := t.TempDir()
 	check := filepath.Join(base, "checks", "hidden")
-	if err := os.MkdirAll(check, 0o755); err != nil {
+	if err := os.MkdirAll(check, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(check, "hidden_test.go"), []byte("package sum\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(check, "hidden_test.go"), []byte("package sum\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	task := Task{ID: "t", Prompt: "fix", Check: Check{Cmd: []string{"go", "test", "."}, Files: "checks/hidden"}}
 	first := GraderContentHash(task, base)
-	if err := os.WriteFile(filepath.Join(check, "hidden_test.go"), []byte("package sum\n// changed\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(check, "hidden_test.go"), []byte("package sum\n// changed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	second := GraderContentHash(task, base)
@@ -54,10 +54,10 @@ func TestMatrixContentHashChangesWithFeatures(t *testing.T) {
 func TestRunTrialRetainsEvidence(t *testing.T) {
 	base := t.TempDir()
 	checkDir := filepath.Join(base, "checks", "hidden")
-	if err := os.MkdirAll(checkDir, 0o755); err != nil {
+	if err := os.MkdirAll(checkDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(checkDir, "hidden_test.go"), []byte("package sum\n\nimport \"testing\"\n\nfunc TestHidden(t *testing.T) {\n\tif Sum(2, 3) != 5 {\n\t\tt.Fatal(Sum(2, 3))\n\t}\n}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(checkDir, "hidden_test.go"), []byte("package sum\n\nimport \"testing\"\n\nfunc TestHidden(t *testing.T) {\n\tif Sum(2, 3) != 5 {\n\t\tt.Fatal(Sum(2, 3))\n\t}\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	task := Task{

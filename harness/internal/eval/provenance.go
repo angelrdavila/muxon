@@ -10,7 +10,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"time"
 )
 
 // RunEnvironment records the toolchain and platform used by a run.
@@ -96,7 +95,7 @@ func HarnessDirtyHash(dir string) string {
 	if dir == "" {
 		dir, _ = os.Getwd()
 	}
-	out, err := exec.Command("git", "-C", dir, "diff", "HEAD", "--binary").Output()
+	out, err := exec.Command("git", "-C", dir, "diff", "HEAD", "--binary").Output() //nolint:gosec // G204: fixed git arguments on the harness directory
 	if err != nil {
 		return ""
 	}
@@ -108,7 +107,7 @@ func HarnessDirtyHash(dir string) string {
 func RuntimeEnvironment() RunEnvironment {
 	env := RunEnvironment{OS: runtime.GOOS, Arch: runtime.GOARCH, GoVersion: runtime.Version()}
 	if path, err := exec.LookPath("python"); err == nil {
-		if out, err := exec.Command(path, "--version").Output(); err == nil {
+		if out, err := exec.Command(path, "--version").Output(); err == nil { //nolint:gosec // G204: python resolved from PATH with a fixed argument
 			env.PythonVersion = strings.TrimSpace(string(out))
 		}
 	}
@@ -138,7 +137,7 @@ func hashTreeForEvidence(root string) string {
 		if !info.Mode().IsRegular() {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) //nolint:gosec // G304: path comes from walking an evaluator-owned tree
 		if err != nil {
 			return nil
 		}
@@ -170,7 +169,7 @@ func ValidateArtifacts(rows []ResultRow) []ArtifactState {
 				state.Missing = append(state.Missing, name)
 				continue
 			}
-			if _, err := os.ReadFile(path); err != nil {
+			if _, err := os.ReadFile(path); err != nil { //nolint:gosec // G304: fixed artifact name in a recorded directory
 				state.Unreadable = append(state.Unreadable, name)
 			}
 		}
@@ -196,11 +195,4 @@ func writeEvalJSON(dir, name string, value any) error {
 		return err
 	}
 	return writeEvalArtifactAlways(dir, name, string(data))
-}
-
-func timestamped(value time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	return value.UTC().Format(time.RFC3339)
 }

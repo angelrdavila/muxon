@@ -394,14 +394,14 @@ func basketJobs(blockID string, models []ModelSpec, tasks []PreparedTask, trials
 }
 
 func writePlannedCells(path string, jobs []basketJob) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644) //nolint:gosec // G304: path is the operator-chosen run directory
 	if err != nil {
 		return fmt.Errorf("create planned cells: %w", err)
 	}
 	enc := json.NewEncoder(f)
 	for _, job := range jobs {
 		if err := enc.Encode(job.cell); err != nil {
-			f.Close()
+			_ = f.Close()
 			return fmt.Errorf("write planned cells: %w", err)
 		}
 	}
@@ -571,7 +571,7 @@ func WriteRunHeader(path string, header RunHeader) error {
 
 // LoadRunHeader reads a run.json manifest.
 func LoadRunHeader(path string) (RunHeader, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path is an operator-chosen results directory
 	if err != nil {
 		return RunHeader{}, err
 	}

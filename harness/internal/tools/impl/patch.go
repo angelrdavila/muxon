@@ -3,6 +3,7 @@ package impl
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools/patch"
 )
 
+// Edit formats accepted by the patch tool. EditFormatAny leaves the choice to
+// the model.
 const (
 	EditFormatAny           = ""
 	EditFormatSearchReplace = "search_replace"
@@ -65,13 +68,8 @@ type patchArgs struct {
 	Replacements []patch.Replacement `json:"replacements"`
 }
 
-func (p patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
-	var a patchArgs
-	_ = env.EnsureSecurity()
-	if err := json.Unmarshal(args, &a); err != nil {
-		return tools.Fail(env, "patch", "invalid patch args"), nil
-	}
-	format := strings.ToLower(strings.TrimSpace(a.Format))
+func (p patchTool) resolveFormat(requested string) (string, error) {
+	format := strings.ToLower(strings.TrimSpace(requested))
 	if format == "" {
 		format = p.format
 	}
@@ -79,7 +77,37 @@ func (p patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage
 		format = EditFormatSearchReplace
 	}
 	if p.format != EditFormatAny && format != p.format {
-		return tools.Fail(env, "patch", fmt.Sprintf("patch format %q is disabled; use %q", format, p.format)), nil
+		return "", fmt.Errorf("patch format %q is disabled; use %q", format, p.format)
+	}
+	return format, nil
+}
+
+func applyPatch(format, current string, a patchArgs) ([]byte, string, error) {
+	switch format {
+	case EditFormatSearchReplace:
+		if len(a.Replacements) == 0 {
+			return nil, "", errors.New("search_replace requires at least one replacement")
+		}
+		return patch.ApplySearchReplace(current, a.Replacements)
+	case EditFormatUDiff:
+		if strings.TrimSpace(a.Diff) == "" {
+			return nil, "", errors.New("udiff requires a non-empty diff")
+		}
+		return patch.ApplyUDiff(current, a.Diff)
+	default:
+		return nil, "", errors.New("unknown patch format")
+	}
+}
+
+func (p patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
+	var a patchArgs
+	_ = env.EnsureSecurity()
+	if err := json.Unmarshal(args, &a); err != nil {
+		return tools.Fail(env, "patch", "invalid patch args"), nil
+	}
+	format, err := p.resolveFormat(a.Format)
+	if err != nil {
+		return tools.Fail(env, "patch", err.Error()), nil
 	}
 	if env.Policy.DenyRead(a.Path) {
 		return tools.Fail(env, "patch", security.DenyReadMessage), nil
@@ -95,22 +123,7 @@ func (p patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage
 	if err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
 	}
-	var newContent []byte
-	var strategy string
-	switch format {
-	case EditFormatSearchReplace:
-		if len(a.Replacements) == 0 {
-			return tools.Fail(env, "patch", "search_replace requires at least one replacement"), nil
-		}
-		newContent, strategy, err = patch.ApplySearchReplace(string(cur), a.Replacements)
-	case EditFormatUDiff:
-		if strings.TrimSpace(a.Diff) == "" {
-			return tools.Fail(env, "patch", "udiff requires a non-empty diff"), nil
-		}
-		newContent, strategy, err = patch.ApplyUDiff(string(cur), a.Diff)
-	default:
-		return tools.Fail(env, "patch", "unknown patch format"), nil
-	}
+	newContent, strategy, err := applyPatch(format, string(cur), a)
 	if err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
 	}

@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// Result schema and analysis protocol versions, and the roles a block can have.
 const (
 	ResultSchemaVersion = "2.0.0"
 	AnalysisVersion     = "1.0.0"
@@ -16,6 +17,7 @@ const (
 // Outcome is the terminal operational state of one eval cell.
 type Outcome string
 
+// Terminal outcomes in the v2 contract.
 const (
 	OutcomeSolved        Outcome = "solved"
 	OutcomeUnsolved      Outcome = "unsolved"
@@ -32,6 +34,7 @@ const (
 // ControlKind declares the expected behavior of an eval control.
 type ControlKind string
 
+// Admission control kinds.
 const (
 	ControlChangeRequired ControlKind = "change_required"
 	ControlAlreadyFixed   ControlKind = "already_fixed"

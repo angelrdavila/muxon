@@ -113,7 +113,7 @@ func NewDockerExecutor(binary string) *DockerExecutor {
 
 // Digest resolves an immutable image ID.
 func (d *DockerExecutor) Digest(ctx context.Context, image string) (string, error) {
-	out, err := exec.CommandContext(ctx, d.Binary, "image", "inspect", "--format", "{{.Id}}", image).Output()
+	out, err := exec.CommandContext(ctx, d.Binary, "image", "inspect", "--format", "{{.Id}}", image).Output() //nolint:gosec // G204: configured docker binary with fixed arguments
 	if err != nil {
 		return "", fmt.Errorf("inspect %s: %w", image, err)
 	}
@@ -135,7 +135,7 @@ func (d *DockerExecutor) Run(ctx context.Context, spec ContainerSpec) (Container
 		defer cancel()
 	}
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(runCtx, d.Binary, argv...)
+	cmd := exec.CommandContext(runCtx, d.Binary, argv...) //nolint:gosec // G204: configured docker binary with a validated spec
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
