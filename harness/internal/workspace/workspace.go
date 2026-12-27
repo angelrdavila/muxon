@@ -57,7 +57,8 @@ func (w *Workspace) Resolve(rel string) (string, error) {
 	return abs, nil
 }
 
-// Changed reports whether the harness modified any file.
+// Changed reports whether the harness wrote, deleted, or restored any file since
+// Open. Re-reading a file does not reset it, and neither does undoing an edit.
 func (w *Workspace) Changed() bool {
-	return w.track.changed()
+	return w.track.revision > 0
 }

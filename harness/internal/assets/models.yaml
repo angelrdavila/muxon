@@ -52,6 +52,21 @@ models:
       tool_protocol: native
       edit_format: search_replace
       prompt_variant: compact
+  # Checked 2026-12-27. The model takes 1M tokens; the window is smaller to bound the cost of a long session.
+  # Thinking counts as output, so max_output_tokens is above the session default.
+  - id: qwen4-35b
+    provider: deepinfra
+    model: Qwen/Qwen4-35B-A3B
+    input_per_m: 0.06
+    cached_input_per_m: 0.003
+    output_per_m: 0.36
+    capabilities:
+      context_window: 131072
+      max_output_tokens: 16000
+      tool_protocol: native
+      parallel_tool_calls: true
+      edit_format: search_replace
+      prompt_variant: compact
   - id: gpt-5
     provider: openai
     model: gpt-5

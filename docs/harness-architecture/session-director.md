@@ -90,7 +90,7 @@ Order of operations when things go wrong:
 
 1. **Verify failure.** Return the failure bundle and go back to `acting`. After `escalate_after_verify_fails` consecutive failures on the same model, escalate if `max_escalations` allows. When `max_verify_attempts` is reached, or the escalated model also fails N times in a row with no escalations left, end as `failed` (`verify_exhausted`), attaching the last failure bundle.
 2. **Tool rounds.** Each turn's tail shows `Tool rounds: N/M`. From the earlier of 80% of `max_tool_rounds` and the last five rounds, the tail tells the model to finish the current change and call `finish`. At 60% of `max_tool_rounds` with no verify progress, the router treats it as an escalation trigger. At `max_tool_rounds`, a headless run ends as `failed` (`tool_rounds_exhausted`). An interactive run makes one tool-free summary call, then ends as `paused` (`tool_rounds_exhausted`). `/continue` starts another goal with the same history and a fresh round budget. Interactive sessions default to 100 rounds when neither `[session] max_tool_rounds` nor `--max-tool-rounds` is set. Headless runs keep 40.
-3. **Malformed tool calls.** Salvage first ([tools/README.md](./tools/README.md#salvage-before-repair)); a salvaged call is not a failure. Otherwise one repair turn. A second consecutive failure escalates. If the escalated model also produces two consecutive malformed calls, end as `failed` (`tool_parse_exhausted`).
+3. **Malformed tool calls.** Several native calls in one reply are not malformed ([tools/README.md](./tools/README.md)). Salvage first ([tools/README.md](./tools/README.md#salvage-before-repair)); a salvaged call is not a failure. Otherwise one repair turn. A second consecutive failure escalates. If the escalated model also produces two consecutive malformed calls, end as `failed` (`tool_parse_exhausted`).
 4. **Loops.** See [Loop detection](#loop-detection). Nudge once, then escalate, then end as `failed` (`loop_detected`).
 5. **Budgets.** The director checks before each model call: estimated input plus `max_tokens` (and its estimated $) must fit what remains. If not, it compacts once; if it still does not fit, end as `failed` (`budget_exhausted`, with which budget). An escalation that would not fit the remaining dollar budget is skipped, not attempted.
 
@@ -110,8 +110,10 @@ Small models get stuck in ways that look like work: the same call again, the sam
 Response, in order:
 
 1. **Nudge.** One message in the tail naming what repeated ("you have read `src/a.go` 120–180 three times; it has not changed") and the obvious next options. Repeats are also answered from cache, without re-running the tool, so they cost no tool tokens.
-2. **Escalate** if the same detector fires again on this goal and `max_escalations` allows.
+2. **Escalate** if a detector fires again on this goal and `max_escalations` allows.
 3. **Fail** with `loop_detected` if it fires on the escalated model, or no escalation is left.
+
+A nudge clears the recorded calls, so firing again takes new repeats after the model has seen the nudge. A successful `patch`, `write`, or `delete` is progress: it clears the recorded calls and starts the response over at step 1.
 
 Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so per-model loop rates show up in the eval ([observability.md](./observability.md#derived-metrics)).
 

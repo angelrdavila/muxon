@@ -90,3 +90,48 @@ func TestDistinctReadsInOneBatchDoNotLoop(t *testing.T) {
 		t.Fatal("distinct reads in one batch fired a loop detector")
 	}
 }
+
+func rejectPatch(d *loopDetector) {
+	args := []byte(`{"path":"a.go","replacements":[{"search":"old line","replace":"new line"}]}`)
+	d.RecordToolCall("patch", args, 0)
+	d.RecordResult(provider.ToolCall{Name: "patch", Arguments: args}, false)
+}
+
+func TestRereadAfterNudgeDoesNotFireAgain(t *testing.T) {
+	d := &loopDetector{}
+	rejectPatch(d)
+	rejectPatch(d)
+	if _, _, fire := d.Check(); !fire {
+		t.Fatal("two rejections did not fire")
+	}
+	read := []byte(`{"path":"a.go","start_line":1,"end_line":4}`)
+	d.RecordToolCall("read", read, 0)
+	d.RecordResult(provider.ToolCall{Name: "read", Arguments: read}, true)
+	if _, pattern, fire := d.Check(); fire {
+		t.Fatalf("%s fired again on the calls behind the first nudge", pattern)
+	}
+	rejectPatch(d)
+	rejectPatch(d)
+	if _, _, fire := d.Check(); !fire || !d.ShouldEscalate() {
+		t.Fatalf("fire=%v escalate=%v, want a repeat after the nudge to escalate", fire, d.ShouldEscalate())
+	}
+}
+
+func TestSuccessfulEditClearsEarlierFires(t *testing.T) {
+	d := &loopDetector{}
+	rejectPatch(d)
+	rejectPatch(d)
+	d.Check()
+	rejectPatch(d)
+	good := []byte(`{"path":"a.go","replacements":[{"search":"right","replace":"new"}]}`)
+	d.RecordToolCall("patch", good, 0)
+	d.RecordResult(provider.ToolCall{Name: "patch", Arguments: good}, true)
+	rejectPatch(d)
+	if _, pattern, fire := d.Check(); fire {
+		t.Fatalf("%s fired on a rejection from before the successful edit", pattern)
+	}
+	rejectPatch(d)
+	if _, _, fire := d.Check(); !fire || d.ShouldEscalate() {
+		t.Fatalf("fire=%v escalate=%v, want a fresh nudge", fire, d.ShouldEscalate())
+	}
+}

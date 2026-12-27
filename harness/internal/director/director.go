@@ -484,7 +484,6 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				ToolProtocol:     model.Capabilities.ToolProtocol,
 				Phase:            phase,
 				Specs:            reg.Specs(),
-				Parallel:         model.Capabilities.ParallelToolCalls,
 				StructuredOutput: structuredOutput,
 				DisableSalvage:   cfg.DisableSalvage,
 			})
@@ -614,6 +613,10 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 					emit(observability.ToolCallSalvagedEvent(call.Name))
 				} else {
 					emit(observability.ToolCallEvent(call.Name))
+				}
+				if i >= toolcall.MaxBatchCalls {
+					rejectCall(call, fmt.Sprintf("not run: at most %d tool calls run per turn", toolcall.MaxBatchCalls))
+					continue
 				}
 				loops.RecordToolCall(call.Name, call.Arguments, ws.Revision())
 				if err := reg.Check(call.Name, phase); err != nil {

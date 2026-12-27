@@ -1,6 +1,6 @@
 # finish
 
-Tell the session the goal is done. If the session changed the workspace, the runtime accepts the call only after the verifier passes on the current tree. If nothing changed (a `question` goal), `finish` is accepted directly and the summary must cite `path:line` for its claims.
+Tell the session the goal is done. If the session changed the workspace, the runtime accepts the call only after the verifier passes on the current tree. Any write, delete, or restore counts, even one that was later undone. If nothing changed (a `question` goal), `finish` is accepted directly and the summary must cite `path:line` for its claims.
 
 | | |
 |--|--|

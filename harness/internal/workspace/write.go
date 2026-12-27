@@ -8,35 +8,22 @@ import (
 	"path/filepath"
 )
 
-type readMeta struct {
-	content   []byte
+type readRange struct {
 	startLine int
 	endLine   int
 }
 
 type changeTracker struct {
-	original map[string][]byte
-	current  map[string][]byte
-	readMeta map[string]readMeta
+	seen     map[string][]byte
+	ranges   map[string]readRange
 	revision int
 }
 
 func newChangeTracker() *changeTracker {
 	return &changeTracker{
-		original: make(map[string][]byte),
-		current:  make(map[string][]byte),
-		readMeta: make(map[string]readMeta),
+		seen:   make(map[string][]byte),
+		ranges: make(map[string]readRange),
 	}
-}
-
-func (c *changeTracker) changed() bool {
-	for k, cur := range c.current {
-		orig, ok := c.original[k]
-		if !ok || !bytesEqual(orig, cur) {
-			return true
-		}
-	}
-	return false
 }
 
 func bytesEqual(a, b []byte) bool {
@@ -68,12 +55,12 @@ func (w *Workspace) NoteRead(rel string, content []byte) {
 
 // NoteReadRange records content and the line range the model last read.
 func (w *Workspace) NoteReadRange(rel string, content []byte, startLine, endLine int) {
-	w.track.original[rel] = append([]byte(nil), content...)
-	w.track.current[rel] = append([]byte(nil), content...)
-	w.track.readMeta[rel] = readMeta{content: append([]byte(nil), content...), startLine: startLine, endLine: endLine}
+	w.track.seen[rel] = append([]byte(nil), content...)
+	w.track.ranges[rel] = readRange{startLine: startLine, endLine: endLine}
 }
 
-// WriteFile atomically writes data to a workspace-relative path.
+// WriteFile atomically writes data to a workspace-relative path. The model knows
+// what it wrote, so the new content counts as seen and a second edit is not stale.
 func (w *Workspace) WriteFile(rel string, data []byte) error {
 	abs, err := w.Resolve(rel)
 	if err != nil {
@@ -97,16 +84,11 @@ func (w *Workspace) WriteFile(rel string, data []byte) error {
 		os.Remove(tmpName)
 		return err
 	}
-	if _, ok := w.track.original[rel]; !ok {
-		if orig, err := os.ReadFile(abs); err == nil {
-			w.track.original[rel] = append([]byte(nil), orig...)
-		}
-	}
 	if err := os.Rename(tmpName, abs); err != nil {
 		os.Remove(tmpName)
 		return err
 	}
-	w.track.current[rel] = append([]byte(nil), data...)
+	w.track.seen[rel] = append([]byte(nil), data...)
 	w.NoteMutation()
 	return nil
 }
@@ -130,7 +112,7 @@ func (w *Workspace) ReadFile(rel string) ([]byte, error) {
 	return os.ReadFile(abs)
 }
 
-// CheckFresh returns an error if the file changed since NoteRead.
+// CheckFresh returns an error if the file changed since it was last read or written here.
 func (w *Workspace) CheckFresh(rel string) error {
 	abs, err := w.Resolve(rel)
 	if err != nil {
@@ -143,12 +125,12 @@ func (w *Workspace) CheckFresh(rel string) error {
 		}
 		return err
 	}
-	seen, ok := w.track.original[rel]
+	seen, ok := w.track.seen[rel]
 	if !ok {
 		return nil
 	}
 	if !bytesEqual(seen, cur) {
-		meta := w.track.readMeta[rel]
+		meta := w.track.ranges[rel]
 		if meta.startLine > 0 && meta.endLine >= meta.startLine {
 			return fmt.Errorf("file changed since you read it; re-read lines %d–%d", meta.startLine, meta.endLine)
 		}
