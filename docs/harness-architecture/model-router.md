@@ -149,7 +149,7 @@ Display **cumulative session cost** in CLI status line.
 
 ## Out of scope
 
-- ML-based tier routing (OpenSquilla-style). Evidence triggers are enough and are explainable.
+- ML-based tier routing (OpenSquilla-style) in the open-source harness. Evidence triggers are enough and are explainable.
 - Multi-model debate (h5i).
 
 ## Related

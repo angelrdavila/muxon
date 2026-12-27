@@ -9,7 +9,7 @@
 **Implementation plan:** [harness-architecture/implementation-plan.md](./harness-architecture/implementation-plan.md)  
 **Stack:** [harness-architecture/tech-stack.md](./harness-architecture/tech-stack.md) (Go, open source)
 
-## API (closed source)
+## Hosted API (closed source)
 
 **Server:** optional closed-source Go service. The harness works without it.
 

@@ -106,7 +106,7 @@ What we take: Aider's per-model edit formats and lenient matching, Ante's profil
 
 | Harness | What it does | Closer to |
 |---------|--------------|-----------|
-| **muxon** | Read, edit, and full tiers. Workspace trust for repo config and hooks. Secret deny list, argv-only exec, scrubbed env, optional sandbox. Our provider never retains content. |  |
+| **muxon** | Read, edit, and full tiers. Workspace trust for repo config and hooks. Secret deny list, argv-only exec, scrubbed env, optional sandbox. Our API never stores content. |  |
 | **OpenCode** | Local execution and a privacy claim. |  |
 | **Aider** | Local process and git. You are the policy. |  |
 | **Ante** | Daemon confirmations. Local by default. No retention rule for a hosted route. |  |

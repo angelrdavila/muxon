@@ -1,6 +1,6 @@
 # Tech stack
 
-**Decision:** The muxon **core** is implemented in **Go** as a single CLI binary (`muxon`). Our hosted API lives in a separate repo; BYOK direct mode does not depend on it.
+**Decision:** The muxon **core** is implemented in **Go** as a single CLI binary (`muxon`). Our hosted API lives in a separate private repo; BYOK direct mode does not depend on it.
 
 **Go version:** **1.24+** (pin current stable in `go.mod` at implementation time).
 
@@ -43,7 +43,6 @@ muxon/           # monorepo root (docs, go.work)
 │   ├── testdata/
 │   ├── go.mod
 │   └── go.sum
-├── api/                # closed API module (separate go.mod later)
 ├── docs/
 └── go.work
 ```

@@ -54,7 +54,7 @@ Project `muxon.toml` cannot register providers or redirect base URLs; that would
 
 ### Our API as a provider
 
-The [muxon API](../api/README.md) is one provider entry like any other: `base_url` plus `MUXON_API_KEY`. It is **optional**. BYOK remains fully supported for solo devs, air-gapped, and teams with existing vendor contracts, and choosing our API never disables direct BYOK.
+The [muxon API](../api/README.md) (planned) is one provider entry like any other: `base_url` plus `MUXON_API_KEY`. It is **optional**. BYOK remains fully supported for solo devs, air-gapped, and teams with existing vendor contracts, and choosing our API never disables direct BYOK.
 
 ## Recommended defaults (not lock-in)
 

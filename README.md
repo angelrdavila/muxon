@@ -9,7 +9,6 @@ Monorepo for **muxon**: an open-source, CLI-first coding agent harness that runs
 | Path | What it is |
 |------|------------|
 | [`harness/`](harness/) | Go module — `muxon` CLI and all runtime code |
-| [`api/`](api/) | Placeholder for the closed inference API module (not implemented here) |
 | [`docs/`](docs/) | Architecture specs, research, benchmarks |
 
 **Status:** Milestones **M0**, **A** (headless), **B** (TUI), **C** (replay and local eval report), and **D** (release stubs) are in the tree. Scripted `muxon run` and `muxon chat` can fix [`go-failing-test`](harness/testdata/fixtures/go-failing-test). Live model-matrix scoring, probe thresholds, and a tagged release are still open. See [implementation plan](docs/harness-architecture/implementation-plan.md). The module path is still `github.com/PLACEHOLDER/muxon/harness`.
@@ -192,7 +191,7 @@ GitHub Actions runs test, vet, lint, and build on **linux** and **macOS** for ch
 | Architecture index | [docs/harness-architecture/README.md](docs/harness-architecture/README.md) |
 | Implementation plan & milestones | [docs/harness-architecture/implementation-plan.md](docs/harness-architecture/implementation-plan.md) |
 | CLI & TUI (target) | [docs/harness-architecture/cli.md](docs/harness-architecture/cli.md) |
-| Closed API (separate module) | [docs/api/README.md](docs/api/README.md) |
+| Hosted API (closed source, separate private repo) | [docs/api/README.md](docs/api/README.md) |
 
 ---
 

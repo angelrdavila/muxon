@@ -6,7 +6,7 @@ Security wraps **tool runtime**, **subprocess** execution, and **repo-supplied c
 
 | Layer | Policy |
 |-------|--------|
-| **Our API** | Optional; no prompt/completion persistence; billing metadata only. **BYOK direct mode unchanged.** |
+| **Our API** | Optional; no prompt/completion persistence; billing metadata only. The upstream host's terms cover its side ([approach](../api/approach.md#zero-data-retention)). **BYOK direct mode unchanged.** |
 | **Credentials** | **BYOK** — keys never sent to muxon servers unless user opts into hosted proxy. Never passed to subprocesses. |
 | **Recommended defaults** | OSS models on DeepInfra when user configures `DEEPINFRA_API_KEY`; strict mode blocks unwanted third-party model routes |
 | **Local traces** | User-owned disk; optional body-free mode |
