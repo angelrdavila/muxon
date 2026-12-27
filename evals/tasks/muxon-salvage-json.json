@@ -1,0 +1,23 @@
+{
+  "id": "muxon-salvage-json-001",
+  "prompt": "Salvage in internal/toolcall recovers tool calls from model replies. It breaks when an argument contains source code: calls with a brace inside a string aren't found, and some strings come back changed.\n\nMake SalvageText and SalvageStep1 follow docs/salvage.md for any reply.",
+  "fixture": "muxon-salvage-json",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/muxon-salvage-json-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "bug", "muxon"],
+  "repository": "muxon",
+  "cluster": "toolcall",
+  "stratum": "bug-fix",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/muxon-salvage-json-001.patch"
+}

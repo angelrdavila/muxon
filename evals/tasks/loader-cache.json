@@ -1,0 +1,23 @@
+{
+  "id": "loader-cache-001",
+  "prompt": "When a popular profile expires, every waiting request loads it from the backend at the same time. Change the cache package so that callers share one load, following docs/cache.md, including what it says about callers that leave early and invalidation during a load. Keep the exported API as it is, and don't add dependencies.",
+  "fixture": "loader-cache",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/loader-cache-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "concurrency", "feature"],
+  "repository": "synthetic/profiles",
+  "cluster": "profiles",
+  "stratum": "concurrency",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/loader-cache-001.patch"
+}

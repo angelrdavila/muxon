@@ -1,0 +1,23 @@
+{
+  "id": "muxon-session-gc-001",
+  "prompt": "`muxon gc` deletes the undo history of sessions that are still in use. A user lost the shadow refs of a session that was running at the time, and another lost a month-old session that they had worked in the day before.\n\nFix GC in internal/session so that it follows docs/gc.md.",
+  "fixture": "muxon-session-gc",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/muxon-session-gc-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "bug", "git", "muxon"],
+  "repository": "muxon",
+  "cluster": "session",
+  "stratum": "bug-fix",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/muxon-session-gc-001.patch"
+}

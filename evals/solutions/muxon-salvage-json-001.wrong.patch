@@ -1,0 +1,38 @@
+diff --git a/internal/toolcall/salvage.go b/internal/toolcall/salvage.go
+index 4f6e750..3a5dca3 100644
+--- a/internal/toolcall/salvage.go
++++ b/internal/toolcall/salvage.go
+@@ -77,10 +77,6 @@ func extractJSON(text string) string {
+ 	if m := fenceRE.FindStringSubmatch(text); len(m) > 1 {
+ 		return strings.TrimSpace(m[1])
+ 	}
+-	text = strings.TrimSpace(text)
+-	if strings.HasPrefix(text, "{") {
+-		return text
+-	}
+ 	i := strings.Index(text, "{")
+ 	if i >= 0 {
+ 		return balanceJSON(text[i:])
+@@ -90,8 +86,22 @@ func extractJSON(text string) string {
+ 
+ func balanceJSON(s string) string {
+ 	depth := 0
++	inString, escaped := false, false
+ 	for i, r := range s {
++		if inString {
++			switch {
++			case escaped:
++				escaped = false
++			case r == '\\':
++				escaped = true
++			case r == '"':
++				inString = false
++			}
++			continue
++		}
+ 		switch r {
++		case '"':
++			inString = true
+ 		case '{':
+ 			depth++
+ 		case '}':

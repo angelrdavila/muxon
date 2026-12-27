@@ -1,0 +1,23 @@
+{
+  "id": "billing-statement-001",
+  "prompt": "A customer says that their March statement is wrong. Their opening balance is too low, and only one of their two 50.00 refunds shows up. The test in app/app_test.go reproduces it.\n\nFind what causes the wrong numbers and fix it. docs/billing.md describes how imports and statements must work, and other customers' statements must follow it too.",
+  "fixture": "billing-statement",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/billing-statement-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "bug", "multi-package"],
+  "repository": "synthetic/billing",
+  "cluster": "billing",
+  "stratum": "root-cause",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/billing-statement-001.patch"
+}

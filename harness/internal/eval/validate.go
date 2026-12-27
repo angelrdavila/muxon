@@ -21,6 +21,7 @@ func ValidateTask(ctx context.Context, prepared PreparedTask, opt ValidationOpti
 		opt.Repeat = 3
 	}
 	expect := prepared.Task.Control.WithDefaults()
+	verify := visibleControl(prepared, expect)
 	if len(prepared.Task.Check.Cmd) == 0 {
 		return fmt.Errorf("task %s: independent check is required", prepared.Task.ID)
 	}
@@ -47,8 +48,28 @@ func ValidateTask(ctx context.Context, prepared PreparedTask, opt ValidationOpti
 		if err := validateControl(ctx, prepared, wrongPath, expect.Wrong, run); err != nil {
 			return fmt.Errorf("wrong-answer control: %w", err)
 		}
+		if verify == nil {
+			continue
+		}
+		if err := validateControl(ctx, *verify, "", expect.Base, run); err != nil {
+			return fmt.Errorf("verify_cmd on the untouched fixture: %w", err)
+		}
+		if err := validateControl(ctx, *verify, prepared.Task.Solution, expect.Reference, run); err != nil {
+			return fmt.Errorf("verify_cmd on the reference: %w", err)
+		}
 	}
 	return nil
+}
+
+// visibleControl returns the task graded by the command that the agent sees,
+// without the hidden files. It returns nil when the task has no such command or
+// doesn't expect the untouched fixture to fail.
+func visibleControl(prepared PreparedTask, expect ControlExpectation) *PreparedTask {
+	if len(prepared.Task.VerifyCmd) == 0 || expect.Base != "fail" {
+		return nil
+	}
+	prepared.Task.Check = Check{Cmd: prepared.Task.VerifyCmd}
+	return &prepared
 }
 
 func validateControl(ctx context.Context, prepared PreparedTask, patch, expected string, run int) error {

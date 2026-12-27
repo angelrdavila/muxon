@@ -1,8 +1,0 @@
-diff --git a/feature.go b/feature.go
---- a/feature.go
-+++ b/feature.go
-@@ -1,3 +1,4 @@
- package feature
- 
-+// Enabled reports the legacy disabled state.
- func Enabled() bool { return false }

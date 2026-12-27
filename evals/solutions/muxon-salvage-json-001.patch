@@ -1,0 +1,205 @@
+diff --git a/internal/toolcall/salvage.go b/internal/toolcall/salvage.go
+index 4f6e750..dca5dc9 100644
+--- a/internal/toolcall/salvage.go
++++ b/internal/toolcall/salvage.go
+@@ -1,8 +1,8 @@
+ package toolcall
+ 
+ import (
++	"bytes"
+ 	"encoding/json"
+-	"regexp"
+ 	"strconv"
+ 	"strings"
+ 
+@@ -11,8 +11,6 @@ import (
+ 	"github.com/PLACEHOLDER/muxon/harness/internal/tools/schema"
+ )
+ 
+-var fenceRE = regexp.MustCompile("(?s)```(?:json)?\\s*([\\s\\S]*?)```")
+-
+ // SalvageResult is a recovered tool call from text.
+ type SalvageResult struct {
+ 	Call     provider.ToolCall
+@@ -20,26 +18,25 @@ type SalvageResult struct {
+ 	Step     string
+ }
+ 
+-// SalvageText finds and validates a tool call in free text.
++// SalvageText returns the first top-level JSON object in text that parses and
++// has every argument the spec requires.
+ func SalvageText(text string, toolName string, spec tools.Spec) (SalvageResult, error) {
+-	text = StripReasoning(text)
+-	raw := extractJSON(text)
+-	if raw == "" {
+-		return SalvageResult{}, errNoCall
+-	}
+-	raw = fixJSONSyntax(raw)
+-	var args map[string]interface{}
+-	if err := json.Unmarshal([]byte(raw), &args); err != nil {
+-		return SalvageResult{}, err
+-	}
+-	coerceTypes(args, spec.Parameters)
+-	out, err := json.Marshal(args)
++	var out json.RawMessage
++	err := firstObject(StripReasoning(text), func(raw string, args map[string]interface{}) error {
++		coerceTypes(args, spec.Parameters)
++		b, err := json.Marshal(args)
++		if err != nil {
++			return err
++		}
++		if err := schema.ValidateRequired(b, spec.Parameters); err != nil {
++			return err
++		}
++		out = b
++		return nil
++	})
+ 	if err != nil {
+ 		return SalvageResult{}, err
+ 	}
+-	if err := schema.ValidateRequired(out, spec.Parameters); err != nil {
+-		return SalvageResult{}, err
+-	}
+ 	return SalvageResult{
+ 		Call: provider.ToolCall{
+ 			ID:        "salvaged",
+@@ -51,67 +48,91 @@ func SalvageText(text string, toolName string, spec tools.Spec) (SalvageResult,
+ 	}, nil
+ }
+ 
+-// SalvageStep1 picks tool name from {"tool":"..."} JSON.
++// SalvageStep1 picks the tool name from the first {"tool":"..."} object that
++// names an allowed tool.
+ func SalvageStep1(text string, allowed map[string]tools.Spec) (string, json.RawMessage, error) {
+-	text = StripReasoning(text)
+-	raw := extractJSON(text)
+-	if raw == "" {
+-		return "", nil, errNoCall
+-	}
+-	raw = fixJSONSyntax(raw)
+-	var m map[string]interface{}
+-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+-		return "", nil, err
+-	}
+-	name, _ := m["tool"].(string)
+-	if name == "" {
+-		return "", nil, errNoCall
+-	}
+-	if _, ok := allowed[name]; !ok {
+-		return "", nil, errNoCall
+-	}
+-	return name, json.RawMessage(raw), nil
++	var name string
++	var out json.RawMessage
++	err := firstObject(StripReasoning(text), func(raw string, args map[string]interface{}) error {
++		tool, _ := args["tool"].(string)
++		if _, ok := allowed[tool]; !ok {
++			return errNoCall
++		}
++		name, out = tool, json.RawMessage(raw)
++		return nil
++	})
++	return name, out, err
+ }
+ 
+-func extractJSON(text string) string {
+-	if m := fenceRE.FindStringSubmatch(text); len(m) > 1 {
+-		return strings.TrimSpace(m[1])
+-	}
+-	text = strings.TrimSpace(text)
+-	if strings.HasPrefix(text, "{") {
+-		return text
+-	}
+-	i := strings.Index(text, "{")
+-	if i >= 0 {
+-		return balanceJSON(text[i:])
++// firstObject calls use with each top-level JSON object in text until use
++// accepts one. It returns the last error when none is accepted.
++func firstObject(text string, use func(raw string, args map[string]interface{}) error) error {
++	var last error = errNoCall
++	for {
++		start := strings.IndexByte(text, '{')
++		if start < 0 {
++			return last
++		}
++		text = text[start:]
++		raw, size := cutObject(text)
++		var args map[string]interface{}
++		if size == 0 || json.Unmarshal([]byte(raw), &args) != nil {
++			text = text[1:]
++			continue
++		}
++		err := use(raw, args)
++		if err == nil {
++			return nil
++		}
++		last = err
++		text = text[size:]
+ 	}
+-	return ""
+ }
+ 
+-func balanceJSON(s string) string {
++// cutObject returns the balanced object at the start of s without trailing
++// commas, and its length in s. The length is 0 when the object never closes.
++func cutObject(s string) (string, int) {
++	var out []byte
+ 	depth := 0
+-	for i, r := range s {
+-		switch r {
+-		case '{':
++	inString := false
++	for i := 0; i < len(s); i++ {
++		c := s[i]
++		if inString {
++			out = append(out, c)
++			switch c {
++			case '\\':
++				if i+1 < len(s) {
++					i++
++					out = append(out, s[i])
++				}
++			case '"':
++				inString = false
++			}
++			continue
++		}
++		switch c {
++		case '"':
++			inString = true
++		case '{', '[':
+ 			depth++
+-		case '}':
++		case '}', ']':
++			out = trimTrailingComma(out)
+ 			depth--
+-			if depth == 0 {
+-				return s[:i+1]
+-			}
++		}
++		out = append(out, c)
++		if depth == 0 {
++			return string(out), i + 1
+ 		}
+ 	}
+-	return s
++	return "", 0
+ }
+ 
+-func fixJSONSyntax(s string) string {
+-	s = strings.TrimSpace(s)
+-	s = strings.TrimSuffix(s, ",")
+-	re := regexp.MustCompile(`,\s*}`)
+-	s = re.ReplaceAllString(s, "}")
+-	re2 := regexp.MustCompile(`,\s*]`)
+-	s = re2.ReplaceAllString(s, "]")
+-	return s
++func trimTrailingComma(b []byte) []byte {
++	trimmed := bytes.TrimRight(b, " \t\r\n")
++	if bytes.HasSuffix(trimmed, []byte(",")) {
++		return trimmed[:len(trimmed)-1]
++	}
++	return b
+ }
+ 
+ func coerceTypes(args map[string]interface{}, params json.RawMessage) {

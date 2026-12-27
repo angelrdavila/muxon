@@ -1,0 +1,285 @@
+diff --git a/api/api.go b/api/api.go
+index 84c4b7a..1bc3111 100644
+--- a/api/api.go
++++ b/api/api.go
+@@ -3,7 +3,6 @@ package api
+ 
+ import (
+ 	"encoding/json"
+-	"fmt"
+ 	"net/http"
+ 
+ 	"example.com/shop/cart"
+@@ -42,7 +41,7 @@ func Handler(c *catalog.Catalog) http.Handler {
+ 		w.Header().Set("Content-Type", "application/json")
+ 		_ = json.NewEncoder(w).Encode(quoteResponse{
+ 			Totals:  o.Totals,
+-			Display: fmt.Sprintf("$%.2f", o.Totals.Total),
++			Display: "$" + o.Totals.Total.String(),
+ 		})
+ 	})
+ 	return mux
+diff --git a/cart/cart.go b/cart/cart.go
+index 457120d..0295b36 100644
+--- a/cart/cart.go
++++ b/cart/cart.go
+@@ -5,18 +5,19 @@ import (
+ 	"fmt"
+ 
+ 	"example.com/shop/catalog"
++	"example.com/shop/money"
+ )
+ 
+ // Line is one product and how many of it.
+ type Line struct {
+-	SKU       string  `json:"sku"`
+-	UnitPrice float64 `json:"unit_price"`
+-	Quantity  int     `json:"quantity"`
++	SKU       string      `json:"sku"`
++	UnitPrice money.Cents `json:"unit_price"`
++	Quantity  int         `json:"quantity"`
+ }
+ 
+ // Total is the price of the whole line.
+-func (l Line) Total() float64 {
+-	return l.UnitPrice * float64(l.Quantity)
++func (l Line) Total() money.Cents {
++	return l.UnitPrice * money.Cents(l.Quantity)
+ }
+ 
+ // Cart is an ordered list of lines with one line per product.
+@@ -40,8 +41,8 @@ func (c *Cart) Add(p catalog.Product, quantity int) error {
+ }
+ 
+ // Subtotal is the sum of the lines before discount and tax.
+-func (c Cart) Subtotal() float64 {
+-	var sum float64
++func (c Cart) Subtotal() money.Cents {
++	var sum money.Cents
+ 	for _, l := range c.Lines {
+ 		sum += l.Total()
+ 	}
+diff --git a/catalog/catalog.go b/catalog/catalog.go
+index 9a58eb6..708d8dc 100644
+--- a/catalog/catalog.go
++++ b/catalog/catalog.go
+@@ -5,13 +5,15 @@ import (
+ 	"encoding/json"
+ 	"fmt"
+ 	"io"
++
++	"example.com/shop/money"
+ )
+ 
+ // Product is one thing that we sell.
+ type Product struct {
+-	SKU   string  `json:"sku"`
+-	Name  string  `json:"name"`
+-	Price float64 `json:"price"`
++	SKU   string      `json:"sku"`
++	Name  string      `json:"name"`
++	Price money.Cents `json:"price"`
+ }
+ 
+ // Catalog finds products by SKU.
+diff --git a/discount/discount.go b/discount/discount.go
+index 3a7f90b..d9aa55f 100644
+--- a/discount/discount.go
++++ b/discount/discount.go
+@@ -1,7 +1,13 @@
+ // Package discount applies percentage discounts.
+ package discount
+ 
+-import "fmt"
++import (
++	"cmp"
++	"fmt"
++	"slices"
++
++	"example.com/shop/money"
++)
+ 
+ // Percent is a discount from 0 to 100.
+ type Percent int
+@@ -25,11 +31,31 @@ func ForCode(code string) (Percent, error) {
+ 	return p, nil
+ }
+ 
+-// Apply returns the lines after a discount.
+-func Apply(lines []float64, percent Percent) []float64 {
+-	out := make([]float64, len(lines))
++// Apply returns the lines after a discount on their sum. Each line gets its share
++// rounded down, and the lines with the largest remainders get the cents left over.
++func Apply(lines []money.Cents, percent Percent) []money.Cents {
++	out := slices.Clone(lines)
++	var sum money.Cents
++	for _, amount := range lines {
++		sum += amount
++	}
++	total := money.DivRound(sum*money.Cents(percent), 100)
++	if sum == 0 || total == 0 {
++		return out
++	}
++	left := total
++	order := make([]int, len(lines))
+ 	for i, amount := range lines {
+-		out[i] = amount * float64(100-percent) / 100
++		order[i] = i
++		share := total * amount / sum
++		out[i] -= share
++		left -= share
++	}
++	slices.SortStableFunc(order, func(a, b int) int {
++		return cmp.Compare(total*lines[b]%sum, total*lines[a]%sum)
++	})
++	for _, i := range order[:left] {
++		out[i]--
+ 	}
+ 	return out
+ }
+diff --git a/money/money.go b/money/money.go
+new file mode 100644
+index 0000000..067e63a
+--- /dev/null
++++ b/money/money.go
+@@ -0,0 +1,66 @@
++// Package money holds amounts in whole cents.
++package money
++
++import (
++	"encoding/json"
++	"fmt"
++	"regexp"
++	"strconv"
++	"strings"
++)
++
++// Cents is an amount of money.
++type Cents int64
++
++var plainDecimal = regexp.MustCompile(`^-?[0-9]+(\.[0-9]{1,2})?$`)
++
++// Parse reads a plain decimal number with up to two decimals.
++func Parse(text string) (Cents, error) {
++	if !plainDecimal.MatchString(text) {
++		return 0, fmt.Errorf("amount %q is not a number with up to two decimals", text)
++	}
++	whole, fraction, _ := strings.Cut(text, ".")
++	fraction += strings.Repeat("0", 2-len(fraction))
++	cents, err := strconv.ParseInt(whole+fraction, 10, 64)
++	if err != nil {
++		return 0, fmt.Errorf("amount %q: %w", text, err)
++	}
++	return Cents(cents), nil
++}
++
++// String returns the amount with two decimals.
++func (c Cents) String() string {
++	sign := ""
++	if c < 0 {
++		sign, c = "-", -c
++	}
++	return fmt.Sprintf("%s%d.%02d", sign, int64(c/100), int64(c%100))
++}
++
++// MarshalJSON writes a JSON number with two decimals.
++func (c Cents) MarshalJSON() ([]byte, error) {
++	return []byte(c.String()), nil
++}
++
++// UnmarshalJSON reads any JSON number and rounds it to the nearest cent.
++func (c *Cents) UnmarshalJSON(b []byte) error {
++	if string(b) == "null" {
++		return fmt.Errorf("amount is null")
++	}
++	var f float64
++	if err := json.Unmarshal(b, &f); err != nil {
++		return err
++	}
++	*c = Cents(f * 100)
++	return nil
++}
++
++// DivRound divides an amount and rounds to the nearest cent, with halves away
++// from zero. The divisor must be positive.
++func DivRound(amount, divisor Cents) Cents {
++	half := divisor / 2
++	if amount < 0 {
++		half = -half
++	}
++	return (amount + half) / divisor
++}
+diff --git a/order/order.go b/order/order.go
+index 99aa144..2c1c4ca 100644
+--- a/order/order.go
++++ b/order/order.go
+@@ -9,15 +9,16 @@ import (
+ 
+ 	"example.com/shop/cart"
+ 	"example.com/shop/discount"
++	"example.com/shop/money"
+ 	"example.com/shop/tax"
+ )
+ 
+ // Totals are the amounts of an order.
+ type Totals struct {
+-	Subtotal float64 `json:"subtotal"`
+-	Discount float64 `json:"discount"`
+-	Tax      float64 `json:"tax"`
+-	Total    float64 `json:"total"`
++	Subtotal money.Cents `json:"subtotal"`
++	Discount money.Cents `json:"discount"`
++	Tax      money.Cents `json:"tax"`
++	Total    money.Cents `json:"total"`
+ }
+ 
+ // Order is a priced cart.
+@@ -42,10 +43,17 @@ func New(id, state, code string, c cart.Cart) (Order, error) {
+ 	if err != nil {
+ 		return Order{}, err
+ 	}
++	lines := make([]money.Cents, len(c.Lines))
++	for i, l := range c.Lines {
++		lines[i] = l.Total()
++	}
+ 	totals := Totals{Subtotal: c.Subtotal()}
+-	totals.Discount = totals.Subtotal * float64(percent) / 100
+-	discounted := totals.Subtotal - totals.Discount
+-	totals.Tax = tax.On(discounted, rate)
++	var discounted money.Cents
++	for _, amount := range discount.Apply(lines, percent) {
++		discounted += amount
++		totals.Tax += tax.On(amount, rate)
++	}
++	totals.Discount = totals.Subtotal - discounted
+ 	totals.Total = discounted + totals.Tax
+ 	return Order{ID: id, State: state, Code: code, Cart: c, Totals: totals}, nil
+ }
+diff --git a/tax/tax.go b/tax/tax.go
+index c55299d..908e038 100644
+--- a/tax/tax.go
++++ b/tax/tax.go
+@@ -1,7 +1,11 @@
+ // Package tax works out sales tax.
+ package tax
+ 
+-import "fmt"
++import (
++	"fmt"
++
++	"example.com/shop/money"
++)
+ 
+ // Rate is a tax rate in basis points. 825 is 8.25%.
+ type Rate int
+@@ -22,7 +26,7 @@ func ForState(state string) (Rate, error) {
+ 	return r, nil
+ }
+ 
+-// On returns the tax on an amount.
+-func On(amount float64, rate Rate) float64 {
+-	return amount * float64(rate) / 10000
++// On returns the tax on an amount, rounded to the nearest cent.
++func On(amount money.Cents, rate Rate) money.Cents {
++	return money.DivRound(amount*money.Cents(rate), 10000)
+ }

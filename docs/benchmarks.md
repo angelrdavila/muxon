@@ -145,7 +145,7 @@ Legacy rows in `.muxon/eval/results.jsonl` use fields including:
 | `salvaged_tool_calls`, `loops_detected` | Whether the model only worked because the harness caught its slips |
 | `timeout_hit` | A timeout is a failure |
 
-The basket from the landscape note is the right first set, held fixed: a failing unit test, a small feature with existing tests, a two-file lint fix, a dependency bump, a rename. Five tasks, several trials. This proves the loop. It is not a public leaderboard score.
+The basket is the set of tasks in [`evals/tasks`](../evals/README.md#tasks), held fixed: bugs from muxon itself, plus a root-cause hunt, a spec to implement, a refactor, a concurrency change and a feature in a long file. Run several trials. It is not a public leaderboard score.
 
 Report, from those rows:
 
@@ -165,9 +165,11 @@ Run the basket across the model matrix in [observability](./harness-architecture
 The task file is JSON. `check.files` is copied into the workspace only after the agent exits, and `check.cmd` is the grader. `verify_cmd` is still the command the agent is allowed to see.
 
 ```json
-{"id":"fix-test-001","prompt":"fix the failing test","fixture":"go-failing-test",
- "check":{"cmd":["go","test","."],"files":"checks/fix-test-001"},
- "timeout_s":600,"tags":["go","fix"]}
+{"id":"muxon-session-gc-001","prompt":"`muxon gc` deletes the undo history of ...","fixture":"muxon-session-gc",
+ "verify_cmd":["go","test","-count=1","./..."],
+ "check":{"cmd":["go","test","-count=1","./..."],"files":"checks/muxon-session-gc-001"},
+ "solution":"../solutions/muxon-session-gc-001.patch",
+ "timeout_s":1200,"tags":["go","bug"]}
 ```
 
 Commands:

@@ -1,0 +1,10 @@
+source,event_id,customer,invoice,kind,amount,at
+stripe,1001,c-7,INV-20,charge,900.00,2026-02-28T21:15:00Z
+stripe,1002,c-7,INV-21,charge,480.00,2026-02-28T22:30:00Z
+stripe,1003,c-9,INV-22,charge,75.00,2026-03-02T08:00:00Z
+stripe,1004,c-7,INV-23,charge,1250.00,2026-03-05T09:30:00Z
+stripe,1005,c-7,INV-23,refund,50.00,2026-03-09T11:00:00Z
+stripe,1006,c-7,INV-23,refund,50.00,2026-03-09T11:20:00Z
+stripe,1007,c-7,INV-24,charge,310.40,2026-03-18T16:45:00Z
+stripe,1008,c-7,INV-25,charge,99.99,2026-03-31T22:05:00Z
+stripe,1009,c-9,INV-26,refund,5.00,2026-04-01T00:30:00Z

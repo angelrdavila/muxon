@@ -1,0 +1,23 @@
+{
+  "id": "muxon-patch-indent-001",
+  "prompt": "A bug report for the patch tool: when a search block doesn't match exactly but matches apart from its indentation, the edit is applied, but every other line in the file loses its indentation too. The new lines also end up with the model's indentation instead of the file's.\n\nFix the whitespace step of ApplySearchReplace in internal/tools/patch so that it does what docs/patch.md describes. The exact, fuzzy and reject steps must keep working as they do now.",
+  "fixture": "muxon-patch-indent",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/muxon-patch-indent-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "bug", "muxon"],
+  "repository": "muxon",
+  "cluster": "tools-patch",
+  "stratum": "bug-fix",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/muxon-patch-indent-001.patch"
+}

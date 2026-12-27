@@ -11,6 +11,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
+	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
 
 func isolate(t *testing.T) {
@@ -75,10 +76,21 @@ func TestEvalsRunScoresScriptedModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("MUXON_SCRIPTED_PROVIDER_FILE", scriptPath)
+	task, err := json.Marshal(eval.Task{
+		ID: "sum-001", Prompt: "fix the failing test", Directory: testutil.CopyFixture(t, "go-failing-test"),
+		Check: eval.Check{Cmd: []string{"go", "test", "."}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskPath := filepath.Join(t.TempDir(), "sum.json")
+	if err := os.WriteFile(taskPath, task, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	outDir := t.TempDir()
 	out, err := execute(
 		"evals", "run", "--provider", "anthropic", "--model", "claude-haiku-5-5",
-		"--tasks", filepath.Join("..", "..", "..", "evals", "tasks", "fix-test.json"),
+		"--tasks", taskPath,
 		"--budget-usd", "0", "--out", outDir,
 	)
 	if err != nil {

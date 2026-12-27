@@ -52,7 +52,7 @@ The model edits and runs code on this machine without a sandbox. Use a machine
 you can afford to lose, such as a disposable VM.`,
 		Example: `  muxdev evals run --provider anthropic --model claude-haiku-5-5
   muxdev evals run --provider deepinfra --model qwen3-32b --trials 3
-  muxdev evals run --provider opencode --model opencode-go-kimi --tasks 'evals/tasks/fix-*.json'`,
+  muxdev evals run --provider opencode --model opencode-go-kimi --tasks 'evals/tasks/muxon-*.json'`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runEvals(cmd, opt)

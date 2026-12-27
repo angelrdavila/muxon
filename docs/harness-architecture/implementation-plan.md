@@ -686,7 +686,7 @@ Files: `cmd/muxon/trust.go` (complete)
 
 Depends on: 7.1  
 Read: [benchmarks](../benchmarks.md), [observability § Eval](./observability.md#eval-integration)  
-Files: `internal/eval/task.go`, `cmd/muxon/eval.go`, `evals/tasks/fix-test.json`  
+Files: `internal/eval/task.go`, `cmd/muxon/eval.go`, `evals/tasks/*.json`  
 Done when: **Milestone A** documented in repo README.
 
 ---

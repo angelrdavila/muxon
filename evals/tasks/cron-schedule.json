@@ -1,0 +1,23 @@
+{
+  "id": "cron-schedule-001",
+  "prompt": "The cron package only understands `*` and single numbers, and Next ignores dates. Finish it so that Parse and Next do everything in docs/cron.md. Keep the exported API as it is, and don't add dependencies. The jobs package uses it and must work with the new schedules.",
+  "fixture": "cron-schedule",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/cron-schedule-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "feature", "spec", "time"],
+  "repository": "synthetic/scheduler",
+  "cluster": "scheduler",
+  "stratum": "spec-implementation",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/cron-schedule-001.patch"
+}

@@ -111,7 +111,7 @@ go build -o muxon ./harness/cmd/muxon
 
 `muxdev` is a separate CLI for work on this repo, starting with evals against a chosen provider and model. `go run ./harness/cmd/muxdev` opens a menu. See [evals/README.md](evals/README.md#pick-a-provider-and-model).
 
-Eval task ids: `fix-test-001`, `feature-add-001`, `lint-two-file-001`, `dep-bump-001`, `rename-001`.
+The eval tasks are listed in [evals/README.md](evals/README.md#tasks).
 
 Global flags: `-C` / `--directory`, `--json`, `-q` / `--quiet`, `-v` / `--verbose`.
 

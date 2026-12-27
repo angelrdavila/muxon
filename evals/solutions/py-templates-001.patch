@@ -1,0 +1,178 @@
+diff --git a/minitpl.py b/minitpl.py
+index 0b640b1..3de8267 100644
+--- a/minitpl.py
++++ b/minitpl.py
+@@ -2,8 +2,8 @@
+ 
+ import re
+ 
+-_TAG = re.compile(r"\{\{(.*?)\}\}|\{%(.*?)%\}|\{#(.*?)#\}", re.S)
+-_ENDRAW = re.compile(r"\{%\s*endraw\s*%\}")
++_TAG = re.compile(r"\{\{(-?)(.*?)(-?)\}\}|\{%(-?)(.*?)(-?)%\}|\{#(-?)(.*?)(-?)#\}", re.S)
++_ENDRAW = re.compile(r"\{%(-?)\s*endraw\s*(-?)%\}")
+ _TOKEN = re.compile(
+     r"""\s*(?:
+         (?P<number>\d+(?:\.\d+)?)
+@@ -332,19 +332,59 @@ class If:
+         render_all(self.otherwise, ctx, out)
+ 
+ 
++class Loop:
++    """What a template sees as loop."""
++
++    def __init__(self, length, parent):
++        self.length = length
++        self.parent = parent
++        self.index0 = 0
++
++    @property
++    def index(self):
++        return self.index0 + 1
++
++    @property
++    def first(self):
++        return self.index0 == 0
++
++    @property
++    def last(self):
++        return self.index == self.length
++
++
+ class For:
+-    def __init__(self, name, iterable, body, line):
+-        self.name = name
++    def __init__(self, names, iterable, body, otherwise, line):
++        self.names = names
+         self.iterable = iterable
+         self.body = body
++        self.otherwise = otherwise
+         self.line = line
+ 
+     def render(self, ctx, out):
+         with ctx.errors(self.line):
+-            items = iter(self.iterable.eval(ctx) or ())
+-        for item in items:
+-            ctx.set(self.name, item)
++            items = list(self.iterable.eval(ctx) or ())
++        if not items:
++            render_all(self.otherwise, ctx, out)
++            return
++        loop = Loop(len(items), ctx.loop)
++        ctx.loop = loop
++        for loop.index0, item in enumerate(items):
++            with ctx.errors(self.line):
++                scope = self.bind(item)
++            scope["loop"] = loop
++            ctx.scopes.append(scope)
+             render_all(self.body, ctx, out)
++            ctx.scopes.pop()
++        ctx.loop = loop.parent
++
++    def bind(self, item):
++        if len(self.names) == 1:
++            return {self.names[0]: item}
++        values = list(item)
++        if len(values) != len(self.names):
++            raise ValueError(f"expected {len(self.names)} values to unpack, found {len(values)}")
++        return dict(zip(self.names, values))
+ 
+ 
+ class Set:
+@@ -396,25 +436,38 @@ class Lexer:
+ 
+     def tokens(self):
+         pos = 0
++        trim = False
+         while True:
+             match = _TAG.search(self.source, pos)
+             if match is None:
+-                yield "text", self.source[pos:], self.line_at(pos)
++                yield "text", self.text(pos, len(self.source), trim, False), self.line_at(pos)
+                 return
+             line = self.line_at(match.start())
+-            yield "text", self.source[pos:match.start()], self.line_at(pos)
++            group = 1 if match.group(2) is not None else 4 if match.group(5) is not None else 7
++            before, value, after = match.group(group, group + 1, group + 2)
++            value = value.strip()
++            yield "text", self.text(pos, match.start(), trim, before), self.line_at(pos)
+             pos = match.end()
+-            output, block, _ = match.groups()
+-            if output is not None:
+-                yield "output", output.strip(), line
+-            elif block is not None and block.strip() == "raw":
++            trim = after
++            if group == 1:
++                yield "output", value, line
++            elif group == 4 and value == "raw":
+                 end = _ENDRAW.search(self.source, pos)
+                 if end is None:
+                     raise TemplateError("raw is never closed", self.name, line)
+-                yield "text", self.source[pos:end.start()], line
++                yield "text", self.text(pos, end.start(), trim, end.group(1)), line
+                 pos = end.end()
+-            elif block is not None:
+-                yield "block", block.strip(), line
++                trim = end.group(2)
++            elif group == 4:
++                yield "block", value, line
++
++    def text(self, start, end, trim_start, trim_end):
++        text = self.source[start:end]
++        if trim_start:
++            text = text.lstrip()
++        if trim_end:
++            text = text.rstrip()
++        return text
+ 
+     def line_at(self, pos):
+         return self.source.count("\n", 0, pos) + 1
+@@ -481,15 +534,18 @@ class Parser:
+             return If(branches, otherwise)
+ 
+     def parse_for_block(self, rest, line):
+-        name, found, iterable = rest.partition(" in ")
+-        name = name.strip()
+-        if not found or not _NAME.match(name) or name in _KEYWORDS:
++        names, found, iterable = rest.partition(" in ")
++        names = [name.strip() for name in names.split(",")]
++        if not found or not all(_NAME.match(name) and name not in _KEYWORDS for name in names):
+             raise TemplateError("expected: for name in expression", self.name, line)
+         iterable = self.expression(iterable, line)
+-        body, end, _ = self.parse_until(("endfor",))
++        body, end, _ = self.parse_until(("else", "endfor"))
++        otherwise = []
++        if end is not None and end[0] == "else":
++            otherwise, end, _ = self.parse_until(("endfor",))
+         if end is None:
+             raise TemplateError("for is never closed", self.name, line)
+-        return For(name, iterable, body, line)
++        return For(names, iterable, body, otherwise, line)
+ 
+     def parse_set_block(self, rest, line):
+         name, found, expression = rest.partition("=")
+@@ -527,15 +583,21 @@ class Context:
+     def __init__(self, env, name, values):
+         self.env = env
+         self.stack = [name]
+-        self.values = dict(values)
++        self.scopes = [dict(values)]
++        self.loop = None
+ 
+     def get(self, name):
+-        if name in self.values:
+-            return self.values[name]
++        for scope in reversed(self.scopes):
++            if name in scope:
++                return scope[name]
+         return Undefined(name)
+ 
+     def set(self, name, value):
+-        self.values[name] = value
++        for scope in reversed(self.scopes[1:]):
++            if name in scope:
++                scope[name] = value
++                return
++        self.scopes[0][name] = value
+ 
+     def errors(self, line):
+         return _Errors(self.stack[-1], line)

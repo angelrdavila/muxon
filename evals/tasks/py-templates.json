@@ -1,0 +1,23 @@
+{
+  "id": "py-templates-001",
+  "prompt": "minitpl.py is a small template engine. Its loops and whitespace handling are behind its documentation. Add what docs/templates.md describes and the engine doesn't support yet: the `loop` object, unpacking, `else` on loops, loop scoping, and `-` whitespace control. Templates that work today must render the same. Use only the standard library.",
+  "fixture": "py-templates",
+  "verify_cmd": ["python", "-m", "unittest"],
+  "check": {
+    "cmd": ["python", "-m", "unittest"],
+    "files": "checks/py-templates-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["python", "feature", "parser"],
+  "repository": "synthetic/minitpl",
+  "cluster": "minitpl",
+  "stratum": "long-file",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/py-templates-001.patch"
+}
