@@ -6,8 +6,8 @@ Security wraps **tool runtime**, **subprocess** execution, and **repo-supplied c
 
 | Layer | Policy |
 |-------|--------|
-| **Our API** | Optional; no prompt/completion persistence; billing metadata only. The upstream host's terms cover its side ([approach](../api/approach.md#zero-data-retention)). **BYOK direct mode unchanged.** |
-| **Credentials** | **BYOK** — keys never sent to muxon servers unless user opts into hosted proxy. Never passed to subprocesses. |
+| **muxon-server** | Optional, and run by the company in its own network. No prompt/completion persistence; usage, audit, and test records stay with the company ([details](../api/approach.md#what-is-stored-and-where)). **BYOK direct mode unchanged.** |
+| **Credentials** | **BYOK** — keys are never sent to us. With muxon-server, the company's server holds the model key. Never passed to subprocesses. |
 | **Recommended defaults** | OSS models on DeepInfra when user configures `DEEPINFRA_API_KEY`; strict mode blocks unwanted third-party model routes |
 | **Local traces** | User-owned disk; optional body-free mode |
 
@@ -129,6 +129,8 @@ DvalinCode-style:
 - Enforced by the sandbox layer above.
 
 ## Audit trail (team policy)
+
+This is the local log on one machine. The company-wide audit log is part of [muxon-server](../api/README.md).
 
 - Hash-chained log of tool calls and approvals for compliance export.
 - Off for solo use; on when a team policy requires it.

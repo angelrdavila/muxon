@@ -50,7 +50,7 @@ muxon resume [session-id]      # interactive; latest in cwd if id omitted
 muxon doctor                   # keys, providers, rg, optional LSP, tool-parser hints
 muxon cost [--last]            # session totals from trace
 
-muxon auth login [provider]    # keychain / catalog; optional muxon API key
+muxon auth login [provider]    # keychain / catalog; optional company muxon-server
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
 
 muxon trust list|add|rm        # ~/.muxon/trust.json

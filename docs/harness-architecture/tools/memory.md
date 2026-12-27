@@ -1,6 +1,6 @@
 # memory
 
-Read and write notes that survive the session. Memory is on the user’s machine. Our API does not store it.
+Read and write notes that survive the session. Memory is on the user’s machine. No server stores it.
 
 | | |
 |--|--|

@@ -4,7 +4,7 @@
 
 # muxon
 
-Monorepo for **muxon**: an open-source, CLI-first coding agent harness that runs any model from any provider (open or frontier, hosted or local) from one place, optimized for the weakest model so it holds up on all of them (verify-gated `finish`, local JSONL traces). Product overview: [docs/product.md](docs/product.md).
+Monorepo for **muxon**: a free, CLI-first coding agent harness that runs any model from any provider (open or frontier, hosted or local) from one place, optimized for the weakest model so it holds up on all of them (verify-gated `finish`, local JSONL traces). Product overview: [docs/product.md](docs/product.md).
 
 | Path | What it is |
 |------|------------|
@@ -191,7 +191,7 @@ GitHub Actions runs test, vet, lint, and build on **linux** and **macOS** for ch
 | Architecture index | [docs/harness-architecture/README.md](docs/harness-architecture/README.md) |
 | Implementation plan & milestones | [docs/harness-architecture/implementation-plan.md](docs/harness-architecture/implementation-plan.md) |
 | CLI & TUI (target) | [docs/harness-architecture/cli.md](docs/harness-architecture/cli.md) |
-| Hosted API (closed source, separate private repo) | [docs/api/README.md](docs/api/README.md) |
+| muxon-server (paid, installed in a company's own network, separate private repo) | [docs/api/README.md](docs/api/README.md) |
 
 ---
 

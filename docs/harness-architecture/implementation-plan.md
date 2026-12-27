@@ -1,6 +1,6 @@
 # Harness implementation plan
 
-**Scope:** Open-source `muxon` CLI and libraries only. The closed [API](../api/README.md) lives in a separate private repo and is not part of this plan.
+**Scope:** The free `muxon` CLI and libraries only. The paid [muxon-server](../api/README.md) lives in a separate private repo and is not part of this plan.
 
 **Code root:** Step **Files** paths are relative to the `harness/` module (`harness/cmd/muxon/...`, `harness/internal/...`).
 
@@ -91,7 +91,7 @@ Stop and read traces if **M1** fails badly before building Parts 5–10.
 
 ## Out of scope (v1)
 
-Hosted API (optional provider only) · full `serve` · MCP/browser/subagent/process/shell tools · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
+muxon-server (optional provider only) · full `serve` · MCP/browser/subagent/process/shell tools · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
 
 ---
 

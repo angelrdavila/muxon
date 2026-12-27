@@ -7,15 +7,15 @@
 **Start here for system design:** [harness-architecture/README.md](./harness-architecture/README.md)  
 **CLI (commands & TUI):** [harness-architecture/cli.md](./harness-architecture/cli.md)  
 **Implementation plan:** [harness-architecture/implementation-plan.md](./harness-architecture/implementation-plan.md)  
-**Stack:** [harness-architecture/tech-stack.md](./harness-architecture/tech-stack.md) (Go, open source)
+**Stack:** [harness-architecture/tech-stack.md](./harness-architecture/tech-stack.md) (Go)
 
-## Hosted API (closed source)
+## muxon-server (paid, closed source)
 
-**Server:** optional closed-source Go service. The harness works without it.
+**Server for companies:** [api/README.md](./api/README.md) — optional server that a company installs in its own network, between muxon and its own model. It lives in a separate private repo; only the contract is documented here.
 
 ## Research
 
-Foundational research for a **frugal, model-agnostic engineering harness** (CLI-first) with optional **DeepInfra** (or multi-provider) inference and **zero data retention** positioning.
+Foundational research for a **frugal, model-agnostic engineering harness** (CLI-first) with **DeepInfra** (or multi-provider) inference on the user's own key. It predates the current [product direction](./product.md).
 
 | Document | Description |
 |----------|-------------|

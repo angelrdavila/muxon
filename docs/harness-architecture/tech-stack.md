@@ -1,6 +1,6 @@
 # Tech stack
 
-**Decision:** The muxon **core** is implemented in **Go** as a single CLI binary (`muxon`). Our hosted API lives in a separate private repo; BYOK direct mode does not depend on it.
+**Decision:** The muxon **core** is implemented in **Go** as a single CLI binary (`muxon`). The paid muxon-server lives in a separate private repo; BYOK direct mode does not depend on it.
 
 **Go version:** **1.24+** (pin current stable in `go.mod` at implementation time).
 
@@ -130,15 +130,15 @@ Three adapters behind one interface ([providers.md](./providers.md#adapters)): `
 
 ---
 
-## Closed API (separate repo)
+## muxon-server (separate repo)
 
-Not part of the open-source harness module. Spec: [../api/README.md](../api/README.md).
+Not part of the harness module. Spec: [../api/README.md](../api/README.md).
 
 | Layer | Choice |
 |-------|--------|
-| Service | Go, private repo |
-| Role | Optional OpenAI-compatible server |
-| Harness | Public CLI; BYOK still talks to providers directly |
+| Service | Go, private repo, shipped as a Docker image |
+| Role | OpenAI-compatible proxy that a company runs in front of its own model |
+| Harness | Free CLI; BYOK still talks to providers directly |
 
 ---
 

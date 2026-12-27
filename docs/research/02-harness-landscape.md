@@ -309,7 +309,7 @@ Many harnesses in the awesome list implement a **single loop**: append full tool
 | **Agent AFK** | Unattended runs, trace receipts, model routing |
 | **Smelt / agentty** | Rust TUIs, permission systems, static binaries |
 
-**Borrow:** Compaction tiers + **audit trail** for team tier.
+**Borrow:** Compaction tiers + **audit trail** for teams.
 
 ---
 
@@ -407,11 +407,11 @@ muxon CLI
 ├── providers: deepinfra (default) | openrouter | ollama | catalog.json
 ├── tools: grep | read | patch | shell (gated) | test
 ├── context: repo map + retrieval (no full tree)
-├── session: local JSONL trace only (ZDR server mode = no upload)
+├── session: local JSONL trace only (ZDR = no upload)
 └── routing: router model (8B) → worker (Qwen-Coder) → escalator (DS V3.2)
 ```
 
-**Non-goals for v0:** Desktop app, MCP marketplace, multi-agent kanban, hosted proxy.
+**Non-goals for v0:** Desktop app, MCP marketplace, multi-agent kanban, hosted proxy (the paid product is now [muxon-server](../api/README.md), which companies install themselves).
 
 ---
 
