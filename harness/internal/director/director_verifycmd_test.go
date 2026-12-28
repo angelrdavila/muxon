@@ -104,3 +104,59 @@ func TestVerifyCommandDetectedAfterChange(t *testing.T) {
 		t.Fatalf("Run() = %+v, want done verified", out)
 	}
 }
+
+func writeCall(t *testing.T, id, path, content string) provider.Response {
+	t.Helper()
+	args, err := json.Marshal(map[string]string{"path": path, "content": content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return provider.Response{ToolCalls: []provider.ToolCall{{ID: id, Name: "write", Arguments: args}}, FinishReason: "tool_calls"}
+}
+
+func TestClosingMessageAfterChangeIsVerified(t *testing.T) {
+	mod := writeCall(t, "1", "go.mod", "module example.com/m\n\ngo 1.21\n")
+	broken := writeCall(t, "2", "main_test.go", "package main\n\nfunc broken( {}\n")
+	fixed := writeCall(t, "3", "main_test.go", "package main\n")
+	done := provider.Response{Text: "All done."}
+	tests := []struct {
+		name       string
+		script     []provider.Response
+		wantState  string
+		wantReason string
+	}{
+		{name: "passes", script: []provider.Response{mod, fixed, done}, wantState: StateDone, wantReason: "verified"},
+		{name: "fails then fixed", script: []provider.Response{mod, broken, done, fixed, done}, wantState: StateDone, wantReason: "verified"},
+		{name: "fails and model gives up", script: []provider.Response{mod, broken, done, {Text: "I can't fix it."}}, wantState: StateFailed, wantReason: "verify_failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := runEmptyWorkspace(t, true, tt.script, func(context.Context, string, []string) (string, error) {
+				t.Error("asked for a command although go.mod was created")
+				return skipVerifyChoice, nil
+			})
+			if out.State != tt.wantState || out.Reason != tt.wantReason {
+				t.Fatalf("Run() = %+v, want %s %s", out, tt.wantState, tt.wantReason)
+			}
+		})
+	}
+}
+
+func TestLastRoundIsStillVerified(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Run(context.Background(), Config{
+		Goal: "add a file", Workspace: t.TempDir(), Trusted: true, Interactive: true, RegisterAllTools: true,
+		MuxonVersion: "t", Provider: scripted.New([]provider.Response{writeCall(t, "1", "notes.txt", "hello\n"), {Text: "Added."}}),
+		Manifest: manifest, TracePath: filepath.Join(t.TempDir(), "t.jsonl"), MaxRounds: 2, VerifyArgv: []string{"go", "version"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.State != StateDone || out.Reason != "verified" {
+		t.Fatalf("Run() = %+v, want done verified", out)
+	}
+}

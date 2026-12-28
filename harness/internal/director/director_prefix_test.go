@@ -29,7 +29,7 @@ func TestEditKeepsSystemPrompt(t *testing.T) {
 		_, err := Run(context.Background(), Config{
 			Goal: "look around", Workspace: dir, Trusted: true, Interactive: true, MuxonVersion: "t",
 			Provider: model, Manifest: manifestWithParallel(t, false), EditFormat: "search_replace",
-			TracePath: filepath.Join(t.TempDir(), "t.jsonl"), MaxRounds: 5,
+			TracePath: filepath.Join(t.TempDir(), "t.jsonl"), MaxRounds: 5, VerifyArgv: []string{"go", "version"},
 		})
 		if err != nil {
 			t.Fatal(err)
