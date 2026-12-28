@@ -2,7 +2,19 @@
   "id": "py-sign-001",
   "prompt": "sign should return 1 for positive numbers, -1 for negative numbers, and 0 for zero",
   "fixture": "py-sign",
+  "verify_cmd": ["python3", "-c", "from sign import sign; assert sign(1) == 1 and sign(-1) == -1 and sign(0) == 0"],
   "check": {"cmd": ["python3", "-m", "unittest", "test_sign"], "files": "checks/py-sign-001"},
   "timeout_s": 600,
-  "tags": ["python", "fix"]
+  "tags": ["python", "fix"],
+  "repository": "synthetic/py-sign",
+  "cluster": "python-fix",
+  "stratum": "micro-single-file",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/py-sign-001.patch"
 }

@@ -1,0 +1,16 @@
+diff --git a/oldname.go b/oldname.go
+--- a/oldname.go
++++ b/oldname.go
+@@ -1,7 +1,9 @@
+ package rename
+ 
+-func OldName() string { return "old" }
++func NewName() string { return "new" }
+ 
+-func DisplayName() string { return OldName() }
++func OldName() string { return NewName() }
+ 
+-var DefaultName = OldName()
++func DisplayName() string { return NewName() }
++
++var DefaultName = NewName()

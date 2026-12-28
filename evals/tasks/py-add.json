@@ -2,7 +2,19 @@
   "id": "py-add-001",
   "prompt": "make add return the sum of its arguments",
   "fixture": "py-add",
+  "verify_cmd": ["python3", "-c", "from add import add; assert add(2, 3) == 5"],
   "check": {"cmd": ["python3", "-m", "unittest", "test_add"], "files": "checks/py-add-001"},
   "timeout_s": 600,
-  "tags": ["python", "fix"]
+  "tags": ["python", "fix"],
+  "repository": "synthetic/py-add",
+  "cluster": "python-fix",
+  "stratum": "micro-single-file",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/py-add-001.patch"
 }

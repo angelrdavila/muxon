@@ -3,6 +3,7 @@ package toolcall
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -10,9 +11,11 @@ import (
 
 // TwoStepInput drives a name-then-args tool turn.
 type TwoStepInput struct {
-	Protocol string
-	Phase    string
-	Specs    []tools.Spec
+	Protocol         string
+	Phase            string
+	Specs            []tools.Spec
+	StructuredOutput string
+	DisableSalvage   bool
 }
 
 // NextTwoStep runs two-step tool calling.
@@ -24,9 +27,17 @@ func NextTwoStep(ctx context.Context, p provider.Provider, req provider.Request,
 		names = append(names, s.Name)
 		nameToSpec[s.Name] = s
 	}
-	req1 := req
+	protocol := in.Protocol
+	if protocol == "" {
+		protocol = "two_step"
+	}
+	req1 := withProtocolCall(req, protocol+"_step_1", "step-1")
 	req1.Tools = nil
-	req1.ResponseFormat = Step1Schema(names)
+	format, err := structuredFormat(Step1Schema(names), in.StructuredOutput)
+	if err != nil {
+		return Outcome{}, provider.Response{}, err
+	}
+	req1.ResponseFormat = format
 	resp1, err := completeWithConstraintRetry(ctx, p, req1)
 	if err != nil {
 		return Outcome{}, resp1, err
@@ -36,25 +47,45 @@ func NextTwoStep(ctx context.Context, p provider.Provider, req provider.Request,
 		return Outcome{}, resp1, err
 	}
 	spec := nameToSpec[toolName]
-	req2 := req
+	req2 := withProtocolCall(req, protocol+"_step_2", "step-2")
 	req2.Messages = append(req2.Messages, provider.Message{Role: "assistant", Content: resp1.Text})
 	req2.Messages = append(req2.Messages, provider.Message{
 		Role:    "user",
 		Content: "Fill arguments for tool " + toolName + " as JSON only.",
 	})
-	req2.ResponseFormat = Step2Schema(spec.Parameters)
+	req2.ResponseFormat, err = structuredFormat(Step2Schema(spec.Parameters), in.StructuredOutput)
+	if err != nil {
+		return Outcome{}, provider.Response{}, err
+	}
 	resp2, err := completeWithConstraintRetry(ctx, p, req2)
 	if err != nil {
 		return Outcome{}, resp2, err
 	}
-	salv, err := SalvageText(resp2.Text, toolName, spec)
-	if err == nil {
-		return Outcome{Calls: []provider.ToolCall{salv.Call}, Text: resp2.Text, Salvaged: salv.Salvaged}, resp2, nil
+	parseErr := error(fmt.Errorf("two_step step2: malformed arguments"))
+	if !in.DisableSalvage {
+		salv, err := SalvageText(resp2.Text, toolName, spec)
+		if err == nil {
+			return Outcome{Calls: []provider.ToolCall{salv.Call}, Text: resp2.Text, Salvaged: salv.Salvaged}, resp2, nil
+		}
+		parseErr = fmt.Errorf("two_step step2: %w", err)
 	}
 	if len(resp2.ToolCalls) > 0 {
 		return Outcome{Calls: resp2.ToolCalls, Text: resp2.Text}, resp2, nil
 	}
-	return Outcome{}, resp2, fmt.Errorf("two_step step2: %w", err)
+	return Outcome{}, resp2, parseErr
+}
+
+func structuredFormat(base provider.ResponseFormat, mode string) (provider.ResponseFormat, error) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", "json_schema":
+		return base, nil
+	case "json_object":
+		return provider.ResponseFormat{Kind: provider.FormatJSONObject, Name: base.Name}, nil
+	case "none":
+		return provider.ResponseFormat{}, nil
+	default:
+		return provider.ResponseFormat{}, fmt.Errorf("unsupported structured output %q", mode)
+	}
 }
 
 func pickToolName(resp provider.Response, allowed map[string]tools.Spec) (string, error) {
@@ -82,7 +113,16 @@ func completeWithConstraintRetry(ctx context.Context, p provider.Provider, req p
 	}
 	if api, ok := err.(*provider.APIError); ok && api.Kind == provider.APIErrorConstraintRejected {
 		req.ResponseFormat = DowngradeFormat(req.ResponseFormat)
+		req = withProtocolCall(req, req.Call.Role+"_constraint_retry", "constraint-retry")
 		return p.Complete(ctx, req)
 	}
 	return resp, err
+}
+
+func withProtocolCall(req provider.Request, role, suffix string) provider.Request {
+	req.Call.Role = role
+	if req.Call.CallID != "" {
+		req.Call.CallID += "-" + suffix
+	}
+	return req
 }

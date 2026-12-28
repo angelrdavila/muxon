@@ -29,10 +29,12 @@ const defaultSessionID = "test-session"
 
 // Outcome is the terminal session result.
 type Outcome struct {
-	State    string
-	Reason   string
-	ExitCode int
-	History  []provider.Message
+	State                 string
+	Reason                string
+	ExitCode              int
+	History               []provider.Message
+	ProtectedFilesChanged []string
+	CandidateTestFiles    []string
 }
 
 // Config drives a director run.
@@ -48,8 +50,11 @@ type Config struct {
 	SessionID           string
 	Caps                SessionCaps
 	VerifyCmd           string
+	VerifyArgv          []string
 	RegisterAllTools    bool
 	WorkerModelOverride string
+	EvalCellID          string
+	BenchmarkPolicy     *tools.BenchmarkPolicy
 	NoPlan              bool
 	OnEvent             func(observability.Event)
 	OnAssistant         func(text string)
@@ -58,6 +63,14 @@ type Config struct {
 	ForceEscalate       bool
 	Interactive         bool
 	History             []provider.Message
+	// Ablation controls. Zero values keep the production defaults.
+	EditFormat                  string
+	StructuredOutput            string
+	DisableSalvage              bool
+	DisableCompaction           bool
+	DisableLoopDetection        bool
+	DisableVerificationFeedback bool
+	DisableEscalation           bool
 	// replaceTools overwrites tools of the same name after registration.
 	replaceTools []tools.Tool
 }
@@ -77,6 +90,9 @@ type ToolActivity struct {
 func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	if err := ctx.Err(); err != nil {
 		return Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, nil
+	}
+	if err := cfg.BenchmarkPolicy.Validate(); err != nil {
+		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
 	}
 	trusted := security.WorkspaceTrusted(cfg.Workspace, cfg.Trusted)
 	if !trusted {
@@ -166,8 +182,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		warnDB(database.AppendMessages(sid, []db.Message{storedMessage(msg)}))
 	}
 
-	emit := func(ev observability.Event) {
-		_ = tw.Append(ev)
+	notify := func(ev observability.Event) {
 		if cfg.OnEvent != nil {
 			cfg.OnEvent(ev)
 		}
@@ -180,6 +195,10 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			warnDB(database.RecordEvent(sid, db.Event{Kind: kind, Payload: payload}))
 		}
 	}
+	emit := func(ev observability.Event) {
+		_ = tw.Append(ev)
+		notify(ev)
+	}
 	finish := func(o Outcome, detail string) Outcome {
 		if o.State != StateDone {
 			level := "error"
@@ -189,6 +208,8 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			recordChatLog(database, sid, level, o.Reason, "session", detail)
 		}
 		o.History = append([]provider.Message(nil), history...)
+		o.ProtectedFilesChanged = append([]string(nil), session.ProtectedFilesChanged...)
+		o.CandidateTestFiles = append([]string(nil), session.CandidateTestFiles...)
 		emit(observability.SessionEndEvent(o.State, o.Reason, totals, session.ToolRounds, session.VerifyAttempts, session.EscalationsUsed, malformed, loopsDetected))
 		warnDB(database.FinishChat(sid, db.Summary{
 			Outcome:         o.State,
@@ -205,12 +226,13 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	emit(observability.SessionStartEvent(cfg.MuxonVersion, ws.Root()))
 	_ = workspace.EnsureSessionBase(ws.Root(), sid)
 
-	class := router.ClassifyGoal(ctx, cfg.Goal, manifest, routerProv)
-	emit(observability.GoalStartEvent(class.TaskType, class.Confidence))
-
+	editFormat := cfg.EditFormat
+	if editFormat == "" {
+		editFormat = model.Capabilities.EditFormat
+	}
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
-	reg.Register(impl.NewPatch())
+	reg.Register(impl.NewPatchFormat(editFormat))
 	reg.Register(impl.NewFinish())
 	if cfg.RegisterAllTools {
 		reg.Register(impl.NewSearch())
@@ -233,13 +255,14 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 
 	toolEnv := &tools.Env{
-		Workspace:      ws,
-		Trusted:        trusted,
-		Session:        session,
-		Headless:       !cfg.Interactive,
-		AllowGitCommit: eff.AllowCommit,
-		FilterCommand:  eff.FilterCommand,
-		AskUser:        cfg.AskUser,
+		Workspace:       ws,
+		Trusted:         trusted,
+		Session:         session,
+		BenchmarkPolicy: cfg.BenchmarkPolicy,
+		Headless:        !cfg.Interactive,
+		AllowGitCommit:  eff.AllowCommit,
+		FilterCommand:   eff.FilterCommand,
+		AskUser:         cfg.AskUser,
 	}
 	estimator := contextengine.NewEstimator()
 	pol := security.NewPolicy()
@@ -248,6 +271,28 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 
 	caps := ResolveCaps(cfg.Interactive, cfg.Caps, cfg.MaxRounds, uc)
 	budget := NewBudget(caps)
+	callSeq := 0
+	newProvider := func(p provider.Provider, md *config.ModelDef, role string) provider.Provider {
+		return &accountingProvider{
+			base: p,
+			accounting: &callAccounting{
+				rates: router.RatesFromModel(md), budget: &budget, totals: &totals,
+				write: tw.Append, notify: notify,
+			},
+			identity: provider.CallIdentity{
+				RequestID: sid, CellID: cfg.EvalCellID, Role: role,
+			},
+			sequence: &callSeq,
+		}
+	}
+	activeProv = newProvider(activeProv, model, "worker")
+	if routerProv != nil {
+		if routerModel, err := manifest.ResolveRole("router"); err == nil {
+			routerProv = newProvider(routerProv, routerModel, "router")
+		}
+	}
+	class := router.ClassifyGoal(ctx, cfg.Goal, manifest, routerProv)
+	emit(observability.GoalStartEvent(class.TaskType, class.Confidence))
 	repair := RepairState{}
 	loops := &loopDetector{}
 	phase := tools.PhaseEditing
@@ -260,6 +305,10 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		verifyOpt.CLIOverride = config.VerifyCommandFromEnv()
 	}
 	verifyArgv, verifyOK := verifier.Resolve(ws.Root(), verifyOpt)
+	if len(cfg.VerifyArgv) > 0 {
+		verifyArgv = append([]string(nil), cfg.VerifyArgv...)
+		verifyOK = true
+	}
 	if !verifyOK {
 		return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, "no verify command for workspace"), nil
 	}
@@ -272,6 +321,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	baselineNote := ""
 
 	tryEscalate := func(in router.EscalationInput) bool {
+		if cfg.DisableEscalation {
+			return false
+		}
 		in.EscalationGeneration = session.EscalationsUsed
 		in.MaxEscalations = caps.MaxEscalations
 		in.EscalateAfterVerify = caps.EscalateAfterVerifyFails
@@ -296,12 +348,15 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		emit(observability.StateTransitionEvent(state, StateEscalating, dec.Reason))
 		session.EscalationsUsed++
 		model = escalatedModel
-		activeProv = escalatedProv
+		activeProv = newProvider(escalatedProv, escalatedModel, "escalated")
 		emit(observability.StateTransitionEvent(StateEscalating, StateActing, "model_swapped"))
 		return true
 	}
 
 	compactHistory := func(msgs []provider.Message, budget, window int) []provider.Message {
+		if cfg.DisableCompaction {
+			return msgs
+		}
 		next := contextengine.CompactHistory(msgs, budget, window, estimator)
 		if historyChanged(msgs, next) {
 			payload, err := json.Marshal(map[string]int{
@@ -336,12 +391,6 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				}
 				recordChatLog(database, sid, "warn", "summary call failed", "provider", err.Error())
 			} else {
-				rates := router.RatesFromModel(model)
-				callCost, _ := router.CostUSD(rates, resp.Usage)
-				budget.Charge(resp.Usage.InputTokens, resp.Usage.OutputTokens)
-				budget.ChargeCost(callCost)
-				totals.Add(resp.Usage, callCost)
-				emit(observability.ModelResponseEvent(callCost, resp.Usage))
 				if text := visibleAssistantText(resp.Text); text != "" {
 					if cfg.OnAssistant != nil {
 						cfg.OnAssistant(text)
@@ -382,21 +431,22 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			window := model.Capabilities.ContextWindow
 			history = compactHistory(history, contextengine.TurnInputBudget(window), window)
 			turn := contextengine.BuildTurn(contextengine.TurnInput{
-				Goal:          cfg.Goal,
-				History:       history,
-				ToolProtocol:  model.Capabilities.ToolProtocol,
-				PromptVariant: model.Capabilities.PromptVariant,
-				ToolSpecs:     reg.Specs(),
-				WorkspaceRoot: ws.Root(),
-				Trusted:       trusted,
-				Phase:         phase,
-				ContextWindow: model.Capabilities.ContextWindow,
-				Estimator:     estimator,
-				Policy:        pol,
-				Ignore:        ign,
-				ToolRounds:    session.ToolRounds,
-				MaxToolRounds: caps.MaxToolRounds,
-				Parallel:      model.Capabilities.ParallelToolCalls,
+				Goal:              cfg.Goal,
+				History:           history,
+				ToolProtocol:      model.Capabilities.ToolProtocol,
+				PromptVariant:     model.Capabilities.PromptVariant,
+				ToolSpecs:         reg.Specs(),
+				WorkspaceRoot:     ws.Root(),
+				Trusted:           trusted,
+				Phase:             phase,
+				ContextWindow:     model.Capabilities.ContextWindow,
+				Estimator:         estimator,
+				Policy:            pol,
+				Ignore:            ign,
+				ToolRounds:        session.ToolRounds,
+				MaxToolRounds:     caps.MaxToolRounds,
+				Parallel:          model.Capabilities.ParallelToolCalls,
+				DisableCompaction: cfg.DisableCompaction,
 			})
 			if baselineNote != "" {
 				turn.Messages[len(turn.Messages)-1].Content = baselineNote + turn.Messages[len(turn.Messages)-1].Content
@@ -411,6 +461,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("token budget: estimated input %d + max output %d exceeds remaining %d", turn.EstimatedInputTokens, caps.MaxOutputTokens, budget.Remaining)), nil
 			}
 			rates := router.RatesFromModel(model)
+			if caps.CostBudgetUSD > 0 && !rates.CanEnforce() {
+				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, "cost_unknown: no price basis for paid model call"), nil
+			}
 			estUSD := (float64(turn.EstimatedInputTokens)*rates.InputPerM + float64(caps.MaxOutputTokens)*rates.OutputPerM) / 1e6
 			if !budget.FitsCost(estUSD) {
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("cost budget: estimated %.4f + spent %.4f exceeds cap %.4f", estUSD, budget.CostSpentUSD, caps.CostBudgetUSD)), nil
@@ -422,11 +475,17 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				MaxOutputTokens: caps.MaxOutputTokens,
 			}
 			started := time.Now()
+			structuredOutput := cfg.StructuredOutput
+			if structuredOutput == "" {
+				structuredOutput = model.Capabilities.StructuredOut
+			}
 			out, resp, err := toolcall.Next(ctx, activeProv, req, toolcall.DispatchInput{
-				ToolProtocol: model.Capabilities.ToolProtocol,
-				Phase:        phase,
-				Specs:        reg.Specs(),
-				Parallel:     model.Capabilities.ParallelToolCalls,
+				ToolProtocol:     model.Capabilities.ToolProtocol,
+				Phase:            phase,
+				Specs:            reg.Specs(),
+				Parallel:         model.Capabilities.ParallelToolCalls,
+				StructuredOutput: structuredOutput,
+				DisableSalvage:   cfg.DisableSalvage,
 			})
 			callCost, _ := router.CostUSD(rates, resp.Usage)
 			if id, werr := database.RecordTurn(sid, db.Turn{
@@ -447,10 +506,6 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			if err != nil && cfg.Interactive && errors.Is(err, toolcall.ErrNoToolCalls) {
 				if text := visibleAssistantText(out.Text); text != "" {
-					budget.Charge(resp.Usage.InputTokens, resp.Usage.OutputTokens)
-					budget.ChargeCost(callCost)
-					totals.Add(resp.Usage, callCost)
-					emit(observability.ModelResponseEvent(callCost, resp.Usage))
 					if cfg.OnAssistant != nil {
 						cfg.OnAssistant(text)
 					}
@@ -490,14 +545,10 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				cfg.OnAssistant(text)
 			}
 			estimator.ObserveUsage(resp.Usage.InputTokens, turn.EstimatedInputTokens)
-			budget.Charge(resp.Usage.InputTokens, resp.Usage.OutputTokens)
-			budget.ChargeCost(callCost)
-			totals.Add(resp.Usage, callCost)
-			emit(observability.ModelResponseEvent(callCost, resp.Usage))
 			if openai.TruncatedByServer(turn.EstimatedInputTokens, resp.Usage.InputTokens) {
 				emit(observability.TruncatedByServerEvent())
 			}
-			if nudge, pattern, fire := loops.Check(); fire {
+			if nudge, pattern, fire := loops.Check(); fire && !cfg.DisableLoopDetection {
 				loopsDetected++
 				recordChatLog(database, sid, "warn", "loop detected", "loop", pattern)
 				emit(observability.Event{Type: "loop.detected", Reason: pattern})
@@ -643,8 +694,10 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				bundle := verifier.ParseGoTest(vres.Excerpt)
 				failure := verifier.FormatVerifyFailure(vres, bundle)
 				recordChatLog(database, sid, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))
-				history = appendVerifyFailure(history, failure)
-				appendMsg(history[len(history)-1])
+				if !cfg.DisableVerificationFeedback {
+					history = appendVerifyFailure(history, failure)
+					appendMsg(history[len(history)-1])
+				}
 				if tryEscalate(router.EscalationInput{ConsecutiveVerifyFails: session.ConsecutiveVerifyFails}) {
 					state = StateActing
 					continue

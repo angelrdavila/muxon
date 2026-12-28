@@ -1,11 +1,23 @@
 {
   "id": "lint-two-file-001",
-  "prompt": "make A and B return the same value, and make that value 1",
+  "prompt": "Make A and B return the same value, and make that value 1. Keep their existing Total call site consistent with both fixes.",
   "fixture": "lint-two-file",
+  "verify_cmd": ["go", "test", "."],
   "check": {
     "cmd": ["go", "test", "."],
     "files": "checks/lint-two-file-001"
   },
   "timeout_s": 600,
-  "tags": ["go", "lint"]
+  "tags": ["go", "lint"],
+  "repository": "synthetic/lint-two-file",
+  "cluster": "go-multi-file",
+  "stratum": "micro-multi-file",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/lint-two-file-001.patch"
 }

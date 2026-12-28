@@ -39,6 +39,7 @@ type ModelDef struct {
 	CachedInputPerM float64      `yaml:"cached_input_per_m" json:"cached_input_per_m"`
 	CacheWritePerM  float64      `yaml:"cache_write_per_m" json:"cache_write_per_m"`
 	ReasoningPerM   float64      `yaml:"reasoning_per_m" json:"reasoning_per_m"`
+	Free            bool         `yaml:"free,omitempty" json:"free,omitempty"`
 	Capabilities    Capabilities `yaml:"capabilities" json:"capabilities"`
 }
 

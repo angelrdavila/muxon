@@ -12,7 +12,7 @@ import (
 func NextFenced(ctx context.Context, p provider.Provider, req provider.Request, in TwoStepInput) (Outcome, provider.Response, error) {
 	out, resp, err := NextTwoStep(ctx, p, req, in)
 	if err != nil {
-		if len(resp.Text) == 0 {
+		if len(resp.Text) == 0 || in.DisableSalvage {
 			return out, resp, err
 		}
 		allowed := activeSpecs(in.Phase, in.Specs)

@@ -10,19 +10,26 @@ import (
 
 // SessionCostSummary is parsed from trace session.end.
 type SessionCostSummary struct {
-	InputTokens        int
-	OutputTokens       int
-	CachedTokens       int
-	ReasoningTokens    int
-	TotalCostUSD       float64
-	Outcome            string
-	ToolRounds         int
-	Escalations        int
-	MalformedToolCalls int
-	LoopsDetected      int
-	SalvagedToolCalls  int
-	PatchApplies       int
-	WellFormedPatches  int
+	InputTokens          int
+	OutputTokens         int
+	CachedTokens         int
+	ReasoningTokens      int
+	TotalCostUSD         float64
+	InvoiceCostUSD       float64
+	EnforcementCostUSD   float64
+	CallCount            int
+	CompleteUsageCalls   int
+	ListCostCalls        int
+	InvoiceCostCalls     int
+	EnforcementCostCalls int
+	Outcome              string
+	ToolRounds           int
+	Escalations          int
+	MalformedToolCalls   int
+	LoopsDetected        int
+	SalvagedToolCalls    int
+	PatchApplies         int
+	WellFormedPatches    int
 }
 
 // ReadLatestSessionCost reads the newest session trace under workspace/.muxon/sessions.
@@ -77,16 +84,23 @@ func ReadSessionCost(tracePath string) (SessionCostSummary, string, error) {
 			}
 		case "session.end":
 			sum = SessionCostSummary{
-				InputTokens:        ev.InputTokens,
-				OutputTokens:       ev.OutputTokens,
-				CachedTokens:       ev.CachedTokens,
-				ReasoningTokens:    ev.ReasoningTokens,
-				TotalCostUSD:       ev.TotalCostUSD,
-				Outcome:            ev.Outcome,
-				ToolRounds:         ev.ToolRounds,
-				Escalations:        ev.EscalationGeneration,
-				MalformedToolCalls: ev.MalformedToolCalls,
-				LoopsDetected:      ev.LoopsDetected,
+				InputTokens:          ev.InputTokens,
+				OutputTokens:         ev.OutputTokens,
+				CachedTokens:         ev.CachedTokens,
+				ReasoningTokens:      ev.ReasoningTokens,
+				TotalCostUSD:         ev.TotalCostUSD,
+				InvoiceCostUSD:       ev.TotalProviderCostUSD,
+				EnforcementCostUSD:   ev.TotalEnforcementCostUSD,
+				CallCount:            ev.CallCount,
+				CompleteUsageCalls:   ev.CompleteUsageCalls,
+				ListCostCalls:        ev.ListCostCalls,
+				InvoiceCostCalls:     ev.ProviderCostCalls,
+				EnforcementCostCalls: ev.EnforcementCostCalls,
+				Outcome:              ev.Outcome,
+				ToolRounds:           ev.ToolRounds,
+				Escalations:          ev.EscalationGeneration,
+				MalformedToolCalls:   ev.MalformedToolCalls,
+				LoopsDetected:        ev.LoopsDetected,
 			}
 		}
 	}

@@ -22,6 +22,8 @@ Work proceeds in **ten parts**, in order. **Part 1 is a thin end-to-end loop** (
 
 **Milestones:** **M0** (Part 1) scripted loop · **M1** (Part 4) live small model · **A** (Part 7) headless CLI · **B** (Part 8) TUI · **C** (Part 9) eval matrix · **D** (Part 10) release.
 
+**Eval hardening:** Parts 1–10 below remain the historical v1 build order. Trustworthy-eval work follows [E0–E7](#eval-hardening-e0-e7-in-progress), which are **in progress** and are not satisfied by the historical milestones.
+
 ---
 
 ## Rules for the implementing agent
@@ -86,6 +88,25 @@ Done when: …
 | **D** | Goreleaser, auth, docs, no P0 spec gaps. | 10 |
 
 Stop and read traces if **M1** fails badly before building Parts 5–10.
+
+---
+
+## Eval hardening (E0-E7, in progress)
+
+The [v2 benchmark contract](../benchmarks.md#trustworthy-eval-v2-contract-implementation-in-progress) and [eval task/admission policy](../../evals/README.md#v2-task-and-admission-contract-in-progress) define the implemented intent. These phases extend the historical Part 9 eval work; they do not delete or rewrite the earlier steps.
+
+| Phase | Gate |
+|-------|------|
+| **E0** | Freeze versioned cell/block identity, outcome precedence, independent-grading policy, and legacy compatibility. |
+| **E1** | Guarantee complete attempt ledgers and complete per-call usage/cost accounting. |
+| **E2** | Validate tasks, sanitize candidates, grade independently on pristine workspaces, and isolate live-candidate execution. |
+| **E3** | Retain cell evidence and reproducibility metadata. |
+| **E4** | Add deterministic fault injection and behavioral ablation controls. |
+| **E5** | Correct reports, pairing, uncertainty, completeness checks, and explicit confirmation gating. |
+| **E6** | Build the diagnostic basket and controlled provider matrices. |
+| **E7** | Run gated live pilots, prespecify decisions, and prepare frozen external confirmation. |
+
+E7.1 requires E0–E6, including E2.4 container isolation. Do not run a paid matrix before deterministic validity gates pass, and never fall back to host grading of live-model candidates. Record a phase done only after its implementation, tests, and documentation gate pass; the program is currently in progress.
 
 ---
 

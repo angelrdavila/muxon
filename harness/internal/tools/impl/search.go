@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
@@ -41,16 +42,24 @@ func (searchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "search", "invalid search args"), nil
 	}
+	searchPath := a.Path
+	if searchPath == "" {
+		searchPath = "."
+	}
+	resolvedPath, err := tools.ResolveWorkspacePath(env.Workspace, searchPath)
+	if err != nil {
+		return tools.Fail(env, "search", err.Error()), nil
+	}
+	searchPath, err = filepath.Rel(env.Workspace.Root(), resolvedPath)
+	if err != nil {
+		return tools.Fail(env, "search", err.Error()), nil
+	}
 	if _, err := exec.LookPath("rg"); err != nil {
 		return tools.Fail(env, "search", "rg not found on PATH"), nil
 	}
 	limit := a.MaxHits
 	if limit <= 0 || limit > maxSearchHits {
 		limit = maxSearchHits
-	}
-	searchPath := a.Path
-	if searchPath == "" {
-		searchPath = "."
 	}
 	argv := []string{"rg", "--no-heading", "--line-number", "--max-count", fmt.Sprintf("%d", limit), a.Pattern}
 	if a.Glob != "" {

@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"sync"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
 // Writer appends JSONL events.
@@ -42,6 +44,11 @@ func (w *Writer) Append(ev Event) error {
 		return err
 	}
 	return nil
+}
+
+// RecordCall appends one terminal provider attempt.
+func (w *Writer) RecordCall(record provider.CallRecord) error {
+	return w.Append(CallRecordEvent(record))
 }
 
 // Close closes the underlying file when it is an *os.File.

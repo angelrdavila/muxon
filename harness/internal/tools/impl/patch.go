@@ -3,25 +3,62 @@ package impl
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools/patch"
-	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
-type patchTool struct{}
+// Edit formats accepted by the patch tool. EditFormatAny leaves the choice to
+// the model.
+const (
+	EditFormatAny           = ""
+	EditFormatSearchReplace = "search_replace"
+	EditFormatUDiff         = "udiff"
+)
 
-func NewPatch() tools.Tool { return &patchTool{} }
+type patchTool struct {
+	format string
+}
 
-func (patchTool) Name() string { return "patch" }
+// NewPatch returns the default patch tool accepting both edit formats.
+func NewPatch() tools.Tool { return NewPatchFormat(EditFormatAny) }
 
-func (patchTool) Spec() tools.Spec {
-	return tools.Spec{
-		Name:        "patch",
-		Description: "Patch a file using search_replace or udiff",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"diff":{"type":"string"},"replacements":{"type":"array"}},"required":["path"]}`),
+// NewPatchFormat returns a patch tool constrained to one edit format. The
+// constraint is visible in the rendered tool spec so a model with a different
+// edit format receives a different request.
+func NewPatchFormat(format string) tools.Tool {
+	return &patchTool{format: normalizedEditFormat(format)}
+}
+
+func normalizedEditFormat(format string) string {
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case EditFormatUDiff:
+		return EditFormatUDiff
+	case EditFormatSearchReplace:
+		return EditFormatSearchReplace
+	default:
+		return EditFormatAny
 	}
+}
+
+func (p patchTool) Name() string { return "patch" }
+
+func (p patchTool) Spec() tools.Spec {
+	description := "Patch a file using search_replace or udiff"
+	parameters := `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"diff":{"type":"string"},"replacements":{"type":"array"}},"required":["path"]}`
+	switch p.format {
+	case EditFormatSearchReplace:
+		description = "Patch a file with search/replace blocks; format must be search_replace"
+		parameters = `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string","enum":["search_replace"]},"replacements":{"type":"array","minItems":1}},"required":["path","replacements"]}`
+	case EditFormatUDiff:
+		description = "Patch a file with a unified diff; format must be udiff"
+		parameters = `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string","enum":["udiff"]},"diff":{"type":"string","minLength":1}},"required":["path","diff"]}`
+	}
+	return tools.Spec{Name: "patch", Description: description, Parameters: json.RawMessage(parameters)}
 }
 
 type patchArgs struct {
@@ -31,14 +68,53 @@ type patchArgs struct {
 	Replacements []patch.Replacement `json:"replacements"`
 }
 
-func (patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
+func (p patchTool) resolveFormat(requested string) (string, error) {
+	format := strings.ToLower(strings.TrimSpace(requested))
+	if format == "" {
+		format = p.format
+	}
+	if format == "" {
+		format = EditFormatSearchReplace
+	}
+	if p.format != EditFormatAny && format != p.format {
+		return "", fmt.Errorf("patch format %q is disabled; use %q", format, p.format)
+	}
+	return format, nil
+}
+
+func applyPatch(format, current string, a patchArgs) ([]byte, string, error) {
+	switch format {
+	case EditFormatSearchReplace:
+		if len(a.Replacements) == 0 {
+			return nil, "", errors.New("search_replace requires at least one replacement")
+		}
+		return patch.ApplySearchReplace(current, a.Replacements)
+	case EditFormatUDiff:
+		if strings.TrimSpace(a.Diff) == "" {
+			return nil, "", errors.New("udiff requires a non-empty diff")
+		}
+		return patch.ApplyUDiff(current, a.Diff)
+	default:
+		return nil, "", errors.New("unknown patch format")
+	}
+}
+
+func (p patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
 	var a patchArgs
 	_ = env.EnsureSecurity()
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "patch", "invalid patch args"), nil
 	}
+	format, err := p.resolveFormat(a.Format)
+	if err != nil {
+		return tools.Fail(env, "patch", err.Error()), nil
+	}
 	if env.Policy.DenyRead(a.Path) {
 		return tools.Fail(env, "patch", security.DenyReadMessage), nil
+	}
+	approval, err := env.ApproveMutation(a.Path)
+	if err != nil {
+		return tools.Fail(env, "patch", err.Error()), nil
 	}
 	if err := env.Workspace.CheckFresh(a.Path); err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
@@ -47,23 +123,14 @@ func (patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	if err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
 	}
-	var newContent []byte
-	var strategy string
-	switch a.Format {
-	case "", "search_replace":
-		newContent, strategy, err = patch.ApplySearchReplace(string(cur), a.Replacements)
-	case "udiff":
-		newContent, strategy, err = patch.ApplyUDiff(string(cur), a.Diff)
-	default:
-		return tools.Fail(env, "patch", "unknown patch format"), nil
-	}
+	newContent, strategy, err := applyPatch(format, string(cur), a)
 	if err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
 	}
 	if err := env.Workspace.WriteFile(a.Path, newContent); err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
 	}
-	verifier.NoteTestEdit(env.Session, a.Path)
+	approval.Record(env.Session)
 	res := tools.OK(env, "patch", "patched "+a.Path+" ("+strategy+")", 0, 0)
 	res.ApplyStrategy = strategy
 	return res, nil

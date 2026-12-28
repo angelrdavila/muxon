@@ -18,6 +18,11 @@ linters:
       min-complexity: 15
   exclusions:
     generated: lax
+    rules:
+      # tests run git and read files under t.TempDir()
+      - path: _test\.go
+        linters: [gosec]
+        text: "G204|G304"
     paths:
       - third_party$
       - builtin$

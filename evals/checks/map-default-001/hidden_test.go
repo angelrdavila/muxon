@@ -3,10 +3,19 @@ package lookup
 import "testing"
 
 func TestLabel(t *testing.T) {
-	if Label("a") != "alpha" {
-		t.Fatalf("%q", Label("a"))
+	tests := []struct {
+		key  string
+		want string
+	}{
+		{key: "a", want: "alpha"},
+		{key: "z", want: "unknown"},
+		{key: "", want: "unknown"},
+		{key: "A", want: "unknown"},
+		{key: "alpha", want: "unknown"},
 	}
-	if Label("z") != "unknown" {
-		t.Fatalf("%q", Label("z"))
+	for _, tt := range tests {
+		if got := Label(tt.key); got != tt.want {
+			t.Errorf("Label(%q) = %q, want %q", tt.key, got, tt.want)
+		}
 	}
 }

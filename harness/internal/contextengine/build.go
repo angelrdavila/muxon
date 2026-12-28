@@ -16,21 +16,22 @@ const wrapUpNudge = "You are near the tool round limit. Finish the current chang
 
 // TurnInput builds one model turn.
 type TurnInput struct {
-	Goal          string
-	History       []provider.Message
-	ToolProtocol  string
-	PromptVariant string
-	ToolSpecs     []tools.Spec
-	WorkspaceRoot string
-	Trusted       bool
-	Phase         string
-	ContextWindow int
-	Estimator     *Estimator
-	Policy        *security.Policy
-	Ignore        *security.IgnoreRules
-	ToolRounds    int
-	MaxToolRounds int
-	Parallel      bool
+	Goal              string
+	History           []provider.Message
+	ToolProtocol      string
+	PromptVariant     string
+	ToolSpecs         []tools.Spec
+	WorkspaceRoot     string
+	Trusted           bool
+	Phase             string
+	ContextWindow     int
+	Estimator         *Estimator
+	Policy            *security.Policy
+	Ignore            *security.IgnoreRules
+	ToolRounds        int
+	MaxToolRounds     int
+	Parallel          bool
+	DisableCompaction bool
 }
 
 // TurnOutput is assembled messages and optional native tools.
@@ -94,7 +95,10 @@ func BuildTurn(in TurnInput) TurnOutput {
 		sec5,
 	}, "\n\n")
 
-	history := CompactHistory(in.History, budget, in.ContextWindow, in.Estimator)
+	history := in.History
+	if !in.DisableCompaction {
+		history = CompactHistory(in.History, budget, in.ContextWindow, in.Estimator)
+	}
 
 	phaseLine := "Active: " + activeToolsForPhase(in.Phase, in.ToolSpecs) + "\n"
 	if in.MaxToolRounds > 0 {

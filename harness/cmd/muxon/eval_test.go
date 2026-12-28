@@ -12,6 +12,34 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 )
 
+func TestEvalBasketLiveRequiresGradingImage(t *testing.T) {
+	taskPath := filepath.Join(t.TempDir(), "task.json")
+	if err := os.WriteFile(taskPath, []byte(`{"id":"t","prompt":"p","fixture":"go-failing-test"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := evalBasketCmd.Flags().Set("tasks", taskPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := evalBasketCmd.Flags().Set("live", "true"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = evalBasketCmd.Flags().Set("tasks", "")
+		_ = evalBasketCmd.Flags().Set("live", "false")
+	})
+	err := evalBasketCmd.RunE(evalBasketCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "--live requires --grading-image") {
+		t.Fatalf("basket error = %v, want missing grading image rejection", err)
+	}
+}
+
+func TestEvalReadinessRequiresImage(t *testing.T) {
+	err := evalReadinessCmd.RunE(evalReadinessCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "--image is required") {
+		t.Fatalf("readiness error = %v, want missing image rejection", err)
+	}
+}
+
 func TestEvalRunWritesReward(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("MUXON_HOME", home)
@@ -20,6 +48,7 @@ func TestEvalRunWritesReward(t *testing.T) {
 		ID:      "fix-test-001",
 		Prompt:  "fix the failing test",
 		Fixture: "go-failing-test",
+		Check:   eval.Check{Cmd: []string{"go", "test", "."}},
 	}
 	res, err := eval.RunTrial(context.Background(), task, eval.TrialOptions{
 		Provider:    scripted.New(director.M0ScriptedResponses()),

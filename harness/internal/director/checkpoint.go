@@ -4,6 +4,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 // CheckpointStore keeps file snapshots for non-git restore.
@@ -20,7 +22,7 @@ func NewCheckpointStore(root, sessionID string) *CheckpointStore {
 
 // Save copies a file snapshot after a successful patch.
 func (c *CheckpointStore) Save(relPath string) error {
-	src, err := filepath.Abs(filepath.Join(c.root, relPath))
+	src, err := tools.ResolvePath(c.root, relPath)
 	if err != nil {
 		return err
 	}
@@ -35,6 +37,10 @@ func (c *CheckpointStore) Save(relPath string) error {
 
 // RestoreNewest copies the newest on-disk snapshot for relPath back into the workspace.
 func RestoreNewest(root, sessionID, relPath string) error {
+	dest, err := tools.ResolvePath(root, relPath)
+	if err != nil {
+		return err
+	}
 	base := filepath.Base(relPath)
 	cpRoot := filepath.Join(root, ".muxon", "sessions", sessionID, "snapshots", "cp")
 	entries, err := os.ReadDir(cpRoot)
@@ -70,7 +76,7 @@ func RestoreNewest(root, sessionID, relPath string) error {
 	if best == "" {
 		return os.ErrNotExist
 	}
-	return copyFile(best, filepath.Join(root, relPath))
+	return copyFile(best, dest)
 }
 
 // RestoreLatest puts the latest snapshot back for relPath basename.
@@ -78,7 +84,10 @@ func (c *CheckpointStore) RestoreLatest(relPath string) error {
 	if c.seq == 0 {
 		return os.ErrNotExist
 	}
-	dest := filepath.Join(c.root, relPath)
+	dest, err := tools.ResolvePath(c.root, relPath)
+	if err != nil {
+		return err
+	}
 	src := filepath.Join(c.root, ".muxon", "sessions", c.sessionID, "snapshots", "cp", itoa(c.seq), filepath.Base(relPath))
 	return copyFile(src, dest)
 }

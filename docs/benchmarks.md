@@ -76,15 +76,62 @@ The scaffold-effect paper measured three harnesses, two models, and 50 Terminal-
 
 Yes. The grader stays a separate program. The repo owns the runner, the adapter, and the report. The Go CLI does not reimplement pytest or Docker.
 
+## Trustworthy eval v2 contract (implementation in progress)
+
+**Status:** This section is the implemented-intent contract for eval hardening E0–E7, not a claim that the current runner or CLI satisfies it. Existing result files and scores are exploratory **LEGACY — descriptive only**. See [PROGRESS.txt](../PROGRESS.txt) for current gate status.
+
+### Blocks, arms, and cells
+
+- The result schema is explicitly versioned; readers reject unknown or outdated versions instead of guessing at missing semantics.
+- Every planned cell records stable experimental-block, arm, task, and replicate identity, plus `schedule_index` and `time_block`. Both `Task` and `ResultRow` carry `repository`/`cluster` and `stratum`; clustered analysis must not depend on path conventions.
+- Before execution, the experimental-block manifest fixes unique arm IDs, each exact arm configuration, the shared task/replicate assignment, scheduling policy, and cross-run compatibility. Every planned cell stays in the ledger; every attempted cell receives exactly one terminal result, including setup, provider, director, grading, and cancellation failures. A result-write failure invalidates the run explicitly.
+- Arm labels are not pairing identity. Model, provider, harness, prompt, and tool settings describe an arm; they do not prevent cross-model or override comparisons. Pairing is by task and replicate within a compatible block with the same schedule and disjoint arms. Duplicate, ambiguous, missing, or coincidentally similar pairs are errors.
+- Reports reconcile scheduled, attempted, valid-scored, invalid, cancelled, and unscheduled counts. Missing cells make a preregistered complete grid incomplete; they never disappear from the denominator.
+
+### Terminal outcomes and independent grading
+
+The terminal outcomes are `solved`, `unsolved`, `agent_limit`, `timeout`, `cancelled`, `provider_error`, `runtime_error`, `grader_invalid`, `budget_stopped`, and `not_run`. Director state/reason and grader error kind remain separate diagnostics. Apply this precedence in order:
+
+1. A cell declined by scheduling is `not_run`. An assigned cell stopped by the run budget before starting is `budget_stopped` with `attempted=false`; exhaustion of a declared session/run budget after starting is also `budget_stopped`, with `attempted=true`. These outcomes receive reward zero and make a complete grid incomplete.
+2. Parent cancellation at any point is `cancelled`. Do not start grading; cancel an in-flight grader through its parent context. Cancellation is never a grader failure.
+3. Agent deadline exhaustion before an allowed terminal state is `timeout`, with reward zero. A later patch grade is diagnostic only and cannot change that reward.
+4. Provider construction or authentication failure is `provider_error`. Manifest, workspace, tool, and unexpected director failures are `runtime_error`. Assigned failures remain operational non-solves in the assigned/operational denominator; only a separately labeled valid-observation sensitivity analysis may exclude them.
+5. Director round/verification caps, parse exhaustion, loop detection, verification exhaustion, and other non-done terminal states map to `agent_limit` or `unsolved`, preserving the director reason. Reward remains zero even if diagnostic grading finds a passing patch.
+6. Only director `StateDone` within declared caps is eligible for authoritative grading. A valid independent fail is `unsolved`; a valid independent pass is `solved` with reward one. Director `StateDone` alone never establishes a solve.
+7. Grader start failure, crash, missing files, or grader deadline is `grader_invalid` with an explicit grader error kind such as `timeout`. It is not an agent timeout or ordinary `unsolved`; quarantine and regrade the complete affected block before confirmation.
+
+Only `solved` earns reward one. Validity is separate from reward: an invalid grade is not an ordinary unsolved observation. `patch_valid` is a separate diagnostic for every independently graded candidate, including failed trajectories, and never overrides operational reward. Diagnostic grading may inspect a candidate after a failed trajectory only where the precedence above permits it; it cannot make that trajectory authoritative.
+
+### Legacy results and confirmatory claims
+
+Pre-contract files remain readable with a prominent **LEGACY — descriptive only** label. Migration must not invent missing usage, outcomes, or provenance. Ordinary v2 reports are also descriptive by default, and incomplete results remain clearly labeled debugging evidence.
+
+A confirmatory comparison requires an explicit `muxon eval compare --confirm`, a frozen confirmation-role block, complete compatible cells, and the prespecified analysis manifest. Without all four, output is descriptive and cannot support a confirmatory ranking or non-inferiority claim. An ordinary complete development run does not become confirmatory automatically.
+
+### Complete call and cost accounting
+
+- The provider-adapter call ledger is the usage source of truth. Every HTTP attempt emits exactly one terminal record with call ID, cell identity, explicit role, request/response IDs, finish reason, error, usage presence, and cost presence. This includes both two-step calls, constraint and larger-output retries, repair, failed calls, streaming retries, and auxiliary routing, classification, compaction, and summarization calls.
+- A stream closes its record only after the terminal usage-only chunk or documented stream end; an early finish reason cannot truncate usage. Aggregates reconcile exactly to the per-call ledger and every planned terminal cell. Failed work, retries, and auxiliary calls remain in totals and cost per solve; cost per solve is undefined with zero solves.
+- Presence is tracked per metric. Observed zero differs from unknown input, output, cache, cache-write, reasoning, usage, or price data. Missing usage is never serialized as a real zero, and token categories are included without double counting. An explicitly configured free/local arm may record zero only by policy.
+- Normalized list-price cost and provider invoice cost are retained and reported separately. Actual-spend enforcement uses the invoice when available, otherwise the list-price estimate, with conservative pre-call reservations and terminal reconciliation; it never silently substitutes one cost basis for the other.
+- If a paid call's pre-call bound is unknowable, do not start it. If terminal usage or enforcement cost remains unknown, stop scheduling new paid cells and mark the run cost-incomplete. Unknown usage or cost required for a claim blocks that claim.
+
+### Evidence, admission, and live-candidate isolation
+
+- Retain each cell's trace, redacted verification/grader logs, original candidate diff, sanitized diff, terminal result, and call ledger after the temporary workspace is deleted. Run metadata includes content hashes, effective model/provider IDs and overrides, runtime caps, harness SHA and dirty-diff hash, toolchain and grader/container versions, artifact paths, cluster/stratum assignments, seeds, and analysis-code version. Missing or unreadable required artifacts fail completeness checks. API keys and secret environment values are never persisted; request/response body capture is an explicit local-development setting.
+- Task metadata declares `change_required`, `already_fixed`, or a named integrity control, with expected base, no-op, reference, and wrong-answer behavior. `change_required` tasks reject no-op; already-fixed controls follow their declared passing behavior rather than a universal no-op-failure rule.
+- Deterministic admission runs every declared control **three times** and requires identical verdicts and grades each time. Any divergence quarantines the task as flaky. This fixed control repeat does not prescribe live-model trial counts.
+- A fresh process or workspace is not an OS security sandbox. Before live inference, the readiness check must prove that candidate execution and hidden checks will run in a pinned non-root container with no credentials, network disabled by default, a read-only base image, controlled writable/tmpfs mounts, CPU/memory/PID limits, process-group cleanup, and a parent-controlled deadline. Mount only the sanitized candidate and hidden evaluator inputs. If isolation is unavailable, fail before inference; never fall back to host execution of live-model candidate code. Container/grader infrastructure failure is `grader_invalid`.
+
 Three layers, in the order they should be built.
 
 ### 1. A basket muxon grades itself
 
-This is the number we can run on every change. It matches the eval hook already sketched in [observability](./harness-architecture/observability.md).
+This subsection records the original exploratory runner and legacy rows. It matches the eval hook already sketched in [observability](./harness-architecture/observability.md); the v2 contract above governs hardening and confirmation.
 
 A task file names a fixture repo, an instruction, and a verify command. `muxon eval` runs the session headless, then runs that command. Exit 0 writes reward 1. The agent does not see the verify command’s source and cannot write the result file.
 
-Each row in `.muxon/eval/results.jsonl` carries:
+Legacy rows in `.muxon/eval/results.jsonl` use fields including:
 
 | Field | Why |
 |-------|-----|
@@ -135,9 +182,9 @@ muxon eval export-swebench --instance repo__repo-1 --model muxon+qwen3-32b -o pr
 
 Each run lives in `.muxon/eval/runs/<run-id>/` (`run.json` plus `results.jsonl`). Rows also carry `run_id`, `provider`, `harness_sha`, `manifest_hash`, `salvaged_tool_calls`, `timeout_hit`, `reason`, and `overrides`. Prices in `models.yaml` are pinned 2026-10-14 (DeepInfra Qwen3.5-9B and Qwen3-32B, OpenAI gpt-5). `evals/matrices/opencode.yaml` uses the OpenCode Go key: `OPENCODE_API_KEY`, or `~/.local/share/opencode/auth.json` under provider `opencode-go`. Its prices are the short-context rates from the OpenCode Go docs (Kimi K2.7 Code, GPT 6 Luna).
 
-`muxon eval compare` is the gate for a new tool or harness flag: same tasks, one override flipped, and the McNemar result says whether the outcomes actually moved.
+Legacy `muxon eval compare` output is descriptive, including its McNemar result. Under v2, development comparisons can diagnose a tool or harness flag, but only the explicit `--confirm` path and its frozen, complete inputs can support a confirmatory claim.
 
-Compare against one fat-context frontier run on the same tasks, with the same price table. That is the 3× cost claim, and it only counts when pass rate stays in the same band.
+A frontier comparison must use the same tasks, a declared price table, complete accounting, and the confirmation policy above. A descriptive cost ratio is not a 3× claim, and a nonsignificant superiority test is not parity.
 
 ### 2. Public benches through their own graders
 
@@ -152,22 +199,20 @@ python -m swebench.harness.run_evaluation \
   --run_id <new id>
 ```
 
-`muxon eval export-swebench` writes that predictions line from `git diff HEAD` (including new files). Lite (300) is the iteration set. Verified (500) is what a public claim has to name, with the grader commit pinned. Full 2,294 is optional. Docker is required. A fresh `run_id` is required whenever the patch changes.
+`muxon eval export-swebench` is the legacy export path. The v2 contract requires export from the evaluator-owned sanitized candidate, not `git diff HEAD` in the agent-mutated workspace, with new/deleted files and runtime-artifact exclusion covered by known-answer tests. Lite (300) is the iteration set. Verified (500) is what a public claim has to name, with the grader commit pinned. Full 2,294 is optional. Docker is required. A fresh `run_id` is required whenever the patch changes.
 
 Traces stay on the machine. A published job lists task ids, rewards, token counts, and durations. Prompt and completion bodies stay in the local JSONL unless someone explicitly exports them.
 
 ## What a muxon report contains
 
-One block, every time:
+A v2 report remains descriptive unless the confirmation requirements above are met. It contains:
 
-- Dataset and version (`SWE-bench_Lite` or `muxon-basket`).
-- Harness git SHA and model id. The score is the pair.
-- Tasks, trials, and the formula (`mean reward`, not pass@k).
-- Pass rate and an interval. For public sets, bootstrap by task.
-- Dollars per pass and tokens per pass, at the pinned list price, plus the provider invoice if it differs.
-- Seconds per task, tool rounds, escalation rate, malformed tool-call rate.
-- Whether timeouts and resource limits were left alone.
-- A link to the run log.
+- Dataset/version/hash, analysis role, block ID, exact arm configurations, harness SHA, and effective model/provider IDs.
+- Unique tasks and replicates, scheduled/attempted/valid/invalid/cancelled/unscheduled counts, and the full outcome taxonomy.
+- Per-trial rows and mean per-task single-attempt reward, not pass@k or majority-collapsed repeats. Pair repeated trials within task and use paired task/repository-cluster intervals; show all four McNemar cells for one binary outcome per independent task.
+- Pass rate and interval alongside list-price and invoice cost, with unknown-versus-zero state. Cost per solve includes every planned call and is undefined with zero solves.
+- Tokens, wall time, tool rounds, escalation, malformed/salvage, loop, truncation, and artifact links.
+- Completeness, cost-completeness, artifact validation, and any legacy/incomplete descriptive-only label.
 
 A 10-task probe can show that the harness moves the result. It cannot be placed next to an 89-task leaderboard row.
 

@@ -1,0 +1,7 @@
+diff --git a/greet.go b/greet.go
+--- a/greet.go
++++ b/greet.go
+@@ -1 +1,3 @@
+ package greet
++
++func Greeter() string { return "hi" }

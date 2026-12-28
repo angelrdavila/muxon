@@ -15,6 +15,9 @@ type checkpointTool struct {
 
 // NewCheckpoint creates the checkpoint tool with an optional restore backend.
 func NewCheckpoint(restore func(string) error) tools.Tool {
+	if restore == nil {
+		return &checkpointTool{}
+	}
 	return &checkpointTool{store: restoreBackend{restore}}
 }
 
@@ -53,12 +56,21 @@ func (c checkpointTool) Run(ctx context.Context, env *tools.Env, args json.RawMe
 	case "list":
 		return tools.OK(env, "checkpoint", "checkpoints stored per session", 0, 0), nil
 	case "restore":
+		if env.BenchmarkPolicy.Enabled() {
+			return tools.Fail(env, "checkpoint", "checkpoint restore disabled in benchmark mode"), nil
+		}
 		if c.store == nil || a.Path == "" {
 			return tools.Fail(env, "checkpoint", "restore unavailable"), nil
+		}
+		approval, err := env.ApproveMutation(a.Path)
+		if err != nil {
+			return tools.Fail(env, "checkpoint", err.Error()), nil
 		}
 		if err := c.store.RestoreLatest(a.Path); err != nil {
 			return tools.Fail(env, "checkpoint", err.Error()), nil
 		}
+		approval.Record(env.Session)
+		env.Workspace.NoteMutation()
 		return tools.OK(env, "checkpoint", "restored "+a.Path, 0, 0), nil
 	default:
 		return tools.Fail(env, "checkpoint", "unknown action"), nil
