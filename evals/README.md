@@ -29,6 +29,19 @@ The first five come from real muxon bugs, using muxon's own packages as the fixt
 | `loader-cache-001` | A cache that shares loads | Callers that leave, invalidation during a load |
 | `py-templates-001` | Loop and whitespace features in one long file | Scoping of nested loops |
 
+### Areas
+
+`areas` in a task file says which part of muxon the task puts under load. It isn't the subject of the fixture: `muxon-session-gc-001` fixes a cleanup bug, but what it tests is whether the agent works from test results.
+
+| Area | What it tests | Tasks |
+|------|---------------|-------|
+| `edit` | Many edits, or exact edits in long files | `muxon-patch-indent`, `muxon-udiff-hunks`, `muxon-stale-edit`, `py-templates` |
+| `search` | Finding the right code across packages | `billing-statement`, `muxon-salvage-json`, `shop-money` |
+| `planning` | Work with many steps, from a spec | `cron-schedule`, `loader-cache`, `py-templates`, `shop-money` |
+| `verify` | Working from test results until the task is done | `cron-schedule`, `loader-cache`, `muxon-salvage-json`, `muxon-session-gc` |
+
+The tags follow the tool use seen in one batch of a small model. Every task uses most tools, so an area is a focus, not an isolated test.
+
 Each fixture has a doc that states the full behavior and a visible test that covers part of it. The agent sees that test fail and can work against it. The hidden check covers the rest of the doc, so passing the visible test isn't enough.
 
 **Difficulty isn't measured with muxon yet.** In a trial outside muxon, a small hosted model working in a mature coding agent solved all ten in one attempt each, after being told that hidden tests cover the whole doc. So the tasks are solvable and the docs are clear enough, but a strong model may score close to 100%. They are most useful for weaker models and for comparing harness changes. After the first real baseline, harden or drop the tasks that every model solves.
@@ -66,6 +79,30 @@ go run ./harness/cmd/muxdev evals run --provider deepinfra --model qwen3-32b --t
 go run ./harness/cmd/muxdev evals run --provider opencode --model opencode-go-kimi --tasks 'evals/tasks/muxon-*.json'
 ```
 
+### Which runs to do
+
+| When | Command (after `go run ./harness/cmd/muxdev`) |
+|------|---------|
+| After a fix to one area | `evals run --provider deepinfra --model qwen4-35b --area edit` |
+| To see if a failure was noise | `evals rerun` (failed tasks of the latest run, twice each, same model) |
+| Before a merge, or for a new model | `evals run --provider deepinfra --model qwen4-35b --trials 3` (all 30 runs) |
+
+`evals rerun` and `evals report` also take run ids, or a directory that holds runs. A rerun's report shows each task's old and new results.
+
+### Read the results
+
+Every run ends with a report, also saved as `report.txt`, that groups the failures by cause. `evals report` prints it again for free. The cause is a rule applied to the trace, so read it as where to look first, not as proof.
+
+Each trial has a directory under `.muxon/eval/runs/<run-id>/artifacts/`:
+
+| File | Contents |
+|------|----------|
+| `trace.jsonl` | Every model call (tokens, cost, time) and tool call (arguments, output, time), then `session.end` with the reason, state and round where it stopped |
+| `candidate.patch`, `original.patch` | What the model changed |
+| `grader.log` | Output of the hidden check, if it ran |
+
+Tool arguments and output are clipped to 4 KB each, and likely keys are removed. Only evals record them; normal muxon sessions don't.
+
 - Keys come from `.env` or your shell: `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`, `OPENCODE_API_KEY`. A missing key stops the run before the first trial.
 - Use `--task <id>` to run one task, and repeat it for more.
 - Runs default to one trial per task and a $5 budget (`--budget-usd`).
@@ -78,7 +115,7 @@ go run ./harness/cmd/muxdev evals run --provider opencode --model opencode-go-ki
 1. Add a fixture under `fixtures/<name>/`, or reuse one. Include a doc with the full behavior and a visible test that fails.
 2. Add `checks/<task-id>/` with the hidden tests. Every assertion must follow from the prompt or the doc. Files there can't have the same path as a fixture file.
 3. Add `solutions/<task-id>.patch`, and `solutions/<task-id>.wrong.patch` with a plausible shortcut that passes the visible test.
-4. Add `tasks/<name>.json`. `fixture` and `check.files` resolve relative to `tasks/`, so use `"fixture": "<name>"` and `"files": "checks/<task-id>"`.
+4. Add `tasks/<name>.json`, with at least one of the [areas](#areas). `fixture` and `check.files` resolve relative to `tasks/`, so use `"fixture": "<name>"` and `"files": "checks/<task-id>"`.
 
 Tasks must work offline, so fixtures use only the standard library.
 

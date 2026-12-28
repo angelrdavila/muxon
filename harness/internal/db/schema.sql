@@ -1,7 +1,9 @@
--- Workspace database. Chat tables are the first records. Later config can move here.
+-- One database per machine. Chat tables are the first records. Later config can move here.
 
+-- A session id is only unique within its workspace, so chats have their own id.
 CREATE TABLE IF NOT EXISTS chats (
     id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
     workspace TEXT NOT NULL,
     model TEXT NOT NULL DEFAULT '',
     provider TEXT NOT NULL DEFAULT '',
@@ -15,6 +17,10 @@ CREATE TABLE IF NOT EXISTS chats (
     reasoning_tokens INTEGER NOT NULL DEFAULT 0,
     cost_usd REAL NOT NULL DEFAULT 0
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS chats_session ON chats (workspace, session_id);
+
+CREATE INDEX IF NOT EXISTS chats_recent ON chats (workspace, started_at DESC);
 
 -- Transcript appended by the loop, including tool results.
 CREATE TABLE IF NOT EXISTS messages (

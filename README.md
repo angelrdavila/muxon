@@ -74,7 +74,7 @@ go test ./...
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `MUXON_HOME` | `~/.muxon` | Config, catalog, trust store (tests should set this to a temp dir) |
+| `MUXON_HOME` | `~/.muxon` | Config, catalog, trust store, and `muxon.sqlite`, the chat history of all your projects (tests should set this to a temp dir) |
 | `MUXON_SCRIPTED_PROVIDER_FILE` | — | Path to a JSON file of canned model responses (CI / demos; overrides BYOK when set) |
 | `MUXON_TRUST` | — | Set to `1` to trust the workspace (same as `--trust`) |
 | `DEEPINFRA_API_KEY` (etc.) | — | Provider keys per embedded `models.yaml` / `~/.muxon/catalog.json` |

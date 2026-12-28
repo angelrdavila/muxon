@@ -1,40 +1,62 @@
-// Package db is the workspace database. Chat transcripts and loop steps are the
-// first tables; other saved state can move here later.
+// Package db is the machine's muxon database: one SQLite file in the muxon home
+// folder, shared by every workspace and every running muxon. Chat transcripts and
+// loop steps are the first tables; other saved state can move here later.
 package db
 
 import (
+	"crypto/rand"
 	"database/sql"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
-	_ "modernc.org/sqlite"
+	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 )
 
 //go:embed schema.sql
 var schemaSQL string
 
-const schemaVersion = 2
+const (
+	schemaVersion = 3
 
-// File is the database path for a workspace.
-func File(workspace string) string {
-	return filepath.Join(workspace, ".muxon", "muxon.sqlite")
+	busyTimeout   = 10 * time.Second
+	openRetryWait = 20 * time.Millisecond
+)
+
+// openMu serializes Open within the process. On POSIX systems, closing the
+// descriptor that creates the file would drop the SQLite locks that another
+// connection of this process holds on it.
+var openMu sync.Mutex
+
+// File returns the database path in the muxon home folder.
+func File() (string, error) {
+	home, err := config.MuxonHome()
+	if err != nil {
+		return "", fmt.Errorf("find muxon home: %w", err)
+	}
+	return filepath.Abs(filepath.Join(home, "muxon.sqlite"))
 }
 
-// DB is the open workspace database.
+// DB is the open database.
 type DB struct {
 	sql *sql.DB
 }
 
-// Chat identifies one session row.
+// Chat describes one session of one workspace.
 type Chat struct {
-	ID        string
+	SessionID string
 	Workspace string
 	Model     string
 	Provider  string
@@ -99,15 +121,51 @@ type Summary struct {
 	CostUSD         float64
 }
 
-// Open creates the workspace database and applies the schema.
-func Open(workspace string) (*DB, error) {
-	path := File(workspace)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("create database dir: %w", err)
-	}
-	sqlDB, err := sql.Open("sqlite", path)
+// Open opens the database, creating it for the owner only and applying the schema
+// when needed. It is safe to call from several processes at once.
+func Open() (*DB, error) {
+	path, err := File()
 	if err != nil {
-		return nil, fmt.Errorf("open database: %w", err)
+		return nil, err
+	}
+	openMu.Lock()
+	defer openMu.Unlock()
+	if err := createPrivate(path); err != nil {
+		return nil, fmt.Errorf("create database: %w", err)
+	}
+	deadline := time.Now().Add(busyTimeout)
+	for {
+		d, err := connect(path)
+		if err == nil {
+			return d, nil
+		}
+		if !isBusy(err) || time.Now().After(deadline) {
+			return nil, fmt.Errorf("open database %s: %w", path, err)
+		}
+		time.Sleep(openRetryWait)
+	}
+}
+
+// createPrivate makes path, and its folder if missing, accessible to the owner
+// only. SQLite gives the -wal and -shm files the mode of the database file.
+func createPrivate(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return os.Chmod(path, 0o600)
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+func connect(path string) (*DB, error) {
+	sqlDB, err := sql.Open("sqlite", dataSource(path))
+	if err != nil {
+		return nil, err
 	}
 	sqlDB.SetMaxOpenConns(1)
 	d := &DB{sql: sqlDB}
@@ -116,6 +174,31 @@ func Open(workspace string) (*DB, error) {
 		return nil, err
 	}
 	return d, nil
+}
+
+// dataSource returns the DSN for path. The driver applies its settings to every
+// new connection, the busy timeout first. Transactions begin immediate because a
+// deferred one that reads before it writes can fail without waiting.
+func dataSource(path string) string {
+	slashed := filepath.ToSlash(path)
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed
+	}
+	settings := url.Values{
+		"_busy_timeout": {fmt.Sprint(busyTimeout.Milliseconds())},
+		"_foreign_keys": {"on"},
+		"_journal_mode": {"WAL"},
+		"_synchronous":  {"NORMAL"},
+		"_txlock":       {"immediate"},
+	}
+	return (&url.URL{Scheme: "file", Path: slashed, RawQuery: settings.Encode()}).String()
+}
+
+// isBusy reports whether err is lock contention. SQLite does not apply the busy
+// timeout to every step of the first switch to WAL.
+func isBusy(err error) bool {
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 
 // Close closes the database.
@@ -127,38 +210,75 @@ func (d *DB) Close() error {
 }
 
 func (d *DB) migrate() error {
-	if _, err := d.sql.Exec("PRAGMA foreign_keys = ON"); err != nil {
-		return fmt.Errorf("enable foreign keys: %w", err)
-	}
-	if _, err := d.sql.Exec("PRAGMA busy_timeout = 5000"); err != nil {
-		return fmt.Errorf("set busy timeout: %w", err)
-	}
-	var version int
-	if err := d.sql.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return fmt.Errorf("read schema version: %w", err)
-	}
-	if version >= schemaVersion {
-		return nil
-	}
-	if err := execScript(d.sql, schemaSQL); err != nil {
+	version, err := userVersion(d.sql)
+	if err != nil || version >= schemaVersion {
 		return err
 	}
-	if _, err := d.sql.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
-		return fmt.Errorf("set schema version: %w", err)
-	}
-	return nil
+	return d.tx(func(tx *sql.Tx) error {
+		version, err := userVersion(tx)
+		if err != nil || version >= schemaVersion {
+			return err
+		}
+		if version > 0 {
+			if err := execScript(tx, addSessionIDSQL); err != nil {
+				return err
+			}
+		}
+		if err := execScript(tx, schemaSQL); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+			return fmt.Errorf("set schema version: %w", err)
+		}
+		return nil
+	})
 }
 
-// StartChat inserts the chat if this session has not been stored yet.
-func (d *DB) StartChat(c Chat) error {
-	return d.tx(func(tx *sql.Tx) error {
-		_, err := tx.Exec(`
-			INSERT INTO chats (id, workspace, model, provider, started_at)
-			VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(id) DO NOTHING`,
-			c.ID, c.Workspace, c.Model, c.Provider, now())
-		return err
+// addSessionIDSQL upgrades the chats table from versions 1 and 2, where the
+// session id was the chat id. A workspace database is at the shared path when the
+// workspace was the user's home folder.
+const addSessionIDSQL = `
+	ALTER TABLE chats ADD COLUMN session_id TEXT NOT NULL DEFAULT '';
+	UPDATE chats SET session_id = id`
+
+func userVersion(q interface {
+	QueryRow(query string, args ...any) *sql.Row
+}) (int, error) {
+	var version int
+	if err := q.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return 0, fmt.Errorf("read schema version: %w", err)
+	}
+	return version, nil
+}
+
+// StartChat returns the chat id of a session, storing the chat if the workspace
+// has none for that session yet. Session ids are only unique within a workspace,
+// so the other methods take the chat id.
+func (d *DB) StartChat(c Chat) (string, error) {
+	workspace := canonicalPath(c.Workspace)
+	var id string
+	err := d.tx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`
+			INSERT INTO chats (id, session_id, workspace, model, provider, started_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT(workspace, session_id) DO NOTHING`,
+			rand.Text(), c.SessionID, workspace, c.Model, c.Provider, now()); err != nil {
+			return err
+		}
+		return tx.QueryRow(`SELECT id FROM chats WHERE workspace = ? AND session_id = ?`,
+			workspace, c.SessionID).Scan(&id)
 	})
+	return id, err
+}
+
+// canonicalPath resolves links, so that one folder reached by two paths is one
+// workspace. It returns path unchanged when the folder cannot be resolved.
+func canonicalPath(path string) string {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return path
+	}
+	return resolved
 }
 
 // AppendMessages adds transcript rows in order.
@@ -299,13 +419,13 @@ func (d *DB) FinishChat(chatID string, sum Summary) error {
 	})
 }
 
-func execScript(sqlDB *sql.DB, script string) error {
+func execScript(tx *sql.Tx, script string) error {
 	for _, stmt := range strings.Split(script, ";") {
 		stmt = strings.TrimSpace(stmt)
 		if stmt == "" {
 			continue
 		}
-		if _, err := sqlDB.Exec(stmt); err != nil {
+		if _, err := tx.Exec(stmt); err != nil {
 			return fmt.Errorf("apply schema: %w", err)
 		}
 	}

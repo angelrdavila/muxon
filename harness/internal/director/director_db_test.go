@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,8 +15,6 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
-
-	_ "modernc.org/sqlite"
 )
 
 func TestRejectedPatchIsStored(t *testing.T) {
@@ -53,11 +53,7 @@ func TestRejectedPatchIsStored(t *testing.T) {
 		t.Fatalf("Run() outcome = %+v, want done answered", out)
 	}
 
-	sqlDB, err := sql.Open("sqlite", db.File(dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sqlDB.Close()
+	sqlDB := openStored(t)
 
 	var ok int
 	var result string
@@ -107,11 +103,7 @@ func TestToolParseFailureIsLogged(t *testing.T) {
 		t.Fatalf("Run() outcome = %+v, err = %v, want tool_parse_exhausted", out, err)
 	}
 
-	sqlDB, err := sql.Open("sqlite", db.File(dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sqlDB.Close()
+	sqlDB := openStored(t)
 
 	rows, err := sqlDB.Query(`SELECT level, message, source, error FROM logs ORDER BY seq`)
 	if err != nil {
@@ -165,7 +157,7 @@ func TestToolRoundsExhaustedIsLogged(t *testing.T) {
 		t.Fatalf("Run() outcome = %+v, err = %v, want tool_rounds_exhausted", out, err)
 	}
 
-	level, message, source, logErr := sessionLog(t, dir)
+	level, message, source, logErr := sessionLog(t)
 	if level != "error" || message != "tool_rounds_exhausted" || source != "session" || !strings.Contains(logErr, "max 3") {
 		t.Fatalf("logs = level %q message %q source %q error %q", level, message, source, logErr)
 	}
@@ -208,7 +200,7 @@ func TestVerifyFailureIsLogged(t *testing.T) {
 		t.Fatalf("Run() outcome = %+v, err = %v, want verify_exhausted", out, err)
 	}
 
-	rows := chatLogs(t, dir)
+	rows := chatLogs(t)
 	if len(rows) != 2 {
 		t.Fatalf("logs = %+v, want verify failed then verify_exhausted", rows)
 	}
@@ -220,13 +212,73 @@ func TestVerifyFailureIsLogged(t *testing.T) {
 	}
 }
 
+func openStored(t *testing.T) *sql.DB {
+	t.Helper()
+	path, err := db.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return sqlDB
+}
+
+func TestSameSessionIDInTwoWorkspaces(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := testutil.CopyFixture(t, "go-failing-test"), testutil.CopyFixture(t, "go-failing-test")
+	runs := []struct{ dir, goal string }{{first, "one"}, {second, "two"}, {first, "three"}}
+	for _, run := range runs {
+		if _, err := Run(context.Background(), Config{
+			Goal: run.goal, Workspace: run.dir, Trusted: true, Interactive: true, MuxonVersion: "t",
+			Provider:  scripted.New([]provider.Response{{Text: "Hello."}}),
+			Manifest:  manifest,
+			SessionID: "copied-session",
+			MaxRounds: 10,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(run.dir, ".muxon", "muxon.sqlite")); !os.IsNotExist(err) {
+			t.Errorf("workspace database: got %v, want none", err)
+		}
+	}
+
+	rows, err := openStored(t).Query(`
+		SELECT group_concat(content, ' ' ORDER BY seq) FROM messages
+		WHERE role = 'user' GROUP BY chat_id ORDER BY MIN(id)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var goals string
+		if err := rows.Scan(&goals); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, goals)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"one three", "two"}; !slices.Equal(got, want) {
+		t.Fatalf("goals per chat = %q, want %q", got, want)
+	}
+}
+
 type chatLog struct {
 	level, message, source, errText string
 }
 
-func sessionLog(t *testing.T, workspace string) (level, message, source, errText string) {
+func sessionLog(t *testing.T) (level, message, source, errText string) {
 	t.Helper()
-	rows := chatLogs(t, workspace)
+	rows := chatLogs(t)
 	for _, row := range rows {
 		if row.source == "session" {
 			return row.level, row.message, row.source, row.errText
@@ -236,13 +288,9 @@ func sessionLog(t *testing.T, workspace string) (level, message, source, errText
 	return "", "", "", ""
 }
 
-func chatLogs(t *testing.T, workspace string) []chatLog {
+func chatLogs(t *testing.T) []chatLog {
 	t.Helper()
-	sqlDB, err := sql.Open("sqlite", db.File(workspace))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sqlDB.Close()
+	sqlDB := openStored(t)
 
 	rows, err := sqlDB.Query(`SELECT level, message, source, error FROM logs ORDER BY seq`)
 	if err != nil {

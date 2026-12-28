@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -79,6 +80,7 @@ type menu struct {
 	step      step
 	cursors   [stepCount]int
 	picked    []bool
+	area      int
 	trials    textinput.Model
 	budget    textinput.Model
 	height    int
@@ -200,7 +202,30 @@ func (m *menu) toggleTasks(key string) {
 		}
 	case "a":
 		m.pickAll(m.pickedCount() < len(m.picked))
+	case "tab":
+		m.nextArea()
 	}
+}
+
+// nextArea selects the tasks of the next area that has any, then every task.
+func (m *menu) nextArea() {
+	areas := eval.Areas()
+	for m.area < len(areas) {
+		area := areas[m.area]
+		m.area++
+		found := false
+		for i, task := range m.opts.Tasks {
+			m.picked[i] = slices.Contains(task.Task.Areas, area)
+			found = found || m.picked[i]
+		}
+		if found {
+			m.notice = "Selected the tasks that test " + string(area) + "."
+			return
+		}
+	}
+	m.area = 0
+	m.pickAll(true)
+	m.notice = "Selected every task."
 }
 
 func (m menu) editLimits(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

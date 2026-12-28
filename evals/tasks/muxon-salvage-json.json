@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["go", "bug", "muxon"],
+  "areas": ["search", "verify"],
   "repository": "muxon",
   "cluster": "toolcall",
   "stratum": "bug-fix",
