@@ -26,7 +26,7 @@ Each model entry carries capability fields (schema in [providers.md](./providers
 | `tool_protocol` | `native` · `two_step` · `fenced` | How tools are offered and parsed ([tools/README.md](./tools/README.md#tool-calling-protocols)) |
 | `structured_output` | `json_schema` · `grammar` · `json_object` · `none` | Whether tool-call output is constrained at decode time ([Constrained decoding](./tools/README.md#constrained-decoding)) |
 | `text_tool_dialect` | `none` · `hermes` · `qwen_xml` · `json_block` · `auto` | Which in-text tool-call shapes the salvage parser looks for ([Salvage before repair](./tools/README.md#salvage-before-repair)) |
-| `parallel_tool_calls` | bool | Whether a native reply may contain up to 8 calls, run in order as one tool round. Off unless set. Native models connected through `/providers` default it on. |
+| `parallel_tool_calls` | bool | Whether the prompt invites up to 8 native calls per reply. Several calls are run in order as one tool round either way. Off unless set. Native models connected through `/providers` default it on. |
 | `edit_format` | `udiff` · `search_replace` | Which `patch` schema the model sees ([patch](./tools/patch.md)) |
 | `vision` | bool | Whether `browser` screenshots are sent as images |
 | `reasoning` | `none` · `tokens` · `effort` | Reasoning params sent; reasoning tokens metered |

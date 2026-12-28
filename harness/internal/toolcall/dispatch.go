@@ -12,7 +12,6 @@ type DispatchInput struct {
 	ToolProtocol     string
 	Phase            string
 	Specs            []tools.Spec
-	Parallel         bool
 	StructuredOutput string
 	DisableSalvage   bool
 }
@@ -40,11 +39,11 @@ func Next(ctx context.Context, p provider.Provider, req provider.Request, in Dis
 		})
 		return Outcome{Calls: o.Calls, Text: o.Text, Salvaged: o.Salvaged}, r, err
 	default:
-		return nextNative(ctx, p, req, in.Parallel)
+		return nextNative(ctx, p, req)
 	}
 }
 
-func nextNative(ctx context.Context, p provider.Provider, req provider.Request, parallel bool) (Outcome, provider.Response, error) {
+func nextNative(ctx context.Context, p provider.Provider, req provider.Request) (Outcome, provider.Response, error) {
 	req = withProtocolCall(req, "native", "native")
 	resp, err := p.Complete(ctx, req)
 	if err != nil {
@@ -52,7 +51,7 @@ func nextNative(ctx context.Context, p provider.Provider, req provider.Request, 
 	}
 	text := StripReasoning(resp.Text)
 	resp.Text = text
-	out, err := ParseNative(resp, parallel)
+	out, err := ParseNative(resp)
 	if err != nil && text != "" {
 		return Outcome{Text: text}, resp, err
 	}

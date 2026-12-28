@@ -2,12 +2,13 @@
 HARNESS := ./harness
 MUXON    := $(HARNESS)/cmd/muxon
 
-.PHONY: help build muxon test vet fmt lint eval
+.PHONY: help build muxon dev test vet fmt lint eval
 
 help:
 	@echo "Targets (from repo root):"
 	@echo "  make build        - build harness/muxon binary"
 	@echo "  make muxon         - go run muxon CLI (pass ARGS=...)"
+	@echo "  make dev           - open the muxdev menu for project tasks (or pass ARGS=...)"
 	@echo "  make test         - go test ./harness/..."
 	@echo "  make vet          - go vet ./harness/..."
 	@echo "  make fmt          - gofmt harness/"
@@ -19,6 +20,9 @@ build:
 
 muxon:
 	go run $(MUXON) $(ARGS)
+
+dev:
+	go run $(HARNESS)/cmd/muxdev $(ARGS)
 
 test:
 	go test ./harness/...

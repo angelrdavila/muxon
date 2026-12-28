@@ -1,0 +1,23 @@
+{
+  "id": "shop-money-001",
+  "prompt": "Order totals drift because prices are float64. Move every amount in this module to whole cents, as docs/money.md describes. The tests in order and api show the new types, so they don't compile or pass yet. The JSON of the API and of saved orders must stay compatible.",
+  "fixture": "shop-money",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/shop-money-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "refactor", "multi-package"],
+  "repository": "synthetic/shop",
+  "cluster": "shop",
+  "stratum": "refactor",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/shop-money-001.patch"
+}

@@ -20,6 +20,7 @@ var planningTools = map[string]bool{
 var editingTools = map[string]bool{
 	"read":       true,
 	"search":     true,
+	"list":       true,
 	"web_search": true,
 	"patch":      true,
 	"write":      true,

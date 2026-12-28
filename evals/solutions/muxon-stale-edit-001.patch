@@ -1,0 +1,105 @@
+diff --git a/internal/workspace/write.go b/internal/workspace/write.go
+index 050b553..026136c 100644
+--- a/internal/workspace/write.go
++++ b/internal/workspace/write.go
+@@ -1,6 +1,7 @@
+ package workspace
+ 
+ import (
++	"bytes"
+ 	"crypto/sha256"
+ 	"encoding/hex"
+ 	"fmt"
+@@ -14,25 +15,27 @@ type readMeta struct {
+ 	endLine   int
+ }
+ 
++// changeTracker keys every map by the resolved absolute path. original holds
++// the content before the harness first wrote a file, or nil when it was absent.
+ type changeTracker struct {
+ 	original map[string][]byte
+-	current  map[string][]byte
+-	readMeta map[string]readMeta
++	written  map[string][]byte
++	seen     map[string]readMeta
+ 	revision int
+ }
+ 
+ func newChangeTracker() *changeTracker {
+ 	return &changeTracker{
+ 		original: make(map[string][]byte),
+-		current:  make(map[string][]byte),
+-		readMeta: make(map[string]readMeta),
++		written:  make(map[string][]byte),
++		seen:     make(map[string]readMeta),
+ 	}
+ }
+ 
+ func (c *changeTracker) changed() bool {
+-	for k, cur := range c.current {
+-		orig, ok := c.original[k]
+-		if !ok || !bytesEqual(orig, cur) {
++	for k, cur := range c.written {
++		orig := c.original[k]
++		if orig == nil || !bytesEqual(orig, cur) {
+ 			return true
+ 		}
+ 	}
+@@ -68,9 +71,11 @@ func (w *Workspace) NoteRead(rel string, content []byte) {
+ 
+ // NoteReadRange records content and the line range the model last read.
+ func (w *Workspace) NoteReadRange(rel string, content []byte, startLine, endLine int) {
+-	w.track.original[rel] = append([]byte(nil), content...)
+-	w.track.current[rel] = append([]byte(nil), content...)
+-	w.track.readMeta[rel] = readMeta{content: append([]byte(nil), content...), startLine: startLine, endLine: endLine}
++	abs, err := w.Resolve(rel)
++	if err != nil {
++		return
++	}
++	w.track.seen[abs] = readMeta{content: bytes.Clone(content), startLine: startLine, endLine: endLine}
+ }
+ 
+ // WriteFile atomically writes data to a workspace-relative path.
+@@ -97,16 +102,24 @@ func (w *Workspace) WriteFile(rel string, data []byte) error {
+ 		os.Remove(tmpName)
+ 		return err
+ 	}
+-	if _, ok := w.track.original[rel]; !ok {
++	_, wrote := w.track.original[abs]
++	var before []byte
++	if !wrote {
+ 		if orig, err := os.ReadFile(abs); err == nil {
+-			w.track.original[rel] = append([]byte(nil), orig...)
++			before = append([]byte{}, orig...)
+ 		}
+ 	}
+ 	if err := os.Rename(tmpName, abs); err != nil {
+ 		os.Remove(tmpName)
+ 		return err
+ 	}
+-	w.track.current[rel] = append([]byte(nil), data...)
++	if !wrote {
++		w.track.original[abs] = before
++	}
++	w.track.written[abs] = append([]byte{}, data...)
++	meta := w.track.seen[abs]
++	meta.content = append([]byte{}, data...)
++	w.track.seen[abs] = meta
+ 	w.NoteMutation()
+ 	return nil
+ }
+@@ -143,12 +156,11 @@ func (w *Workspace) CheckFresh(rel string) error {
+ 		}
+ 		return err
+ 	}
+-	seen, ok := w.track.original[rel]
++	meta, ok := w.track.seen[abs]
+ 	if !ok {
+ 		return nil
+ 	}
+-	if !bytesEqual(seen, cur) {
+-		meta := w.track.readMeta[rel]
++	if !bytesEqual(meta.content, cur) {
+ 		if meta.startLine > 0 && meta.endLine >= meta.startLine {
+ 			return fmt.Errorf("file changed since you read it; re-read lines %d–%d", meta.startLine, meta.endLine)
+ 		}

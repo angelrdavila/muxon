@@ -1,0 +1,24 @@
+diff --git a/internal/workspace/write.go b/internal/workspace/write.go
+index 050b553..fe9df5d 100644
+--- a/internal/workspace/write.go
++++ b/internal/workspace/write.go
+@@ -68,7 +68,9 @@ func (w *Workspace) NoteRead(rel string, content []byte) {
+ 
+ // NoteReadRange records content and the line range the model last read.
+ func (w *Workspace) NoteReadRange(rel string, content []byte, startLine, endLine int) {
+-	w.track.original[rel] = append([]byte(nil), content...)
++	if _, ok := w.track.original[rel]; !ok {
++		w.track.original[rel] = append([]byte(nil), content...)
++	}
+ 	w.track.current[rel] = append([]byte(nil), content...)
+ 	w.track.readMeta[rel] = readMeta{content: append([]byte(nil), content...), startLine: startLine, endLine: endLine}
+ }
+@@ -143,7 +145,7 @@ func (w *Workspace) CheckFresh(rel string) error {
+ 		}
+ 		return err
+ 	}
+-	seen, ok := w.track.original[rel]
++	seen, ok := w.track.current[rel]
+ 	if !ok {
+ 		return nil
+ 	}

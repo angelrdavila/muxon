@@ -1,0 +1,182 @@
+package eval
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+)
+
+var providerNames = map[string]string{
+	"anthropic": "anthropic",
+	"deepinfra": "deepinfra",
+	"opencode":  "opencode-go",
+}
+
+// ModelChoice names the provider and model an operator wants to evaluate. The
+// prices are per million tokens and apply only to models without known prices.
+type ModelChoice struct {
+	Provider   string
+	Model      string
+	InputPerM  float64
+	OutputPerM float64
+}
+
+func (c ModelChoice) priced() bool {
+	return c.InputPerM > 0 && c.OutputPerM > 0
+}
+
+// ProviderNames lists the names ModelChoice.Provider accepts.
+func ProviderNames() []string {
+	names := make([]string, 0, len(providerNames))
+	for name := range providerNames {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// PricedModels returns the models of a named provider that have prices.
+func PricedModels(m *config.Manifest, providerName string) ([]config.ModelDef, error) {
+	id, err := manifestProvider(m, providerName)
+	if err != nil {
+		return nil, err
+	}
+	var models []config.ModelDef
+	for i := range m.Models {
+		if m.Models[i].Provider == id && router.RatesFromModel(&m.Models[i]).CanEnforce() {
+			models = append(models, m.Models[i])
+		}
+	}
+	return models, nil
+}
+
+// SelectModel resolves a choice to a priced model in m. The model may be a
+// manifest id or the provider's own name for it. A model m doesn't list is
+// added with conservative default capabilities when the choice has prices.
+func SelectModel(m *config.Manifest, c ModelChoice) (*config.ModelDef, error) {
+	providerID, err := manifestProvider(m, c.Provider)
+	if err != nil {
+		return nil, err
+	}
+	known, err := PricedModels(m, c.Provider)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(known))
+	for _, model := range known {
+		ids = append(ids, model.ID)
+	}
+	listed := strings.Join(ids, ", ")
+	if c.Model == "" {
+		return nil, fmt.Errorf("choose a %s model: %s", c.Provider, listed)
+	}
+	if (c.InputPerM != 0 || c.OutputPerM != 0) && !c.priced() {
+		return nil, errors.New("input and output prices must both be above zero")
+	}
+	model := findModel(m, providerID, c.Model)
+	switch {
+	case model == nil && !c.priced():
+		return nil, fmt.Errorf("unknown %s model %q: use one of %s, or give its input and output prices", c.Provider, c.Model, listed)
+	case model == nil:
+		return addModel(m, providerID, c)
+	case router.RatesFromModel(model).CanEnforce():
+		if c.priced() {
+			return nil, fmt.Errorf("model %q already has prices", model.ID)
+		}
+	case !c.priced():
+		return nil, fmt.Errorf("model %q has no prices: give its input and output prices", model.ID)
+	default:
+		model.InputPerM, model.OutputPerM = c.InputPerM, c.OutputPerM
+	}
+	return model, nil
+}
+
+func manifestProvider(m *config.Manifest, name string) (string, error) {
+	id, ok := providerNames[name]
+	if !ok {
+		return "", fmt.Errorf("unknown provider %q: use %s", name, strings.Join(ProviderNames(), ", "))
+	}
+	if _, ok := m.Providers[id]; !ok {
+		return "", fmt.Errorf("provider %q is missing from the model manifest", id)
+	}
+	return id, nil
+}
+
+func findModel(m *config.Manifest, providerID, name string) *config.ModelDef {
+	for i := range m.Models {
+		model := &m.Models[i]
+		if model.Provider == providerID && (model.ID == name || model.Model == name) {
+			return model
+		}
+	}
+	return nil
+}
+
+func addModel(m *config.Manifest, providerID string, c ModelChoice) (*config.ModelDef, error) {
+	if other, err := m.ResolveModel(c.Model); err == nil {
+		return nil, fmt.Errorf("model id %q belongs to provider %s", c.Model, other.Provider)
+	}
+	model := config.ModelDef{
+		ID: c.Model, Provider: providerID, Model: c.Model,
+		InputPerM: c.InputPerM, OutputPerM: c.OutputPerM,
+	}
+	config.ApplyDefaults(&model.Capabilities)
+	m.Models = append(m.Models, model)
+	return &m.Models[len(m.Models)-1], nil
+}
+
+// DefaultTaskGlob finds the task basket from the repository root or harness/.
+func DefaultTaskGlob() string {
+	candidates := []string{
+		filepath.Join("evals", "tasks", "*.json"),
+		filepath.Join("..", "evals", "tasks", "*.json"),
+	}
+	for _, candidate := range candidates {
+		if matches, _ := filepath.Glob(candidate); len(matches) > 0 {
+			return candidate
+		}
+	}
+	return candidates[0]
+}
+
+// CountBroken returns how many trials failed because of the provider, the
+// harness or the grader rather than the agent.
+func CountBroken(rows []ResultRow) int {
+	broken := 0
+	for _, row := range rows {
+		switch row.Outcome {
+		case OutcomeProviderError, OutcomeRuntimeError, OutcomeGraderInvalid:
+			broken++
+		}
+	}
+	return broken
+}
+
+// FilterTasks keeps the tasks with the given ids, or every task when ids is empty.
+func FilterTasks(tasks []PreparedTask, ids []string) ([]PreparedTask, error) {
+	if len(ids) == 0 {
+		return tasks, nil
+	}
+	wanted := map[string]bool{}
+	for _, id := range ids {
+		wanted[id] = true
+	}
+	var kept []PreparedTask
+	for _, task := range tasks {
+		if wanted[task.Task.ID] {
+			kept = append(kept, task)
+			delete(wanted, task.Task.ID)
+		}
+	}
+	for _, id := range ids {
+		if wanted[id] {
+			return nil, fmt.Errorf("no task has id %q", id)
+		}
+	}
+	return kept, nil
+}

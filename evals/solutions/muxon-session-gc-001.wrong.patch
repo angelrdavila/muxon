@@ -1,0 +1,15 @@
+diff --git a/internal/session/gc.go b/internal/session/gc.go
+index 99d6eab..31e446b 100644
+--- a/internal/session/gc.go
++++ b/internal/session/gc.go
+@@ -65,6 +65,10 @@ func gcShadowRefs(workspace string) (int, error) {
+ 		if ref == "" || !strings.HasPrefix(ref, "refs/muxon/sessions/") {
+ 			continue
+ 		}
++		id := strings.Split(ref, "/")[3]
++		if _, err := os.Stat(filepath.Join(workspace, ".muxon", "sessions", id)); err == nil {
++			continue
++		}
+ 		del := exec.Command("git", "update-ref", "-d", ref)
+ 		del.Dir = workspace
+ 		if err := del.Run(); err != nil {

@@ -41,7 +41,7 @@ func RunDoctor(m *Manifest) DoctorReport {
 		}
 	}
 	if _, err := exec.LookPath("rg"); err != nil {
-		lines = append(lines, "rg: not found on PATH")
+		lines = append(lines, "rg: not found on PATH; search uses the slower built-in fallback")
 	} else {
 		lines = append(lines, "rg: ok")
 	}

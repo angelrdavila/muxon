@@ -19,7 +19,7 @@ Monorepo for **muxon**: a free, open-source, CLI-first coding agent harness that
 
 - **Go 1.24+** ([install](https://go.dev/doc/install))
 - **Git**
-- For upcoming tools: **ripgrep** (`rg`) — CI installs it; optional locally until Part 2
+- Optional: **ripgrep** (`rg`) makes the `search` tool faster; muxon falls back to a built-in search without it
 
 ---
 
@@ -108,7 +108,9 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon serve` | Exits 3; IDE protocol is not in this build |
 | `muxon version` | Print build version |
 
-Eval task ids: `fix-test-001`, `feature-add-001`, `lint-two-file-001`, `dep-bump-001`, `rename-001`.
+`muxdev` is a separate CLI for work on this repo, starting with evals against a chosen provider and model. `go run ./harness/cmd/muxdev` opens a menu. See [evals/README.md](evals/README.md#pick-a-provider-and-model).
+
+The eval tasks are listed in [evals/README.md](evals/README.md#tasks).
 
 Global flags: `-C` / `--directory`, `--json`, `-q` / `--quiet`, `-v` / `--verbose`.
 

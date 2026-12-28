@@ -175,3 +175,26 @@ func TestVerificationFeedbackEnabledInjectsFailure(t *testing.T) {
 		t.Fatal("verify failure was not fed back into history")
 	}
 }
+
+func TestFinishVerifiesAfterRereadingEditedFile(t *testing.T) {
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, data := runAblation(t, Config{
+		Goal: "fix", Workspace: testutil.CopyFixture(t, "go-failing-test"),
+		Provider: scripted.New([]provider.Response{
+			readResponse("sum.go"),
+			patchResponse("return a - b", "return 0"), patchResponse("return 0", "return 1"),
+			readResponse("sum.go"), finishResponse(),
+			patchResponse("return 1", "return a + b"), readResponse("sum.go"), finishResponse(),
+		}),
+		Manifest: manifest, DisableEscalation: true,
+	})
+	if out.State != StateDone || out.Reason != "verified" {
+		t.Fatalf("state = %s reason = %s, want done and verified", out.State, out.Reason)
+	}
+	if runs := strings.Count(string(data), `"type":"verify.run"`); runs != 2 {
+		t.Fatalf("verify runs = %d, want the wrong answer rejected, then the right one accepted", runs)
+	}
+}

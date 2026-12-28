@@ -1,0 +1,23 @@
+{
+  "id": "muxon-udiff-hunks-001",
+  "prompt": "ApplyUDiff in internal/tools/patch rejects most unified diffs that models send. A diff with two hunks never applies, and neither does one where an editor stripped the space from an empty context line.\n\nMake ApplyUDiff follow docs/udiff.md. SEARCH/REPLACE edits must keep working as they do now.",
+  "fixture": "muxon-udiff-hunks",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/muxon-udiff-hunks-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "bug", "muxon"],
+  "repository": "muxon",
+  "cluster": "tools-patch",
+  "stratum": "bug-fix",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/muxon-udiff-hunks-001.patch"
+}

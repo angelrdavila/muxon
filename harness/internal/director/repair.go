@@ -9,7 +9,7 @@ import (
 )
 
 func repairableToolErr(err error) bool {
-	return errors.Is(err, toolcall.ErrNoToolCalls) || errors.Is(err, toolcall.ErrMultipleToolCalls)
+	return errors.Is(err, toolcall.ErrNoToolCalls)
 }
 
 // RepairState tracks one repair attempt per parse streak.

@@ -1,9 +1,0 @@
-diff --git a/sign.py b/sign.py
---- a/sign.py
-+++ b/sign.py
-@@ -3,4 +3,4 @@ def sign(n):
-         return -1
-     if n < 0:
-         return 1
--    return 0
-+    return 1

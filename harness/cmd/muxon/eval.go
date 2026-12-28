@@ -123,7 +123,7 @@ var evalBasketCmd = &cobra.Command{
 		setupLogging()
 		pattern, _ := cmd.Flags().GetString("tasks")
 		if pattern == "" {
-			pattern = defaultTaskGlob()
+			pattern = eval.DefaultTaskGlob()
 		}
 		tasks, err := eval.LoadTasks(pattern)
 		if err != nil {
@@ -260,7 +260,7 @@ var evalValidateCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pattern, _ := cmd.Flags().GetString("tasks")
 		if pattern == "" {
-			pattern = defaultTaskGlob()
+			pattern = eval.DefaultTaskGlob()
 		}
 		tasks, err := eval.LoadTasks(pattern)
 		if err != nil {
@@ -380,20 +380,6 @@ func loadEvalRun(outDir, arg string) (eval.RunHeader, []eval.ResultRow, bool, er
 		return eval.RunHeader{}, nil, false, err
 	}
 	return header, rows, false, nil
-}
-
-func defaultTaskGlob() string {
-	candidates := []string{
-		filepath.Join("evals", "tasks", "*.json"),
-		filepath.Join("..", "evals", "tasks", "*.json"),
-	}
-	for _, c := range candidates {
-		matches, _ := filepath.Glob(c)
-		if len(matches) > 0 {
-			return c
-		}
-	}
-	return candidates[0]
 }
 
 func resolveResults(outDir, arg string) (string, error) {

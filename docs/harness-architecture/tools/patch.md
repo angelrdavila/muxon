@@ -4,7 +4,7 @@ Change a file that already exists. The model sends an edit in the format its cap
 
 | | |
 |--|--|
-| **Args** | `udiff`: unified diff. `search_replace`: path plus one or more `{search, replace}` pairs. |
+| **Args** | `udiff`: unified diff. `search_replace`: path plus one or more `{search, replace}` pairs. The tool schema names both keys, and an edit without `search` text is rejected with an example. |
 | **Limit** | One file per call |
 | **Permission** | edit |
 

@@ -8,7 +8,7 @@ OpenCode puts a wide tool surface in every prompt and expects several calls in o
 
 The harness still has every tool below. A single turn uses only a few of them.
 
-The session director chooses the active **phase** from the current state. Planning: `search`, `list`, `read`, `repo-map`, `ask_user`. Editing: `read`, `search`, `patch`, `write`, `delete`, `test`, `todo`, `finish`. Verification is not a tool phase: the harness runs the verify command itself and hands the model a `verify_result` ([verifier.md](../verifier.md)); the model goes back to editing. LSP, git, skills, and the rest are real tools that join a phase when the state needs them.
+The session director chooses the active **phase** from the current state. Planning: `search`, `list`, `read`, `repo-map`, `ask_user`. Editing: `read`, `search`, `list`, `patch`, `write`, `delete`, `test`, `todo`, `finish`. Verification is not a tool phase: the harness runs the verify command itself and hands the model a `verify_result` ([verifier.md](../verifier.md)); the model goes back to editing. LSP, git, skills, and the rest are real tools that join a phase when the state needs them.
 
 The phase is one line in the volatile tail of the prompt (`Active: read, patch, ...`). It never changes the cached prefix, and the runtime rejects a call outside it. See [context-engine.md](../context-engine.md#tools-on-the-wire).
 
@@ -20,11 +20,11 @@ How a call is made is a property of the bound model (`tool_protocol` in its [cap
 
 | Protocol | For | How a call works |
 |----------|-----|------------------|
-| `native` | Models with reliable function calling (frontier, strong open coders) | Full tier tool set in `tools[]`, constant for the session. One native call per reply, or up to 8 when `parallel_tool_calls` is set. |
+| `native` | Models with reliable function calling (frontier, strong open coders) | Full tier tool set in `tools[]`, constant for the session. The prompt asks for one call per reply, or allows up to 8 when `parallel_tool_calls` is set. |
 | `two_step` | Small or unprofiled models (default when unknown) | 1. The prompt lists tools by name and one line; the model names **one**. 2. The next request carries that tool's flat schema and one example; the model fills the arguments. |
 | `fenced` | Models whose native tool calling is broken | Same two steps, but each reply is one fenced block with the same fields. The runtime parses the block. |
 
-When `parallel_tool_calls` is set, one native reply may contain up to 8 calls. muxon runs them in order and counts the batch as one tool round. A successful `finish` ends the batch; later calls in that reply are not run. Calls that depend on an earlier result belong in a later turn. `two_step` and `fenced` stay one call per reply. Native models connected through `/providers` default the flag on. Manifest models and unknown models stay off unless the profile sets it.
+`parallel_tool_calls` sets what the prompt asks for, not what muxon accepts. When a native reply contains several calls, muxon runs up to 8 in order and counts the batch as one tool round. Calls past the eighth are reported back as not run. A successful `finish` ends the batch; later calls in that reply are not run. Calls that depend on an earlier result belong in a later turn. `two_step` and `fenced` stay one call per reply. Native models connected through `/providers` default the flag on. Manifest models and unknown models stay off unless the profile sets it.
 
 `two_step` costs about two model calls per tool. That is the price of reliability on small models, and it is why it is not the default for models that do not need it. Observability tracks `model_calls_per_tool` and malformed-call rate per model so the profile can be tuned (`muxon models probe`).
 

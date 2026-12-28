@@ -45,15 +45,19 @@ func normalizedEditFormat(format string) string {
 	}
 }
 
+// replacementsSchema names the keys of each replacement. Without them a model
+// has to guess, and most models guess another harness's names.
+const replacementsSchema = `{"type":"array","minItems":1,"description":"Edits applied in order","items":{"type":"object","properties":{"search":{"type":"string","minLength":1,"description":"Exact current text, including indentation; must appear once in the file"},"replace":{"type":"string","description":"Text to put in its place"}},"required":["search","replace"]}}`
+
 func (p patchTool) Name() string { return "patch" }
 
 func (p patchTool) Spec() tools.Spec {
 	description := "Patch a file using search_replace or udiff"
-	parameters := `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"diff":{"type":"string"},"replacements":{"type":"array"}},"required":["path"]}`
+	parameters := `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"diff":{"type":"string"},"replacements":` + replacementsSchema + `},"required":["path"]}`
 	switch p.format {
 	case EditFormatSearchReplace:
 		description = "Patch a file with search/replace blocks; format must be search_replace"
-		parameters = `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string","enum":["search_replace"]},"replacements":{"type":"array","minItems":1}},"required":["path","replacements"]}`
+		parameters = `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string","enum":["search_replace"]},"replacements":` + replacementsSchema + `},"required":["path","replacements"]}`
 	case EditFormatUDiff:
 		description = "Patch a file with a unified diff; format must be udiff"
 		parameters = `{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string","enum":["udiff"]},"diff":{"type":"string","minLength":1}},"required":["path","diff"]}`
@@ -87,6 +91,11 @@ func applyPatch(format, current string, a patchArgs) ([]byte, string, error) {
 	case EditFormatSearchReplace:
 		if len(a.Replacements) == 0 {
 			return nil, "", errors.New("search_replace requires at least one replacement")
+		}
+		for i, r := range a.Replacements {
+			if r.Search == "" {
+				return nil, "", fmt.Errorf(`replacement %d has no search text; send {"search": "current text", "replace": "new text"}`, i+1)
+			}
 		}
 		return patch.ApplySearchReplace(current, a.Replacements)
 	case EditFormatUDiff:

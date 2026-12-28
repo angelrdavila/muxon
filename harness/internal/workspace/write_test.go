@@ -59,3 +59,35 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+func TestSecondEditIsFreshAndRereadKeepsChanged(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f.txt")
+	if err := os.WriteFile(path, []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws.NoteReadRange("f.txt", []byte("one\n"), 1, 1)
+	if ws.Changed() {
+		t.Fatal("Changed() = true after a read")
+	}
+	if err := ws.WriteFile("f.txt", []byte("two\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.CheckFresh("f.txt"); err != nil {
+		t.Fatalf("CheckFresh after own write = %v, want nil", err)
+	}
+	ws.NoteReadRange("f.txt", []byte("two\n"), 1, 1)
+	if !ws.Changed() {
+		t.Fatal("Changed() = false after re-reading an edited file")
+	}
+	if err := os.WriteFile(path, []byte("someone else\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.CheckFresh("f.txt"); err == nil {
+		t.Fatal("CheckFresh missed an outside edit")
+	}
+}

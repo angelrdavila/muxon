@@ -79,6 +79,8 @@ Every provider entry names its wire API with `api:` (default `openai_chat`). The
 | `anthropic_messages` | Anthropic, and gateways that expose the Messages API | `system` as a separate field; `cache_control` breakpoints at the context engine's cache boundary; `tool_use` / `tool_result` blocks; `thinking` blocks with signatures kept across tool turns; `cache_creation_input_tokens` / `cache_read_input_tokens` usage |
 | `openai_responses` | OpenAI reasoning models | Reasoning items carried between turns client-side (`store: false` with encrypted reasoning content, so nothing is retained at the vendor and no `previous_response_id` is needed); `reasoning.effort`; function call items; usage with `reasoning_tokens` |
 
+**`anthropic_messages` today:** the adapter (`internal/provider/anthropic`) does not stream or send `response_format`, and it returns a refusal as an error instead of switching models. It leaves `thinking` blocks out of later requests, so `keep_signed` is not implemented. Current Claude models reject a signed block when anything before it changed, and the context engine rebuilds the system prompt and the last message every turn. Keeping them needs an append-only context first.
+
 The normalized interface:
 
 ```text
@@ -117,7 +119,7 @@ Reasoning models return their thinking in different places, and each provider ha
 |-------------------|----------|-----------------------------|
 | `<think>...</think>` inside the text | Qwen3, DeepSeek-R1 distills, many local models | `strip` |
 | `reasoning_content` field on the message or delta | DeepSeek API, vLLM and DeepInfra reasoning parsers | `strip` |
-| `thinking` blocks with a signature | Anthropic extended thinking | `keep_signed` |
+| `thinking` blocks with a signature | Anthropic extended thinking | `keep_signed` (planned; dropped today, see [Adapters](#adapters)) |
 | Reasoning items, possibly encrypted | OpenAI Responses | `keep_signed` |
 
 Rules:

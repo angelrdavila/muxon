@@ -1,0 +1,222 @@
+diff --git a/cron/cron.go b/cron/cron.go
+index 9a3241d..f9d413b 100644
+--- a/cron/cron.go
++++ b/cron/cron.go
+@@ -3,6 +3,7 @@ package cron
+ 
+ import (
+ 	"fmt"
++	"slices"
+ 	"strconv"
+ 	"strings"
+ 	"time"
+@@ -12,24 +13,49 @@ import (
+ type field struct {
+ 	name     string
+ 	min, max int
++	names    []string
+ }
+ 
+ var fields = [5]field{
+ 	{name: "minute", min: 0, max: 59},
+ 	{name: "hour", min: 0, max: 23},
+ 	{name: "day of month", min: 1, max: 31},
+-	{name: "month", min: 1, max: 12},
+-	{name: "day of week", min: 0, max: 7},
++	{name: "month", min: 1, max: 12, names: strings.Fields("jan feb mar apr may jun jul aug sep oct nov dec")},
++	{name: "day of week", min: 0, max: 7, names: strings.Fields("sun mon tue wed thu fri sat")},
+ }
+ 
+ // Schedule is a parsed schedule. The zero value never runs.
+ type Schedule struct {
+-	sets [5]uint64
++	sets      [5]uint64
++	eitherDay bool
++}
++
++const (
++	minuteSet = iota
++	hourSet
++	dayOfMonthSet
++	monthSet
++	dayOfWeekSet
++)
++
++const horizonYears = 10
++
++var macros = map[string]string{
++	"@yearly":   "0 0 1 1 *",
++	"@annually": "0 0 1 1 *",
++	"@monthly":  "0 0 1 * *",
++	"@weekly":   "0 0 * * 0",
++	"@daily":    "0 0 * * *",
++	"@midnight": "0 0 * * *",
++	"@hourly":   "0 * * * *",
+ }
+ 
+ // Parse reads a schedule. See docs/cron.md for the format.
+ func Parse(spec string) (Schedule, error) {
+ 	parts := strings.Fields(spec)
++	if len(parts) == 1 && macros[parts[0]] != "" {
++		parts = strings.Fields(macros[parts[0]])
++	}
+ 	if len(parts) != len(fields) {
+ 		return Schedule{}, fmt.Errorf("schedule %q has %d fields, want %d", spec, len(parts), len(fields))
+ 	}
+@@ -41,35 +67,140 @@ func Parse(spec string) (Schedule, error) {
+ 		}
+ 		s.sets[i] = set
+ 	}
++	if s.sets[dayOfWeekSet]&(1<<7) != 0 {
++		s.sets[dayOfWeekSet] |= 1
++	}
++	s.eitherDay = !strings.HasPrefix(parts[dayOfMonthSet], "*") && !strings.HasPrefix(parts[dayOfWeekSet], "*")
+ 	return s, nil
+ }
+ 
+-// parseField handles "*" and single numbers.
+-// TODO: lists, ranges, steps and names.
++// parseField returns the set of values that a comma-separated list matches.
+ func parseField(f field, text string) (uint64, error) {
+-	if text == "*" {
+-		var set uint64
+-		for v := f.min; v <= f.max; v++ {
++	var set uint64
++	for _, item := range strings.Split(text, ",") {
++		from, to, step, err := parseItem(f, item)
++		if err != nil {
++			return 0, fmt.Errorf("%s: bad value %q: %w", f.name, item, err)
++		}
++		for v := from; v <= to; v += step {
+ 			set |= 1 << v
+ 		}
+-		return set, nil
+ 	}
+-	v, err := strconv.Atoi(text)
+-	if err != nil || v < f.min || v > f.max {
+-		return 0, fmt.Errorf("%s: bad value %q", f.name, text)
++	return set, nil
++}
++
++func parseItem(f field, item string) (from, to, step int, err error) {
++	span, stepText, stepped := strings.Cut(item, "/")
++	step = 1
++	if stepped {
++		if step, err = strconv.Atoi(stepText); err != nil || step < 1 {
++			return 0, 0, 0, fmt.Errorf("step must be a number above zero")
++		}
++	}
++	if span == "*" {
++		return f.min, f.max, step, nil
++	}
++	first, last, ranged := strings.Cut(span, "-")
++	if from, err = f.value(first); err != nil {
++		return 0, 0, 0, err
++	}
++	switch {
++	case ranged:
++		if to, err = f.value(last); err != nil {
++			return 0, 0, 0, err
++		}
++	case stepped:
++		to = f.max
++	default:
++		to = from
++	}
++	if from > to {
++		return 0, 0, 0, fmt.Errorf("range is backwards")
+ 	}
+-	return 1 << v, nil
++	return from, to, step, nil
+ }
+ 
+-// Next returns the first run after t, or the zero time when there is none.
+-// TODO: only handles schedules that run every day.
++func (f field) value(text string) (int, error) {
++	if i := slices.Index(f.names, strings.ToLower(text)); i >= 0 {
++		return f.min + i, nil
++	}
++	v, err := strconv.ParseUint(text, 10, 8)
++	if err != nil || int(v) < f.min || int(v) > f.max {
++		return 0, fmt.Errorf("want %d-%d", f.min, f.max)
++	}
++	return int(v), nil
++}
++
++// Next returns the first run after t, or the zero time when there is none
++// within ten years.
+ func (s Schedule) Next(t time.Time) time.Time {
+-	next := t.Truncate(time.Minute).Add(time.Minute)
+-	for range 24 * 60 {
+-		if s.sets[0]&(1<<next.Minute()) != 0 && s.sets[1]&(1<<next.Hour()) != 0 {
++	limit := t.AddDate(horizonYears, 0, 0)
++	year, month, day := t.Date()
++	for offset := 0; ; offset++ {
++		date := time.Date(year, month, day+offset, 0, 0, 0, 0, time.UTC)
++		if offset > 0 && date.Year() > limit.Year() {
++			return time.Time{}
++		}
++		if !s.matchesDay(date) {
++			continue
++		}
++		if next := s.nextOnDay(date, t); !next.IsZero() {
++			if next.After(limit) {
++				return time.Time{}
++			}
+ 			return next
+ 		}
+-		next = next.Add(time.Minute)
++	}
++}
++
++func (s Schedule) has(set, value int) bool {
++	return s.sets[set]&(1<<value) != 0
++}
++
++func (s Schedule) matchesDay(date time.Time) bool {
++	if !s.has(monthSet, int(date.Month())) {
++		return false
++	}
++	dayOfMonth := s.has(dayOfMonthSet, date.Day())
++	dayOfWeek := s.has(dayOfWeekSet, int(date.Weekday()))
++	if s.eitherDay {
++		return dayOfMonth || dayOfWeek
++	}
++	return dayOfMonth && dayOfWeek
++}
++
++func (s Schedule) nextOnDay(date, after time.Time) time.Time {
++	for hour := range 24 {
++		if !s.has(hourSet, hour) {
++			continue
++		}
++		for minute := range 60 {
++			if !s.has(minuteSet, minute) {
++				continue
++			}
++			if at, ok := wallTime(date, hour, minute, after.Location()); ok && at.After(after) {
++				return at
++			}
++		}
+ 	}
+ 	return time.Time{}
+ }
++
++// wallTime returns the first moment that clocks in loc show the given time on
++// date. The second result is false when they never do.
++func wallTime(date time.Time, hour, minute int, loc *time.Location) (time.Time, bool) {
++	at := time.Date(date.Year(), date.Month(), date.Day(), hour, minute, 0, 0, loc)
++	if at.Hour() != hour || at.Minute() != minute {
++		return time.Time{}, false
++	}
++	start, _ := at.ZoneBounds()
++	if start.IsZero() {
++		return at, true
++	}
++	_, offset := at.Zone()
++	_, before := start.Add(-time.Second).Zone()
++	if earlier := at.Add(time.Duration(offset-before) * time.Second); before > offset && earlier.Before(start) {
++		return earlier, true
++	}
++	return at, true
++}

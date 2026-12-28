@@ -54,6 +54,7 @@ func (d *loopDetector) RecordToolCall(name string, args []byte, revision int) {
 }
 
 // RecordResult marks the latest matching call as succeeded or failed.
+// A successful edit is progress, so it clears the history and earlier fires.
 func (d *loopDetector) RecordResult(call provider.ToolCall, ok bool) {
 	sum := sha256.Sum256(call.Arguments)
 	want := hex.EncodeToString(sum[:8])
@@ -62,12 +63,21 @@ func (d *loopDetector) RecordResult(call provider.ToolCall, ok bool) {
 		if e.tool == call.Name && !e.resultSet && e.argsHash == want {
 			e.ok = ok
 			e.resultSet = true
+			if ok && isEdit(call.Name) {
+				d.history = nil
+				d.fires = 0
+			}
 			return
 		}
 	}
 }
 
+func isEdit(tool string) bool {
+	return tool == "patch" || tool == "write" || tool == "delete"
+}
+
 // Check reports a loop nudge. pattern is repeated_call, reread, or patch_thrash.
+// Firing clears the history, so the calls behind one nudge cannot fire again.
 func (d *loopDetector) Check() (msg, pattern string, fire bool) {
 	checks := []struct {
 		pattern string
@@ -83,6 +93,7 @@ func (d *loopDetector) Check() (msg, pattern string, fire bool) {
 			continue
 		}
 		d.fires++
+		d.history = nil
 		return text, c.pattern, true
 	}
 	return "", "", false

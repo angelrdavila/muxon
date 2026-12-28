@@ -66,6 +66,7 @@ func TestBuildTurnShowsRoundsAndActiveTools(t *testing.T) {
 		{Name: "read", Description: "read"},
 		{Name: "write", Description: "write"},
 		{Name: "list", Description: "list"},
+		{Name: "shell", Description: "shell"},
 	}
 	below := BuildTurn(TurnInput{
 		Goal:          "fix it",
@@ -83,11 +84,8 @@ func TestBuildTurnShowsRoundsAndActiveTools(t *testing.T) {
 	if strings.Contains(text, "near the tool round limit") {
 		t.Fatalf("wrap-up appeared before the threshold: %s", text)
 	}
-	if !strings.Contains(text, "Active: read, write") {
+	if !strings.Contains(text, "Active: read, write, list\n") {
 		t.Fatalf("active tools = %s", text)
-	}
-	if strings.Contains(text, "list") && strings.Contains(text, "Active: read, write, list") {
-		t.Fatalf("planning-only list tool listed in editing: %s", text)
 	}
 	above := BuildTurn(TurnInput{
 		Goal:          "fix it",

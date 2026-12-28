@@ -1,0 +1,30 @@
+diff --git a/internal/tools/patch/apply.go b/internal/tools/patch/apply.go
+index db256c1..8dbf545 100644
+--- a/internal/tools/patch/apply.go
++++ b/internal/tools/patch/apply.go
+@@ -26,8 +26,24 @@ func ApplySearchReplaceExact(content string, reps []Replacement) ([]byte, string
+ 	return []byte(out), "exact", nil
+ }
+ 
+-// ApplyUDiffExact applies a minimal unified diff with one hunk (exact lines).
++// ApplyUDiffExact applies every hunk of a unified diff in order.
+ func ApplyUDiffExact(content string, diff string) ([]byte, string, error) {
++	parts := strings.Split("\n"+diff, "\n@@")
++	if len(parts) < 2 {
++		return nil, "", fmt.Errorf("no hunk found")
++	}
++	out := content
++	for i, part := range parts[1:] {
++		b, _, err := applySingleHunk(out, "@@"+part)
++		if err != nil {
++			return nil, "", fmt.Errorf("hunk %d: %w", i+1, err)
++		}
++		out = string(b)
++	}
++	return []byte(out), "exact", nil
++}
++
++func applySingleHunk(content string, diff string) ([]byte, string, error) {
+ 	lines := strings.Split(content, "\n")
+ 	hunk, err := parseSingleHunk(diff)
+ 	if err != nil {

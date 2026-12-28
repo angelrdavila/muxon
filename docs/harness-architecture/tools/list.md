@@ -4,11 +4,13 @@ List a directory or expand a glob. Returns names, not file bodies.
 
 | | |
 |--|--|
-| **Args** | path, optional glob |
+| **Args** | optional path (default: the project root), optional glob |
 | **Limit** | 200 entries |
 | **Permission** | read-only |
 
-Ignored and bulk directories are collapsed to one entry with a count, so a listing does not fill up with `node_modules`.
+With a glob, `list` returns the matching files at any depth under the path and skips ignored and hidden ones. Without one, it returns the entries of that directory.
+
+Bulk directories are collapsed to one entry with a count, so a listing does not fill up with `node_modules`.
 
 ## Comparison
 

@@ -1,0 +1,23 @@
+{
+  "id": "muxon-stale-edit-001",
+  "prompt": "Two bug reports about internal/workspace:\n\n1. After the agent edits a file, its next edit to the same file fails with \"file changed since you read it\", although nobody else touched it.\n2. When the agent reads a file again after editing it, Changed() returns false, so its work is never verified.\n\nFix both so that the package behaves as docs/files.md describes. Edits by the user must still be caught.",
+  "fixture": "muxon-stale-edit",
+  "verify_cmd": ["go", "test", "-count=1", "./..."],
+  "check": {
+    "cmd": ["go", "test", "-count=1", "./..."],
+    "files": "checks/muxon-stale-edit-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["go", "bug", "muxon"],
+  "repository": "muxon",
+  "cluster": "workspace",
+  "stratum": "bug-fix",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/muxon-stale-edit-001.patch"
+}

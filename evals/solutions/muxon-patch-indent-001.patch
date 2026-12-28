@@ -1,0 +1,134 @@
+diff --git a/internal/tools/patch/ladder.go b/internal/tools/patch/ladder.go
+index fe13d49..7bc674a 100644
+--- a/internal/tools/patch/ladder.go
++++ b/internal/tools/patch/ladder.go
+@@ -23,22 +23,97 @@ func ApplySearchReplace(content string, reps []Replacement) ([]byte, string, err
+ }
+ 
+ func applySearchReplaceWhitespace(content string, reps []Replacement) ([]byte, string, error) {
+-	norm := normalizeEOL(content)
+-	out := norm
++	out := content
+ 	for _, r := range reps {
+-		search := normalizeEOL(r.Search)
+-		replace := normalizeEOL(r.Replace)
+-		if search == "" {
++		if r.Search == "" {
+ 			return nil, "", fmt.Errorf("empty search block")
+ 		}
+-		if countNormalized(out, search) != 1 {
+-			return nil, "", fmt.Errorf("whitespace: not unique")
++		if strings.Count(out, r.Search) == 1 {
++			out = strings.Replace(out, r.Search, r.Replace, 1)
++			continue
+ 		}
+-		out = replaceNormalizedOnce(out, search, replace)
++		next, err := replaceLines(out, r)
++		if err != nil {
++			return nil, "", err
++		}
++		out = next
+ 	}
+ 	return []byte(out), "whitespace", nil
+ }
+ 
++func replaceLines(content string, r Replacement) (string, error) {
++	if strings.TrimSpace(r.Search) == "" {
++		return "", fmt.Errorf("whitespace: blank search block")
++	}
++	lines := strings.SplitAfter(content, "\n")
++	search := blockLines(r.Search)
++	start := -1
++	for i := 0; i+len(search) <= len(lines); i++ {
++		if !sameLines(lines[i:i+len(search)], search) {
++			continue
++		}
++		if start >= 0 {
++			return "", fmt.Errorf("whitespace: not unique")
++		}
++		start = i
++	}
++	if start < 0 {
++		return "", fmt.Errorf("whitespace: no match")
++	}
++	end := start + len(search)
++	from, to := indentShift(lines[start:end], search)
++	ending := "\n"
++	if strings.HasSuffix(lines[start], "\r\n") {
++		ending = "\r\n"
++	}
++	var b strings.Builder
++	b.WriteString(strings.Join(lines[:start], ""))
++	replace := blockLines(r.Replace)
++	for i, line := range replace {
++		if strings.TrimSpace(line) == "" {
++			line = ""
++		} else if strings.HasPrefix(line, from) {
++			line = to + line[len(from):]
++		}
++		b.WriteString(line)
++		if i < len(replace)-1 || strings.HasSuffix(lines[end-1], "\n") {
++			b.WriteString(ending)
++		}
++	}
++	b.WriteString(strings.Join(lines[end:], ""))
++	return b.String(), nil
++}
++
++func blockLines(block string) []string {
++	if block == "" {
++		return nil
++	}
++	block = strings.TrimSuffix(strings.ReplaceAll(block, "\r\n", "\n"), "\n")
++	return strings.Split(block, "\n")
++}
++
++func sameLines(file, search []string) bool {
++	for i := range search {
++		if strings.TrimSpace(file[i]) != strings.TrimSpace(search[i]) {
++			return false
++		}
++	}
++	return true
++}
++
++func indentShift(file, search []string) (from, to string) {
++	for i, line := range search {
++		if strings.TrimSpace(line) != "" {
++			return indentOf(line), indentOf(file[i])
++		}
++	}
++	return "", ""
++}
++
++func indentOf(line string) string {
++	return line[:len(line)-len(strings.TrimLeft(line, " \t"))]
++}
++
+ func applySearchReplaceFuzzy(content string, reps []Replacement) ([]byte, string, error) {
+ 	out := content
+ 	for _, r := range reps {
+@@ -78,23 +153,6 @@ func normalizeEOL(s string) string {
+ 	return strings.Join(lines, "\n")
+ }
+ 
+-func countNormalized(content, search string) int {
+-	nc := normalizeEOL(content)
+-	ns := normalizeEOL(search)
+-	return strings.Count(nc, ns)
+-}
+-
+-func replaceNormalizedOnce(content, search, replace string) string {
+-	nc := normalizeEOL(content)
+-	ns := normalizeEOL(search)
+-	nr := normalizeEOL(replace)
+-	i := strings.Index(nc, ns)
+-	if i < 0 {
+-		return content
+-	}
+-	return nc[:i] + nr + nc[i+len(ns):]
+-}
+-
+ func uniqueFuzzyMatch(content, search string) (int, float64) {
+ 	if strings.Count(content, search) == 1 {
+ 		return strings.Index(content, search), 1.0

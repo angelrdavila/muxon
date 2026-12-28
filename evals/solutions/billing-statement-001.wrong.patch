@@ -1,0 +1,42 @@
+diff --git a/statement/statement.go b/statement/statement.go
+index 896bdb4..c63d02f 100644
+--- a/statement/statement.go
++++ b/statement/statement.go
+@@ -24,13 +24,14 @@ type Statement struct {
+ // Build makes the statement for one month from all of a customer's events.
+ func Build(c customer.Customer, year int, month time.Month, events []event.Event) Statement {
+ 	s := Statement{Customer: c, Year: year, Month: month}
+-	start := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
++	start := time.Date(year, month, 1, 0, 0, 0, 0, c.Location())
++	end := start.AddDate(0, 1, 0)
+ 	for _, e := range events {
+ 		if e.At.Before(start) {
+ 			s.Opening += e.Signed()
+ 			continue
+ 		}
+-		if e.At.Year() != year || e.At.Month() != month {
++		if !e.At.Before(end) {
+ 			continue
+ 		}
+ 		s.Lines = append(s.Lines, e)
+diff --git a/store/store.go b/store/store.go
+index be2b012..313b0e4 100644
+--- a/store/store.go
++++ b/store/store.go
+@@ -41,7 +41,7 @@ func (s *Store) Add(events ...event.Event) int {
+ }
+ 
+ func eventKey(e event.Event) string {
+-	return fmt.Sprintf("%s|%s|%s|%d|%s", e.Customer, e.Invoice, e.Kind, e.Cents, e.At.Format("2006-01-02"))
++	return e.ID
+ }
+ 
+ // ForCustomer returns a copy of one customer's events in import order.
+@@ -89,6 +89,6 @@ func Load(r io.Reader) (*Store, error) {
+ 		return nil, fmt.Errorf("load store: unknown version %d", snap.Version)
+ 	}
+ 	s := New()
+-	s.events = snap.Events
++	s.Add(snap.Events...)
+ 	return s, nil
+ }

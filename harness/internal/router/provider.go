@@ -6,6 +6,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/anthropic"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
@@ -23,6 +24,12 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 			client.Headers = map[string]string{"x-opencode-session": session.NewID()}
 		}
 		return client, nil
+	case "anthropic_messages":
+		key, err := config.ResolveProviderKey(b.Provider.APIKeyEnv, b.ProviderName)
+		if err != nil {
+			return nil, err
+		}
+		return anthropic.NewClient(b.Provider.BaseURL, key), nil
 	default:
 		return nil, fmt.Errorf("unsupported provider api %q", b.Provider.API)
 	}

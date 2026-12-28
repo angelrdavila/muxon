@@ -1,0 +1,169 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+// Provider calls a model backend.
+type Provider interface {
+	Complete(ctx context.Context, req Request) (Response, error)
+	Stream(ctx context.Context, req Request) (Stream, error)
+}
+
+// ResponseFormatKind selects structured output mode.
+type ResponseFormatKind string
+
+const (
+	FormatNone       ResponseFormatKind = "none"
+	FormatJSONObject ResponseFormatKind = "json_object"
+	FormatJSONSchema ResponseFormatKind = "json_schema"
+)
+
+// ResponseFormat is optional structured output for completions.
+type ResponseFormat struct {
+	Kind   ResponseFormatKind
+	Schema map[string]interface{}
+	Name   string
+}
+
+// Request is a normalized completion request.
+type Request struct {
+	ModelID         string
+	Messages        []Message
+	Tools           []ToolDef
+	MaxOutputTokens int
+	ResponseFormat  ResponseFormat
+	Call            CallIdentity
+	CallRecorder    CallRecorder
+}
+
+// CallIdentity identifies a logical model call and its evaluation context.
+// CallID and CallRecord.Attempt together identify one HTTP attempt.
+type CallIdentity struct {
+	RequestID string
+	CellID    string
+	Role      string
+	CallID    string
+}
+
+// CallOutcome is the terminal result of one HTTP attempt.
+type CallOutcome string
+
+// Terminal results of one HTTP attempt.
+const (
+	CallOutcomeSuccess CallOutcome = "success"
+	CallOutcomeFailure CallOutcome = "failure"
+)
+
+// CallRecord is the terminal accounting record for one HTTP attempt.
+type CallRecord struct {
+	CallIdentity
+	Attempt            int
+	API                string
+	ModelID            string
+	StatusCode         int
+	Outcome            CallOutcome
+	ProviderRequestID  string
+	ProviderResponseID string
+	FinishReason       string
+	Error              string
+	Usage              Usage
+	StartedAt          time.Time
+	EndedAt            time.Time
+}
+
+// CallRecorder persists terminal call records. Implementations synchronize
+// concurrent calls according to the caller's provider concurrency policy.
+type CallRecorder interface {
+	RecordCall(CallRecord) error
+}
+
+// Message is a chat message.
+type Message struct {
+	Role       string
+	Content    string
+	ToolCalls  []ToolCall
+	ToolCallID string
+	Name       string
+	// Replay is provider output that must be sent back unchanged on the next turn.
+	Replay json.RawMessage
+}
+
+// ToolDef describes a tool for native protocol.
+type ToolDef struct {
+	Name        string
+	Description string
+	Parameters  json.RawMessage
+}
+
+// ToolCall is a model-emitted tool invocation.
+type ToolCall struct {
+	ID        string
+	Name      string
+	Arguments json.RawMessage
+}
+
+// Response is a normalized completion response.
+type Response struct {
+	Text         string
+	ToolCalls    []ToolCall
+	FinishReason string
+	Usage        Usage
+	ResponseID   string
+	// Replay is provider output that must be sent back unchanged on the next turn.
+	Replay json.RawMessage
+}
+
+// UsageFields reports which normalized usage metrics were present on the wire.
+type UsageFields struct {
+	InputTokens      bool
+	OutputTokens     bool
+	CachedTokens     bool
+	CacheWriteTokens bool
+	ReasoningTokens  bool
+	ProviderCostUSD  bool
+}
+
+// Usage is normalized token usage. Present reports whether a usage object was
+// returned. Complete reports whether input and output token counts are known;
+// optional metrics and provider cost have independent presence flags.
+type Usage struct {
+	InputTokens      int
+	OutputTokens     int
+	CachedTokens     int
+	CacheWriteTokens int
+	ReasoningTokens  int
+	ProviderCostUSD  float64
+	Present          bool
+	Complete         bool
+	Fields           UsageFields
+}
+
+// Stream delivers completion chunks. Close finalizes an unfinished recorded
+// attempt and must be called by consumers.
+type Stream interface {
+	Next() (Response, error)
+	Close() error
+}
+
+// APIErrorKind classifies provider errors.
+type APIErrorKind string
+
+const (
+	APIErrorToolsRejected      APIErrorKind = "tools_rejected"
+	APIErrorConstraintRejected APIErrorKind = "constraint_rejected"
+	APIErrorContextLength      APIErrorKind = "context_length"
+)
+
+// APIError is a typed provider failure.
+type APIError struct {
+	Kind       APIErrorKind
+	StatusCode int
+	Message    string
+}
+
+func (e *APIError) Error() string {
+	return e.Message
+}

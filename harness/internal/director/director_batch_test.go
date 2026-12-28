@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/PLACEHOLDER/muxon/harness/internal/toolcall"
 )
 
 func manifestWithParallel(t *testing.T, on bool) *config.Manifest {
@@ -116,20 +118,50 @@ func TestFailedFinishDoesNotEndGoal(t *testing.T) {
 	}
 }
 
-func TestMultipleCallsRepairWhenParallelOff(t *testing.T) {
-	out, _ := runBatch(t, false, false, []provider.Response{
+func TestMultipleCallsRunWhenParallelOff(t *testing.T) {
+	out, trace := runBatch(t, false, false, []provider.Response{
 		{ToolCalls: []provider.ToolCall{
 			readCall("1", "sum.go"),
 			readCall("2", "sum_test.go"),
 		}, FinishReason: "tool_calls"},
-		{Text: "One at a time."},
+		{Text: "Both read."},
 	})
 	if out.Reason != "answered" {
 		t.Fatalf("outcome %+v", out)
 	}
 	joined := historyText(out.History)
-	if !strings.Contains(joined, "Emit one valid tool call.") {
-		t.Fatalf("repair message missing: %s", joined)
+	if strings.Count(joined, "<tool_result") != 2 || strings.Contains(joined, "Tool call schema error") {
+		t.Fatalf("want two results and no repair turn: %s", joined)
+	}
+	if rounds := toolRoundsInTrace(t, trace); rounds != 1 {
+		t.Fatalf("tool_rounds = %d, want 1", rounds)
+	}
+}
+
+func TestCallsOverBatchLimitAreReportedNotRun(t *testing.T) {
+	var batch []provider.ToolCall
+	for i := range toolcall.MaxBatchCalls + 2 {
+		batch = append(batch, readCall(strconv.Itoa(i), "sum.go"))
+	}
+	out, _ := runBatch(t, true, false, []provider.Response{
+		{ToolCalls: batch, FinishReason: "tool_calls"},
+		{Text: "Enough."},
+	})
+	if out.Reason != "answered" {
+		t.Fatalf("outcome %+v", out)
+	}
+	results, skipped := 0, 0
+	for _, msg := range out.History {
+		if msg.Role != "tool" {
+			continue
+		}
+		results++
+		if strings.Contains(msg.Content, "not run: at most 8 tool calls run per turn") {
+			skipped++
+		}
+	}
+	if results != len(batch) || skipped != 2 {
+		t.Fatalf("results = %d, skipped = %d, want %d and 2", results, skipped, len(batch))
 	}
 }
 
@@ -153,4 +185,17 @@ func toolRoundsInTrace(t *testing.T, path string) int {
 	}
 	t.Fatal("session.end missing")
 	return 0
+}
+
+func TestListRunsInSession(t *testing.T) {
+	out, _ := runBatch(t, true, true, []provider.Response{
+		{ToolCalls: []provider.ToolCall{
+			{ID: "1", Name: "list", Arguments: json.RawMessage(`{}`)},
+		}, FinishReason: "tool_calls"},
+		{Text: "Listed."},
+	})
+	joined := historyText(out.History)
+	if strings.Contains(joined, "not allowed") || !strings.Contains(joined, "sum_test.go") {
+		t.Fatalf("list did not run: %s", joined)
+	}
 }
