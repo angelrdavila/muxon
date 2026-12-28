@@ -29,8 +29,33 @@ type ProviderChoice struct {
 	ModelName string
 }
 
-// ProviderChoices lists providers the session can connect, OpenCode Go first.
+// ProviderChoices lists providers the session can connect: the user's
+// muxon-servers, then OpenCode Go and the other built-in ones.
 func ProviderChoices() []ProviderChoice {
+	return append(companyChoices(), builtInChoices()...)
+}
+
+func companyChoices() []ProviderChoice {
+	cat, err := config.LoadCatalog()
+	if err != nil {
+		return nil
+	}
+	var out []ProviderChoice
+	seen := map[string]bool{}
+	for _, md := range cat.Models {
+		def := cat.Providers[md.Provider]
+		if !def.MuxonServer || seen[md.Provider] {
+			continue
+		}
+		seen[md.Provider] = true
+		out = append(out, ProviderChoice{
+			ID: md.Provider, Title: md.Provider, BaseURL: def.BaseURL, ModelID: md.ID, ModelName: md.Model,
+		})
+	}
+	return out
+}
+
+func builtInChoices() []ProviderChoice {
 	return []ProviderChoice{
 		{
 			ID:        "opencode-go",
@@ -230,6 +255,8 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.modelsLoading = false
 	m.modelsAuthoritative = false
 	m.modelChoices = nil
+	m.modelsNonChat = nil
+	m.modelsUnknownKind = 0
 	m.modelPicker = false
 	model := msg.choice.ModelName
 	if config.LastProvider() == msg.choice.ID {
@@ -275,9 +302,10 @@ func cloneManifest(src *config.Manifest) *config.Manifest {
 
 func installChoice(manifest *config.Manifest, c ProviderChoice) {
 	manifest.Providers[c.ID] = config.ProviderDef{
-		API:       "openai_chat",
-		BaseURL:   c.BaseURL,
-		APIKeyEnv: c.APIKeyEnv,
+		API:         "openai_chat",
+		BaseURL:     c.BaseURL,
+		APIKeyEnv:   c.APIKeyEnv,
+		MuxonServer: manifest.Providers[c.ID].MuxonServer,
 	}
 	found := false
 	for i := range manifest.Models {

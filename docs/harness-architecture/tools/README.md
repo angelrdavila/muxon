@@ -57,7 +57,7 @@ Constrained JSON can still be valid and wrong (a path that does not exist, a lin
 
 Small models often produce a correct call in the wrong place or with small syntax slips. A repair turn costs a full model call, so the runtime runs a deterministic salvage pass first:
 
-1. **Find the call.** If no native call came back, scan the text for the shapes named in `text_tool_dialect`: Hermes-style `<tool_call>{...}</tool_call>`, Qwen-style XML (`<function=name><parameter=...>`), a JSON object in a fenced block, or a bare top-level JSON object naming a known tool. `auto` tries all of them.
+1. **Find the call.** If no native call came back, scan the text for the shapes named in `text_tool_dialect`: Hermes-style `<tool_call>{...}</tool_call>`, Qwen-style XML (`<function=name><parameter=...>`), a JSON object in a fenced block, or a bare top-level JSON object naming a known tool. `auto` tries all of them. Objects are read in order, and the first one that parses and fits is used. Braces, commas and fences inside string values never end an object, and salvage never changes a string value, because it is often source code.
 2. **Fix the syntax.** Strip markdown fences and leading prose; remove trailing commas; close a truncated final brace or bracket when the reply hit `max_tokens` only inside the closing tokens; accept single-quoted keys.
 3. **Coerce types.** `"12"` to `12` where the schema says integer, a single string to a one-element array, enum values matched case-insensitively.
 4. **Validate.** The result must pass the tool schema exactly. Salvage never invents a missing required field or guesses between two tools.

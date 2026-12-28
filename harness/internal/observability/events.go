@@ -43,6 +43,7 @@ type Event struct {
 	Attempt            int       `json:"attempt,omitempty"`
 	API                string    `json:"api,omitempty"`
 	ModelID            string    `json:"model_id,omitempty"`
+	ServedModel        string    `json:"served_model,omitempty"`
 	StatusCode         int       `json:"status_code,omitempty"`
 	ProviderRequestID  string    `json:"provider_request_id,omitempty"`
 	ProviderResponseID string    `json:"provider_response_id,omitempty"`
@@ -260,6 +261,15 @@ func VerifyRunEvent(cmd []string, exitCode int, passed bool, durationMS int64) E
 	}
 }
 
+// TestRecordEvent says whether the company's muxon-server stored a test record.
+func TestRecordEvent(err error) Event {
+	ev := Event{Type: "test.record", OK: err == nil}
+	if err != nil {
+		ev.Error = err.Error()
+	}
+	return ev
+}
+
 func ModelResponseEvent(costUSD float64, u provider.Usage) Event {
 	return eventWithUsage(Event{Type: "model.response", CostUSD: costUSD}, u)
 }
@@ -275,6 +285,7 @@ func CallRecordEvent(record provider.CallRecord) Event {
 		Attempt:            record.Attempt,
 		API:                record.API,
 		ModelID:            record.ModelID,
+		ServedModel:        record.ServedModel,
 		StatusCode:         record.StatusCode,
 		Outcome:            string(record.Outcome),
 		ProviderRequestID:  record.ProviderRequestID,

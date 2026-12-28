@@ -103,9 +103,10 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon trust list\|add\|rm` | Workspace trust store under `MUXON_HOME` |
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
+| `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |
 | `muxon eval run\|report` | Local basket row and aggregate report |
-| `muxon gc` | Drop session dirs older than 14 days and `refs/muxon/sessions/*` |
+| `muxon gc` | Drop sessions idle for 14 days, with their undo history |
 | `muxon completion bash\|zsh\|fish` | Shell completion |
 | `muxon serve` | Exits 3; IDE protocol is not in this build |
 | `muxon version` | Print build version |

@@ -6,7 +6,7 @@ Providers are **adapters** from the harness to inference backends. The default p
 
 **muxon never requires a key from us or a muxon account** to run inference. Users authenticate to whatever backends they choose; the harness only reads credentials from the user’s machine (or their team secret store).
 
-We don't sell or host inference. Companies whose code can't leave their network can run [muxon-server](../api/README.md) (planned), a paid product that sits between muxon and the company's own model. The client protocol is the same OpenAI-compatible call either way.
+We don't sell or host inference. Companies whose code can't leave their network can run [muxon-server](../api/README.md), a paid product that sits between muxon and the company's own model. The client protocol is the same OpenAI-compatible call either way.
 
 | Principle | Detail |
 |-----------|--------|
@@ -54,7 +54,7 @@ Project `muxon.toml` cannot register providers or redirect base URLs; that would
 
 ### muxon-server as a provider
 
-[muxon-server](../api/README.md) (planned) is one provider entry like any other: the company server's `base_url` plus a credential that the server issues. It is **optional**. BYOK remains fully supported for solo devs, air-gapped machines, and teams with existing vendor contracts. The server controls only the traffic sent to it; it doesn't disable other providers on a laptop.
+[muxon-server](../api/README.md) is a provider entry that `muxon connect <address>` writes: the company server's `base_url`, and each allowed model with its capabilities and price. The key goes in the OS keyring. The server's first model becomes the default worker. It is **optional**. BYOK remains fully supported for solo devs, air-gapped machines, and teams with existing vendor contracts. The server controls only the traffic sent to it; it doesn't disable other providers on a laptop. While the worker runs on a muxon-server, though, muxon uses no other provider for the router or escalated role, so the task's code stays with the server.
 
 ## Recommended defaults (not lock-in)
 

@@ -50,7 +50,9 @@ muxon resume [session-id]      # interactive; latest in cwd if id omitted
 muxon doctor                   # keys, providers, rg, optional LSP, tool-parser hints
 muxon cost [--last]            # session totals from trace
 
-muxon auth login [provider]    # keychain / catalog; optional company muxon-server
+muxon auth login [provider]    # keychain / catalog
+muxon connect [address]        # log in to a company muxon-server; no address = refresh its models
+muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
 
 muxon trust list|add|rm        # ~/.muxon/trust.json
@@ -58,7 +60,7 @@ muxon memory list|show|rm|review
 
 muxon trace export|record|replay
 muxon eval run|basket|report|compare|export-swebench
-muxon gc                       # prune old shadow refs / sessions
+muxon gc                       # prune sessions idle for 14 days, with their shadow refs
 
 muxon serve [flags]            # v1 stub or minimal JSONL; full protocol later
 
@@ -158,7 +160,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | Command | Effect |
 |---------|--------|
 | `/help` | Short command list. |
-| `/model [id]` | Switch the worker model. With no argument, pick from the connected provider's model list. |
+| `/model [text]` | Switch the worker model. With no argument, open the [model picker](#model-picker). With text, suggest matching models. |
 | `/abort` | Cancel goal (`cancelled`). |
 | `/exit` | Quit muxon. `/quit` is the same command. |
 | `/undo` | Revert last applied patch batch ([session-director](./session-director.md#checkpoints--resume)). |
@@ -170,6 +172,16 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
 Future: `/resume`, `/checkpoint` — defer until loop is stable.
+
+### Model picker
+
+`/model` lists the models that the connected provider returns from its `/models` endpoint. Models from other providers are not listed; connect one with `/providers` first.
+
+- **Search:** typing filters the list. Terms are separated by spaces, ignore case, and must all appear in the model id or provider name, in any order. An exact id comes first, then matches on the id alone, then matches that need the provider name. `/model <text>` suggestions use the same search.
+- **Keys:** ↑/↓ move, Enter switches, Backspace edits the search. Esc clears the search, and closes the picker when the search is empty.
+- **Order:** the current model, then models with a price in the manifest (the price is shown), then the rest by id.
+- **Non-chat models:** hidden when the provider marks them as such, through OpenCode's `type` field or DeepInfra's `metadata.tags`. The count line says how many are hidden and how many have no stated type. muxon never guesses the type from the name.
+- **Size:** the list scrolls to fit the terminal. A short terminal drops the title and border. The interface needs at least 12 rows.
 
 ---
 
@@ -197,7 +209,7 @@ Interrupts: [session-director.md](./session-director.md#interrupts-and-steering)
 | Mode | Use |
 |------|-----|
 | **Human (default)** | Lipgloss-styled transcript; stderr for warnings. |
-| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `session.end`) for CI parsers. |
+| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `test.record`, `session.end`) for CI parsers. |
 | **Quiet** | Final line: `done` / `failed: verify_exhausted` + exit code. |
 
 `muxon run --json` does not include prompt bodies in strict ZDR profile (same as trace export).

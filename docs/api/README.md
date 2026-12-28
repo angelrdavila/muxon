@@ -1,6 +1,6 @@
 # muxon-server
 
-A server that a company installs inside its own network, between muxon and its own model. It is planned, not built.
+A server that a company installs inside its own network, between muxon and its own model. The first version is built. No company has used it yet.
 
 The harness is free and open source, and works without it. muxon-server is a separate paid product, developed in a private repo. These docs cover what the harness and its users can rely on.
 
@@ -31,6 +31,7 @@ An **OpenAI-compatible** proxy that the company's IT runs:
 - `GET /v1/models` (the models that IT allows)
 - A login per developer, issued by the company's server
 - Forwards to the model endpoint that IT configured
+- `POST /v1/test_records` (the result of each check that muxon runs)
 - Records who used which model, token counts, cost, and test results. No prompt or completion bodies.
 
 It does not run the agent loop, tools, or repo access. That stays in the harness on the user's machine.

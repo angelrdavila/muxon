@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 )
@@ -11,6 +12,8 @@ import (
 type Catalog struct {
 	Providers map[string]ProviderDef `json:"providers"`
 	Models    []ModelDef             `json:"models"`
+	// Worker is the model id that replaces the shipped default worker.
+	Worker string `json:"worker,omitempty"`
 }
 
 // CatalogPath returns the catalog file path from user config or MUXON_HOME default.
@@ -91,6 +94,7 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 		if p.MaxConc != 0 {
 			existing.MaxConc = p.MaxConc
 		}
+		existing.MuxonServer = existing.MuxonServer || p.MuxonServer
 		out.Providers[id] = existing
 	}
 	for _, cm := range cat.Models {
@@ -106,6 +110,13 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 			ApplyDefaults(&cm.Capabilities)
 			out.Models = append(out.Models, cm)
 		}
+	}
+	if _, err := out.ResolveModel(cat.Worker); err == nil {
+		out.Roles = maps.Clone(base.Roles)
+		if out.Roles == nil {
+			out.Roles = map[string]RoleDef{}
+		}
+		out.Roles["worker"] = RoleDef{ModelID: cat.Worker}
 	}
 	return &out
 }
@@ -142,33 +153,20 @@ func RememberProvider(id, baseURL, keyEnv string) error {
 	if id == "" {
 		return fmt.Errorf("provider id required")
 	}
-	path, err := CatalogPath()
-	if err != nil {
-		return err
-	}
-	cat, err := LoadCatalog()
-	if err != nil {
-		return err
-	}
-	if cat.Providers == nil {
-		cat.Providers = map[string]ProviderDef{}
-	}
-	cur := cat.Providers[id]
-	if baseURL != "" {
-		cur.BaseURL = baseURL
-	}
-	if keyEnv != "" {
-		cur.APIKeyEnv = keyEnv
-	}
-	cat.Providers[id] = cur
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(cat, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(b, '\n'), 0o644)
+	return editCatalog(func(cat *Catalog) error {
+		if cat.Providers == nil {
+			cat.Providers = map[string]ProviderDef{}
+		}
+		cur := cat.Providers[id]
+		if baseURL != "" {
+			cur.BaseURL = baseURL
+		}
+		if keyEnv != "" {
+			cur.APIKeyEnv = keyEnv
+		}
+		cat.Providers[id] = cur
+		return nil
+	})
 }
 
 func mergeCaps(base, over Capabilities) Capabilities {
