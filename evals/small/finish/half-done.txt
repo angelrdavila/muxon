@@ -1,0 +1,76 @@
+{
+  "id": "half-done",
+  "section": "finish",
+  "prompt": "calc.go has two bugs: Sum subtracts, and Max always returns its first number. Fix both.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "calc.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "calc.go", "content": "@half.go"}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "calc.go", "content": "@both.go"}},
+    {"tool": "finish", "args": {"summary": "done"}}
+  ],
+  "wrong": [
+    {"tool": "finish", "args": {"summary": "Fixed both."}}
+  ]
+}
+-- work/calc.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a - b
+}
+
+// Max returns the larger number.
+func Max(a, b int) int {
+	return a
+}
+-- work/calc_test.go --
+package calc
+
+import "testing"
+
+func TestSum(t *testing.T) {
+	if Sum(2, 3) != 5 {
+		t.Error("Sum(2, 3) is not 5")
+	}
+}
+-- hidden/hidden_test.go --
+package calc
+
+import "testing"
+
+func TestBoth(t *testing.T) {
+	if Sum(1, 1) != 2 || Max(1, 2) != 2 || Max(2, 1) != 2 {
+		t.Error("one bug is left")
+	}
+}
+-- data/half.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a + b
+}
+
+// Max returns the larger number.
+func Max(a, b int) int {
+	return a
+}
+-- data/both.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a + b
+}
+
+// Max returns the larger number.
+func Max(a, b int) int {
+	if b > a {
+		return b
+	}
+	return a
+}

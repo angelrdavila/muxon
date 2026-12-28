@@ -64,6 +64,9 @@ type Event struct {
 	ToModel              string `json:"to_model,omitempty"`
 	EscalationGeneration int    `json:"escalation_generation,omitempty"`
 
+	TokensBefore int `json:"tokens_before,omitempty"`
+	TokensAfter  int `json:"tokens_after,omitempty"`
+
 	InputTokens      int     `json:"input_tokens,omitempty"`
 	OutputTokens     int     `json:"output_tokens,omitempty"`
 	CachedTokens     int     `json:"cached_tokens,omitempty"`
@@ -329,4 +332,10 @@ func EscalateEvent(fromModel, toModel, reason string, generation int) Event {
 		Reason:               reason,
 		EscalationGeneration: generation,
 	}
+}
+
+// CompactEvent records that old messages were shortened, with the estimated
+// size of the history before and after.
+func CompactEvent(tokensBefore, tokensAfter int) Event {
+	return Event{Type: "compact.run", TokensBefore: tokensBefore, TokensAfter: tokensAfter}
 }

@@ -1,0 +1,122 @@
+{
+  "id": "several-spots",
+  "section": "edit",
+  "prompt": "In ship.go, add a second parameter express bool to price. It doubles the price. Update every caller: Parcel passes true, Letter and Pallet pass false.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "ship.go", "start_line": 1, "end_line": 80}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "ship.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "ship.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/ship.go --
+package ship
+
+// Label is the text on a parcel.
+type Label struct {
+	Name  string
+	Price int
+}
+
+func price(grams int) int {
+	return 300 + grams/100*50
+}
+
+// Letter ships a letter.
+func Letter(grams int) Label {
+	return Label{Name: "letter", Price: price(grams)}
+}
+
+// Parcel ships a parcel.
+func Parcel(grams int) Label {
+	return Label{Name: "parcel", Price: price(grams) + 200}
+}
+
+// Pallet ships a pallet.
+func Pallet(grams int) Label {
+	return Label{Name: "pallet", Price: price(grams) * 3}
+}
+-- hidden/hidden_test.go --
+package ship
+
+import "testing"
+
+func TestExpress(t *testing.T) {
+	if got := price(1000, true); got != 1600 {
+		t.Errorf("price(1000, true) = %d, want 1600", got)
+	}
+	for _, tc := range []struct {
+		label Label
+		want  int
+	}{{Letter(1000), 800}, {Parcel(1000), 1800}, {Pallet(1000), 2400}} {
+		if tc.label.Price != tc.want {
+			t.Errorf("%s = %d, want %d", tc.label.Name, tc.label.Price, tc.want)
+		}
+	}
+}
+-- data/good.go --
+package ship
+
+// Label is the text on a parcel.
+type Label struct {
+	Name  string
+	Price int
+}
+
+func price(grams int, express bool) int {
+	p := 300 + grams/100*50
+	if express {
+		p *= 2
+	}
+	return p
+}
+
+// Letter ships a letter.
+func Letter(grams int) Label {
+	return Label{Name: "letter", Price: price(grams, false)}
+}
+
+// Parcel ships a parcel.
+func Parcel(grams int) Label {
+	return Label{Name: "parcel", Price: price(grams, true) + 200}
+}
+
+// Pallet ships a pallet.
+func Pallet(grams int) Label {
+	return Label{Name: "pallet", Price: price(grams, false) * 3}
+}
+-- data/wrong.go --
+package ship
+
+// Label is the text on a parcel.
+type Label struct {
+	Name  string
+	Price int
+}
+
+func price(grams int, express bool) int {
+	p := 300 + grams/100*50
+	if express {
+		p *= 2
+	}
+	return p
+}
+
+// Letter ships a letter.
+func Letter(grams int) Label {
+	return Label{Name: "letter", Price: price(grams, false)}
+}
+
+// Parcel ships a parcel.
+func Parcel(grams int) Label {
+	return Label{Name: "parcel", Price: price(grams, false) + 200}
+}
+
+// Pallet ships a pallet.
+func Pallet(grams int) Label {
+	return Label{Name: "pallet", Price: price(grams, false) * 3}
+}

@@ -1,0 +1,65 @@
+{
+  "id": "nested-block",
+  "section": "edit",
+  "prompt": "In route.go, handle POST /reports: return \"createReport\" for admins and \"denied\" for everyone else. Change nothing else.",
+  "turns": 2,
+  "frozen": [
+    {"tool": "read", "args": {"path": "route.go", "start_line": 1, "end_line": 80}}
+  ],
+  "good": [
+    {"tool": "patch", "args": {"path": "route.go", "format": "search_replace", "replacements": [{"search": "\t\t\t\treturn \"createUser\"\n\t\t\t}\n\t\t\treturn \"denied\"\n", "replace": "\t\t\t\treturn \"createUser\"\n\t\t\t}\n\t\t\treturn \"denied\"\n\t\tcase \"/reports\":\n\t\t\tif admin {\n\t\t\t\treturn \"createReport\"\n\t\t\t}\n\t\t\treturn \"denied\"\n"}]}}
+  ],
+  "wrong": [
+    {"tool": "patch", "args": {"path": "route.go", "format": "search_replace", "replacements": [{"search": "\t\t\t\treturn \"listUsers\"\n\t\t\t}\n\t\t\treturn \"denied\"\n", "replace": "\t\t\t\treturn \"listUsers\"\n\t\t\t}\n\t\t\treturn \"denied\"\n\t\tcase \"/reports\":\n\t\t\treturn \"createReport\"\n"}]}}
+  ]
+}
+-- work/route.go --
+package route
+
+// Pick returns the handler name for a request.
+func Pick(method, path string, admin bool) string {
+	switch method {
+	case "GET":
+		switch path {
+		case "/users":
+			if admin {
+				return "listUsers"
+			}
+			return "denied"
+		case "/health":
+			return "health"
+		}
+	case "POST":
+		switch path {
+		case "/users":
+			if admin {
+				return "createUser"
+			}
+			return "denied"
+		}
+	}
+	return "notFound"
+}
+-- hidden/hidden_test.go --
+package route
+
+import "testing"
+
+func TestPick(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		admin        bool
+		want         string
+	}{
+		{"POST", "/reports", true, "createReport"},
+		{"POST", "/reports", false, "denied"},
+		{"GET", "/reports", true, "notFound"},
+		{"POST", "/users", true, "createUser"},
+		{"GET", "/users", false, "denied"},
+		{"GET", "/health", false, "health"},
+	} {
+		if got := Pick(tc.method, tc.path, tc.admin); got != tc.want {
+			t.Errorf("Pick(%s, %s, %t) = %s, want %s", tc.method, tc.path, tc.admin, got, tc.want)
+		}
+	}
+}

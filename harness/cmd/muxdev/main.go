@@ -33,7 +33,7 @@ Run it with no arguments for an interactive menu.`,
 			return err
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMenu(cmd, false)
+			return runMenu(cmd)
 		},
 	}
 	root.AddCommand(newEvalsCmd())

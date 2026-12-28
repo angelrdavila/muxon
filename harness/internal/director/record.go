@@ -49,7 +49,7 @@ func historyChanged(before, after []provider.Message) bool {
 func storedMessage(msg provider.Message) db.Message {
 	var calls json.RawMessage
 	if len(msg.ToolCalls) > 0 {
-		calls, _ = json.Marshal(msg.ToolCalls)
+		calls, _ = json.Marshal(storableCalls(msg.ToolCalls))
 	}
 	return db.Message{
 		Role:       msg.Role,
@@ -60,11 +60,36 @@ func storedMessage(msg provider.Message) db.Message {
 	}
 }
 
+// storableCalls returns calls with invalid JSON arguments quoted as a string.
+// Models do send such arguments, and one would make the whole record unusable.
+func storableCalls(calls []provider.ToolCall) []provider.ToolCall {
+	out := append([]provider.ToolCall(nil), calls...)
+	for i := range out {
+		out[i].Arguments = storableArgs(out[i].Arguments)
+	}
+	return out
+}
+
+func storableArgs(args json.RawMessage) json.RawMessage {
+	if len(args) == 0 || json.Valid(args) {
+		return args
+	}
+	quoted, err := json.Marshal(string(args))
+	if err != nil {
+		return nil
+	}
+	return quoted
+}
+
 func storedRequest(turn contextengine.TurnOutput) json.RawMessage {
+	messages := append([]provider.Message(nil), turn.Messages...)
+	for i := range messages {
+		messages[i].ToolCalls = storableCalls(messages[i].ToolCalls)
+	}
 	raw, err := json.Marshal(struct {
 		Messages []provider.Message `json:"messages"`
 		Tools    []provider.ToolDef `json:"tools,omitempty"`
-	}{Messages: turn.Messages, Tools: turn.Tools})
+	}{Messages: messages, Tools: turn.Tools})
 	if err != nil || len(raw) == 0 {
 		return json.RawMessage(`{}`)
 	}
@@ -145,7 +170,7 @@ func storedResponse(resp provider.Response, callErr error) json.RawMessage {
 		Error        string              `json:"error,omitempty"`
 	}{
 		Text:         resp.Text,
-		ToolCalls:    resp.ToolCalls,
+		ToolCalls:    storableCalls(resp.ToolCalls),
 		FinishReason: resp.FinishReason,
 		Usage:        resp.Usage,
 	}

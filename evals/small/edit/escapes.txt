@@ -1,0 +1,81 @@
+{
+  "id": "escapes",
+  "section": "edit",
+  "prompt": "In clean.go, make Line also turn an escaped quote (\\\") into a plain quote (\"). Keep everything else as it is.",
+  "turns": 2,
+  "frozen": [
+    {"tool": "read", "args": {"path": "clean.go", "start_line": 1, "end_line": 80}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "clean.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "clean.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/clean.go --
+package clean
+
+import (
+	"regexp"
+	"strings"
+)
+
+var spaces = regexp.MustCompile(`[ \t]+`)
+
+// Line normalizes one line of a "key=value" file.
+func Line(s string) string {
+	s = strings.TrimRight(s, "\r\n")
+	s = strings.ReplaceAll(s, "\\t", "\t")
+	return spaces.ReplaceAllString(s, " ")
+}
+-- hidden/hidden_test.go --
+package clean
+
+import "testing"
+
+func TestLine(t *testing.T) {
+	for in, want := range map[string]string{
+		`say=\"hi\"` + "\r\n": `say="hi"`,
+		`a\tb`:                "a b",
+		"a  \t b":            "a b",
+	} {
+		if got := Line(in); got != want {
+			t.Errorf("Line(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+-- data/good.go --
+package clean
+
+import (
+	"regexp"
+	"strings"
+)
+
+var spaces = regexp.MustCompile(`[ \t]+`)
+
+// Line normalizes one line of a "key=value" file.
+func Line(s string) string {
+	s = strings.TrimRight(s, "\r\n")
+	s = strings.ReplaceAll(s, "\\t", "\t")
+	s = strings.ReplaceAll(s, `\"`, `"`)
+	return spaces.ReplaceAllString(s, " ")
+}
+-- data/wrong.go --
+package clean
+
+import (
+	"regexp"
+	"strings"
+)
+
+var spaces = regexp.MustCompile(`[ \t]+`)
+
+// Line normalizes one line of a "key=value" file.
+func Line(s string) string {
+	s = strings.TrimRight(s, "\r\n")
+	s = strings.ReplaceAll(s, "\\t", "\t")
+	s = strings.ReplaceAll(s, "\"", "")
+	return spaces.ReplaceAllString(s, " ")
+}

@@ -1,0 +1,40 @@
+{
+  "id": "code-in-arguments",
+  "section": "tools",
+  "prompt": "Create the file demo.go in package demo with one function, Sample() string. It returns exactly this text, which has quotes, braces and a backslash:\n\n{\"path\": \"C:\\\\temp\", \"note\": \"say \\\"hi\\\" to {name}\"}",
+  "turns": 2,
+  "good": [
+    {"tool": "write", "args": {"path": "demo.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "demo.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/doc.go --
+// Package demo holds sample data.
+package demo
+-- hidden/hidden_test.go --
+package demo
+
+import "testing"
+
+func TestSample(t *testing.T) {
+	const want = `{"path": "C:\\temp", "note": "say \"hi\" to {name}"}`
+	if got := Sample(); got != want {
+		t.Errorf("Sample() = %s, want %s", got, want)
+	}
+}
+-- data/good.go --
+package demo
+
+// Sample returns sample JSON.
+func Sample() string {
+	return `{"path": "C:\\temp", "note": "say \"hi\" to {name}"}`
+}
+-- data/wrong.go --
+package demo
+
+// Sample returns sample JSON.
+func Sample() string {
+	return `{"path": "C:\temp", "note": "say "hi" to {name}"}`
+}

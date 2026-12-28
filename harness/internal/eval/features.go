@@ -78,6 +78,16 @@ var supportedOverrides = map[string][]string{
 	"structured_output": {"none", "json_object", "json_schema"},
 }
 
+// OverrideHelp lists the overrides and their values.
+func OverrideHelp() string {
+	names := make([]string, 0, len(supportedOverrides))
+	for name, values := range supportedOverrides {
+		names = append(names, name+"="+strings.Join(values, "|"))
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
 // ValidateArmFeatures rejects overrides and toggle combinations the harness
 // cannot actually apply to this arm.
 func ValidateArmFeatures(model ModelSpec, protocol string) error {

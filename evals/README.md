@@ -1,11 +1,98 @@
 # Evals
 
+Evals show how well muxon works with a real model. You rarely need the whole set. Pick the smallest test that answers your question:
+
+| Question | Test | Rough cost |
+|---|---|---|
+| Is muxon's code correct? | `go test ./...` in `harness/` | Free |
+| Does one section work better after my change? | `evals check --section edit` | 1 to 2 cents on qwen3-9b, about $1 on Opus |
+| Does muxon finish whole coding jobs? | `evals run --task cron-schedule-001` | Cents on a small model, dollars on Opus |
+| Is a release or a new model good enough? | `evals run --trials 3` | The most expensive: 30 full jobs |
+
+Costs are estimates from prompt sizes. Every run prints its real cost and stops at `--budget-usd`: $1 for checks and $5 for full tasks unless you change it. Calls that are running at that moment still finish.
+
+Why it works this way, with sources: [docs/research/05-evals.md](../docs/research/05-evals.md).
+
+## The loop
+
+All commands run from the repo root and start with `go run ./harness/cmd/muxdev`. Without arguments, it opens a menu.
+
+```sh
+evals models                                                     # models, prices, and which keys are set
+evals check --provider deepinfra --model qwen3-9b --section edit # 1. measure; note the run id it prints
+evals show latest edit/second-match                              # 2. read what the model saw and did
+                                                                 # 3. change muxon
+evals rerun <run> --all                                          # 4. the same run again
+evals compare <run>                                              # 5. better, worse, or can't tell
+```
+
+`compare` pairs the same checks before and after. It says BETTER or WORSE only if luck alone would give such a gap less than 5% of the time. With few trials it often says CAN'T TELL; raise `--trials` on both runs. A plain `evals rerun` repeats only failures, and some of those pass by luck, so never use it as proof of a fix.
+
+## Small checks
+
+Each check starts in the middle of a session. Muxon replays the same earlier steps every time, gives the model a few turns, and grades the result with code. They use muxon's real prompts, tools and loop.
+
+| Section | What it tests | Where a fix usually goes |
+|---|---|---|
+| `edit` | Change exactly the right lines | `internal/tools/patch`, the patch tool's description |
+| `search` | Find the right code | `internal/tools/impl`, the repo map |
+| `tools` | Write tool calls muxon can read | `internal/toolcall`, the repair message |
+| `react` | Fix code after a test fails | `internal/verifier` (what the model sees of the failure) |
+| `finish` | Stop when the work is done, and not before | `internal/director`, the system prompt |
+| `compact` | Keep working after old context is shortened | `internal/contextengine` |
+| `history` | Use what was said earlier in the chat | `internal/contextengine` |
+
+`evals check --list` prints them all. Muxon has no tool to search old chats yet, so `history` covers only the current chat. The free `go test ./internal/db -run TestHistoryRecall` covers searching the database.
+
+Passing small checks doesn't prove that muxon finishes more full tasks. Run two or three full tasks after a section improves.
+
+### Try something different
+
+`--set` changes a model setting and `--off` turns a part of muxon off, for one run:
+
+```sh
+evals check --provider deepinfra --model qwen3-9b --section edit --set edit_format=udiff
+evals check --provider deepinfra --model qwen3-9b --section tools --off salvage
+```
+
+`evals check --help` lists every setting. Compare two such runs with `evals compare <run-a> <run-b>`.
+
+### Add a check
+
+Add `small/<section>/<name>.txt`: a JSON header, then the files, each after a `-- path --` line. Copy an existing one.
+
+| Header field | Meaning |
+|---|---|
+| `prompt`, `history` | The request, and earlier chat messages |
+| `frozen` | Tool calls muxon replays before the model's turn |
+| `turns` | How many turns the model gets |
+| `expect` | Grading without tests: `saw`, `called`, `no_errors`, `ended`, `answer`, `unchanged` |
+| `good`, `wrong` | Replies that must pass and must fail |
+
+Files under `work/` are the project, `hidden/` holds tests the model never sees, and `data/` holds text for a `"@name"` argument. `go test ./internal/eval -run SmallChecks` proves for free that the good replies pass and the wrong ones fail.
+
+## What gets logged
+
+Runs are saved in `~/.muxon/eval/runs/<run-id>/`, for every checkout and worktree. `evals report` prints the report of a run again. `evals show <run> <task>` prints one trial in order: each prompt, the model's thinking and reply, each tool result, the final changes and why it passed or failed. Add `--full` for long texts. Reading costs nothing.
+
+| File in `artifacts/<trial>/` | Contents |
+|---|---|
+| `calls.jsonl` | Every model call, written as it ends: prompt, tools, thinking, raw reply, tokens, time, error |
+| `trace.jsonl` | What muxon did: tool calls, test runs, shortened context, and why the session ended |
+| `candidate.patch`, `original.patch` | What the model changed |
+| `grader.log` | Why the check passed or failed |
+
+`run.json` holds the model, settings, limits and muxon commit. Text that looks like a key is removed. Evals don't write to your own chat history.
+
+# Full tasks
+
 Local coding tasks for `muxon eval`. The runner lives in [`harness/internal/eval`](../harness/internal/eval).
 
 **Status:** Trustworthy-eval v2 is **implementation in progress**. Current tasks, commands, and result files are exploratory **LEGACY — descriptive only**. Parts of the [v2 contract](../docs/benchmarks.md#trustworthy-eval-v2-contract-implementation-in-progress) below and in the benchmark guide are not implemented yet; see [PROGRESS.txt](../PROGRESS.txt).
 
 | Path | Contents |
 |------|----------|
+| `small/<section>/*.txt` | Small checks of one section |
 | `tasks/*.json` | One task per file: prompt, fixture, hidden check, timeout, tags |
 | `checks/<task-id>/` | Hidden grader files, copied into the workspace only after the agent exits |
 | `fixtures/<name>/` | Mini repos each task starts from |
@@ -79,32 +166,8 @@ go run ./harness/cmd/muxdev evals run --provider deepinfra --model qwen3-32b --t
 go run ./harness/cmd/muxdev evals run --provider opencode --model opencode-go-kimi --tasks 'evals/tasks/muxon-*.json'
 ```
 
-### Which runs to do
-
-| When | Command (after `go run ./harness/cmd/muxdev`) |
-|------|---------|
-| After a fix to one area | `evals run --provider deepinfra --model qwen4-35b --area edit` |
-| To see if a failure was noise | `evals rerun` (failed tasks of the latest run, twice each, same model) |
-| Before a merge, or for a new model | `evals run --provider deepinfra --model qwen4-35b --trials 3` (all 30 runs) |
-
-`evals rerun` and `evals report` also take run ids, or a directory that holds runs. A rerun's report shows each task's old and new results.
-
-### Read the results
-
-Every run ends with a report, also saved as `report.txt`, that groups the failures by cause. `evals report` prints it again for free. The cause is a rule applied to the trace, so read it as where to look first, not as proof.
-
-Each trial has a directory under `.muxon/eval/runs/<run-id>/artifacts/`:
-
-| File | Contents |
-|------|----------|
-| `trace.jsonl` | Every model call (tokens, cost, time) and tool call (arguments, output, time), then `session.end` with the reason, state and round where it stopped |
-| `candidate.patch`, `original.patch` | What the model changed |
-| `grader.log` | Output of the hidden check, if it ran |
-
-Tool arguments and output are clipped to 4 KB each, and likely keys are removed. Only evals record them; normal muxon sessions don't.
-
 - Keys come from `.env` or your shell: `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`, `OPENCODE_API_KEY`. A missing key stops the run before the first trial.
-- Use `--task <id>` to run one task, and repeat it for more.
+- Use `--task <id>` to run one task, or `--area <area>` for the tasks of one [area](#areas). Repeat either for more.
 - Runs default to one trial per task and a $5 budget (`--budget-usd`).
 - For a model that isn't listed, pass the provider's name for it with `--input-per-m` and `--output-per-m`. It runs with the conservative defaults (two-step tools, 32K window).
 - The command exits non-zero when the budget stops the run or a trial hits a provider, harness or grader error. Unsolved tasks don't change the exit code.

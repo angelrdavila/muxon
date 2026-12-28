@@ -56,15 +56,15 @@ type TrialOptions struct {
 	GradingImage     string
 	GradingDigest    string
 	RequireIsolation bool
+	OnEvent          func(observability.Event)
 }
 
 // TrialResult is one finished trial.
 type TrialResult struct {
-	Row          ResultRow
-	Outcome      director.Outcome
-	Workspace    string
-	CheckOutput  string
-	budgetLocked bool
+	Row         ResultRow
+	Outcome     director.Outcome
+	Workspace   string
+	CheckOutput string
 }
 
 // RunTrial executes one attempted cell and classifies its terminal outcome.
@@ -175,13 +175,43 @@ func executeTrial(ctx context.Context, task Task, opt *TrialOptions, res *TrialR
 	res.Row.CostComplete = false
 	runCtx, cancel := trialContext(ctx, opt.Timeout)
 	defer cancel()
-	out, runErr := director.Run(runCtx, trialConfig(task, *opt, manifest, work))
+	run, err := newTrialSession(task, *opt, manifest, work)
+	if err != nil {
+		return res.failSetup(err)
+	}
+	out, runErr := director.Run(runCtx, run.cfg)
 	res.Outcome = out
 	res.Row.Reason = out.Reason
-	evidenceErr := retainTrialEvidence(res, candidate, opt.ArtifactDir, work)
+	evidenceErr := errors.Join(retainTrialEvidence(res, candidate, opt.ArtifactDir, work), run.logFailure())
+	if errors.Is(runErr, errTurnsUsed) {
+		runErr = nil
+		res.Outcome.State = director.StateDone
+		res.Outcome.Reason = "turns_used"
+		res.Row.Reason = res.Outcome.Reason
+	}
+	if errors.Is(runErr, errRunBudget) {
+		runErr = nil
+		res.Row.Reason = reasonRunBudget
+		// The refused call cost nothing, so the counted costs are complete.
+		res.Row.CostComplete, res.Row.UsageComplete = true, true
+	}
 
 	classify, gradable := res.classifyRun(ctx, runCtx, runErr, evidenceErr)
+	var problems []string
+	if gradable && run.watcher != nil {
+		problems = run.watcher.problems(task.Small.Expect, res.Outcome.Reason, res.Row.MalformedToolCalls, candidate.patch != "")
+	}
 	switch {
+	case len(problems) > 0:
+		classify.GraderAttempted = true
+		if err := writeEvalArtifact(opt.ArtifactDir, "grader.log", security.RedactSecrets(strings.Join(problems, "\n"))); err != nil {
+			classify.RuntimeError = true
+			res.Row.GraderError = err.Error()
+		}
+		code := 1
+		res.Row.GraderExitCode = &code
+	case gradable && len(task.Check.Cmd) == 0 && run.watcher != nil:
+		classify.GraderAttempted, classify.GraderPassed = true, true
 	case gradable && len(task.Check.Cmd) == 0:
 		classify.RuntimeError = true
 		res.Row.Reason = "independent check is required"
@@ -278,20 +308,32 @@ func (r *TrialResult) classifyRun(ctx, runCtx context.Context, runErr, evidenceE
 		r.Row.Reason = "timeout"
 	case r.Outcome.State == director.StateCancelled:
 		in.Cancelled = true
+	case errors.Is(evidenceErr, errProtectedChange):
+		in.DirectorState = director.StateFailed
+		r.Row.ProtectedFilesChanged = true
+		r.Row.Reason = evidenceErr.Error()
 	case evidenceErr != nil:
 		in.RuntimeError = true
 		r.Row.Reason = evidenceErr.Error()
+	case runErr != nil && modelStopped(r.Outcome.Reason):
+		r.Row.Reason = runErr.Error()
 	case runErr != nil:
 		var apiErr *provider.APIError
 		in.ProviderError = errors.As(runErr, &apiErr)
 		in.RuntimeError = !in.ProviderError
 		r.Row.Reason = runErr.Error()
-	case r.Outcome.Reason == "budget_exhausted":
+	case r.Outcome.Reason == "budget_exhausted" || r.Row.Reason == reasonRunBudget:
 		in.BudgetStopped = true
 	default:
 		return in, r.Outcome.State == director.StateDone
 	}
 	return in, false
+}
+
+// modelStopped reports whether the model ended the session by not writing a
+// usable tool call. That is a failed trial, not a muxon error.
+func modelStopped(reason string) bool {
+	return reason == "tool_parse_exhausted" || reason == "no_tool_call"
 }
 
 func gradeTrial(ctx context.Context, task Task, opt TrialOptions, gradeDir string, res *TrialResult, in *OutcomeInput) {
@@ -375,6 +417,38 @@ func trialContext(ctx context.Context, timeout time.Duration) (context.Context, 
 	return context.WithTimeout(ctx, timeout)
 }
 
+// reasonRunBudget marks a trial that errRunBudget ended.
+const reasonRunBudget = "run_budget"
+
+// trialSession is a session config plus what watches the session.
+type trialSession struct {
+	cfg     director.Config
+	watcher *checkWatcher
+	logger  *callLogger
+}
+
+func newTrialSession(task Task, opt TrialOptions, manifest *config.Manifest, work string) (*trialSession, error) {
+	s := &trialSession{cfg: trialConfig(task, opt, manifest, work)}
+	if s.cfg.Provider != nil && opt.ArtifactDir != "" {
+		s.logger = newCallLogger(s.cfg.Provider, opt.ArtifactDir)
+		s.cfg.Provider = s.logger
+	}
+	s.cfg.OnEvent = opt.OnEvent
+	if task.Small == nil {
+		return s, nil
+	}
+	var err error
+	s.watcher, err = prepareCheck(&s.cfg, task.Small, opt.ModelID)
+	return s, err
+}
+
+func (s *trialSession) logFailure() error {
+	if s.logger == nil {
+		return nil
+	}
+	return s.logger.failure()
+}
+
 func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work string) director.Config {
 	caps := director.DefaultCaps()
 	if opt.SessionBudgetUSD > 0 {
@@ -392,6 +466,7 @@ func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work st
 		Provider:            opt.Provider,
 		Manifest:            manifest,
 		SessionID:           session.NewID(),
+		DatabasePath:        filepath.Join(work, ".muxon", "history.sqlite"),
 		Caps:                caps,
 		RegisterAllTools:    true,
 		TraceToolDetails:    true,
@@ -421,11 +496,16 @@ func benchmarkPolicyFor(task Task) *tools.BenchmarkPolicy {
 }
 
 func prepareWorkspace(task Task, opt TrialOptions) (string, error) {
-	work, err := os.MkdirTemp("", "muxon-eval-"+task.ID+"-")
+	work, err := os.MkdirTemp("", "muxon-eval-"+strings.ReplaceAll(task.ID, "/", "-")+"-")
 	if err != nil {
 		return "", err
 	}
-	src, err := taskSource(task, opt)
+	src := ""
+	if task.Small != nil {
+		_, err = writeFiles(work, task.Small.Files)
+	} else {
+		src, err = taskSource(task, opt)
+	}
 	if err != nil {
 		_ = os.RemoveAll(work)
 		return "", err
@@ -472,6 +552,14 @@ func runCheck(ctx context.Context, work string, task Task, taskDir string) ([]by
 }
 
 func stageCheckFiles(work string, task Task, taskDir string) ([]string, error) {
+	if task.Small != nil {
+		written, err := writeFiles(work, task.Small.Hidden)
+		if err != nil {
+			removePaths(written)
+			return nil, err
+		}
+		return written, nil
+	}
 	if task.Check.Files == "" {
 		return nil, nil
 	}

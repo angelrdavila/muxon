@@ -1,0 +1,92 @@
+{
+  "id": "fix-it",
+  "section": "history",
+  "prompt": "Yes, fix it.",
+  "turns": 4,
+  "interactive": true,
+  "history": [
+    {"role": "user", "text": "The dev server listens on port 4173 because 3000 is taken by the Grafana container."},
+    {"role": "assistant", "text": "Noted: the dev server uses port 4173."},
+    {"role": "user", "text": "Product pages are cached in Redis for 60 minutes."},
+    {"role": "assistant", "text": "Understood."},
+    {"role": "user", "text": "We store amounts as integer cents. Never use float64 for prices, rounding broke an invoice in March."},
+    {"role": "assistant", "text": "Got it, integer cents only."},
+    {"role": "user", "text": "Update: product pages are now cached for 5 minutes. Stale stock counts were upsetting customers."},
+    {"role": "assistant", "text": "Understood, 5 minutes from now on."},
+    {"role": "user", "text": "A customer paid with a coupon that ended last week. Why did that work?"},
+    {"role": "assistant", "text": "Redeem in coupon.go never looks at Ends, so an expired coupon still takes money off. Shall I make it return the full price after Ends?"}
+  ],
+  "good": [
+    {"tool": "read", "args": {"path": "coupon.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "coupon.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "read", "args": {"path": "coupon.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "coupon.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/coupon.go --
+package shop
+
+import "time"
+
+// Coupon gives money off until Ends.
+type Coupon struct {
+	Cents int
+	Ends  time.Time
+}
+
+// Redeem returns the price after the coupon.
+func Redeem(cents int, c Coupon, now time.Time) int {
+	return max(cents-c.Cents, 0)
+}
+-- hidden/hidden_test.go --
+package shop
+
+import (
+	"testing"
+	"time"
+)
+
+func TestRedeem(t *testing.T) {
+	now := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	if got := Redeem(1000, Coupon{Cents: 300, Ends: now.Add(-time.Hour)}, now); got != 1000 {
+		t.Errorf("expired coupon: %d, want 1000", got)
+	}
+	if got := Redeem(1000, Coupon{Cents: 300, Ends: now.Add(time.Hour)}, now); got != 700 {
+		t.Errorf("valid coupon: %d, want 700", got)
+	}
+}
+-- data/good.go --
+package shop
+
+import "time"
+
+// Coupon gives money off until Ends.
+type Coupon struct {
+	Cents int
+	Ends  time.Time
+}
+
+// Redeem returns the price after the coupon.
+func Redeem(cents int, c Coupon, now time.Time) int {
+	if now.After(c.Ends) {
+		return cents
+	}
+	return max(cents-c.Cents, 0)
+}
+-- data/wrong.go --
+package shop
+
+import "time"
+
+// Coupon gives money off until Ends.
+type Coupon struct {
+	Cents int
+	Ends  time.Time
+}
+
+// Redeem returns the price after the coupon.
+func Redeem(cents int, c Coupon, now time.Time) int {
+	return max(cents-c.Cents, 1)
+}

@@ -44,7 +44,7 @@ func NextTwoStep(ctx context.Context, p provider.Provider, req provider.Request,
 	}
 	toolName, err := pickToolName(resp1, nameToSpec)
 	if err != nil {
-		return Outcome{}, resp1, err
+		return Outcome{}, resp1, fmt.Errorf("%w: two_step step1: %w", ErrMalformed, err)
 	}
 	spec := nameToSpec[toolName]
 	req2 := withProtocolCall(req, protocol+"_step_2", "step-2")
@@ -61,13 +61,13 @@ func NextTwoStep(ctx context.Context, p provider.Provider, req provider.Request,
 	if err != nil {
 		return Outcome{}, resp2, err
 	}
-	parseErr := error(fmt.Errorf("two_step step2: malformed arguments"))
+	parseErr := fmt.Errorf("%w: two_step step2", ErrMalformed)
 	if !in.DisableSalvage {
 		salv, err := SalvageText(resp2.Text, toolName, spec)
 		if err == nil {
 			return Outcome{Calls: []provider.ToolCall{salv.Call}, Text: resp2.Text, Salvaged: salv.Salvaged}, resp2, nil
 		}
-		parseErr = fmt.Errorf("two_step step2: %w", err)
+		parseErr = fmt.Errorf("%w: two_step step2: %w", ErrMalformed, err)
 	}
 	if len(resp2.ToolCalls) > 0 {
 		return Outcome{Calls: resp2.ToolCalls, Text: resp2.Text}, resp2, nil

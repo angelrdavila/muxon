@@ -64,7 +64,8 @@ func firstErrorLine(output string) string {
 	return ""
 }
 
-// FormatVerifyFailure builds the model-facing verify failure text.
+// FormatVerifyFailure builds the model-facing verify failure text. It always
+// carries the output, because the model can't fix an error it isn't shown.
 func FormatVerifyFailure(vres Result, bundle GoBundle) string {
 	var b strings.Builder
 	b.WriteString("verify failed:\n")
@@ -78,8 +79,8 @@ func FormatVerifyFailure(vres Result, bundle GoBundle) string {
 		}
 		b.WriteByte('\n')
 	}
-	if len(bundle.Failures) == 0 {
-		b.WriteString(vres.Excerpt)
+	if vres.Excerpt != "" {
+		b.WriteString("output:\n" + vres.Excerpt)
 	}
 	return b.String()
 }

@@ -9,6 +9,11 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
+const (
+	excerptLines = 50
+	excerptBytes = 4096
+)
+
 // Result is a verify run outcome.
 type Result struct {
 	Command    []string
@@ -32,7 +37,7 @@ func Run(ctx context.Context, workspaceRoot string, argv []string) (Result, erro
 	if exitCode < 0 {
 		return Result{}, fmt.Errorf("verify process ended without an exit code")
 	}
-	excerpt := excerptOutput(string(out), 20)
+	excerpt := excerptOutput(string(out), excerptLines)
 	return Result{
 		Command:    argv,
 		ExitCode:   exitCode,
@@ -53,5 +58,9 @@ func excerptOutput(s string, maxLines int) string {
 	if len(lines) > maxLines {
 		lines = lines[len(lines)-maxLines:]
 	}
-	return strings.Join(lines, "\n")
+	out := strings.Join(lines, "\n")
+	if len(out) > excerptBytes {
+		out = strings.ToValidUTF8(out[len(out)-excerptBytes:], "")
+	}
+	return out
 }

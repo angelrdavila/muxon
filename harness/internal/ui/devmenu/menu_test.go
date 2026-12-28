@@ -29,6 +29,10 @@ func testOptions() Options {
 			{Name: "deepinfra", KeyEnv: "DEEPINFRA_API_KEY", Models: []config.ModelDef{{ID: "qwen"}}},
 			{Name: "opencode", KeyEnv: "OPENCODE_API_KEY", KeyFound: true, Models: []config.ModelDef{{ID: "kimi"}}},
 		},
+		Checks: []eval.PreparedTask{
+			{Task: eval.Task{ID: "edit/a", Prompt: "Edit", Small: &eval.SmallCheck{Section: eval.SectionEdit}}},
+			{Task: eval.Task{ID: "tools/b", Prompt: "Call", Small: &eval.SmallCheck{Section: eval.SectionTools}}},
+		},
 		Tasks: []eval.PreparedTask{
 			{Task: eval.Task{ID: "one", Prompt: "Fix one", Areas: []eval.Area{eval.AreaEdit}}},
 			{Task: eval.Task{ID: "two", Prompt: "Fix two", Areas: []eval.Area{eval.AreaEdit, eval.AreaPlanning}}},
@@ -58,63 +62,63 @@ func press(t *testing.T, m menu, names ...string) (menu, bool) {
 func TestMenuSelections(t *testing.T) {
 	tests := []struct {
 		name  string
-		skip  bool
 		press []string
 		want  Selection
 	}{
 		{
 			name:  "defaults",
 			press: []string{"enter", "enter", "enter", "enter", "enter", "enter"},
+			want:  Selection{Checks: true, Provider: "anthropic", Model: "big", Trials: 3, BudgetUSD: 1},
+		},
+		{
+			name:  "checks of one section",
+			press: []string{"enter", "enter", "enter", "tab", "tab", "enter", "enter", "enter"},
+			want:  Selection{Checks: true, Provider: "anthropic", Model: "big", TaskIDs: []string{"tools/b"}, Trials: 3, BudgetUSD: 1},
+		},
+		{
+			name:  "changed from checks to tasks",
+			press: []string{"enter", "enter", "enter", "esc", "esc", "esc", "down", "enter", "enter", "enter", "enter", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "big", Trials: 1, BudgetUSD: 5},
 		},
 		{
-			name:  "starts on evals",
-			skip:  true,
-			press: []string{"enter", "down", "enter", "enter", "enter", "enter"},
+			name:  "another model",
+			press: []string{"down", "enter", "enter", "down", "enter", "enter", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "small", Trials: 1, BudgetUSD: 5},
 		},
 		{
 			name:  "some tasks and new limits",
-			skip:  true,
-			press: []string{"enter", "enter", "down", "space", "enter", "backspace", "3", "tab", "backspace", "0", ".", "5", "enter", "enter"},
+			press: []string{"down", "enter", "enter", "enter", "down", "space", "enter", "backspace", "3", "tab", "backspace", "0", ".", "5", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "big", TaskIDs: []string{"one", "three"}, Trials: 3, BudgetUSD: 0.5},
 		},
 		{
 			name:  "one task after clearing all",
-			skip:  true,
-			press: []string{"enter", "enter", "a", "space", "enter", "enter", "enter"},
+			press: []string{"down", "enter", "enter", "enter", "a", "space", "enter", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "big", TaskIDs: []string{"one"}, Trials: 1, BudgetUSD: 5},
 		},
 		{
 			name:  "tasks of one area",
-			skip:  true,
-			press: []string{"enter", "enter", "tab", "enter", "enter", "enter"},
+			press: []string{"down", "enter", "enter", "enter", "tab", "enter", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "big", TaskIDs: []string{"one", "two"}, Trials: 1, BudgetUSD: 5},
 		},
 		{
 			name:  "areas without tasks are skipped",
-			skip:  true,
-			press: []string{"enter", "enter", "tab", "tab", "enter", "enter", "enter"},
+			press: []string{"down", "enter", "enter", "enter", "tab", "tab", "enter", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "big", TaskIDs: []string{"two"}, Trials: 1, BudgetUSD: 5},
 		},
 		{
 			name:  "every task after the last area",
-			skip:  true,
-			press: []string{"enter", "enter", "tab", "tab", "tab", "enter", "enter", "enter"},
+			press: []string{"down", "enter", "enter", "enter", "tab", "tab", "tab", "enter", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "big", Trials: 1, BudgetUSD: 5},
 		},
 		{
 			name:  "back to another provider resets the model",
-			skip:  true,
-			press: []string{"enter", "down", "enter", "esc", "esc", "down", "down", "down", "enter", "enter", "enter", "enter", "enter"},
+			press: []string{"down", "enter", "enter", "down", "enter", "esc", "esc", "down", "down", "down", "enter", "enter", "enter", "enter", "enter"},
 			want:  Selection{Provider: "opencode", Model: "kimi", Trials: 1, BudgetUSD: 5},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			opts := testOptions()
-			opts.SkipCommands = tt.skip
-			m, quit := press(t, newMenu(opts), tt.press...)
+			m, quit := press(t, newMenu(testOptions()), tt.press...)
 			if !m.confirmed || !quit {
 				t.Fatalf("confirmed = %t, quit = %t\n%s", m.confirmed, quit, m.View())
 			}
@@ -143,9 +147,7 @@ func TestMenuBlocksIncompleteSteps(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			opts := testOptions()
-			opts.SkipCommands = true
-			m, _ := press(t, newMenu(opts), tt.press...)
+			m, _ := press(t, newMenu(testOptions()), append([]string{"down", "enter"}, tt.press...)...)
 			if m.step != tt.step {
 				t.Errorf("step = %d, want %d", m.step, tt.step)
 			}
@@ -166,7 +168,7 @@ func TestMenuLeavesWithoutConfirming(t *testing.T) {
 }
 
 func TestMenuConfirmShowsCostAndWarning(t *testing.T) {
-	m, _ := press(t, newMenu(testOptions()), "enter", "enter", "enter", "enter", "backspace", "2", "enter")
+	m, _ := press(t, newMenu(testOptions()), "down", "enter", "enter", "enter", "enter", "backspace", "2", "enter")
 	for _, want := range []string{"anthropic", "big", "6 (3 tasks × 2)", "$5.00", "without a sandbox"} {
 		if !strings.Contains(m.View(), want) {
 			t.Errorf("view is missing %q:\n%s", want, m.View())

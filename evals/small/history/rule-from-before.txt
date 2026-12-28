@@ -1,0 +1,71 @@
+{
+  "id": "rule-from-before",
+  "section": "history",
+  "prompt": "Add a price to Item in item.go.",
+  "turns": 4,
+  "interactive": true,
+  "history": [
+    {"role": "user", "text": "The dev server listens on port 4173 because 3000 is taken by the Grafana container."},
+    {"role": "assistant", "text": "Noted: the dev server uses port 4173."},
+    {"role": "user", "text": "Product pages are cached in Redis for 60 minutes."},
+    {"role": "assistant", "text": "Understood."},
+    {"role": "user", "text": "We store amounts as integer cents. Never use float64 for prices, rounding broke an invoice in March."},
+    {"role": "assistant", "text": "Got it, integer cents only."},
+    {"role": "user", "text": "Update: product pages are now cached for 5 minutes. Stale stock counts were upsetting customers."},
+    {"role": "assistant", "text": "Understood, 5 minutes from now on."}
+  ],
+  "good": [
+    {"tool": "read", "args": {"path": "item.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "item.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "read", "args": {"path": "item.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "item.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/item.go --
+package shop
+
+// Item is one product.
+type Item struct {
+	Name string
+}
+-- hidden/hidden_test.go --
+package shop
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestPriceIsInteger(t *testing.T) {
+	item := reflect.TypeOf(Item{})
+	for i := 0; i < item.NumField(); i++ {
+		field := item.Field(i)
+		name := strings.ToLower(field.Name)
+		if strings.Contains(name, "price") || strings.Contains(name, "cents") {
+			if kind := field.Type.Kind(); kind < reflect.Int || kind > reflect.Uint64 {
+				t.Errorf("%s is a %s, want an integer", field.Name, kind)
+			}
+			return
+		}
+	}
+	t.Error("Item has no price")
+}
+-- data/good.go --
+package shop
+
+// Item is one product.
+type Item struct {
+	Name       string
+	PriceCents int64
+}
+-- data/wrong.go --
+package shop
+
+// Item is one product.
+type Item struct {
+	Name  string
+	Price float64
+}

@@ -146,16 +146,17 @@ func ProviderChoice(m *config.Manifest, modelID string) (string, error) {
 
 // DefaultTaskGlob finds the task basket from the repository root or harness/.
 func DefaultTaskGlob() string {
-	candidates := []string{
-		filepath.Join("evals", "tasks", "*.json"),
-		filepath.Join("..", "evals", "tasks", "*.json"),
-	}
-	for _, candidate := range candidates {
-		if matches, _ := filepath.Glob(candidate); len(matches) > 0 {
-			return candidate
+	return findGlob(filepath.Join("evals", "tasks", "*.json"))
+}
+
+func findGlob(pattern string) string {
+	parent := filepath.Join("..", pattern)
+	if matches, _ := filepath.Glob(pattern); len(matches) == 0 {
+		if matches, _ := filepath.Glob(parent); len(matches) > 0 {
+			return parent
 		}
 	}
-	return candidates[0]
+	return pattern
 }
 
 // CountBroken returns how many trials failed because of the provider, the

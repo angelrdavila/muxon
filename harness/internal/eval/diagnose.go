@@ -22,6 +22,9 @@ const (
 	CauseRounds       Cause = "ran out of tool rounds"
 	CauseVisibleTests Cause = "never passed the visible tests"
 	CauseUntested     Cause = "finished without a passing test run"
+	CauseTestEdit     Cause = "changed a test it must not change"
+	CauseBadCall      Cause = "wrote tool calls muxon can't read"
+	CauseCheck        Cause = "failed the check"
 	CauseHiddenCheck  Cause = "missed a hidden requirement"
 	CauseToolCrash    Cause = "tool crashed"
 	CauseTimeout      Cause = "ran out of time"
@@ -38,6 +41,9 @@ var causeHints = map[Cause]string{
 	CauseRounds:       "Still working at the limit. Look for wasted rounds, or raise the limit.",
 	CauseVisibleTests: "The model saw the test failures and could not fix them.",
 	CauseUntested:     "Files changed, but no test run passed before the end.",
+	CauseTestEdit:     "The model edited the visible tests instead of only the code.",
+	CauseBadCall:      "The model tried to call a tool, twice, in a form muxon can't parse. Look at its reply.",
+	CauseCheck:        "The model's turns ended without the result the check asks for.",
 	CauseHiddenCheck:  "The visible tests passed. The work missed something the task's doc asks for.",
 	CauseToolCrash:    "A tool returned an internal error, which ends the run.",
 	CauseTimeout:      "The task's time limit ended the run.",
@@ -60,7 +66,7 @@ func unfinished(row ResultRow) bool {
 	case OutcomeCancelled, OutcomeNotRun:
 		return true
 	case OutcomeBudgetStopped:
-		return !row.Attempted
+		return !row.Attempted || row.Reason == reasonRunBudget
 	}
 	return false
 }
@@ -77,14 +83,19 @@ func diagnose(row ResultRow, trace traceSummary, graderLog string) Diagnosis {
 	case OutcomeBudgetStopped:
 		return Diagnosis{CauseBudget, clipReason(firstNonEmpty(trace.endDetail, progress))}
 	case OutcomeUnsolved:
-		return diagnoseUnsolved(trace, graderLog)
+		return diagnoseUnsolved(row, trace, graderLog)
 	}
 	return diagnoseStopped(row, trace, progress)
 }
 
-func diagnoseUnsolved(trace traceSummary, graderLog string) Diagnosis {
+func diagnoseUnsolved(row ResultRow, trace traceSummary, graderLog string) Diagnosis {
 	where := graderFailures(graderLog)
 	switch {
+	case isCheck(row):
+		if where == "see grader.log" && graderLog != "" {
+			where = clipReason(graderLog)
+		}
+		return Diagnosis{CauseCheck, where}
 	case trace.endReason != "no_changes":
 		return Diagnosis{CauseHiddenCheck, where}
 	case trace.edits() > 0:
@@ -94,14 +105,24 @@ func diagnoseUnsolved(trace traceSummary, graderLog string) Diagnosis {
 	}
 }
 
+// isCheck reports whether the row is from a small check, whose ids start with
+// their section.
+func isCheck(row ResultRow) bool {
+	section, _, found := strings.Cut(row.TaskID, "/")
+	return found && Section(section).Title() != ""
+}
+
 func diagnoseStopped(row ResultRow, trace traceSummary, progress string) Diagnosis {
+	if row.ProtectedFilesChanged {
+		return Diagnosis{CauseTestEdit, clipReason(row.Reason)}
+	}
 	reason := firstNonEmpty(trace.endReason, row.Reason)
 	switch reason {
 	case "tool_parse_exhausted", "no_tool_call":
 		if strings.Contains(row.Reason, toolcall.ErrNoToolCalls.Error()) {
 			return Diagnosis{CauseGaveUp, "stopped calling tools; " + progress}
 		}
-		return Diagnosis{CauseHarness, clipReason(row.Reason)}
+		return Diagnosis{CauseBadCall, clipReason(row.Reason)}
 	case "tool_error":
 		return Diagnosis{CauseToolCrash, trace.lastTool + ": " + clipReason(row.Reason)}
 	case "loop_detected":

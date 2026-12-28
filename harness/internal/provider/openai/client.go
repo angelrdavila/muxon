@@ -94,8 +94,10 @@ type chatResponse struct {
 	ID      string `json:"id"`
 	Choices []struct {
 		Message struct {
-			Content   string         `json:"content"`
-			ToolCalls []toolCallWire `json:"tool_calls"`
+			Content          string         `json:"content"`
+			ReasoningContent string         `json:"reasoning_content"`
+			Reasoning        string         `json:"reasoning"`
+			ToolCalls        []toolCallWire `json:"tool_calls"`
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -302,16 +304,10 @@ func classifyHTTPError(code int, body string) error {
 		return &provider.APIError{Kind: provider.APIErrorRefused, StatusCode: code, Message: message}
 	}
 	low := strings.ToLower(body)
-	kind := provider.APIErrorKind("")
-	if code == 400 {
-		if strings.Contains(low, "response_format") || strings.Contains(low, "json_schema") {
-			kind = provider.APIErrorConstraintRejected
-		}
+	if code == 400 && (strings.Contains(low, "response_format") || strings.Contains(low, "json_schema")) {
+		return &provider.APIError{Kind: provider.APIErrorConstraintRejected, StatusCode: code, Message: body}
 	}
-	if kind != "" {
-		return &provider.APIError{Kind: kind, StatusCode: code, Message: body}
-	}
-	return fmt.Errorf("openai chat: %d: %s", code, body)
+	return &provider.APIError{StatusCode: code, Message: fmt.Sprintf("openai chat: %d: %s", code, body)}
 }
 
 // serverRefusal returns the message of a muxon-server that refuses a request
@@ -335,6 +331,10 @@ func decodeResponse(cr chatResponse) provider.Response {
 	if len(cr.Choices) > 0 {
 		ch := cr.Choices[0]
 		out.Text = ch.Message.Content
+		out.Reasoning = ch.Message.ReasoningContent
+		if out.Reasoning == "" {
+			out.Reasoning = ch.Message.Reasoning
+		}
 		out.FinishReason = ch.FinishReason
 		for _, tc := range ch.Message.ToolCalls {
 			out.ToolCalls = append(out.ToolCalls, provider.ToolCall{

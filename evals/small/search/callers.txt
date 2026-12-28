@@ -1,0 +1,121 @@
+{
+  "id": "callers",
+  "section": "search",
+  "prompt": "If I change the result of Apply in the pricing package, which function outside that package is affected? Don't change anything.",
+  "turns": 6,
+  "interactive": true,
+  "expect": {"saw": "pricing.Apply(sum, couponPercent)", "answer": "Total", "unchanged": true},
+  "good": [
+    {"tool": "search", "args": {"pattern": "pricing.Apply"}},
+    {"tool": "finish", "args": {"summary": "cart.Total calls it."}}
+  ],
+  "wrong": [
+    {"tool": "read", "args": {"path": "pricing/apply.go", "start_line": 1, "end_line": 80}},
+    {"tool": "finish", "args": {"summary": "Receipt in mail."}}
+  ]
+}
+-- work/cart/cart.go --
+package cart
+
+import "example.com/m/pricing"
+
+// Line is one product in the cart.
+type Line struct {
+	Cents    int
+	Quantity int
+}
+
+// Total adds up the cart and takes the coupon off.
+func Total(lines []Line, couponPercent int) int {
+	sum := 0
+	for _, line := range lines {
+		sum += line.Cents * line.Quantity
+	}
+	return pricing.Apply(sum, couponPercent)
+}
+-- work/pricing/apply.go --
+package pricing
+
+// Apply takes percent off cents.
+func Apply(cents, percent int) int {
+	return cents - cents*clamp(percent)/100
+}
+-- work/pricing/bounds.go --
+package pricing
+
+func clamp(percent int) int {
+	const most = 35
+	if percent > most {
+		return most
+	}
+	return max(percent, 0)
+}
+-- work/pricing/format.go --
+package pricing
+
+import "fmt"
+
+// Format prints an amount for the shop pages.
+func Format(cents int) string {
+	return fmt.Sprintf("%d.%02d EUR", cents/100, cents%100)
+}
+-- work/export/csv.go --
+package export
+
+import "strconv"
+
+// Format prints an amount for the bookkeeping file.
+func Format(cents int) string {
+	return strconv.Itoa(cents)
+}
+
+// Row is one line of the bookkeeping file.
+func Row(id string, cents int) string {
+	return id + ";" + Format(cents)
+}
+-- work/mail/receipt.go --
+package mail
+
+import "example.com/m/pricing"
+
+// Receipt is the text of the mail a customer gets.
+func Receipt(name string, cents int) string {
+	return "Hello " + name + ", you paid " + pricing.Format(cents)
+}
+-- work/mail/queue.go --
+package mail
+
+import "time"
+
+// Wait is how long to wait before try number n.
+func Wait(n int) time.Duration {
+	return time.Duration(1<<min(n, 6)) * time.Second
+}
+-- work/stock/reserve.go --
+package stock
+
+import "errors"
+
+var errGone = errors.New("sold out")
+
+// Reserve takes n items off the shelf.
+func Reserve(left, n int) (int, error) {
+	if n > left {
+		return left, errGone
+	}
+	return left - n, nil
+}
+-- work/deploy/shop.yaml --
+service: shop
+replicas: 3
+health:
+  path: /healthz
+  every_seconds: 15
+limits:
+  memory_mb: 512
+  upload_mb: 12
+-- work/docs/shop.md --
+# Shop
+
+The cart adds up lines and takes a coupon off. There is a highest discount.
+Receipts go out by mail. Bookkeeping gets a file with one row per order.

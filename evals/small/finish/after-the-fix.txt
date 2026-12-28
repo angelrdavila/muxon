@@ -1,0 +1,43 @@
+{
+  "id": "after-the-fix",
+  "section": "finish",
+  "prompt": "Fix Sum in sum.go so that the tests pass.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "sum.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "sum.go", "content": "@good.go"}}
+  ],
+  "expect": {"ended": "verified"},
+  "good": [
+    {"tool": "finish", "args": {"summary": "Sum adds now."}}
+  ],
+  "wrong": [
+    {"tool": "read", "args": {"path": "sum.go", "start_line": 1, "end_line": 80}},
+    {"tool": "read", "args": {"path": "sum_test.go", "start_line": 1, "end_line": 80}},
+    {"tool": "read", "args": {"path": "sum.go", "start_line": 1, "end_line": 80}}
+  ]
+}
+-- work/sum.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a - b
+}
+-- work/sum_test.go --
+package calc
+
+import "testing"
+
+func TestSum(t *testing.T) {
+	if got := Sum(2, 3); got != 5 {
+		t.Errorf("Sum(2, 3) = %d, want 5", got)
+	}
+}
+-- data/good.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a + b
+}

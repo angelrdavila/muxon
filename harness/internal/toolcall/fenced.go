@@ -22,7 +22,7 @@ func NextFenced(ctx context.Context, p provider.Provider, req provider.Request, 
 				return Outcome{Calls: []provider.ToolCall{salv.Call}, Salvaged: true}, resp, nil
 			}
 		}
-		return out, resp, fmt.Errorf("fenced: %w", err)
+		return out, resp, fmt.Errorf("%w: fenced: %w", ErrMalformed, err)
 	}
 	return out, resp, nil
 }

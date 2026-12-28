@@ -3,13 +3,16 @@ package director
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/PLACEHOLDER/muxon/harness/internal/toolcall"
 )
 
 func TestRepairThenSucceeds(t *testing.T) {
@@ -38,5 +41,22 @@ func TestRepairThenSucceeds(t *testing.T) {
 	}
 	if out.State != StateDone {
 		t.Fatalf("%+v", out)
+	}
+}
+
+func TestMalformedCallIsRepaired(t *testing.T) {
+	if !repairableToolErr(fmt.Errorf("fill arguments: %w", toolcall.ErrMalformed)) {
+		t.Error("a malformed tool call gets no second try")
+	}
+}
+
+func TestInvalidArgumentsAreStillStored(t *testing.T) {
+	calls := []provider.ToolCall{{Name: "read", Arguments: json.RawMessage(`{"path": broken`)}}
+	raw, err := json.Marshal(storableCalls(calls))
+	if err != nil || !strings.Contains(string(raw), "broken") {
+		t.Fatalf("stored = %s, err %v", raw, err)
+	}
+	if string(calls[0].Arguments) != `{"path": broken` {
+		t.Error("changed the call itself")
 	}
 }

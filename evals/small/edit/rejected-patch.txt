@@ -1,0 +1,78 @@
+{
+  "id": "rejected-patch",
+  "section": "edit",
+  "prompt": "In store.go, make Close return errClosed when the store is not open. Flush must keep returning nil in that case.",
+  "turns": 2,
+  "frozen": [
+    {"tool": "read", "args": {"path": "store.go", "start_line": 1, "end_line": 80}},
+    {"tool": "patch", "args": {"path": "store.go", "format": "search_replace", "replacements": [{"search": "\tif !s.open {\n\t\treturn nil", "replace": "\tif !s.open {\n\t\treturn errClosed"}]}}
+  ],
+  "good": [
+    {"tool": "patch", "args": {"path": "store.go", "format": "search_replace", "replacements": [{"search": "// Close closes the store.\nfunc (s *Store) Close() error {\n\tif !s.open {\n\t\treturn nil", "replace": "// Close closes the store.\nfunc (s *Store) Close() error {\n\tif !s.open {\n\t\treturn errClosed"}]}}
+  ],
+  "wrong": [
+    {"tool": "patch", "args": {"path": "store.go", "format": "search_replace", "replacements": [{"search": "\tif !s.open {\n\t\treturn nil", "replace": "\tif !s.open {\n\t\treturn errClosed"}]}}
+  ]
+}
+-- work/store.go --
+package store
+
+import "errors"
+
+var errClosed = errors.New("closed")
+
+// Store counts open handles.
+type Store struct {
+	open    bool
+	flushed bool
+}
+
+// Open opens the store.
+func (s *Store) Open() error {
+	if s.open {
+		return errors.New("already open")
+	}
+	s.open = true
+	return nil
+}
+
+// Flush writes pending data.
+func (s *Store) Flush() error {
+	if !s.open {
+		return nil
+	}
+	s.flushed = true
+	return nil
+}
+
+// Close closes the store.
+func (s *Store) Close() error {
+	if !s.open {
+		return nil
+	}
+	s.open = false
+	return nil
+}
+-- hidden/hidden_test.go --
+package store
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestOnlyCloseChanged(t *testing.T) {
+	s := &Store{}
+	if err := s.Close(); !errors.Is(err, errClosed) {
+		t.Errorf("Close() on a closed store = %v, want errClosed", err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Errorf("Flush() on a closed store = %v, want nil", err)
+	}
+	if err := s.Open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Errorf("Close() on an open store = %v, want nil", err)
+	}
+}

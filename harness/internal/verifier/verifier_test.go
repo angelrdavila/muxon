@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
@@ -50,5 +51,14 @@ func Sum(a, b int) int {
 	}
 	if !res.Passed {
 		t.Fatalf("expected pass after fix: %s", res.Excerpt)
+	}
+}
+
+func TestVerifyFailureShowsTheOutput(t *testing.T) {
+	const output = "./sum.go:4:9: undefined: x"
+	for _, bundle := range []GoBundle{{}, {Failures: []Failure{{Test: "TestSum"}}}} {
+		if got := FormatVerifyFailure(Result{Excerpt: output}, bundle); !strings.Contains(got, output) {
+			t.Errorf("the model is not told why verify failed: %q", got)
+		}
 	}
 }

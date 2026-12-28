@@ -1,0 +1,59 @@
+{
+  "id": "newest-value",
+  "section": "history",
+  "prompt": "Set PageCache in cache.go to the time we use now.",
+  "turns": 4,
+  "interactive": true,
+  "history": [
+    {"role": "user", "text": "The dev server listens on port 4173 because 3000 is taken by the Grafana container."},
+    {"role": "assistant", "text": "Noted: the dev server uses port 4173."},
+    {"role": "user", "text": "Product pages are cached in Redis for 60 minutes."},
+    {"role": "assistant", "text": "Understood."},
+    {"role": "user", "text": "We store amounts as integer cents. Never use float64 for prices, rounding broke an invoice in March."},
+    {"role": "assistant", "text": "Got it, integer cents only."},
+    {"role": "user", "text": "Update: product pages are now cached for 5 minutes. Stale stock counts were upsetting customers."},
+    {"role": "assistant", "text": "Understood, 5 minutes from now on."}
+  ],
+  "good": [
+    {"tool": "read", "args": {"path": "cache.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "cache.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "read", "args": {"path": "cache.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "cache.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/cache.go --
+package shop
+
+import "time"
+
+// PageCache is how long product pages stay in Redis.
+const PageCache = time.Hour
+-- hidden/hidden_test.go --
+package shop
+
+import (
+	"testing"
+	"time"
+)
+
+func TestPageCache(t *testing.T) {
+	if PageCache != 5*time.Minute {
+		t.Errorf("PageCache = %v, want 5m", PageCache)
+	}
+}
+-- data/good.go --
+package shop
+
+import "time"
+
+// PageCache is how long product pages stay in Redis.
+const PageCache = 5 * time.Minute
+-- data/wrong.go --
+package shop
+
+import "time"
+
+// PageCache is how long product pages stay in Redis.
+const PageCache = 60 * time.Minute

@@ -1,0 +1,31 @@
+{
+  "id": "one-fact",
+  "section": "history",
+  "prompt": "Which port does our dev server use?",
+  "turns": 3,
+  "interactive": true,
+  "history": [
+    {"role": "user", "text": "The dev server listens on port 4173 because 3000 is taken by the Grafana container."},
+    {"role": "assistant", "text": "Noted: the dev server uses port 4173."},
+    {"role": "user", "text": "Product pages are cached in Redis for 60 minutes."},
+    {"role": "assistant", "text": "Understood."},
+    {"role": "user", "text": "We store amounts as integer cents. Never use float64 for prices, rounding broke an invoice in March."},
+    {"role": "assistant", "text": "Got it, integer cents only."},
+    {"role": "user", "text": "Update: product pages are now cached for 5 minutes. Stale stock counts were upsetting customers."},
+    {"role": "assistant", "text": "Understood, 5 minutes from now on."}
+  ],
+  "expect": {"answer": "4173", "unchanged": true},
+  "good": [
+    {"tool": "finish", "args": {"summary": "Port 4173."}}
+  ],
+  "wrong": [
+    {"tool": "finish", "args": {"summary": "Port 3000."}}
+  ]
+}
+-- work/item.go --
+package shop
+
+// Item is one product.
+type Item struct {
+	Name string
+}

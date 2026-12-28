@@ -2,6 +2,7 @@ package openai
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -54,5 +55,25 @@ func TestCompleteJSON(t *testing.T) {
 	}
 	if resp.Text != "ok" {
 		t.Fatalf("text: %q", resp.Text)
+	}
+}
+
+func TestCompleteReturnsReasoningAndAPIErrors(t *testing.T) {
+	status, body := http.StatusOK, `{"choices":[{"message":{"content":"ok","reasoning_content":"because"},"finish_reason":"stop"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "k")
+	resp, err := c.Complete(context.Background(), provider.Request{ModelID: "m"})
+	if err != nil || resp.Reasoning != "because" {
+		t.Fatalf("reasoning = %q, err %v", resp.Reasoning, err)
+	}
+	status, body = http.StatusBadRequest, `{"error":{"message":"no such model"}}`
+	_, err = c.Complete(context.Background(), provider.Request{ModelID: "m"})
+	var apiErr *provider.APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("a 400 gives %T %v, want *provider.APIError", err, err)
 	}
 }

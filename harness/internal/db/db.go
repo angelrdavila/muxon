@@ -128,6 +128,15 @@ func Open() (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	return OpenAt(path)
+}
+
+// OpenAt is Open for a database outside the muxon home folder.
+func OpenAt(path string) (*DB, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("database path: %w", err)
+	}
 	openMu.Lock()
 	defer openMu.Unlock()
 	if err := createPrivate(path); err != nil {

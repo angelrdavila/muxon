@@ -110,7 +110,10 @@ type ToolCall struct {
 
 // Response is a normalized completion response.
 type Response struct {
-	Text         string
+	Text string
+	// Reasoning is the model's thinking, when the provider returns it. It is for
+	// diagnosis only and is never sent back.
+	Reasoning    string
 	ToolCalls    []ToolCall
 	FinishReason string
 	Usage        Usage

@@ -15,7 +15,17 @@ import (
 
 const defaultRerunTrials = 2
 
-var defaultOutDir = filepath.Join(".muxon", "eval")
+var defaultOutDir = resultsDir()
+
+// resultsDir is in the muxon home folder, so that results outlive the worktree
+// that a run was started from.
+func resultsDir() string {
+	home, err := config.MuxonHome()
+	if err != nil {
+		return filepath.Join(".muxon", "eval")
+	}
+	return filepath.Join(home, "eval")
+}
 
 func newEvalsReportCmd() *cobra.Command {
 	var outDir string
@@ -41,13 +51,92 @@ A run is a run id, or a path to a directory that holds one or more runs.`,
 	return cmd
 }
 
+func newEvalsCompareCmd() *cobra.Command {
+	var outDir string
+	cmd := &cobra.Command{
+		Use:   "compare <before> [after]",
+		Short: "Compare two runs and say whether the difference could be luck",
+		Long: `Compare two runs, task by task, and say whether the difference could be luck.
+It reads saved results and calls no model. The second run defaults to the latest.
+
+Use it for a change to muxon, a different setting, or a different model. Tasks
+that only one run has, or that were edited in between, are left out.`,
+		Example: `  muxdev evals rerun <before> --all   # after your change: same tasks, model and trials
+  muxdev evals compare <before>`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			before, err := eval.LoadRuns(outDir, args[:1])
+			if err != nil {
+				return err
+			}
+			after, err := eval.LoadRuns(outDir, args[1:])
+			if err != nil {
+				return err
+			}
+			if before[0].Header.RunID == after[0].Header.RunID {
+				return errors.New("both sides are the same run")
+			}
+			text, err := eval.FormatComparison(before, after)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprint(cmd.OutOrStdout(), text)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&outDir, "out", defaultOutDir, "Directory for run results")
+	return cmd
+}
+
+func newEvalsShowCmd() *cobra.Command {
+	var outDir string
+	var opt eval.ShowOptions
+	cmd := &cobra.Command{
+		Use:   "show [run] [task]",
+		Short: "Show what the model was sent and what it did (default: list the latest run)",
+		Long: `List the trials of a run, or print everything one trial did: each prompt, the
+model's thinking and reply, each tool result, its changes, and why it passed or
+failed. It reads saved results and calls no model.`,
+		Example: `  muxdev evals show
+  muxdev evals show latest edit/second-match --full`,
+		Args: cobra.MaximumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			names := args[:min(len(args), 1)]
+			if len(names) == 1 && names[0] == "latest" {
+				names = nil
+			}
+			runs, err := eval.LoadRuns(outDir, names)
+			if err != nil {
+				return err
+			}
+			text := ""
+			if len(args) < 2 {
+				text = eval.FormatTrials(runs)
+			} else if text, err = eval.FormatTrial(runs, args[1], opt); err != nil {
+				return err
+			}
+			_, err = fmt.Fprint(cmd.OutOrStdout(), text)
+			return err
+		},
+	}
+	cmd.Flags().IntVar(&opt.Trial, "trial", 0, "Trial to show (default: the first that failed)")
+	cmd.Flags().BoolVar(&opt.Full, "full", false, "Print long texts whole")
+	cmd.Flags().StringVar(&outDir, "out", defaultOutDir, "Directory for run results")
+	return cmd
+}
+
 func newEvalsRerunCmd() *cobra.Command {
 	var opt evalsRunOptions
+	var all bool
 	cmd := &cobra.Command{
 		Use:   "rerun [run...]",
-		Short: "Run only the tasks that failed, with the same model (default: from the latest run)",
-		Long: `Run only the tasks that failed, with the same model. The report then compares
-the new results with the old ones. This calls the model, so it costs money.
+		Short: "Run the tasks that failed again, with the same model (default: from the latest run)",
+		Long: `Run the tasks that failed again, with the same model and settings. The report
+then compares the new results with the old ones. This calls the model, so it
+costs money.
+
+Some failed tasks pass the next time by luck. To measure a change to muxon, use
+--all, which repeats every task as often as before, and then "evals compare".
 
 A run is a run id, or a path to a directory that holds one or more runs.`,
 		Example: `  muxdev evals rerun
@@ -57,16 +146,24 @@ A run is a run id, or a path to a directory that holds one or more runs.`,
 			if err != nil {
 				return err
 			}
-			return rerunFailed(cmd, opt, runs)
+			if all && !cmd.Flags().Changed("trials") {
+				opt.trials = runs[0].Header.Trials
+			}
+			return rerun(cmd, opt, runs, all)
 		},
 	}
 	addRunFlags(cmd, &opt, defaultRerunTrials)
 	cmd.Flags().StringVar(&opt.choice.Provider, "provider", "", "Provider, for a model that isn't listed")
+	cmd.Flags().BoolVar(&all, "all", false, "Repeat the tasks that passed too")
 	return cmd
 }
 
-func rerunFailed(cmd *cobra.Command, opt evalsRunOptions, runs []eval.RunRecord) error {
+func rerun(cmd *cobra.Command, opt evalsRunOptions, runs []eval.RunRecord, all bool) error {
 	failed := eval.FailedTasks(runs)
+	if all {
+		failed = eval.AllTasks(runs)
+	}
+	opt.small = runs[0].Header.Dataset == eval.CheckDataset
 	if len(failed) == 0 {
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), "no failed tasks to run again")
 		return err
@@ -87,7 +184,7 @@ func rerunFailed(cmd *cobra.Command, opt evalsRunOptions, runs []eval.RunRecord)
 			return fmt.Errorf("%w; for a model that isn't listed, pass --provider, --input-per-m and --output-per-m", err)
 		}
 	}
-	opt.rerun = &eval.RerunOf{Before: failed}
+	opt.rerun = &eval.RerunOf{Before: failed, All: all}
 	for _, run := range runs {
 		opt.rerun.RunIDs = append(opt.rerun.RunIDs, run.Header.RunID)
 	}
@@ -135,8 +232,8 @@ func rerunHint(runs []eval.RunRecord, names []string, outDir string) string {
 	if outDir != defaultOutDir {
 		args = append(args, "--out", quoteArg(outDir))
 	}
-	return fmt.Sprintf("\nRun the %d failed tasks again, %d times each, for about $%.2f:\n  %s\n",
-		len(failed), defaultRerunTrials, cost, strings.Join(args, " "))
+	return fmt.Sprintf("\nRun the %d failed tasks again, %d times each, for about %s:\n  %s\n",
+		len(failed), defaultRerunTrials, eval.FormatUSD(cost), strings.Join(args, " "))
 }
 
 func quoteArg(arg string) string {
