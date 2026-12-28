@@ -171,14 +171,15 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	defer tw.Close()
 
-	database, err := db.Open(ws.Root())
+	database, err := db.Open()
 	if err != nil {
 		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
 	}
 	defer database.Close()
-	warnDB(database.StartChat(db.Chat{
-		ID: sid, Workspace: ws.Root(), Model: model.Model, Provider: model.Provider,
-	}))
+	chatID, err := database.StartChat(db.Chat{
+		SessionID: sid, Workspace: ws.Root(), Model: model.Model, Provider: model.Provider,
+	})
+	warnDB(err)
 
 	session := &tools.SessionState{}
 	var totals observability.UsageTotals
@@ -187,12 +188,12 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	history := append([]provider.Message(nil), cfg.History...)
 	if goal := strings.TrimSpace(cfg.Goal); goal != "" {
 		history = append(history, provider.Message{Role: "user", Content: goal})
-		warnDB(database.AppendMessages(sid, []db.Message{{Role: "user", Content: goal}}))
+		warnDB(database.AppendMessages(chatID, []db.Message{{Role: "user", Content: goal}}))
 	}
 	var lastTurnID int64
 	var userVerifyCommand string
 	appendMsg := func(msg provider.Message) {
-		warnDB(database.AppendMessages(sid, []db.Message{storedMessage(msg)}))
+		warnDB(database.AppendMessages(chatID, []db.Message{storedMessage(msg)}))
 	}
 
 	notify := func(ev observability.Event) {
@@ -205,7 +206,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				warnDB(err)
 				return
 			}
-			warnDB(database.RecordEvent(sid, db.Event{Kind: kind, Payload: payload}))
+			warnDB(database.RecordEvent(chatID, db.Event{Kind: kind, Payload: payload}))
 		}
 	}
 	emit := func(ev observability.Event) {
@@ -219,7 +220,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			if o.State == StateCancelled || o.State == StatePaused {
 				level = "warn"
 			}
-			recordChatLog(database, sid, level, o.Reason, "session", detail)
+			recordChatLog(database, chatID, level, o.Reason, "session", detail)
 		}
 		o.History = append([]provider.Message(nil), history...)
 		o.VerifyCommand = userVerifyCommand
@@ -231,7 +232,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			end.Detail = traceText(detail)
 		}
 		emit(end)
-		warnDB(database.FinishChat(sid, db.Summary{
+		warnDB(database.FinishChat(chatID, db.Summary{
 			Outcome:         o.State,
 			Reason:          o.Reason,
 			InputTokens:     totals.InputTokens,
@@ -364,7 +365,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			return false
 		}
 		from := model.Model
-		recordChatLog(database, sid, "info", "escalated", "router", fmt.Sprintf("%s: %s -> %s", dec.Reason, from, escalatedModel.Model))
+		recordChatLog(database, chatID, "info", "escalated", "router", fmt.Sprintf("%s: %s -> %s", dec.Reason, from, escalatedModel.Model))
 		emit(observability.EscalateEvent(from, escalatedModel.Model, dec.Reason, session.EscalationsUsed+1))
 		emit(observability.StateTransitionEvent(state, StateEscalating, dec.Reason))
 		session.EscalationsUsed++
@@ -387,7 +388,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			if err != nil {
 				warnDB(err)
 			} else {
-				warnDB(database.RecordEvent(sid, db.Event{Kind: "compact", Payload: payload}))
+				warnDB(database.RecordEvent(chatID, db.Event{Kind: "compact", Payload: payload}))
 			}
 		}
 		return next
@@ -410,7 +411,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				if errors.Is(err, context.Canceled) {
 					return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
 				}
-				recordChatLog(database, sid, "warn", "summary call failed", "provider", err.Error())
+				recordChatLog(database, chatID, "warn", "summary call failed", "provider", err.Error())
 			} else {
 				if text := visibleAssistantText(resp.Text); text != "" {
 					if cfg.OnAssistant != nil {
@@ -508,7 +509,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				DisableSalvage:   cfg.DisableSalvage,
 			})
 			callCost, _ := router.CostUSD(rates, resp.Usage)
-			if id, werr := database.RecordTurn(sid, db.Turn{
+			if id, werr := database.RecordTurn(chatID, db.Turn{
 				Request:              storedRequest(turn),
 				Response:             storedResponse(resp, err),
 				InputTokens:          resp.Usage.InputTokens,
@@ -544,14 +545,14 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				detail := toolFailureText(err, resp)
 				if repair.ConsecutiveFailure(err) {
 					if tryEscalate(router.EscalationInput{ConsecutiveMalformed: true}) {
-						recordChatLog(database, sid, "error", "tool call parse failed", "toolcall", detail)
+						recordChatLog(database, chatID, "error", "tool call parse failed", "toolcall", detail)
 						repair = RepairState{}
 						continue
 					}
 					return finish(Outcome{State: StateFailed, Reason: "tool_parse_exhausted", ExitCode: 1}, detail), err
 				}
 				if repair.ShouldRepair(err) {
-					recordChatLog(database, sid, "warn", "tool call parse failed", "toolcall", detail)
+					recordChatLog(database, chatID, "warn", "tool call parse failed", "toolcall", detail)
 					msg := repair.RepairMessage(model.Capabilities.ParallelToolCalls)
 					history = append(history, msg)
 					appendMsg(msg)
@@ -570,7 +571,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			if nudge, pattern, fire := loops.Check(); fire && !cfg.DisableLoopDetection {
 				loopsDetected++
-				recordChatLog(database, sid, "warn", "loop detected", "loop", pattern)
+				recordChatLog(database, chatID, "warn", "loop detected", "loop", pattern)
 				emit(observability.Event{Type: "loop.detected", Reason: pattern})
 				if loops.ShouldEscalate() {
 					if tryEscalate(router.EscalationInput{LoopSecondFire: true}) {
@@ -619,9 +620,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				errText := ""
 				if !res.OK {
 					errText = res.Text
-					recordChatLog(database, sid, "error", "tool call failed", call.Name, res.Text)
+					recordChatLog(database, chatID, "error", "tool call failed", call.Name, res.Text)
 				}
-				warnDB(database.RecordTool(sid, db.ToolCall{
+				warnDB(database.RecordTool(chatID, db.ToolCall{
 					TurnID:    lastTurnID,
 					Name:      call.Name,
 					Phase:     phase,
@@ -750,7 +751,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				session.ConsecutiveVerifyFails++
 				bundle := verifier.ParseGoTest(vres.Excerpt)
 				failure := verifier.FormatVerifyFailure(vres, bundle)
-				recordChatLog(database, sid, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))
+				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))
 				if !cfg.DisableVerificationFeedback {
 					history = appendVerifyFailure(history, failure)
 					appendMsg(history[len(history)-1])

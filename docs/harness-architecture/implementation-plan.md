@@ -155,6 +155,7 @@ testdata/fixtures/, testdata/traces/, testdata/provider/
 | Path | Purpose |
 |------|---------|
 | `$MUXON_HOME/config.toml`, `catalog.json`, `trust.json` | User config |
+| `$MUXON_HOME/muxon.sqlite` (with `-wal`, `-shm`) | Chat history of every workspace on the machine |
 | `<ws>/.muxon/sessions/<id>/trace.jsonl` | Trace |
 | `<ws>/.muxon/sessions/<id>/verify-<n>.log` | Verify log |
 | `refs/muxon/sessions/<id>/base`, `cp-<n>` | Shadow git refs (user index untouched) |
