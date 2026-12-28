@@ -234,7 +234,7 @@ Suggested flow:
 | Ship in v1 | Defer |
 |------------|--------|
 | `chat`, `run`, `resume`, `doctor`, `cost`, `auth`, `models list/show`, `trust`, `trace export`, `eval run`, `version`, `completion` | `serve` full IDE protocol |
-| TUI transcript + approvals + status bar | Split panes, mouse, themes beyond dark/light |
+| TUI transcript (wheel and PgUp/PgDn scrolling) + approvals + status bar | Split panes, mouse clicks, themes beyond dark/light |
 | Slash: `/help`, `/abort`, `/undo`, `/escalate`, `/cost` | `/checkpoint` UI |
 | `models probe` (may be slow; progress UI) | `gc` automation in CI |
 | `memory review` if memory tool ships | Rich `memory` TUI |

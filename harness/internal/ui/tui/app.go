@@ -225,6 +225,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.finishModels(msg)
 		m.layout()
 		return m, nil
+	case tea.MouseMsg:
+		if m.overlayOpen() {
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.viewport, cmd = m.viewport.Update(msg)
+		return m, cmd
 	case tea.KeyMsg:
 		if m.awaitingKey != "" {
 			return m.updateKeyPrompt(msg)
@@ -250,6 +257,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+o" {
 			m.expandTools = !m.expandTools
 			m.syncViewport()
+			return m, nil
+		}
+		switch msg.String() {
+		case "pgup":
+			m.viewport.PageUp()
+			return m, nil
+		case "pgdown":
+			m.viewport.PageDown()
 			return m, nil
 		}
 		if m.inputBusy() {
@@ -387,6 +402,7 @@ func (m *Model) runGoal(goal string) tea.Cmd {
 }
 
 func (m Model) submit(line string) (tea.Model, tea.Cmd) {
+	m.viewport.GotoBottom()
 	if slash, ok := ParseSlash(line); ok {
 		switch slash.Name {
 		case "help":
@@ -640,9 +656,23 @@ const (
 	chromeLines = inputLines + 2 + 1 + 1 + 1
 )
 
+// syncViewport re-renders the transcript. It follows new output only when the
+// view is already at the bottom, so reading earlier output is not interrupted.
 func (m *Model) syncViewport() {
+	m.renderViewport(m.viewport.AtBottom())
+}
+
+func (m *Model) renderViewport(follow bool) {
 	m.viewport.SetContent(renderTranscript(m.transcript, m.viewport.Width, m.expandTools))
-	m.viewport.GotoBottom()
+	if follow {
+		m.viewport.GotoBottom()
+		return
+	}
+	m.viewport.SetYOffset(m.viewport.YOffset)
+}
+
+func (m Model) overlayOpen() bool {
+	return m.pickerOpen || m.modelPicker || (m.modal != nil && !m.modal.Done)
 }
 
 func (m Model) contentWidth() int {
@@ -652,13 +682,14 @@ func (m Model) contentWidth() int {
 func (m *Model) layout() {
 	width := m.contentWidth()
 	height := max(m.height, 12)
+	follow := m.viewport.AtBottom()
 	m.viewport.Width = width
 	m.viewport.Height = max(height-chromeLines-m.suggestionRows(), 3)
 	m.input.SetWidth(width - 4)
 	m.input.SetHeight(inputLines)
 	m.keyInput.Width = width - 6
 	m.modelSearch.Width = m.modelPickerWidth() - lipgloss.Width(m.modelSearch.Prompt) - 1
-	m.syncViewport()
+	m.renderViewport(follow)
 }
 
 func (m Model) statusText() string {
@@ -736,7 +767,7 @@ func (m Model) activityView() string {
 		return accentStyle.Render("? ") + textStyle.Render("waiting for your answer") + mutedStyle.Render("   enter reply · ctrl+c cancel goal")
 	}
 	if m.inputBusy() {
-		return accentStyle.Render("● ") + textStyle.Render(m.state+"…") + mutedStyle.Render("   ctrl+c interrupt")
+		return accentStyle.Render("● ") + textStyle.Render(m.state+"…") + mutedStyle.Render("   ctrl+c interrupt · "+m.scrollHint())
 	}
 	if m.modelsLoading && wantsModelList(m.input.Value()) {
 		return mutedStyle.Render("loading models…")
@@ -747,7 +778,17 @@ func (m Model) activityView() string {
 	if m.suggestionRows() > 0 {
 		return mutedStyle.Render("↑↓ select · tab complete · enter run · esc close")
 	}
+	if !m.viewport.AtBottom() {
+		return mutedStyle.Render(m.scrollHint())
+	}
 	return mutedStyle.Render("enter send · alt+enter newline · ctrl+o tool details · /help commands")
+}
+
+func (m Model) scrollHint() string {
+	if m.viewport.AtBottom() {
+		return "pgup scroll"
+	}
+	return "scrolled up · pgdn for latest"
 }
 
 func (m Model) inputView(width int) string {
@@ -796,7 +837,7 @@ func (m Model) footerView(width int) string {
 
 // Run starts the interactive program.
 func Run(opt Options) error {
-	p := tea.NewProgram(NewModel(opt), tea.WithAltScreen())
+	p := tea.NewProgram(NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	_, err := p.Run()
 	return err
 }
