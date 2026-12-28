@@ -30,8 +30,8 @@ func testOptions() Options {
 			{Name: "opencode", KeyEnv: "OPENCODE_API_KEY", KeyFound: true, Models: []config.ModelDef{{ID: "kimi"}}},
 		},
 		Tasks: []eval.PreparedTask{
-			{Task: eval.Task{ID: "one", Prompt: "Fix one"}},
-			{Task: eval.Task{ID: "two", Prompt: "Fix two"}},
+			{Task: eval.Task{ID: "one", Prompt: "Fix one", Areas: []eval.Area{eval.AreaEdit}}},
+			{Task: eval.Task{ID: "two", Prompt: "Fix two", Areas: []eval.Area{eval.AreaEdit, eval.AreaPlanning}}},
 			{Task: eval.Task{ID: "three", Prompt: "Fix three"}},
 		},
 	}
@@ -84,6 +84,24 @@ func TestMenuSelections(t *testing.T) {
 			skip:  true,
 			press: []string{"enter", "enter", "a", "space", "enter", "enter", "enter"},
 			want:  Selection{Provider: "anthropic", Model: "big", TaskIDs: []string{"one"}, Trials: 1, BudgetUSD: 5},
+		},
+		{
+			name:  "tasks of one area",
+			skip:  true,
+			press: []string{"enter", "enter", "tab", "enter", "enter", "enter"},
+			want:  Selection{Provider: "anthropic", Model: "big", TaskIDs: []string{"one", "two"}, Trials: 1, BudgetUSD: 5},
+		},
+		{
+			name:  "areas without tasks are skipped",
+			skip:  true,
+			press: []string{"enter", "enter", "tab", "tab", "enter", "enter", "enter"},
+			want:  Selection{Provider: "anthropic", Model: "big", TaskIDs: []string{"two"}, Trials: 1, BudgetUSD: 5},
+		},
+		{
+			name:  "every task after the last area",
+			skip:  true,
+			press: []string{"enter", "enter", "tab", "tab", "tab", "enter", "enter", "enter"},
+			want:  Selection{Provider: "anthropic", Model: "big", Trials: 1, BudgetUSD: 5},
 		},
 		{
 			name:  "back to another provider resets the model",

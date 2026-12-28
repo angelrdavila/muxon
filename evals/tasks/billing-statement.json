@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["go", "bug", "multi-package"],
+  "areas": ["search"],
   "repository": "synthetic/billing",
   "cluster": "billing",
   "stratum": "root-cause",

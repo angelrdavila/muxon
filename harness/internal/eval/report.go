@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"math/rand"
 	"os"
+	"reflect"
 	"sort"
 	"strings"
 )
@@ -521,6 +522,11 @@ func fillTaskIdentity(task *TaskIdentity, row ResultRow) {
 	}
 }
 
+func sameTask(left, right TaskIdentity) bool {
+	left.Areas, right.Areas = nil, nil
+	return reflect.DeepEqual(left, right)
+}
+
 func compatibleRuns(left, right *runData) error {
 	if left.header.Dataset != right.header.Dataset || left.header.DatasetVersion != right.header.DatasetVersion {
 		return fmt.Errorf("compare runs: incompatible datasets %q@%q and %q@%q", left.header.Dataset, left.header.DatasetVersion, right.header.Dataset, right.header.DatasetVersion)
@@ -544,7 +550,7 @@ func compatibleRuns(left, right *runData) error {
 		return fmt.Errorf("compare runs: incompatible task schedules have %d and %d tasks", len(left.tasks), len(right.tasks))
 	}
 	for index := range left.tasks {
-		if left.tasks[index] != right.tasks[index] {
+		if !sameTask(left.tasks[index], right.tasks[index]) {
 			return fmt.Errorf("compare runs: incompatible task schedule at position %d: %+v and %+v", index, left.tasks[index], right.tasks[index])
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 )
 
 func warnDB(err error) {
@@ -113,6 +114,11 @@ func toolNames(calls []provider.ToolCall) string {
 		}
 	}
 	return strings.Join(names, ", ")
+}
+
+// traceText prepares workspace content for the local trace.
+func traceText(s string) string {
+	return clipLog(security.RedactSecrets(s))
 }
 
 func clipLog(s string) string {

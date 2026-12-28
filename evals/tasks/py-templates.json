@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["python", "feature", "parser"],
+  "areas": ["edit", "planning"],
   "repository": "synthetic/minitpl",
   "cluster": "minitpl",
   "stratum": "long-file",
