@@ -1,6 +1,6 @@
 # Harness implementation plan
 
-**Scope:** Open-source `muxon` CLI and libraries only. The closed [API](../api/README.md) is a separate Go module (`api/`) in this monorepo and is not part of this plan.
+**Scope:** Open-source `muxon` CLI and libraries only. The closed [API](../api/README.md) lives in a separate private repo and is not part of this plan.
 
 **Code root:** Step **Files** paths are relative to the `harness/` module (`harness/cmd/muxon/...`, `harness/internal/...`).
 

@@ -23,7 +23,7 @@ The harness owns **tokens, routing, and trust**; providers own **inference**.
 | **Token budget** | Per-session and per-task caps; compaction before “just use a bigger window.” |
 | **Verify before done** | No terminal success on a changed workspace without a harness-run evidence step (tests, lint, or manual approval). Exhausted budgets and caps end as `failed`, never `done`. |
 | **Trust before execution** | Repo-supplied hooks, verify commands, skills, and config are honored only in a trusted workspace. |
-| **ZDR by default** | Prompts/completions stay on the client; remote proxy logs metadata only. |
+| **ZDR by default** | muxon stores prompts and completions only on the user's machine. Our API logs metadata only. The provider that runs the model has its own terms. |
 | **Escalate on evidence** | Cheap worker model first; larger model only when triggers fire. |
 | **Cost visible** | Every turn reports input/output tokens and estimated $. |
 

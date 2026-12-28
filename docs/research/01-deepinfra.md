@@ -174,6 +174,12 @@ From [data privacy](https://docs.deepinfra.com/account/data-privacy):
 | **Bulk/batch** | May store encrypted on disk for a **short** period until results delivered |
 | **Image gen** | Outputs may be stored briefly for demo/access |
 
+**Checked again on 2026-12-27:**
+
+- The [terms](https://deepinfra.com/terms) (October 15th, 2026) now commit to zero data retention for models that DeepInfra hosts. Section 7(b) says this controls over its other pages. The exceptions include abuse and legal records, support cases, and optional features such as batch and paid cache retention.
+- The data privacy page now says that request content isn't logged. The "small portion" exception above is gone.
+- Section 11(a) bars reselling the service or making it available to third parties unless the agreement or a service order allows it. It also bars competitive use. Using your own DeepInfra key isn't affected.
+
 **Trust center:** SOC 2 / ISO 27001 cited on privacy policy; see [trust.deepinfra.com](https://trust.deepinfra.com/resources).
 
 **Product guidance for muxon:**

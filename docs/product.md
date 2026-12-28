@@ -20,6 +20,6 @@ A cheap model can handle most work. A larger model is used when the cheap path f
 
 ## Bring your own key
 
-The harness is open source, so you can bring your own key. Point it at any supported provider or a local model and the request goes straight there.
+The harness is open source, so you can bring your own key. Point it at any supported provider or a local model and the request goes straight there. That stays free and never needs a muxon account.
 
 The product is not a cheaper chatbot. It is one tight loop for every model: less context, reliable tools, a test run before the task is called done, and a bill you can see.
