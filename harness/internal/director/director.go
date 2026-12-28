@@ -328,6 +328,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.Baseline)
 
 	state := StateActing
+	failedRevision := -1
 	firstTurn := true
 	baselineNote := ""
 
@@ -416,7 +417,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		return finish(Outcome{State: StatePaused, Reason: "tool_rounds_exhausted", ExitCode: 0}, fmt.Sprintf("rounds %d max %d", session.ToolRounds, caps.MaxToolRounds)), nil
 	}
 
-	for round := 0; round < caps.MaxToolRounds && state != StateDone && state != StateFailed && state != StateCancelled; round++ {
+	for round := 0; (round < caps.MaxToolRounds || state == StateVerifying) && state != StateDone && state != StateFailed && state != StateCancelled; round++ {
 		if err := ctx.Err(); err != nil {
 			if errors.Is(err, context.Canceled) {
 				return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
@@ -522,6 +523,14 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 					msg := provider.Message{Role: "assistant", Content: text}
 					history = append(history, msg)
 					appendMsg(msg)
+					if ws.Revision() == failedRevision {
+						return finish(Outcome{State: StateFailed, Reason: "verify_failed", ExitCode: 1}, "the model stopped without fixing the failed check"), nil
+					}
+					if ws.Changed() {
+						emit(observability.StateTransitionEvent(state, StateVerifying, "answered"))
+						state = StateVerifying
+						continue
+					}
 					emit(observability.StateTransitionEvent(state, StateDone, "answered"))
 					return finish(Outcome{State: StateDone, Reason: "answered", ExitCode: 0}, ""), nil
 				}
@@ -728,6 +737,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				state = StateDone
 			} else {
 				session.ConsecutiveVerifyFails++
+				failedRevision = ws.Revision()
 				bundle := verifier.ParseGoTest(vres.Excerpt)
 				failure := verifier.FormatVerifyFailure(vres, bundle)
 				recordChatLog(database, sid, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))

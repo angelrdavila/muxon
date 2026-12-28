@@ -78,7 +78,7 @@ func FormatVerifyFailure(vres Result, bundle GoBundle) string {
 		}
 		b.WriteByte('\n')
 	}
-	if b.Len() == len("verify failed:\n") {
+	if len(bundle.Failures) == 0 {
 		b.WriteString(vres.Excerpt)
 	}
 	return b.String()
