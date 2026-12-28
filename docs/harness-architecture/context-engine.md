@@ -22,7 +22,7 @@ Order matters: stable content first, volatile last. The stable prefix is fixed *
 │ 2. Tool catalog + calling protocol           │  ← stable (names + one line each)
 │ 3. Skill catalog (names only)                │  ← stable until user edits
 │ 4. Project instructions (AGENTS.md)          │  ← slow-changing
-│ 5. Repo map / project hints                  │  ← slow-changing
+│ 5. Repo map / project hints                  │  ← fixed per goal
 ├──────────────── cache boundary ──────────────┤
 │ 6. Compacted session summary + open todos    │  ← updated on compact
 │ 7. Memory hits, loaded skill bodies          │  ← per goal
@@ -111,7 +111,7 @@ Compaction and elision apply to **tool trace**, not a growing paste of the repo.
 
 ### Pipeline steps
 
-1. **Repo map** — symbol map from tree + index; regenerated on git HEAD / dirty set change or TTL.
+1. **Repo map** — symbol map from tree + index. The copy in the prompt is built once per goal and stays fixed until the next one, because a change there makes the provider re-read the whole conversation. Its line numbers can go stale after an edit, and the prompt says so. The `repo-map` tool returns a current map.
 2. **search** — ripgrep with path/glob limits; return paths + line hits only. Respects ignore rules.
 3. **read** — bounded line ranges into snippets (max lines/tokens per read).
 4. **Symbol index** — local **SQLite** at `.muxon/index/<workspace-id>.db` (v1), built from tree-sitter or language-specific extractors where available, else ctags/`go list`-style fallbacks; LSP enriches when installed. Used for `repo-map` ranking and `lsp` fallback.

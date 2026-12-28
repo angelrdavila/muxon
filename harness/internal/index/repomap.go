@@ -27,9 +27,17 @@ type RepoMap struct {
 	Symbols     []Symbol  `json:"symbols"`
 }
 
+const stateDir = ".muxon"
+
+// skipDir reports a directory whose files never belong in the repo map. That
+// includes muxon's own state, which holds a copy of every file it edits.
+func skipDir(name string) bool {
+	return name == stateDir || security.IsBulkDir(name)
+}
+
 // CachePath returns the workspace cache file path.
 func CachePath(workspaceRoot string) string {
-	return filepath.Join(workspaceRoot, ".muxon", "index", "repomap.json")
+	return filepath.Join(workspaceRoot, stateDir, "index", "repomap.json")
 }
 
 // LoadOrBuild returns ranked symbols, using JSON cache when fresh enough.
@@ -56,6 +64,12 @@ func loadCache(cache, root string) ([]Symbol, bool) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, false
 	}
+	// Older versions indexed muxon's own snapshots.
+	for _, s := range m.Symbols {
+		if strings.HasPrefix(s.Path, stateDir+"/") {
+			return nil, false
+		}
+	}
 	st, err := os.Stat(cache)
 	if err != nil {
 		return nil, false
@@ -63,7 +77,16 @@ func loadCache(cache, root string) ([]Symbol, bool) {
 	// Rebuild if any .go file is newer than cache.
 	newer := false
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if path != root && skipDir(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
 		fi, err := os.Stat(path)
@@ -99,7 +122,7 @@ func BuildGoRepoMap(workspaceRoot, goal string, ign *security.IgnoreRules, pol *
 			return nil
 		}
 		if d.IsDir() {
-			if security.IsBulkDir(d.Name()) {
+			if path != workspaceRoot && skipDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
