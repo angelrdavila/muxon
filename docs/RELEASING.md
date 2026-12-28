@@ -40,7 +40,8 @@ root `package.json`, which exists only for the release tooling; nothing is publi
    them (`gh attestation verify <archive> --owner angelrdavila`), and publishes the GitHub release
    with the archives and `checksums.txt`. The release notes are the changelog section
    (`scripts/release-notes.mjs`; maintainers' "Thanks @…!" credits are dropped, outside
-   contributors' stay).
+   contributors' stay). While this repository is private the attestation is skipped, because GitHub
+   does not offer it there; it starts on its own once the repository is public.
 3. Download one archive and check `muxon version` prints the new version.
 
 A manual run of `release.yml` (`workflow_dispatch`) builds a goreleaser snapshot and publishes

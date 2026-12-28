@@ -62,9 +62,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # `gh attestation verify muxon_linux_amd64.tar.gz --owner angelrdavila` proves an archive came
-      # from this workflow in this repository
+      # from this workflow in this repository. GitHub does not offer attestations on a user-owned
+      # private repository, so this is skipped until the repository is public.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private }}
         with:
           subject-path: |
             dist/*.tar.gz
