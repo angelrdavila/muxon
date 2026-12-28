@@ -1,5 +1,7 @@
 # DeepInfra — research brief
 
+> **How this fits today:** DeepInfra is a provider that users can connect with their own key, and one we use for evals. We don't resell or host inference. The [product direction](../product.md) changed after this research, so read any mention of a proxy as background.
+
 **Purpose:** Evaluate [DeepInfra](https://deepinfra.com/) as an **inference provider** for a frugal engineering harness, including whether anything is materially cheaper, how the platform works operationally, and what constraints matter for **serverless / stateless / zero-retention** use.
 
 **Status:** Desk research from official docs and pricing (Oct 2026). Re-verify list prices before relying on them.
@@ -15,7 +17,7 @@
 | **Is it the cheapest?** | For many **identical open-weight SKUs**, DeepInfra is often **among the lowest** (frequently cited as lowest mainstream host in independent comparisons). **Novita** sometimes undercuts on specific models (~5–15%). **Groq/Cerebras** optimize **latency**, not $/token. **OpenRouter** is passthrough + ~5.5% credit fee, but can route to the cheapest endpoint. |
 | **Serverless?** | **Yes** for default API: you call HTTPS; they schedule on shared fleet (queue, autoscale). You do **not** manage pods. |
 | **Stateless for you?** | **Yes** at the API boundary: each request is independent unless **you** send conversation history or use **prompt cache keys / retention**. |
-| **Good fit for muxon?** | **Strong** as default upstream for **cheap coder models** + **prompt caching** + **flex tier** for background jobs + **fail_fast** multi-provider failover. |
+| **Good fit for muxon?** | **Strong** as a default provider for **cheap coder models** + **prompt caching** + **flex tier** for background jobs + **fail_fast** multi-provider failover. |
 
 ---
 
@@ -112,7 +114,7 @@ From [sandboxes overview](https://docs.deepinfra.com/sandboxes/overview):
 
 ### 2.10 Hosted agents
 
-Docs list managed **OpenClaw**, **Hermes-Agent**, etc., billed hourly, pre-wired to DeepInfra inference — relevant as a reference, not core to the harness.
+Docs list managed **OpenClaw**, **Hermes-Agent**, etc., billed hourly, pre-wired to DeepInfra inference — relevant as a reference, not core to muxon.
 
 ---
 

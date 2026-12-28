@@ -5,11 +5,11 @@ alwaysApply: true
 
 # muxon
 
-Open-source **Go** CLI (`muxon`) and libraries. Specs live in `docs/harness-architecture/`; build order in `docs/harness-architecture/implementation-plan.md`.
+Free, open-source **Go** CLI (`muxon`) and libraries. Specs live in `docs/harness-architecture/`; build order in `docs/harness-architecture/implementation-plan.md`.
 
 ## Layout (do not invent alternatives)
 
-Monorepo: harness code lives under **`harness/`** (Go module). The hosted API lives in a separate private repo.
+Monorepo: harness code lives under **`harness/`** (Go module). The paid muxon-server, which companies install in their own network, lives in a separate private repo.
 
 - `harness/cmd/muxon/` — Cobra wiring only: flags, args, exit codes, stdout/stderr/`--json`.
 - `harness/internal/` — all behavior; packages mirror architecture (`director`, `contextengine`, `router`, `provider`, `tools`, …).

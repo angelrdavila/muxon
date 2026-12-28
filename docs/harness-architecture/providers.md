@@ -1,19 +1,19 @@
 # Providers
 
-Providers are **adapters** from the harness to inference backends. The default path is **OpenAI-compatible chat completions** (tools + streaming), which covers open-model hosts, local servers, gateways, and our API. Anthropic and OpenAI get native adapters as well, because their compatibility layers drop the features (explicit caching, signed thinking, reasoning state) that make them worth paying for. See [Adapters](#adapters).
+Providers are **adapters** from the harness to inference backends. The default path is **OpenAI-compatible chat completions** (tools + streaming), which covers open-model hosts, local servers, gateways, and muxon-server. Anthropic and OpenAI get native adapters as well, because their compatibility layers drop the features (explicit caching, signed thinking, reasoning state) that make them worth paying for. See [Adapters](#adapters).
 
 ## Bring your own keys (BYOK)
 
-**muxon never requires our API keys or a muxon account** to run inference. Users authenticate to whatever backends they choose; the harness only reads credentials from the user’s machine (or their team secret store).
+**muxon never requires a key from us or a muxon account** to run inference. Users authenticate to whatever backends they choose; the harness only reads credentials from the user’s machine (or their team secret store).
 
-The harness lets users bring their own key.
+We don't sell or host inference. Companies whose code can't leave their network can run [muxon-server](../api/README.md) (planned), a paid product that sits between muxon and the company's own model. The client protocol is the same OpenAI-compatible call either way.
 
 | Principle | Detail |
 |-----------|--------|
 | **User-owned credentials** | Keys live in env vars, OS keychain, or a user-level config file—not embedded in the binary. |
 | **Any supported host** | If it speaks OpenAI-compatible chat completions (+ tools), you can register it. |
 | **Default ≠ exclusive** | Shipped `models.yaml` recommends frugal OSS routes (often DeepInfra); users replace providers, models, and rates freely. |
-| **No key escrow** | CLI talks directly to the provider; we do not proxy or store keys on our servers. Choosing our API means using a muxon key against our endpoint, not handing us a vendor key. |
+| **No key escrow** | CLI talks directly to the provider; we never see or store keys. With muxon-server, the company's own server holds the model key, and developers log in to that server. |
 | **Multi-provider** | Different roles (router / worker / escalated) may use different providers and keys in one session. |
 
 ### Credential resolution order
@@ -52,9 +52,9 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 
 Project `muxon.toml` cannot register providers or redirect base URLs; that would let a repo route your code to its own endpoint. Provider config is user-level only ([security-and-policy.md](./security-and-policy.md#workspace-trust)).
 
-### Our API as a provider
+### muxon-server as a provider
 
-The [muxon API](../api/README.md) (planned) is one provider entry like any other: `base_url` plus `MUXON_API_KEY`. It is **optional**. BYOK remains fully supported for solo devs, air-gapped, and teams with existing vendor contracts, and choosing our API never disables direct BYOK.
+[muxon-server](../api/README.md) (planned) is one provider entry like any other: the company server's `base_url` plus a credential that the server issues. It is **optional**. BYOK remains fully supported for solo devs, air-gapped machines, and teams with existing vendor contracts. The server controls only the traffic sent to it; it doesn't disable other providers on a laptop.
 
 ## Recommended defaults (not lock-in)
 
@@ -75,7 +75,7 @@ Every provider entry names its wire API with `api:` (default `openai_chat`). The
 
 | `api` | For | What the adapter handles |
 |-------|-----|--------------------------|
-| `openai_chat` | Open-model hosts, local servers, gateways, our API | `tools[]`, `response_format`, `stream_options.include_usage`, `prompt_cache_key`, `reasoning_content` on the delta |
+| `openai_chat` | Open-model hosts, local servers, gateways, muxon-server | `tools[]`, `response_format`, `stream_options.include_usage`, `prompt_cache_key`, `reasoning_content` on the delta |
 | `anthropic_messages` | Anthropic, and gateways that expose the Messages API | `system` as a separate field; `cache_control` breakpoints at the context engine's cache boundary; `tool_use` / `tool_result` blocks; `thinking` blocks with signatures kept across tool turns; `cache_creation_input_tokens` / `cache_read_input_tokens` usage |
 | `openai_responses` | OpenAI reasoning models | Reasoning items carried between turns client-side (`store: false` with encrypted reasoning content, so nothing is retained at the vendor and no `previous_response_id` is needed); `reasoning.effort`; function call items; usage with `reasoning_tokens` |
 
@@ -184,7 +184,7 @@ Normalize every provider's usage into one record:
 | `cache_write_tokens` | — | `cache_creation_input_tokens` (priced at the cache-write rate) | — |
 | `output_tokens` | `completion_tokens` (includes reasoning) | `output_tokens` (includes thinking) | `output_tokens` |
 | `reasoning_tokens` | `completion_tokens_details.reasoning_tokens` when present | not reported separately | `output_tokens_details.reasoning_tokens` |
-| `provider_cost_usd` | `usage.cost` (OpenRouter), gateway cost headers, or our API | — | — |
+| `provider_cost_usd` | `usage.cost` (OpenRouter), gateway cost headers, or muxon-server | — | — |
 
 Request `stream_options.include_usage` when streaming on `openai_chat`. Cost formula: [model-router.md](./model-router.md#cost-accounting); a model with `cache_write_per_m` prices cache writes at that rate.
 
@@ -300,7 +300,7 @@ What each field drives is in [model-router.md](./model-router.md#capability-prof
 - Native models connected through `/providers` are the exception: they are created with `tool_protocol: native` and `parallel_tool_calls: true`. A later `/model` switch on that provider keeps the flag. One reply may then contain up to 8 calls, run in order.
 - `catalog.json` entries can carry the same `capabilities` block; user values override the shipped manifest.
 - `muxon models probe <id>` measures served context, structured-output support, tool protocols, edit formats, and reasoning behavior against the real endpoint, and writes a suggested block to the catalog ([Probe](./model-router.md#probe)).
-- A gateway that publishes capabilities on `GET /v1/models` (our API, or a LiteLLM-style proxy that exposes model info) fills defaults automatically; local config still wins.
+- A gateway that publishes capabilities on `GET /v1/models` (muxon-server, or a LiteLLM-style proxy that exposes model info) fills defaults automatically; local config still wins.
 
 ## Related
 
