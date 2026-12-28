@@ -18,6 +18,7 @@ The harness owns **tokens, routing, and trust**; providers own **inference**.
 |-----------|---------|
 | **BYOK** | User supplies API keys (env, keychain, or `catalog.json`). No account required to run the CLI against your own DeepInfra, OpenRouter, Anthropic, local Ollama, etc. |
 | **Model-agnostic** | Swappable providers via one adapter interface; default `models.yaml` is a curated starting point, fully overridable. |
+| **General by design** | No behavior is hard-coded for a framework, language or project. The harness supplies general tools and limits, the model decides, and the project supplies its own commands. |
 | **Capability-adaptive** | Tool protocol, output constraint, edit format, prompt wording, sampling, reasoning handling, and budgets follow the bound model's capability profile. Unknown models get safe defaults; `muxon models probe` measures the rest. |
 | **Fail cheap, not loud** | A slip a small model makes (an in-text call, a trailing comma, a repeated read) is caught by the harness before it costs a model turn. |
 | **Token budget** | Per-session and per-task caps; compaction before “just use a bigger window.” |

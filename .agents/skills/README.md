@@ -4,6 +4,14 @@ Vendored via [skills CLI](https://github.com/vercel-labs/skills). Cursor discove
 
 **Precedence:** For muxon layout, godoc-only comments, and `internal/` boundaries, **`.agents/rules/` and this repo’s architecture docs win** if a skill suggests a different structure (e.g. `pkg/`, heavy layering).
 
+## Written for this repo
+
+| Skill | Use |
+|-------|-----|
+| `general-solution-check` | Design or review a change so that it is not hard-coded for one case |
+
+The refresh commands below don't touch it.
+
 ## spf13/go-skills
 
 | Skill | Use |
