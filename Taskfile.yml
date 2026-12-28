@@ -4,6 +4,10 @@ version: "3"
 vars:
   HARNESS: ./harness
   MUXON: ./harness/cmd/muxon
+  # Newest vX.Y.Z tag, plus the commits since it: 0.1.0 or 0.1.0-10-g3802c35.
+  GIT_VERSION:
+    sh: git describe --tags || echo dev
+  LDFLAGS: -ldflags "-X main.version={{trimPrefix "v" .GIT_VERSION}}"
 
 tasks:
   default:
@@ -14,17 +18,17 @@ tasks:
   build:
     desc: Build harness/muxon binary
     cmds:
-      - go build -o harness/muxon{{exeExt}} {{.MUXON}}
+      - go build {{.LDFLAGS}} -o harness/muxon{{exeExt}} {{.MUXON}}
 
   install:
     desc: Install muxon into Go's bin folder, to run it from any directory
     cmds:
-      - go install {{.MUXON}}
+      - go install {{.LDFLAGS}} {{.MUXON}}
 
   muxon:
     desc: go run muxon CLI (pass args after --, e.g. task muxon -- run -p "hi")
     cmds:
-      - go run {{.MUXON}} {{.CLI_ARGS}}
+      - go run {{.LDFLAGS}} {{.MUXON}} {{.CLI_ARGS}}
 
   dev:
     desc: Project task CLI, opens a menu (or pass args after --, e.g. task dev -- evals models)

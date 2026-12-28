@@ -2,6 +2,10 @@
 HARNESS := ./harness
 MUXON    := $(HARNESS)/cmd/muxon
 
+# Newest vX.Y.Z tag, plus the commits since it: 0.1.0 or 0.1.0-10-g3802c35.
+VERSION = $(or $(patsubst v%,%,$(shell git describe --tags)),dev)
+LDFLAGS = -ldflags "-X main.version=$(VERSION)"
+
 .PHONY: help build install muxon dev test vet fmt lint eval
 
 help:
@@ -17,13 +21,13 @@ help:
 	@echo "  make eval         - OpenCode Go basket (from repo root)"
 
 build:
-	go build -o harness/muxon$(shell go env GOEXE) $(MUXON)
+	go build $(LDFLAGS) -o harness/muxon$(shell go env GOEXE) $(MUXON)
 
 install:
-	go install $(MUXON)
+	go install $(LDFLAGS) $(MUXON)
 
 muxon:
-	go run $(MUXON) $(ARGS)
+	go run $(LDFLAGS) $(MUXON) $(ARGS)
 
 dev:
 	go run $(HARNESS)/cmd/muxdev $(ARGS)
