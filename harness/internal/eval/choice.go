@@ -12,10 +12,10 @@ import (
 )
 
 var providerNames = map[string]string{
-	"anthropic":    "anthropic",
-	"deepinfra":    "deepinfra",
-	"opencode":     "opencode-go",
-	OllamaProvider: OllamaProvider,
+	"anthropic":           "anthropic",
+	"deepinfra":           "deepinfra",
+	"opencode":            "opencode-go",
+	router.OllamaProvider: router.OllamaProvider,
 }
 
 // ModelChoice names the provider and model an operator wants to evaluate. The

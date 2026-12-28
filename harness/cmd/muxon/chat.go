@@ -86,6 +86,10 @@ func loadInteractiveProvider(manifest *config.Manifest) (provider.Provider, stri
 		p, _, err := loadRunProvider(manifest, "")
 		return p, "", "", err
 	}
+	if config.LastProvider() == router.OllamaProvider {
+		// The user chose to stay local, so don't fall back to a cloud provider.
+		return nil, router.OllamaProvider, "", nil
+	}
 	bind, err := router.ResolveWorker(manifest, "")
 	if err != nil {
 		return nil, "", "", err

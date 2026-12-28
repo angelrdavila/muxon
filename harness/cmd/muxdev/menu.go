@@ -13,6 +13,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
+	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 	"github.com/PLACEHOLDER/muxon/harness/internal/ui/devmenu"
 )
 
@@ -45,7 +46,7 @@ func runMenu(cmd *cobra.Command) error {
 	}
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "to repeat this run: %s\n", repeatCommand(sel))
 	concurrency := 1
-	if sel.Checks && sel.Provider != eval.OllamaProvider {
+	if sel.Checks && sel.Provider != router.OllamaProvider {
 		concurrency = checkConcurrency
 	}
 	return runEvals(cmd, evalsRunOptions{
@@ -66,14 +67,14 @@ func loadManifest(ctx context.Context) (manifest *config.Manifest, localErr, err
 	if err != nil {
 		return nil, nil, err
 	}
-	return manifest, eval.AddLocalModels(ctx, manifest), nil
+	return manifest, router.AddLocalModels(ctx, manifest), nil
 }
 
 func menuProviders(manifest *config.Manifest) ([]devmenu.Provider, error) {
 	scripted := os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") != ""
 	var providers []devmenu.Provider
 	for _, name := range eval.ProviderNames() {
-		if _, ok := manifest.Providers[name]; name == eval.OllamaProvider && !ok {
+		if _, ok := manifest.Providers[name]; name == router.OllamaProvider && !ok {
 			continue
 		}
 		models, err := eval.PricedModels(manifest, name)

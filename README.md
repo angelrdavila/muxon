@@ -102,6 +102,7 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon cost` | Token and USD totals from the latest session trace |
 | `muxon trust list\|add\|rm` | Workspace trust store under `MUXON_HOME` |
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
+| `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |
