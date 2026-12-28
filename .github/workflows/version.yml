@@ -8,10 +8,9 @@
 # workflows, so release.yml would not run without it.
 name: version
 
-# Automatic runs are off for now. To turn them back on, restore:
-#   push:
-#     branches: [main]
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}

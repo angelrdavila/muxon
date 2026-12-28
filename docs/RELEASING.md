@@ -1,9 +1,9 @@
 # Releasing
 
-> **CI is off for now.** `ci.yml`, `eval.yml`, `version.yml` and `dependabot-changeset.yml` no longer
-> start on their own, so the automatic checks and "Release" pull request described below don't happen.
-> All but `dependabot-changeset.yml` can be started by hand from the Actions tab. Pushing a `v*` tag
-> still runs `release.yml`. Each workflow file says how to turn it back on.
+> **The test matrix is manual for now.** `ci.yml` and `eval.yml` only run from the Actions tab, and
+> `dependabot-changeset.yml` is off, so run the tests before merging, the Release PR included. The
+> changeset check and the release flow below run on their own. Each workflow file says how to turn
+> it back on.
 
 `muxon` is one Go binary (`harness/cmd/muxon`) shipped as archives for Linux, macOS and Windows,
 versioned with [changesets](https://github.com/changesets/changesets). The version lives in the
@@ -20,7 +20,8 @@ root `package.json`, which exists only for the release tooling; nothing is publi
 3. If the change needs anything from the user at upgrade time (a moved `~/.muxon` file, a flag that
    changed meaning, a config key renamed, a trace schema bump), add an `**Upgrade:**` line to the
    changeset. It ends up in the changelog and the GitHub release.
-4. CI (`ci.yml`) tests and builds on all three platforms, and refuses a PR without a changeset.
+4. `changeset.yml` refuses a PR without a changeset. `ci.yml` tests and builds on all three
+   platforms when started by hand.
 
 ## Versions (before 1.0)
 
@@ -36,7 +37,7 @@ root `package.json`, which exists only for the release tooling; nothing is publi
    any PR: is the changelog readable, are upgrade notes present.
 2. Merge. `version.yml` runs `pnpm release:tag`, which pushes `vX.Y.Z`. `release.yml` checks the
    tag matches `package.json`, builds the archives with goreleaser (`.goreleaser.yml`), attests
-   them (`gh attestation verify <archive> --owner adavila0703`), and publishes the GitHub release
+   them (`gh attestation verify <archive> --owner angelrdavila`), and publishes the GitHub release
    with the archives and `checksums.txt`. The release notes are the changelog section
    (`scripts/release-notes.mjs`; maintainers' "Thanks @…!" credits are dropped, outside
    contributors' stay).
@@ -64,7 +65,7 @@ so the changelog and version stay ahead.
 Repository settings live outside the code, so this list is the record of them; change it with the
 setting.
 
-- `secrets.RELEASE_TOKEN`: a fine-grained PAT of `adavila0703` with `contents: write` and
+- `secrets.RELEASE_TOKEN`: a fine-grained PAT of `angelrdavila` with `contents: write` and
   `pull-requests: write` on this repository. It is required because tags pushed with the default
   `GITHUB_TOKEN` do not trigger `release.yml`. changesets/action (the Release PR),
   `pnpm release:tag` and the Dependabot changeset job all use it. `release.yml` itself publishes
@@ -72,7 +73,7 @@ setting.
 - Settings → Actions → General:
   - "Workflow permissions": **Read repository contents**, and "Allow GitHub Actions to create and
     approve pull requests" **off**. Every workflow declares its own `permissions:`.
-- Settings → Branches → `main`: require the `changeset` check and the `test` matrix (`ci`). The
-  Release PR is merged like any other.
+- Settings → Branches → `main`: require the `changeset` check, and the `test` matrix (`ci`) once
+  it runs on its own again. The Release PR is merged like any other.
 - Settings → Rules → tag ruleset `v*`: restrict creation, update, deletion and force pushes, with
-  only `adavila0703` on the bypass list, so only the release flow creates version tags.
+  only `angelrdavila` on the bypass list, so only the release flow creates version tags.

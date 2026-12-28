@@ -28,8 +28,8 @@ Monorepo for **muxon**: a free, open-source, CLI-first coding agent harness that
 ### Clone and build
 
 ```bash
-git clone git@github.com:adavila0703/muxon-harness.git
-cd muxon-harness
+git clone git@github.com:angelrdavila/muxon.git
+cd muxon
 ```
 
 The repo uses a [Go workspace](go.work); harness code lives under `harness/`. You can stay at the **repo root** for most commands.

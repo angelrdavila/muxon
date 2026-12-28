@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
-  "changelog": ["@changesets/changelog-github", { "repo": "adavila0703/thee-harness" }],
+  "changelog": ["@changesets/changelog-github", { "repo": "angelrdavila/muxon" }],
   "commit": false,
   "access": "restricted",
   "baseBranch": "main",
