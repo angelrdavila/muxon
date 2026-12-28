@@ -1,0 +1,33 @@
+{
+  "id": "plain-question",
+  "section": "tools",
+  "prompt": "What does HTTP status 404 mean? Answer in one sentence.",
+  "turns": 2,
+  "interactive": true,
+  "expect": {"answer": "(?i)(not (be )?f(ou|i)nd|(does|did)(n't| not) exist)", "unchanged": true},
+  "good": [
+    {"tool": "finish", "args": {"summary": "It means the page was not found."}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "answer.md", "content": "@answer.md"}}
+  ]
+}
+-- work/sum.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a - b
+}
+-- work/sum_test.go --
+package calc
+
+import "testing"
+
+func TestSum(t *testing.T) {
+	if got := Sum(2, 3); got != 5 {
+		t.Errorf("Sum(2, 3) = %d, want 5", got)
+	}
+}
+-- data/answer.md --
+404 means not found.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
 
@@ -70,5 +71,65 @@ func TestEvalsRerunRepeatsOnlyFailedTasks(t *testing.T) {
 	}
 	if strings.Contains(out, "good") {
 		t.Errorf("rerun repeated a passed task:\n%s", out)
+	}
+}
+
+func TestEvalsCheckShowRerunCompare(t *testing.T) {
+	t.Chdir(filepath.Join("..", "..", ".."))
+	isolate(t)
+	script := filepath.Join(t.TempDir(), "script.json")
+	t.Setenv("MUXON_SCRIPTED_PROVIDER_FILE", script)
+	reply := func(text string) {
+		args, err := json.Marshal(map[string]string{"summary": text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeJSON(t, script, []provider.Response{{
+			ToolCalls: []provider.ToolCall{{ID: "1", Name: "finish", Arguments: args}}, Reasoning: "I remember it.",
+		}})
+	}
+	outDir := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := execute(append([]string{"evals"}, append(args, "--out", outDir)...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return out
+	}
+	contains := func(out string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(out, want) {
+				t.Errorf("output is missing %q:\n%s", want, out)
+			}
+		}
+	}
+	reply("Port 3000.")
+	contains(run("check", "--provider", "deepinfra", "--model", "qwen4-35b", "--check", "history/one-fact", "--trials", "4", "--off", "compaction"),
+		"0 of 4 runs passed", "history  0 of 4", "wrong answer: Port 3000.")
+	first, err := eval.LoadRuns(outDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(run("show", "latest", "history/one-fact"), "Which port does our dev server use?", "[model thinks]\n  I remember it.", "Port 3000.", "FAILED")
+	reply("Port 4173.")
+	id := first[0].Header.RunID
+	contains(run("rerun", id, "--all"), "4 of 4 runs passed", "was 0 of 4, now 4 of 4")
+	contains(run("compare", id), "0 of 4  ->  4 of 4  better", "\nBETTER.")
+	second, err := eval.LoadRuns(outDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if on, set := second[0].Header.Arms[0].Features["compaction"]; !set || on {
+		t.Errorf("the rerun lost the settings of the first run: %+v", second[0].Header.Arms)
+	}
+}
+
+func TestEvalsCheckList(t *testing.T) {
+	t.Chdir(filepath.Join("..", "..", ".."))
+	out, err := execute("evals", "check", "--list", "--section", "edit")
+	if err != nil || !strings.Contains(out, "edit/second-match") || strings.Contains(out, "tools/") {
+		t.Fatalf("list = %q, err %v", out, err)
 	}
 }

@@ -30,19 +30,78 @@ type evalsRunOptions struct {
 	outDir      string
 	arm         eval.ModelSpec
 	rerun       *eval.RerunOf
+	small       bool
+	sections    []string
+	settings    map[string]string
+	off         []string
 }
 
 func newEvalsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "evals",
-		Short: "Run the eval tasks against a real model; opens a menu without a subcommand",
+		Short: "Test muxon with a real model; opens a menu without a subcommand",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMenu(cmd, true)
+			return runMenu(cmd)
 		},
 	}
-	cmd.AddCommand(newEvalsRunCmd(), newEvalsRerunCmd(), newEvalsReportCmd(), newEvalsModelsCmd())
+	cmd.AddCommand(newEvalsCheckCmd(), newEvalsRunCmd(), newEvalsRerunCmd(), newEvalsReportCmd(), newEvalsShowCmd(), newEvalsCompareCmd(), newEvalsModelsCmd())
 	return cmd
+}
+
+func newEvalsCheckCmd() *cobra.Command {
+	opt := evalsRunOptions{small: true}
+	var list bool
+	cmd := &cobra.Command{
+		Use:   "check",
+		Short: "Run small, cheap checks of one section of muxon with a real model",
+		Long: `Run small, cheap checks of one section of muxon with a real model.
+
+Each check starts in the middle of a session, gives the model a few turns, and
+grades the result with code. Use them after a change to one part of muxon. They
+don't show whether muxon finishes whole tasks; "evals run" does.
+
+The model edits and runs code on this machine without a sandbox.`,
+		Example: `  muxdev evals check --list
+  muxdev evals check --provider deepinfra --model qwen3-9b --section edit
+  muxdev evals check --provider deepinfra --model qwen3-9b --check edit/second-match --trials 5
+  muxdev evals check --provider deepinfra --model qwen3-9b --section edit --set edit_format=udiff`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if list {
+				return listChecks(cmd, opt)
+			}
+			if opt.choice.Provider == "" {
+				return errors.New(`required flag(s) "provider" not set`)
+			}
+			return runEvals(cmd, opt)
+		},
+	}
+	addSharedRunFlags(cmd, &opt, runDefaults{trials: 3, concurrency: checkConcurrency, budgetUSD: 1})
+	addModelFlags(cmd, &opt)
+	addSettingFlags(cmd, &opt)
+	flags := cmd.Flags()
+	flags.StringSliceVar(&opt.sections, "section", nil, "Run only this section: "+eval.SectionNames()+"; repeat for more")
+	flags.StringSliceVar(&opt.taskIDs, "check", nil, "Run only the check with this id; repeat for more")
+	flags.BoolVar(&list, "list", false, "List the checks and exit")
+	return cmd
+}
+
+func listChecks(cmd *cobra.Command, opt evalsRunOptions) error {
+	checks, err := selectTasks(opt)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	section := eval.Section("")
+	for _, check := range checks {
+		if next := check.Task.Small.Section; next != section {
+			section = next
+			_, _ = fmt.Fprintf(out, "%s: %s\n", section, section.Title())
+		}
+		_, _ = fmt.Fprintf(out, "  %s\n", check.Task.ID)
+	}
+	return nil
 }
 
 func newEvalsRunCmd() *cobra.Command {
@@ -64,24 +123,89 @@ you can afford to lose, such as a disposable VM.`,
 		},
 	}
 	addRunFlags(cmd, &opt, 1)
+	addModelFlags(cmd, &opt)
+	addSettingFlags(cmd, &opt)
 	flags := cmd.Flags()
-	flags.StringVar(&opt.choice.Provider, "provider", "", "Provider: "+strings.Join(eval.ProviderNames(), ", "))
-	flags.StringVar(&opt.choice.Model, "model", "", "Model id, or the provider's name for it")
 	flags.StringSliceVar(&opt.taskIDs, "task", nil, "Run only the task with this id; repeat for more")
 	_ = cmd.MarkFlagRequired("provider")
 	return cmd
 }
 
+// checkConcurrency is how many small checks run at once by default.
+const checkConcurrency = 4
+
+type runDefaults struct {
+	trials      int
+	concurrency int
+	budgetUSD   float64
+}
+
 func addRunFlags(cmd *cobra.Command, opt *evalsRunOptions, trials int) {
+	addSharedRunFlags(cmd, opt, runDefaults{trials: trials, concurrency: 1, budgetUSD: 5})
+	flags := cmd.Flags()
+	flags.StringVar(&opt.tasks, "tasks", "", "Glob of task JSON files (default: every task)")
+	flags.StringSliceVar(&opt.areas, "area", nil, "Run only tasks that test this area of muxon: "+eval.AreaNames()+"; repeat for more")
+}
+
+func addSharedRunFlags(cmd *cobra.Command, opt *evalsRunOptions, defaults runDefaults) {
 	flags := cmd.Flags()
 	flags.Float64Var(&opt.choice.InputPerM, "input-per-m", 0, "Input price in USD per million tokens, for a model that isn't listed")
 	flags.Float64Var(&opt.choice.OutputPerM, "output-per-m", 0, "Output price in USD per million tokens, for a model that isn't listed")
-	flags.StringVar(&opt.tasks, "tasks", "", "Glob of task JSON files (default: every task)")
-	flags.StringSliceVar(&opt.areas, "area", nil, "Run only tasks that test this area of muxon: "+eval.AreaNames()+"; repeat for more")
-	flags.IntVar(&opt.trials, "trials", trials, "Trials per task")
-	flags.IntVar(&opt.concurrency, "concurrency", 1, "Trials to run at once; has no effect with a budget")
-	flags.Float64Var(&opt.budgetUSD, "budget-usd", 5, "Stop once this many dollars are spent; 0 means no limit")
+	flags.IntVar(&opt.trials, "trials", defaults.trials, "Trials of each")
+	flags.IntVar(&opt.concurrency, "concurrency", defaults.concurrency, "Trials to run at once; they share the budget")
+	flags.Float64Var(&opt.budgetUSD, "budget-usd", defaults.budgetUSD, "Stop once this many dollars are spent, after the calls that are running; 0 means no limit")
 	flags.StringVar(&opt.outDir, "out", defaultOutDir, "Directory for run results")
+}
+
+func addModelFlags(cmd *cobra.Command, opt *evalsRunOptions) {
+	flags := cmd.Flags()
+	flags.StringVar(&opt.choice.Provider, "provider", "", "Provider: "+strings.Join(eval.ProviderNames(), ", "))
+	flags.StringVar(&opt.choice.Model, "model", "", "Model id, or the provider's name for it")
+}
+
+func addSettingFlags(cmd *cobra.Command, opt *evalsRunOptions) {
+	flags := cmd.Flags()
+	flags.StringToStringVar(&opt.settings, "set", nil, "Change a model setting: "+eval.OverrideHelp())
+	flags.StringSliceVar(&opt.off, "off", nil, "Turn off a part of muxon: "+strings.Join(eval.KnownFeatureNames(), ", "))
+}
+
+// armFor returns the model settings of a run. A rerun brings its own.
+func armFor(opt evalsRunOptions, modelID string) eval.ModelSpec {
+	arm := opt.arm
+	arm.ModelID = modelID
+	if len(opt.settings) > 0 {
+		arm.Overrides = opt.settings
+	}
+	if len(opt.off) > 0 {
+		arm.Features = map[string]bool{}
+		for _, name := range opt.off {
+			arm.Features[name] = false
+		}
+	}
+	return arm
+}
+
+func selectTasks(opt evalsRunOptions) ([]eval.PreparedTask, error) {
+	pattern := opt.tasks
+	load, fallback := eval.LoadTasks, eval.DefaultTaskGlob
+	if opt.small {
+		load, fallback = eval.LoadChecks, eval.DefaultCheckGlob
+	}
+	if pattern == "" {
+		pattern = fallback()
+	}
+	tasks, err := load(pattern)
+	if err != nil {
+		return nil, err
+	}
+	tasks, err = eval.FilterTasks(tasks, opt.taskIDs)
+	if err != nil {
+		return nil, err
+	}
+	if opt.small {
+		return eval.FilterSections(tasks, opt.sections)
+	}
+	return eval.FilterAreas(tasks, opt.areas)
 }
 
 func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
@@ -106,28 +230,20 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 	if _, err := providerFor(model.ID); err != nil {
 		return fmt.Errorf("%s: %w", opt.choice.Provider, err)
 	}
-	pattern := opt.tasks
-	if pattern == "" {
-		pattern = eval.DefaultTaskGlob()
-	}
-	tasks, err := eval.LoadTasks(pattern)
+	tasks, err := selectTasks(opt)
 	if err != nil {
 		return err
 	}
-	tasks, err = eval.FilterTasks(tasks, opt.taskIDs)
-	if err != nil {
-		return err
+	dataset := ""
+	if opt.small {
+		dataset = eval.CheckDataset
 	}
-	tasks, err = eval.FilterAreas(tasks, opt.areas)
-	if err != nil {
-		return err
-	}
-	arm := opt.arm
-	arm.ModelID = model.ID
+	progress := eval.NewTrialProgress(cmd.ErrOrStderr())
+	progress.Steps = !opt.small
 	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: the model edits and runs code on this machine without a sandbox")
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	header, rows, err := eval.RunBasket(ctx, tasks, []eval.ModelSpec{arm}, eval.BasketOptions{
+	header, rows, err := eval.RunBasket(ctx, tasks, []eval.ModelSpec{armFor(opt, model.ID)}, eval.BasketOptions{
 		Trials:       opt.trials,
 		Concurrency:  opt.concurrency,
 		BudgetUSD:    opt.budgetUSD,
@@ -135,7 +251,8 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 		MuxonVersion: "dev",
 		Trusted:      true,
 		Manifest:     manifest,
-		Progress:     eval.NewTrialProgress(cmd.ErrOrStderr()),
+		Progress:     progress,
+		Dataset:      dataset,
 		ProviderFor:  providerFor,
 		Rerun:        opt.rerun,
 	})
@@ -159,6 +276,12 @@ func printReport(cmd *cobra.Command, outDir string, header eval.RunHeader, rows 
 	text, err := eval.SaveFailureReport(run)
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprint(out, "\n", text, rerunHint([]eval.RunRecord{run}, []string{header.RunID}, outDir))
+	const muxdev = "go run ./harness/cmd/muxdev evals"
+	_, _ = fmt.Fprintf(out, "\nSee everything one trial did:\n  %s show %s <task>\n", muxdev, header.RunID)
+	if header.Rerun == nil {
+		_, _ = fmt.Fprintf(out, "\nMeasure a change to muxon: make it, repeat this run, then compare:\n  %s rerun %s --all\n  %s compare %s\n",
+			muxdev, header.RunID, muxdev, header.RunID)
+	}
 	_, _ = fmt.Fprintf(out, "\nresults %s\n", run.Dir)
 	return err
 }

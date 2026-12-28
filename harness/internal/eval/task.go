@@ -34,6 +34,8 @@ type Task struct {
 	// ProtectedPaths are workspace-relative files or directories the candidate
 	// may not create, modify, delete, or restore during a benchmark trial.
 	ProtectedPaths []string `json:"protected_paths,omitempty"`
+	// Small makes the task a check of one section instead of a whole job.
+	Small *SmallCheck `json:"small,omitempty"`
 }
 
 // PreparedTask is a task plus the directory its check files are relative to.

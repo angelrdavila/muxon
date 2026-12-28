@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
@@ -120,6 +121,9 @@ type RunHeader struct {
 	BudgetUSD        float64        `json:"budget_usd,omitempty"`
 	StoppedReason    string         `json:"stopped_reason,omitempty"`
 	Rerun            *RerunOf       `json:"rerun,omitempty"`
+	// Settings are the capabilities each arm ran with, after its overrides.
+	Settings map[string]config.Capabilities `json:"settings,omitempty"`
+	Limits   director.SessionCaps           `json:"limits,omitzero"`
 }
 
 // PlannedCell is one immutable scheduled experiment cell.
@@ -205,6 +209,7 @@ func RunBasket(ctx context.Context, tasks []PreparedTask, models []ModelSpec, op
 		opt.Progress.Banner(opt.RunID, len(jobs))
 	}
 	state := &basketState{
+		money:         runMoney{limit: opt.BudgetUSD},
 		header:        &header,
 		opt:           opt,
 		manifest:      manifest,
@@ -238,8 +243,7 @@ type basketJob struct {
 
 type basketState struct {
 	mu            sync.Mutex
-	budgetRunMu   sync.Mutex
-	spent         float64
+	money         runMoney
 	stopped       bool
 	rows          []ResultRow
 	runErr        error
@@ -361,10 +365,17 @@ func newRunHeader(opt BasketOptions, manifest *config.Manifest, models []ModelSp
 		BudgetUSD:        opt.BudgetUSD,
 		CostComplete:     true,
 		Rerun:            opt.Rerun,
+		Settings:         map[string]config.Capabilities{},
+		Limits:           director.DefaultCaps(),
 		Arms:             append([]ModelSpec(nil), models...),
 	}
 	for _, m := range models {
 		header.Models = append(header.Models, m.ModelID)
+		if effective, err := applyOverrides(manifest, m.ModelID, m.Overrides); err == nil {
+			if model, err := resolveArmModel(effective, m.ModelID); err == nil {
+				header.Settings[m.effectiveArmID()] = model.Capabilities
+			}
+		}
 	}
 	for _, task := range tasks {
 		header.Tasks = append(header.Tasks, TaskIdentity{
@@ -455,10 +466,6 @@ func (s *basketState) baseRow(j basketJob) ResultRow {
 
 func (s *basketState) runJob(ctx context.Context, j basketJob) TrialResult {
 	res := TrialResult{Row: s.baseRow(j)}
-	if s.opt.BudgetUSD > 0 {
-		s.budgetRunMu.Lock()
-		res.budgetLocked = true
-	}
 	s.mu.Lock()
 	stopBudget := s.stopped && s.header.StoppedReason == "budget"
 	stopUnknownCost := s.stopped && s.header.StoppedReason == "cost_unknown"
@@ -491,13 +498,16 @@ func (s *basketState) runJob(ctx context.Context, j basketJob) TrialResult {
 		}
 		prov = p
 	}
+	if prov != nil {
+		prov = &budgetProvider{Provider: prov, money: &s.money}
+	}
 	trialRes, _ := RunTrial(ctx, j.task.Task, TrialOptions{
 		ModelID: j.model.ModelID, Provider: prov, Manifest: s.manifest, Trial: j.cell.Replicate,
 		RunID: s.opt.RunID, BlockID: s.opt.BlockID, ArmID: j.cell.ArmID, CellID: j.cell.CellID,
 		AnalysisRole: s.opt.AnalysisRole, Overrides: j.model.Overrides,
 		Features:         &j.model.controls,
 		Timeout:          time.Duration(j.task.Task.TimeoutS) * time.Second,
-		SessionBudgetUSD: s.remainingBudget(), MuxonVersion: s.opt.MuxonVersion,
+		SessionBudgetUSD: s.priceGuard(j.model.ModelID), MuxonVersion: s.opt.MuxonVersion,
 		Trusted: s.opt.Trusted, TaskDir: j.task.TaskDir,
 		HarnessSHA: s.header.HarnessSHA, ManifestHash: s.header.ManifestHash,
 		ArtifactDir:      filepath.Join(s.opt.OutputDir, "runs", s.opt.RunID, "artifacts", evalArtifactName(j.cell.CellID)),
@@ -505,28 +515,12 @@ func (s *basketState) runJob(ctx context.Context, j basketJob) TrialResult {
 		GradingImage:     s.opt.GradingImage,
 		GradingDigest:    s.gradingDigest,
 		RequireIsolation: s.opt.Live,
+		OnEvent:          s.money.watch(s.opt.Progress.Watch(j.task.Task.ID, j.cell.Replicate)),
 	})
-	trialRes.budgetLocked = res.budgetLocked
 	return trialRes
 }
 
-func (s *basketState) remainingBudget() float64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.opt.BudgetUSD <= 0 {
-		return 0
-	}
-	remaining := s.opt.BudgetUSD - s.spent
-	if remaining < 0 {
-		return 0
-	}
-	return remaining
-}
-
 func (s *basketState) finish(res TrialResult) {
-	if res.budgetLocked {
-		defer s.budgetRunMu.Unlock()
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if res.Row.Outcome == "" {
@@ -542,13 +536,12 @@ func (s *basketState) finish(res TrialResult) {
 	if res.Row.Outcome == OutcomeGraderInvalid || res.Row.Outcome == OutcomeRuntimeError {
 		s.header.InvalidCells++
 	}
-	s.spent += res.Row.CostUSD
 	if res.Row.Attempted && !res.Row.CostComplete && s.opt.BudgetUSD > 0 {
 		s.header.CostComplete = false
 		s.stopped = true
 		s.header.StoppedReason = "cost_unknown"
 	}
-	if s.opt.BudgetUSD > 0 && s.spent >= s.opt.BudgetUSD && s.header.StoppedReason == "" {
+	if s.opt.BudgetUSD > 0 && s.money.usedUp() && s.header.StoppedReason == "" {
 		s.stopped = true
 		s.header.StoppedReason = "budget"
 	}

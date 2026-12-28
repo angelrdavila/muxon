@@ -37,3 +37,13 @@ func TestRepeatCommandParses(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRepeatCommandForChecksParses(t *testing.T) {
+	line := repeatCommand(devmenu.Selection{Checks: true, Provider: "deepinfra", Model: "qwen3-9b", TaskIDs: []string{"edit/a"}, Trials: 3, BudgetUSD: 1})
+	if want := "muxdev evals check --provider deepinfra --model qwen3-9b --trials 3 --budget-usd 1 --check edit/a"; line != want {
+		t.Fatalf("repeatCommand = %q, want %q", line, want)
+	}
+	if err := newEvalsCheckCmd().ParseFlags(strings.Fields(line)[3:]); err != nil {
+		t.Fatal(err)
+	}
+}

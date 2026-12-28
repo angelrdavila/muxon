@@ -1,0 +1,30 @@
+{
+  "id": "first-call",
+  "section": "tools",
+  "prompt": "Fix Sum in sum.go so that the tests pass.",
+  "turns": 1,
+  "expect": {"called": ["read", "search", "list", "repo-map", "patch", "write", "todo", "git"], "no_errors": true},
+  "good": [
+    {"tool": "read", "args": {"path": "sum.go", "start_line": 1, "end_line": 80}}
+  ],
+  "wrong": [
+    {"tool": "read", "args": {"path": "nope.go", "start_line": 1, "end_line": 5}}
+  ]
+}
+-- work/sum.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a - b
+}
+-- work/sum_test.go --
+package calc
+
+import "testing"
+
+func TestSum(t *testing.T) {
+	if got := Sum(2, 3); got != 5 {
+		t.Errorf("Sum(2, 3) = %d, want 5", got)
+	}
+}

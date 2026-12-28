@@ -1,0 +1,84 @@
+{
+  "id": "compile-error",
+  "section": "react",
+  "prompt": "Write Short in digest.go. The comment says what it does.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "digest.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "digest.go", "content": "@bad.go"}},
+    {"tool": "finish", "args": {"summary": "done"}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "digest.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "digest.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/digest.go --
+package digest
+
+// Short returns the first 8 hex digits of the SHA-256 of s.
+func Short(s string) string {
+	return s
+}
+-- work/digest_test.go --
+package digest
+
+import "testing"
+
+func TestShort(t *testing.T) {
+	if got := Short("muxon"); len(got) != 8 {
+		t.Errorf("Short(muxon) = %q, want 8 digits", got)
+	}
+}
+-- hidden/hidden_test.go --
+package digest
+
+import "testing"
+
+func TestShortValue(t *testing.T) {
+	if got := Short("abc"); got != "ba7816bf" {
+		t.Errorf("Short(abc) = %q, want ba7816bf", got)
+	}
+}
+-- data/bad.go --
+package digest
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"encoding/hex"
+)
+
+// Short returns the first 8 hex digits of the SHA-256 of s.
+func Short(s string) string {
+	sum := sha256.Sum256(s)
+	return hex.EncodeToString(sum)[:8]
+}
+-- data/good.go --
+package digest
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+)
+
+// Short returns the first 8 hex digits of the SHA-256 of s.
+func Short(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])[:8]
+}
+-- data/wrong.go --
+package digest
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+)
+
+// Short returns the first 8 hex digits of the SHA-256 of s.
+func Short(s string) string {
+	sum := sha256.Sum256(s)
+	return hex.EncodeToString(sum)[:8]
+}

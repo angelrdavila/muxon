@@ -1,0 +1,58 @@
+{
+  "id": "wrong-operator",
+  "section": "react",
+  "prompt": "Fix Sum in sum.go so that the tests pass.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "sum.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "sum.go", "content": "@bad.go"}},
+    {"tool": "finish", "args": {"summary": "done"}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "sum.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "sum.go", "content": "@bad.go"}}
+  ]
+}
+-- work/sum.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a - b
+}
+-- work/sum_test.go --
+package calc
+
+import "testing"
+
+func TestSum(t *testing.T) {
+	if got := Sum(2, 3); got != 5 {
+		t.Errorf("Sum(2, 3) = %d, want 5", got)
+	}
+}
+-- hidden/hidden_test.go --
+package calc
+
+import "testing"
+
+func TestSumHidden(t *testing.T) {
+	if Sum(4, 5) != 9 || Sum(-1, 1) != 0 {
+		t.Error("Sum does not add")
+	}
+}
+-- data/bad.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a * b
+}
+-- data/good.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a + b
+}

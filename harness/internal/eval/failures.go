@@ -32,7 +32,9 @@ type TaskTally struct {
 
 // RerunOf records which runs a rerun repeats, and how its tasks did there.
 type RerunOf struct {
-	RunIDs []string    `json:"run_ids"`
+	RunIDs []string `json:"run_ids"`
+	// All means that passed tasks were repeated too.
+	All    bool        `json:"all,omitempty"`
 	Before []TaskTally `json:"before"`
 }
 
@@ -109,6 +111,9 @@ func loadRun(dir string) (RunRecord, error) {
 	return RunRecord{Dir: dir, Header: header, Rows: rows}, nil
 }
 
+// AllTasks returns every task that finished a trial, in task order.
+func AllTasks(runs []RunRecord) []TaskTally { return tallyTasks(runs) }
+
 // FailedTasks returns the tasks with at least one failed trial, in task order.
 // Trials that never ran or were cancelled don't count.
 func FailedTasks(runs []RunRecord) []TaskTally {
@@ -160,12 +165,14 @@ type failureSummary struct {
 	tools    map[string]*toolTally
 	areaPass map[Area]int
 	areaRuns map[Area]int
+	sections map[Section]TaskTally
 }
 
 func summarizeFailures(runs []RunRecord) failureSummary {
 	s := failureSummary{
 		byCause: map[Cause][]failedTrial{}, tools: map[string]*toolTally{},
 		areaPass: map[Area]int{}, areaRuns: map[Area]int{},
+		sections: map[Section]TaskTally{},
 	}
 	for _, run := range runs {
 		areas := map[string][]Area{}
@@ -202,6 +209,12 @@ func (s *failureSummary) addTrial(runDir string, row ResultRow, areas []Area) {
 		s.areaRuns[area]++
 		s.areaPass[area] += row.Reward
 	}
+	if isCheck(row) {
+		name, _, _ := strings.Cut(row.TaskID, "/")
+		tally := s.sections[Section(name)]
+		tally.add(TaskTally{Passed: row.Reward, Trials: 1, CostUSD: row.CostUSD})
+		s.sections[Section(name)] = tally
+	}
 	if row.Reward == 1 {
 		return
 	}
@@ -217,10 +230,11 @@ func (s *failureSummary) addTrial(runDir string, row ResultRow, areas []Area) {
 func FormatFailureReport(runs []RunRecord) string {
 	s := summarizeFailures(runs)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d of %d runs passed  %s  $%.2f\n", s.passed, s.total, strings.Join(s.models, ", "), s.cost)
+	fmt.Fprintf(&b, "%d of %d runs passed  %s  %s\n", s.passed, s.total, strings.Join(s.models, ", "), FormatUSD(s.cost))
 	if s.skipped > 0 {
 		fmt.Fprintf(&b, "%d more did not finish: the run was cancelled or its budget ran out\n", s.skipped)
 	}
+	s.writeSections(&b)
 	s.writeCauses(&b)
 	s.writeTools(&b)
 	s.writeAreas(&b)
@@ -246,7 +260,10 @@ func (s *failureSummary) writeCauses(b *strings.Builder) {
 	for _, cause := range causes {
 		fmt.Fprintf(b, "\n%s: %d\n  %s\n", cause, len(s.byCause[cause]), causeHints[cause])
 		for _, trial := range s.byCause[cause] {
-			fmt.Fprintf(b, "  - %s #%d  %s\n    %s\n", trial.row.TaskID, trial.row.Trial, trial.diag.Where, trial.dir)
+			fmt.Fprintf(b, "  - %s #%d  %s\n", trial.row.TaskID, trial.row.Trial, trial.diag.Where)
+			if !isCheck(trial.row) {
+				fmt.Fprintf(b, "    %s\n", trial.dir)
+			}
 		}
 	}
 }
@@ -287,6 +304,26 @@ func commonError(errs map[string]int) string {
 	return fmt.Sprintf("  mostly: %s (%d)", best, errs[best])
 }
 
+func (s *failureSummary) writeSections(b *strings.Builder) {
+	if len(s.sections) == 0 {
+		return
+	}
+	b.WriteString("\nPASSED BY SECTION\n")
+	for _, section := range Sections() {
+		if tally := s.sections[section]; tally.Trials > 0 {
+			fmt.Fprintf(b, "  %-8s %d of %-3d %s\n", section, tally.Passed, tally.Trials, section.Title())
+		}
+	}
+}
+
+// FormatUSD prints an amount with enough digits for small ones.
+func FormatUSD(amount float64) string {
+	if amount < 0.1 {
+		return fmt.Sprintf("$%.4f", amount)
+	}
+	return fmt.Sprintf("$%.2f", amount)
+}
+
 func (s *failureSummary) writeAreas(b *strings.Builder) {
 	if len(s.areaRuns) == 0 {
 		return
@@ -309,6 +346,9 @@ func writeReruns(b *strings.Builder, runs []RunRecord) {
 			now[tally.TaskID] = tally
 		}
 		fmt.Fprintf(b, "\nCOMPARED WITH %s\n", strings.Join(run.Header.Rerun.RunIDs, ", "))
+		if !run.Header.Rerun.All {
+			b.WriteString("  Some failed tasks pass the next time by luck, so this is not proof of a fix.\n")
+		}
 		for _, before := range run.Header.Rerun.Before {
 			after := now[before.TaskID]
 			fmt.Fprintf(b, "  %-24s was %d of %d, now %d of %d  %s\n", before.TaskID,

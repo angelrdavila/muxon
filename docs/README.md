@@ -23,6 +23,7 @@ Foundational research for a **frugal, model-agnostic engineering harness** (CLI-
 | [02-harness-landscape.md](./research/02-harness-landscape.md) | Harness landscape, techniques, influence matrix, product fit |
 | [03-awesome-cli-coding-agents-survey.md](./research/03-awesome-cli-coding-agents-survey.md) | Full survey of bradAGI list (381 entries), Tier A/B for muxon |
 | [04-storage-and-memory.md](./research/04-storage-and-memory.md) | Where sessions and memory should live: laptop database, search, team notes, sync (proposal) |
+| [05-evals.md](./research/05-evals.md) | How to test muxon with real models cheaply: sources, statistics, plan |
 | [benchmarks.md](./benchmarks.md) | How harness scores are calculated, and how to run them from this repo |
 
 **Last updated:** 2026-10-12 (research pass).

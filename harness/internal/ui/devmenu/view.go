@@ -28,7 +28,10 @@ func (m menu) View() string {
 	switch m.step {
 	case stepCommand:
 		title = "What do you want to run?"
-		body = m.rows([]string{"Evals   run the eval tasks against a real model"})
+		body = m.rows([]string{
+			"Small checks   one section of muxon at a time, cheap",
+			"Full tasks     whole coding jobs, slow and more expensive",
+		})
 	case stepProvider:
 		title = "Which provider?"
 		body = m.rows(m.providerRows())
@@ -37,12 +40,12 @@ func (m menu) View() string {
 		body = m.rows(m.modelRows()) +
 			mutedStyle.Render("For another model, use: muxdev evals run --help") + "\n"
 	case stepTasks:
-		title = fmt.Sprintf("Which tasks? %d of %d selected", m.pickedCount(), len(m.picked))
+		title = fmt.Sprintf("Which ones? %d of %d selected", m.pickedCount(), len(m.picked))
 		body = m.rows(m.taskRows())
-		help = "↑/↓ move · space toggle · tab next area · a all/none · enter continue · esc back"
+		help = "↑/↓ move · space toggle · tab next group · a all/none · enter continue · esc back"
 	case stepLimits:
 		title = "How much should it run?"
-		body = "Trials per task   " + m.trials.View() + "\n" +
+		body = "Trials of each    " + m.trials.View() + "\n" +
 			"Budget in USD     " + m.budget.View() + mutedStyle.Render("  0 means no limit") + "\n"
 		help = "tab switch field · enter continue · esc back"
 	case stepConfirm:
@@ -102,10 +105,14 @@ func (m menu) modelRows() []string {
 
 func (m menu) taskRows() []string {
 	var lines []string
-	for i, task := range m.opts.Tasks {
+	for i, task := range m.tasks() {
 		mark := " "
 		if m.picked[i] {
 			mark = "x"
+		}
+		if m.checks() {
+			lines = append(lines, fmt.Sprintf("[%s] %-32s %s", mark, task.Task.ID, shorten(task.Task.Prompt)))
+			continue
 		}
 		lines = append(lines, fmt.Sprintf("[%s] %-22s %-16s %s", mark, task.Task.ID, areaList(task.Task.Areas), shorten(task.Task.Prompt)))
 	}
@@ -137,8 +144,11 @@ func (m menu) summary() string {
 	if sel.BudgetUSD == 0 {
 		budget = "no limit"
 	}
-	tasks := m.pickedCount()
-	return fmt.Sprintf("Provider  %s\nModel     %s\nTrials    %d (%d tasks × %d)\nBudget    %s\n\n",
-		sel.Provider, sel.Model, tasks*sel.Trials, tasks, sel.Trials, budget) +
+	tasks, kind := m.pickedCount(), "tasks"
+	if sel.Checks {
+		kind = "checks"
+	}
+	return fmt.Sprintf("Provider  %s\nModel     %s\nTrials    %d (%d %s × %d)\nBudget    %s\n\n",
+		sel.Provider, sel.Model, tasks*sel.Trials, tasks, kind, sel.Trials, budget) +
 		warnStyle.Render("The model edits and runs code on this machine without a sandbox.") + "\n"
 }

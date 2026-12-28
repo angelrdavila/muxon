@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 )
 
 // TrialProgress writes one line when a trial starts and one when it finishes.
 type TrialProgress struct {
+	// Steps also prints each tool call and test run.
+	Steps bool
 	w     io.Writer
 	mu    sync.Mutex
 	next  int
@@ -55,6 +59,35 @@ func (p *TrialProgress) Start(taskID, modelID string, trial int) int {
 	return p.next
 }
 
+// Watch returns a session observer that prints each tool call and test run, or
+// nil when only trials are reported.
+func (p *TrialProgress) Watch(taskID string, trial int) func(observability.Event) {
+	if p == nil || !p.Steps {
+		return nil
+	}
+	return func(ev observability.Event) {
+		text := ""
+		switch ev.Type {
+		case "tool.result":
+			text = fmt.Sprintf("round %d  %s %s", ev.Round, ev.Name, okText(ev.OK))
+		case "verify.run":
+			text = "tests " + okText(ev.Passed)
+		default:
+			return
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		_, _ = fmt.Fprintf(p.w, "       %s #%d  %s\n", taskID, trial, text)
+	}
+}
+
+func okText(ok bool) string {
+	if ok {
+		return "ok"
+	}
+	return "failed"
+}
+
 // Done prints the reward, wall time, and cost for a finished trial.
 func (p *TrialProgress) Done(idx int, row ResultRow) {
 	if p == nil || row.TaskID == "" {
@@ -71,8 +104,8 @@ func (p *TrialProgress) Done(idx int, row ResultRow) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.spent += row.CostUSD
-	fmt.Fprintf(p.w, "%-5s %s  %s  %s  trial %d  %.1fs  $%.3f  total $%.3f%s\n",
-		mark, p.pos(idx), row.TaskID, row.ModelID, row.Trial, row.WallS, row.CostUSD, p.spent, reason)
+	_, _ = fmt.Fprintf(p.w, "%-5s %s  %s  %s  trial %d  %.1fs  %s  total %s%s\n",
+		mark, p.pos(idx), row.TaskID, row.ModelID, row.Trial, row.WallS, FormatUSD(row.CostUSD), FormatUSD(p.spent), reason)
 }
 
 // Error prints a trial that failed before it could be graded.

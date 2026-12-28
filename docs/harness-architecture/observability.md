@@ -78,8 +78,11 @@ Session: 4.2M in (3.1M cached) / 180k out (40k reasoning)  ~$1.14  (worker 92%, 
 ## Eval integration
 
 - `muxon eval run task.json` copies the fixture into a fresh temp workspace, runs the director, then runs the task's hidden `check` (files copied in only after the agent exits). Reward is 1 only when that check exits 0. A timeout is reward 0 with `timeout_hit`.
-- `muxon eval basket --matrix evals/matrices/default.yaml --trials 3` writes `.muxon/eval/runs/<run-id>/results.jsonl` and `run.json`. `--budget-usd` stops scheduling once spent cost reaches the cap.
+- `muxon eval basket --matrix evals/matrices/default.yaml --trials 3` writes `.muxon/eval/runs/<run-id>/results.jsonl` and `run.json`. `--budget-usd` counts the cost of every call in the run; at the cap no new call starts.
 - Eval trials turn on `TraceToolDetails`, which adds tool arguments, tool output and the stop detail to the trace, redacted and clipped to 4 KB each. User sessions leave it off. `model.call` carries `cost_usd` when the price is known.
+- Each trial also gets `calls.jsonl`: the messages new since the previous call, tools, reasoning, reply, tokens, time and error of every model call, redacted and written as the call ends. `muxdev evals show` prints it.
+- `muxdev evals check` runs the [small checks](../../evals/README.md#small-checks): frozen tool calls go through the normal session loop, then the model gets a few turns.
+- `muxdev` saves runs in `~/.muxon/eval`. `muxdev evals compare` pairs identical tasks and prints an exact permutation p-value.
 - `eval basket` and `muxdev evals run` end with a report that groups failures by cause, saved as `report.txt`. `--area` limits a run to tasks with that [area](../../evals/README.md#areas).
 - `muxon eval report <run-id>` groups by model and capability overrides and prints a task-clustered 95% bootstrap interval. `muxon eval compare <run-a> <run-b>` pairs tasks and prints an exact McNemar p-value.
 - `muxon run --eval tasks/muxon-session-gc.json` still appends one row to the workspace `.muxon/eval/results.jsonl` from `session.end`. That path is not the hidden grader.

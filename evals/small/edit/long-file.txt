@@ -1,0 +1,180 @@
+{
+  "id": "long-file",
+  "section": "edit",
+  "prompt": "In rates.go, the rates of Slovakia and Finland are out of date. Slovakia is now 23 percent. Finland is now 26 percent. Change only those two.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "rates.go", "start_line": 1, "end_line": 160}}
+  ],
+  "good": [
+    {"tool": "patch", "args": {"path": "rates.go", "format": "search_replace", "replacements": [{"search": "\t\tCountry:  \"Slovakia\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  20,", "replace": "\t\tCountry:  \"Slovakia\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  23,"}, {"search": "\t\tCountry:  \"Finland\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  25,", "replace": "\t\tCountry:  \"Finland\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  26,"}]}}
+  ],
+  "wrong": [
+    {"tool": "patch", "args": {"path": "rates.go", "format": "search_replace", "replacements": [{"search": "\t\tCountry:  \"Slovenia\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  22,", "replace": "\t\tCountry:  \"Slovenia\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  23,"}, {"search": "\t\tCountry:  \"Finland\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  25,", "replace": "\t\tCountry:  \"Finland\",\n\t\tCurrency: \"EUR\",\n\t\tPercent:  26,"}]}}
+  ]
+}
+-- work/rates.go --
+package tax
+
+// Rate is the tax of one country.
+type Rate struct {
+	Country  string
+	Currency string
+	Percent  int
+}
+
+// Rates lists every country we sell to.
+var Rates = []Rate{
+	{
+		Country:  "Austria",
+		Currency: "EUR",
+		Percent:  20,
+	},
+	{
+		Country:  "Belgium",
+		Currency: "EUR",
+		Percent:  21,
+	},
+	{
+		Country:  "Bulgaria",
+		Currency: "EUR",
+		Percent:  20,
+	},
+	{
+		Country:  "Croatia",
+		Currency: "EUR",
+		Percent:  25,
+	},
+	{
+		Country:  "Cyprus",
+		Currency: "EUR",
+		Percent:  19,
+	},
+	{
+		Country:  "Czechia",
+		Currency: "CZK",
+		Percent:  21,
+	},
+	{
+		Country:  "Denmark",
+		Currency: "DKK",
+		Percent:  25,
+	},
+	{
+		Country:  "Estonia",
+		Currency: "EUR",
+		Percent:  22,
+	},
+	{
+		Country:  "Finland",
+		Currency: "EUR",
+		Percent:  25,
+	},
+	{
+		Country:  "France",
+		Currency: "EUR",
+		Percent:  20,
+	},
+	{
+		Country:  "Germany",
+		Currency: "EUR",
+		Percent:  19,
+	},
+	{
+		Country:  "Greece",
+		Currency: "EUR",
+		Percent:  24,
+	},
+	{
+		Country:  "Hungary",
+		Currency: "HUF",
+		Percent:  27,
+	},
+	{
+		Country:  "Ireland",
+		Currency: "EUR",
+		Percent:  23,
+	},
+	{
+		Country:  "Italy",
+		Currency: "EUR",
+		Percent:  22,
+	},
+	{
+		Country:  "Latvia",
+		Currency: "EUR",
+		Percent:  21,
+	},
+	{
+		Country:  "Lithuania",
+		Currency: "EUR",
+		Percent:  21,
+	},
+	{
+		Country:  "Luxembourg",
+		Currency: "EUR",
+		Percent:  17,
+	},
+	{
+		Country:  "Malta",
+		Currency: "EUR",
+		Percent:  18,
+	},
+	{
+		Country:  "Netherlands",
+		Currency: "EUR",
+		Percent:  21,
+	},
+	{
+		Country:  "Poland",
+		Currency: "PLN",
+		Percent:  23,
+	},
+	{
+		Country:  "Portugal",
+		Currency: "EUR",
+		Percent:  23,
+	},
+	{
+		Country:  "Romania",
+		Currency: "RON",
+		Percent:  19,
+	},
+	{
+		Country:  "Slovakia",
+		Currency: "EUR",
+		Percent:  20,
+	},
+	{
+		Country:  "Slovenia",
+		Currency: "EUR",
+		Percent:  22,
+	},
+	{
+		Country:  "Spain",
+		Currency: "EUR",
+		Percent:  21,
+	},
+	{
+		Country:  "Sweden",
+		Currency: "SEK",
+		Percent:  25,
+	},
+}
+-- hidden/hidden_test.go --
+package tax
+
+import "testing"
+
+func TestRates(t *testing.T) {
+	sum := 0
+	for _, rate := range Rates {
+		sum += rate.Percent
+		if rate.Country == "Slovakia" && rate.Percent != 23 || rate.Country == "Finland" && rate.Percent != 26 {
+			t.Errorf("%s = %d", rate.Country, rate.Percent)
+		}
+	}
+	if len(Rates) != 27 || sum != 588 {
+		t.Errorf("another country changed: %d countries, rates add up to %d", len(Rates), sum)
+	}
+}

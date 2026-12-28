@@ -6,6 +6,9 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
+// ErrMalformed means the model replied, but not with a tool call muxon can read.
+var ErrMalformed = errors.New("malformed tool call")
+
 // ErrNoToolCalls means the model replied with text and no tool call.
 var ErrNoToolCalls = errors.New("no tool calls in response")
 

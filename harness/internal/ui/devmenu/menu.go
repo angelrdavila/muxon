@@ -19,6 +19,8 @@ import (
 const (
 	defaultTrials = "1"
 	defaultBudget = "5"
+	checkTrials   = "3"
+	checkBudget   = "1"
 )
 
 // Provider is one provider the menu offers.
@@ -29,17 +31,18 @@ type Provider struct {
 	Models   []config.ModelDef
 }
 
-// Options is the data the menu chooses from. SkipCommands opens the menu on
-// the eval questions instead of the list of project tasks.
+// Options is the data the menu chooses from.
 type Options struct {
-	Providers    []Provider
-	Tasks        []eval.PreparedTask
-	SkipCommands bool
+	Providers []Provider
+	// Checks are the small checks, and Tasks the full coding tasks.
+	Checks []eval.PreparedTask
+	Tasks  []eval.PreparedTask
 }
 
-// Selection is a confirmed eval run. TaskIDs is empty when every task is
-// selected, and a BudgetUSD of zero means no limit.
+// Selection is a confirmed eval run, of small checks or of full tasks. TaskIDs
+// is empty when every one is selected, and a BudgetUSD of zero means no limit.
 type Selection struct {
+	Checks    bool
 	Provider  string
 	Model     string
 	TaskIDs   []string
@@ -76,7 +79,6 @@ const (
 
 type menu struct {
 	opts      Options
-	first     step
 	step      step
 	cursors   [stepCount]int
 	picked    []bool
@@ -89,19 +91,50 @@ type menu struct {
 }
 
 func newMenu(opts Options) menu {
-	m := menu{
-		opts:   opts,
-		picked: make([]bool, len(opts.Tasks)),
-		trials: numberInput(defaultTrials),
-		budget: numberInput(defaultBudget),
+	m := menu{opts: opts}
+	m.useCommand()
+	return m
+}
+
+// useCommand resets the later steps for the chosen kind of run.
+func (m *menu) useCommand() {
+	m.picked = make([]bool, len(m.tasks()))
+	m.area = 0
+	m.cursors[stepTasks] = 0
+	m.trials, m.budget = numberInput(defaultTrials), numberInput(defaultBudget)
+	if m.checks() {
+		m.trials, m.budget = numberInput(checkTrials), numberInput(checkBudget)
 	}
 	m.pickAll(true)
 	m.trials.Focus()
-	if opts.SkipCommands {
-		m.first = stepProvider
+}
+
+func (m menu) checks() bool { return m.cursors[stepCommand] == 0 }
+
+func (m menu) tasks() []eval.PreparedTask {
+	if m.checks() {
+		return m.opts.Checks
 	}
-	m.step = m.first
-	return m
+	return m.opts.Tasks
+}
+
+// groups are the names the tab key steps through, and whether a task is in one.
+func (m menu) groups() ([]string, func(eval.PreparedTask, string) bool) {
+	var names []string
+	if m.checks() {
+		for _, section := range eval.Sections() {
+			names = append(names, string(section))
+		}
+		return names, func(t eval.PreparedTask, name string) bool {
+			return t.Task.Small != nil && string(t.Task.Small.Section) == name
+		}
+	}
+	for _, area := range eval.Areas() {
+		names = append(names, string(area))
+	}
+	return names, func(t eval.PreparedTask, name string) bool {
+		return slices.Contains(t.Task.Areas, eval.Area(name))
+	}
 }
 
 func numberInput(value string) textinput.Model {
@@ -133,7 +166,7 @@ func (m menu) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+c":
 		return m, tea.Quit
 	case "esc":
-		if m.step == m.first {
+		if m.step == stepCommand {
 			return m, tea.Quit
 		}
 		m.step--
@@ -155,6 +188,8 @@ func (m menu) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m menu) advance() (tea.Model, tea.Cmd) {
 	switch m.step {
+	case stepCommand:
+		m.useCommand()
 	case stepProvider:
 		if p := m.provider(); !p.KeyFound {
 			m.notice = fmt.Sprintf("No key for %s. Set %s in .env, then start muxdev again.", p.Name, p.KeyEnv)
@@ -207,25 +242,25 @@ func (m *menu) toggleTasks(key string) {
 	}
 }
 
-// nextArea selects the tasks of the next area that has any, then every task.
+// nextArea selects the tasks of the next group that has any, then every task.
 func (m *menu) nextArea() {
-	areas := eval.Areas()
-	for m.area < len(areas) {
-		area := areas[m.area]
+	names, inGroup := m.groups()
+	for m.area < len(names) {
+		name := names[m.area]
 		m.area++
 		found := false
-		for i, task := range m.opts.Tasks {
-			m.picked[i] = slices.Contains(task.Task.Areas, area)
+		for i, task := range m.tasks() {
+			m.picked[i] = inGroup(task, name)
 			found = found || m.picked[i]
 		}
 		if found {
-			m.notice = "Selected the tasks that test " + string(area) + "."
+			m.notice = "Selected only " + name + "."
 			return
 		}
 	}
 	m.area = 0
 	m.pickAll(true)
-	m.notice = "Selected every task."
+	m.notice = "Selected everything."
 }
 
 func (m menu) editLimits(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -250,12 +285,14 @@ func (m menu) editLimits(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m menu) rowCount() int {
 	switch m.step {
+	case stepCommand:
+		return 2
 	case stepProvider:
 		return len(m.opts.Providers)
 	case stepModel:
 		return len(m.provider().Models)
 	case stepTasks:
-		return len(m.opts.Tasks)
+		return len(m.tasks())
 	default:
 		return 1
 	}
@@ -301,11 +338,11 @@ func (m menu) selection() (Selection, error) {
 	if err != nil || math.IsNaN(budget) || math.IsInf(budget, 0) || budget < 0 {
 		return Selection{}, fmt.Errorf("budget must be zero or more dollars")
 	}
-	sel := Selection{Provider: m.provider().Name, Model: m.model().ID, Trials: trials, BudgetUSD: budget}
+	sel := Selection{Checks: m.checks(), Provider: m.provider().Name, Model: m.model().ID, Trials: trials, BudgetUSD: budget}
 	if m.pickedCount() < len(m.picked) {
 		for i, on := range m.picked {
 			if on {
-				sel.TaskIDs = append(sel.TaskIDs, m.opts.Tasks[i].Task.ID)
+				sel.TaskIDs = append(sel.TaskIDs, m.tasks()[i].Task.ID)
 			}
 		}
 	}

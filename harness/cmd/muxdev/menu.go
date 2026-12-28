@@ -15,7 +15,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/ui/devmenu"
 )
 
-func runMenu(cmd *cobra.Command, skipCommands bool) error {
+func runMenu(cmd *cobra.Command) error {
 	if !isatty.IsTerminal(os.Stdin.Fd()) || !isatty.IsTerminal(os.Stdout.Fd()) {
 		return errors.New("the menu needs a terminal; use flags instead, see: muxdev evals run --help")
 	}
@@ -31,18 +31,25 @@ func runMenu(cmd *cobra.Command, skipCommands bool) error {
 	if err != nil {
 		return err
 	}
-	sel, ok, err := devmenu.Run(cmd.Context(), devmenu.Options{
-		Providers: providers, Tasks: tasks, SkipCommands: skipCommands,
-	})
+	checks, err := eval.LoadChecks(eval.DefaultCheckGlob())
+	if err != nil {
+		return err
+	}
+	sel, ok, err := devmenu.Run(cmd.Context(), devmenu.Options{Providers: providers, Checks: checks, Tasks: tasks})
 	if err != nil || !ok {
 		return err
 	}
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "to repeat this run: %s\n", repeatCommand(sel))
+	concurrency := 1
+	if sel.Checks {
+		concurrency = checkConcurrency
+	}
 	return runEvals(cmd, evalsRunOptions{
+		small:       sel.Checks,
 		choice:      eval.ModelChoice{Provider: sel.Provider, Model: sel.Model},
 		taskIDs:     sel.TaskIDs,
 		trials:      sel.Trials,
-		concurrency: 1,
+		concurrency: concurrency,
 		budgetUSD:   sel.BudgetUSD,
 		outDir:      defaultOutDir,
 	})
@@ -70,15 +77,19 @@ func menuProviders(manifest *config.Manifest) ([]devmenu.Provider, error) {
 }
 
 func repeatCommand(sel devmenu.Selection) string {
+	command, flag := "muxdev evals run", "--task"
+	if sel.Checks {
+		command, flag = "muxdev evals check", "--check"
+	}
 	args := []string{
-		"muxdev evals run",
+		command,
 		"--provider", sel.Provider,
 		"--model", sel.Model,
 		"--trials", strconv.Itoa(sel.Trials),
 		"--budget-usd", strconv.FormatFloat(sel.BudgetUSD, 'f', -1, 64),
 	}
 	for _, id := range sel.TaskIDs {
-		args = append(args, "--task", id)
+		args = append(args, flag, id)
 	}
 	return strings.Join(args, " ")
 }

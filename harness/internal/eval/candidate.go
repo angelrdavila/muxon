@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,10 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
+
+// errProtectedChange means that the model changed a test or a test config, which
+// is a failed trial.
+var errProtectedChange = errors.New("protected candidate change")
 
 type candidateWorkspace struct {
 	baseDir       string
@@ -149,7 +154,7 @@ func syncBaseFiles(base, work map[string]evalFile, workRoot, dst string) error {
 			continue
 		}
 		if verifier.ProtectedTestPath(rel) || protectedEvalConfig(rel) {
-			return fmt.Errorf("protected candidate change %s", rel)
+			return fmt.Errorf("%w %s", errProtectedChange, rel)
 		}
 		if !ok {
 			if err := os.Remove(filepath.Join(dst, filepath.FromSlash(rel))); err != nil && !os.IsNotExist(err) {
@@ -174,7 +179,7 @@ func syncNewFiles(base, work map[string]evalFile, workRoot, dst string, includeT
 				continue
 			}
 		} else if protectedEvalConfig(rel) {
-			return fmt.Errorf("protected candidate change %s", rel)
+			return fmt.Errorf("%w %s", errProtectedChange, rel)
 		} else if !allowedEvalArtifact(rel) {
 			continue
 		}

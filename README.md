@@ -111,7 +111,7 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon serve` | Exits 3; IDE protocol is not in this build |
 | `muxon version` | Print build version |
 
-`muxdev` is a separate CLI for work on this repo, starting with evals against a chosen provider and model. `go run ./harness/cmd/muxdev` opens a menu. See [evals/README.md](evals/README.md#pick-a-provider-and-model).
+`muxdev` is a separate CLI for work on this repo, starting with evals against a chosen provider and model. `go run ./harness/cmd/muxdev` opens a menu. See [evals/README.md](evals/README.md#the-loop).
 
 The eval tasks are listed in [evals/README.md](evals/README.md#tasks).
 

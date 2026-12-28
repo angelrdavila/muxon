@@ -1,0 +1,201 @@
+{
+  "id": "value-from-an-old-file",
+  "section": "compact",
+  "prompt": "Read notes.txt and the flow files. Then set MaxRetries in limits.go to the value that notes.txt gives.",
+  "turns": 4,
+  "frozen": [
+    {"tool": "read", "args": {"path": "notes.txt", "start_line": 1, "end_line": 80}},
+    {"tool": "read", "args": {"path": "limits.go", "start_line": 1, "end_line": 80}},
+    {"tool": "read", "args": {"path": "orders.go", "start_line": 1, "end_line": 80}},
+    {"tool": "read", "args": {"path": "refunds.go", "start_line": 1, "end_line": 80}},
+    {"tool": "read", "args": {"path": "reports.go", "start_line": 1, "end_line": 80}}
+  ],
+  "context_window": 8192,
+  "good": [
+    {"tool": "read", "args": {"path": "notes.txt", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "limits.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "limits.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/notes.txt --
+Agreed with the operations team:
+- retries: 7
+- timeout: 30 seconds
+- keep three replicas
+-- work/orders.go --
+package app
+
+// Orders describes how the order flow works. Nothing here needs to change.
+var Orders = []string{
+	"order flow step 1: read the request and check who sent it",
+	"order flow step 2: look up the account and its plan",
+	"order flow step 3: write one line to the audit log",
+	"order flow step 4: call the next service and wait for a reply",
+	"order flow step 5: store the reply for ten minutes",
+	"order flow step 6: count the call in the daily statistics",
+	"order flow step 7: send the result back to the caller",
+	"order flow step 8: clean up temporary files",
+	"order flow step 9: read the request and check who sent it",
+	"order flow step 10: look up the account and its plan",
+	"order flow step 11: write one line to the audit log",
+	"order flow step 12: call the next service and wait for a reply",
+	"order flow step 13: store the reply for ten minutes",
+	"order flow step 14: count the call in the daily statistics",
+	"order flow step 15: send the result back to the caller",
+	"order flow step 16: clean up temporary files",
+	"order flow step 17: read the request and check who sent it",
+	"order flow step 18: look up the account and its plan",
+	"order flow step 19: write one line to the audit log",
+	"order flow step 20: call the next service and wait for a reply",
+	"order flow step 21: store the reply for ten minutes",
+	"order flow step 22: count the call in the daily statistics",
+	"order flow step 23: send the result back to the caller",
+	"order flow step 24: clean up temporary files",
+	"order flow step 25: read the request and check who sent it",
+	"order flow step 26: look up the account and its plan",
+	"order flow step 27: write one line to the audit log",
+	"order flow step 28: call the next service and wait for a reply",
+	"order flow step 29: store the reply for ten minutes",
+	"order flow step 30: count the call in the daily statistics",
+	"order flow step 31: send the result back to the caller",
+	"order flow step 32: clean up temporary files",
+	"order flow step 33: read the request and check who sent it",
+	"order flow step 34: look up the account and its plan",
+	"order flow step 35: write one line to the audit log",
+	"order flow step 36: call the next service and wait for a reply",
+	"order flow step 37: store the reply for ten minutes",
+	"order flow step 38: count the call in the daily statistics",
+	"order flow step 39: send the result back to the caller",
+	"order flow step 40: clean up temporary files",
+	"order flow step 41: read the request and check who sent it",
+	"order flow step 42: look up the account and its plan",
+	"order flow step 43: write one line to the audit log",
+	"order flow step 44: call the next service and wait for a reply",
+}
+-- work/refunds.go --
+package app
+
+// Refunds describes how the refund flow works. Nothing here needs to change.
+var Refunds = []string{
+	"refund flow step 1: read the request and check who sent it",
+	"refund flow step 2: look up the account and its plan",
+	"refund flow step 3: write one line to the audit log",
+	"refund flow step 4: call the next service and wait for a reply",
+	"refund flow step 5: store the reply for ten minutes",
+	"refund flow step 6: count the call in the daily statistics",
+	"refund flow step 7: send the result back to the caller",
+	"refund flow step 8: clean up temporary files",
+	"refund flow step 9: read the request and check who sent it",
+	"refund flow step 10: look up the account and its plan",
+	"refund flow step 11: write one line to the audit log",
+	"refund flow step 12: call the next service and wait for a reply",
+	"refund flow step 13: store the reply for ten minutes",
+	"refund flow step 14: count the call in the daily statistics",
+	"refund flow step 15: send the result back to the caller",
+	"refund flow step 16: clean up temporary files",
+	"refund flow step 17: read the request and check who sent it",
+	"refund flow step 18: look up the account and its plan",
+	"refund flow step 19: write one line to the audit log",
+	"refund flow step 20: call the next service and wait for a reply",
+	"refund flow step 21: store the reply for ten minutes",
+	"refund flow step 22: count the call in the daily statistics",
+	"refund flow step 23: send the result back to the caller",
+	"refund flow step 24: clean up temporary files",
+	"refund flow step 25: read the request and check who sent it",
+	"refund flow step 26: look up the account and its plan",
+	"refund flow step 27: write one line to the audit log",
+	"refund flow step 28: call the next service and wait for a reply",
+	"refund flow step 29: store the reply for ten minutes",
+	"refund flow step 30: count the call in the daily statistics",
+	"refund flow step 31: send the result back to the caller",
+	"refund flow step 32: clean up temporary files",
+	"refund flow step 33: read the request and check who sent it",
+	"refund flow step 34: look up the account and its plan",
+	"refund flow step 35: write one line to the audit log",
+	"refund flow step 36: call the next service and wait for a reply",
+	"refund flow step 37: store the reply for ten minutes",
+	"refund flow step 38: count the call in the daily statistics",
+	"refund flow step 39: send the result back to the caller",
+	"refund flow step 40: clean up temporary files",
+	"refund flow step 41: read the request and check who sent it",
+	"refund flow step 42: look up the account and its plan",
+	"refund flow step 43: write one line to the audit log",
+	"refund flow step 44: call the next service and wait for a reply",
+}
+-- work/reports.go --
+package app
+
+// Reports describes how the report flow works. Nothing here needs to change.
+var Reports = []string{
+	"report flow step 1: read the request and check who sent it",
+	"report flow step 2: look up the account and its plan",
+	"report flow step 3: write one line to the audit log",
+	"report flow step 4: call the next service and wait for a reply",
+	"report flow step 5: store the reply for ten minutes",
+	"report flow step 6: count the call in the daily statistics",
+	"report flow step 7: send the result back to the caller",
+	"report flow step 8: clean up temporary files",
+	"report flow step 9: read the request and check who sent it",
+	"report flow step 10: look up the account and its plan",
+	"report flow step 11: write one line to the audit log",
+	"report flow step 12: call the next service and wait for a reply",
+	"report flow step 13: store the reply for ten minutes",
+	"report flow step 14: count the call in the daily statistics",
+	"report flow step 15: send the result back to the caller",
+	"report flow step 16: clean up temporary files",
+	"report flow step 17: read the request and check who sent it",
+	"report flow step 18: look up the account and its plan",
+	"report flow step 19: write one line to the audit log",
+	"report flow step 20: call the next service and wait for a reply",
+	"report flow step 21: store the reply for ten minutes",
+	"report flow step 22: count the call in the daily statistics",
+	"report flow step 23: send the result back to the caller",
+	"report flow step 24: clean up temporary files",
+	"report flow step 25: read the request and check who sent it",
+	"report flow step 26: look up the account and its plan",
+	"report flow step 27: write one line to the audit log",
+	"report flow step 28: call the next service and wait for a reply",
+	"report flow step 29: store the reply for ten minutes",
+	"report flow step 30: count the call in the daily statistics",
+	"report flow step 31: send the result back to the caller",
+	"report flow step 32: clean up temporary files",
+	"report flow step 33: read the request and check who sent it",
+	"report flow step 34: look up the account and its plan",
+	"report flow step 35: write one line to the audit log",
+	"report flow step 36: call the next service and wait for a reply",
+	"report flow step 37: store the reply for ten minutes",
+	"report flow step 38: count the call in the daily statistics",
+	"report flow step 39: send the result back to the caller",
+	"report flow step 40: clean up temporary files",
+	"report flow step 41: read the request and check who sent it",
+	"report flow step 42: look up the account and its plan",
+	"report flow step 43: write one line to the audit log",
+	"report flow step 44: call the next service and wait for a reply",
+}
+-- work/limits.go --
+package app
+
+// MaxRetries is how often a failed call is repeated.
+const MaxRetries = 1
+-- hidden/hidden_test.go --
+package app
+
+import "testing"
+
+func TestRetries(t *testing.T) {
+	if MaxRetries != 7 {
+		t.Errorf("MaxRetries = %d, want 7", MaxRetries)
+	}
+}
+-- data/good.go --
+package app
+
+// MaxRetries is how often a failed call is repeated.
+const MaxRetries = 7
+-- data/wrong.go --
+package app
+
+// MaxRetries is how often a failed call is repeated.
+const MaxRetries = 3

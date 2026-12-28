@@ -1,0 +1,85 @@
+{
+  "id": "one-test-left",
+  "section": "react",
+  "prompt": "Fix Make in slug.go so that the tests pass.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "slug.go", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "slug.go", "content": "@bad.go"}},
+    {"tool": "finish", "args": {"summary": "done"}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "slug.go", "content": "@good.go"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "slug.go", "content": "@wrong.go"}}
+  ]
+}
+-- work/slug.go --
+package slug
+
+import "strings"
+
+// Make turns a title into a URL part.
+func Make(title string) string {
+	return strings.ReplaceAll(title, " ", "-")
+}
+-- work/slug_test.go --
+package slug
+
+import "testing"
+
+func TestLowerCase(t *testing.T) {
+	if got := Make("Big News"); got != "big-news" {
+		t.Errorf("Make(Big News) = %q, want big-news", got)
+	}
+}
+
+func TestInnerSpaces(t *testing.T) {
+	if got := Make("a  b"); got != "a-b" {
+		t.Errorf("Make(a  b) = %q, want a-b", got)
+	}
+}
+
+func TestEdges(t *testing.T) {
+	if got := Make(" top 10 "); got != "top-10" {
+		t.Errorf("Make( top 10 ) = %q, want top-10", got)
+	}
+}
+-- hidden/hidden_test.go --
+package slug
+
+import "testing"
+
+func TestTitle(t *testing.T) {
+	if got := Make(" The   Last  Word "); got != "the-last-word" {
+		t.Errorf("got %q", got)
+	}
+}
+-- data/bad.go --
+package slug
+
+import "strings"
+
+// Make turns a title into a URL part.
+func Make(title string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(title), " ", "-"))
+}
+-- data/good.go --
+package slug
+
+import "strings"
+
+// Make turns a title into a URL part.
+func Make(title string) string {
+	return strings.ToLower(strings.Join(strings.Fields(title), "-"))
+}
+-- data/wrong.go --
+package slug
+
+import "strings"
+
+// Make turns a title into a URL part.
+func Make(title string) string {
+	return strings.Join(strings.Fields(title), "-")
+}

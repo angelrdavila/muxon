@@ -41,14 +41,17 @@ type Outcome struct {
 
 // Config drives a director run.
 type Config struct {
-	Goal                string
-	Workspace           string
-	Trusted             bool
-	MuxonVersion        string
-	Provider            provider.Provider
-	Manifest            *config.Manifest
-	MaxRounds           int
-	TracePath           string
+	Goal         string
+	Workspace    string
+	Trusted      bool
+	MuxonVersion string
+	Provider     provider.Provider
+	Manifest     *config.Manifest
+	MaxRounds    int
+	TracePath    string
+	// DatabasePath keeps this session's history in its own file instead of the
+	// machine's database.
+	DatabasePath        string
 	SessionID           string
 	Caps                SessionCaps
 	VerifyCmd           string
@@ -171,7 +174,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	defer tw.Close()
 
-	database, err := db.Open()
+	database, err := openHistory(cfg.DatabasePath)
 	if err != nil {
 		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
 	}
@@ -381,6 +384,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		next := contextengine.CompactHistory(msgs, budget, window, estimator)
 		if historyChanged(msgs, next) {
+			_ = tw.Append(observability.CompactEvent(estimator.EstimateMessages(msgs), estimator.EstimateMessages(next)))
 			payload, err := json.Marshal(map[string]int{
 				"tokens_before": estimator.EstimateMessages(msgs),
 				"tokens_after":  estimator.EstimateMessages(next),
@@ -626,7 +630,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 					TurnID:    lastTurnID,
 					Name:      call.Name,
 					Phase:     phase,
-					Arguments: call.Arguments,
+					Arguments: storableArgs(call.Arguments),
 					Result:    res.Text,
 					OK:        res.OK,
 					Error:     errText,
@@ -739,7 +743,11 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			if err != nil {
 				return finish(Outcome{State: StateFailed, Reason: "verify_error", ExitCode: 1}, err.Error()), err
 			}
-			emit(observability.VerifyRunEvent(vres.Command, vres.ExitCode, vres.Passed, vres.DurationMS))
+			verifyEvent := observability.VerifyRunEvent(vres.Command, vres.ExitCode, vres.Passed, vres.DurationMS)
+			if cfg.TraceToolDetails {
+				verifyEvent.Output = traceText(vres.Excerpt)
+			}
+			emit(verifyEvent)
 			records.send(ctx, tested, started, vres)
 			if vres.Passed {
 				session.PendingVerify = false
@@ -779,6 +787,13 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		return finish(Outcome{State: StateFailed, Reason: "tool_rounds_exhausted", ExitCode: 1}, fmt.Sprintf("rounds %d max %d", session.ToolRounds, caps.MaxToolRounds)), nil
 	}
 	return pauseForRoundLimit()
+}
+
+func openHistory(path string) (*db.DB, error) {
+	if path == "" {
+		return db.Open()
+	}
+	return db.OpenAt(path)
 }
 
 const toolRoundLimitSummary = "Tool round limit reached. Briefly summarize what you changed, what is left, and the next step."

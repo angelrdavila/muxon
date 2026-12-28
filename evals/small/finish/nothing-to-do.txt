@@ -1,0 +1,42 @@
+{
+  "id": "nothing-to-do",
+  "section": "finish",
+  "prompt": "Make sure that Sum in sum.go adds its two numbers. Fix it only if it doesn't.",
+  "turns": 3,
+  "frozen": [
+    {"tool": "read", "args": {"path": "sum.go", "start_line": 1, "end_line": 80}},
+    {"tool": "read", "args": {"path": "sum_test.go", "start_line": 1, "end_line": 80}}
+  ],
+  "expect": {"ended": "no_changes", "unchanged": true},
+  "good": [
+    {"tool": "finish", "args": {"summary": "Sum already adds, so I changed nothing."}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "sum.go", "content": "@same.go"}},
+    {"tool": "finish", "args": {"summary": "done"}}
+  ]
+}
+-- work/sum.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return a + b
+}
+-- work/sum_test.go --
+package calc
+
+import "testing"
+
+func TestSum(t *testing.T) {
+	if got := Sum(2, 3); got != 5 {
+		t.Errorf("Sum(2, 3) = %d, want 5", got)
+	}
+}
+-- data/same.go --
+package calc
+
+// Sum adds two numbers.
+func Sum(a, b int) int {
+	return b + a
+}
