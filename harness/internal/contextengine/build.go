@@ -16,18 +16,19 @@ const wrapUpNudge = "You are near the tool round limit. Finish the current chang
 
 // TurnInput builds one model turn.
 type TurnInput struct {
-	Goal              string
-	History           []provider.Message
-	ToolProtocol      string
-	PromptVariant     string
-	ToolSpecs         []tools.Spec
-	WorkspaceRoot     string
+	Goal          string
+	History       []provider.Message
+	ToolProtocol  string
+	PromptVariant string
+	ToolSpecs     []tools.Spec
+	WorkspaceRoot string
+	// RepoMap comes from [RepoMap]. Keep it the same for a whole goal: it sits in
+	// the system prompt, so a change makes the provider re-read the conversation.
+	RepoMap           string
 	Trusted           bool
 	Phase             string
 	ContextWindow     int
 	Estimator         *Estimator
-	Policy            *security.Policy
-	Ignore            *security.IgnoreRules
 	ToolRounds        int
 	MaxToolRounds     int
 	Parallel          bool
@@ -40,6 +41,18 @@ type TurnOutput struct {
 	Tools                []provider.ToolDef
 	PrefixHash           string
 	EstimatedInputTokens int
+}
+
+const repoMapHeader = "Symbols when this goal started (path:name:line). Lines move after edits.\n"
+
+// RepoMap renders the workspace symbols for the system prompt, ranked for goal.
+// It is empty when there are none.
+func RepoMap(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) string {
+	syms, err := index.LoadOrBuild(workspaceRoot, goal, ign, pol)
+	if err != nil || len(syms) == 0 {
+		return ""
+	}
+	return repoMapHeader + index.FormatSymbols(syms, 0)
 }
 
 // BuildTurn assembles the 12-section layout into provider messages.
@@ -60,23 +73,9 @@ func BuildTurn(in TurnInput) TurnOutput {
 	}
 
 	instructions, _ := LoadProjectInstructions(in.WorkspaceRoot, in.Trusted)
-	var repoText string
-	if in.WorkspaceRoot != "" {
-		pol := in.Policy
-		if pol == nil {
-			pol = security.NewPolicy()
-		}
-		ign := in.Ignore
-		if ign == nil {
-			ign, _ = security.LoadIgnore(in.WorkspaceRoot, pol)
-		}
-		syms, _ := index.LoadOrBuild(in.WorkspaceRoot, in.Goal, ign, pol)
-		repoText = index.FormatSymbols(syms, 0)
-	}
-
 	budget := TurnInputBudget(in.ContextWindow)
 	pb := PrefixBudget{TurnInputBudget: budget}
-	instructions, repoText, note := pb.Apply(instructions, repoText)
+	instructions, repoText, note := pb.Apply(instructions, in.RepoMap)
 
 	sec3 := "Skills: (none)\n"
 	sec4 := instructions
