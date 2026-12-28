@@ -130,6 +130,20 @@ func addModel(m *config.Manifest, providerID string, c ModelChoice) (*config.Mod
 	return &m.Models[len(m.Models)-1], nil
 }
 
+// ProviderChoice returns the ModelChoice.Provider name for a model of m.
+func ProviderChoice(m *config.Manifest, modelID string) (string, error) {
+	model, err := m.ResolveModel(modelID)
+	if err != nil {
+		return "", err
+	}
+	for name, id := range providerNames {
+		if id == model.Provider {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("model %q uses provider %s, which evals can't choose", modelID, model.Provider)
+}
+
 // DefaultTaskGlob finds the task basket from the repository root or harness/.
 func DefaultTaskGlob() string {
 	candidates := []string{

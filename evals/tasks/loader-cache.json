@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["go", "concurrency", "feature"],
+  "areas": ["planning", "verify"],
   "repository": "synthetic/profiles",
   "cluster": "profiles",
   "stratum": "concurrency",

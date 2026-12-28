@@ -129,6 +129,11 @@ var evalBasketCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		areas, _ := cmd.Flags().GetStringSlice("area")
+		tasks, err = eval.FilterAreas(tasks, areas)
+		if err != nil {
+			return err
+		}
 		matrixPath, _ := cmd.Flags().GetString("matrix")
 		var models []eval.ModelSpec
 		var blockID, analysisRole string
@@ -188,6 +193,13 @@ var evalBasketCmd = &cobra.Command{
 		}
 		fmt.Printf("run %s rows %d\n", header.RunID, len(rows))
 		fmt.Print(eval.FormatGroupedReport(rows))
+		report, err := eval.SaveFailureReport(eval.RunRecord{
+			Dir: filepath.Join(outDir, "runs", header.RunID), Header: header, Rows: rows,
+		})
+		fmt.Print(report)
+		if err != nil {
+			return err
+		}
 		return nil
 	},
 }
@@ -324,6 +336,7 @@ func init() {
 
 	evalBasketCmd.Flags().String("matrix", "", "Matrix YAML of model ids and capability overrides")
 	evalBasketCmd.Flags().String("tasks", "", "Glob of task JSON files")
+	evalBasketCmd.Flags().StringSlice("area", nil, "Run only tasks that test this area of muxon: "+eval.AreaNames()+"; repeat for more")
 	evalBasketCmd.Flags().Int("trials", 3, "Trials per task")
 	evalBasketCmd.Flags().Int("concurrency", 1, "Trials to run at once")
 	evalBasketCmd.Flags().Float64("budget-usd", 0, "Stop scheduling once spent cost reaches this many dollars")

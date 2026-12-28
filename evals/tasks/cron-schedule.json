@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["go", "feature", "spec", "time"],
+  "areas": ["planning", "verify"],
   "repository": "synthetic/scheduler",
   "cluster": "scheduler",
   "stratum": "spec-implementation",
