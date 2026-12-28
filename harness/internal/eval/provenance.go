@@ -35,8 +35,10 @@ func hashContent(data []byte) string {
 }
 
 // TaskContentHash hashes the effective task descriptor so a changed task
-// invalidates comparison with older evidence.
+// invalidates comparison with older evidence. Areas only select tasks, so
+// tagging one doesn't change its hash.
 func TaskContentHash(task Task) string {
+	task.Areas = nil
 	data, err := json.Marshal(task)
 	if err != nil {
 		return ""

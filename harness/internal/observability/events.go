@@ -26,6 +26,14 @@ type Event struct {
 	OK            bool   `json:"ok,omitempty"`
 	Salvaged      bool   `json:"salvaged,omitempty"`
 	ApplyStrategy string `json:"apply_strategy,omitempty"`
+	Round         int    `json:"round,omitempty"`
+
+	// Arguments, Output and Detail hold workspace content. They are set only
+	// when the session asked for tool details, and are redacted and clipped.
+	Arguments string `json:"arguments,omitempty"`
+	Output    string `json:"output,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+	State     string `json:"state,omitempty"`
 
 	Command    []string `json:"command,omitempty"`
 	ExitCode   int      `json:"exit_code,omitempty"`
@@ -234,20 +242,18 @@ func StateTransitionEvent(from, to, reason string) Event {
 	}
 }
 
-func ToolCallEvent(name string) Event {
-	return Event{Type: "tool.call", Name: name}
-}
-
-func ToolCallSalvagedEvent(name string) Event {
-	return Event{Type: "tool.call", Name: name, Salvaged: true}
+// ToolCallEvent records a tool call the model made in the given round.
+func ToolCallEvent(name string, round int) Event {
+	return Event{Type: "tool.call", Name: name, Round: round}
 }
 
 func TruncatedByServerEvent() Event {
 	return Event{Type: "truncated_by_server"}
 }
 
-func ToolResultEvent(ok bool, applyStrategy string) Event {
-	return Event{Type: "tool.result", OK: ok, ApplyStrategy: applyStrategy}
+// ToolResultEvent records how the tool call that was issued last ended.
+func ToolResultEvent(name string, round int, ok bool, applyStrategy string, durationMS int64) Event {
+	return Event{Type: "tool.result", Name: name, Round: round, OK: ok, ApplyStrategy: applyStrategy, DurationMS: durationMS}
 }
 
 func VerifyRunEvent(cmd []string, exitCode int, passed bool, durationMS int64) Event {

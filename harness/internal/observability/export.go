@@ -1,7 +1,6 @@
 package observability
 
 import (
-	"bufio"
 	"os"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
@@ -19,7 +18,7 @@ func ExportRedacted(src, dest string) error {
 		return err
 	}
 	defer out.Close()
-	sc := bufio.NewScanner(in)
+	sc := newTraceScanner(in)
 	for sc.Scan() {
 		line := security.RedactSecrets(sc.Text())
 		if _, err := out.WriteString(line + "\n"); err != nil {

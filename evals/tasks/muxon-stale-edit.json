@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["go", "bug", "muxon"],
+  "areas": ["edit"],
   "repository": "muxon",
   "cluster": "workspace",
   "stratum": "bug-fix",

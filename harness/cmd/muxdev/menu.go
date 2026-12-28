@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -45,7 +44,7 @@ func runMenu(cmd *cobra.Command, skipCommands bool) error {
 		trials:      sel.Trials,
 		concurrency: 1,
 		budgetUSD:   sel.BudgetUSD,
-		outDir:      filepath.Join(".muxon", "eval"),
+		outDir:      defaultOutDir,
 	})
 }
 

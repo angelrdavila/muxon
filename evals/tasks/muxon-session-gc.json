@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["go", "bug", "git", "muxon"],
+  "areas": ["verify"],
   "repository": "muxon",
   "cluster": "session",
   "stratum": "bug-fix",

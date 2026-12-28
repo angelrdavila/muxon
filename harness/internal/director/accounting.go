@@ -24,6 +24,9 @@ func (a *callAccounting) record(record provider.CallRecord) error {
 	a.budget.Charge(record.Usage.InputTokens, record.Usage.OutputTokens)
 	a.budget.ChargeCost(enforcementCost)
 	event := observability.CallRecordEvent(record)
+	if enforcementKnown {
+		event.CostUSD = enforcementCost
+	}
 	if err := a.write(event); err != nil {
 		return err
 	}

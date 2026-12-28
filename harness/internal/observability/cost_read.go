@@ -3,10 +3,40 @@ package observability
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 )
+
+// maxTraceLine bounds one JSONL trace record.
+const maxTraceLine = 16 * 1024 * 1024
+
+func newTraceScanner(r io.Reader) *bufio.Scanner {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), maxTraceLine)
+	return sc
+}
+
+// ReadTrace returns every event of a trace file. Lines that aren't events are
+// skipped.
+func ReadTrace(path string) ([]Event, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: path is an operator-chosen trace
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	var events []Event
+	sc := newTraceScanner(f)
+	for sc.Scan() {
+		var ev Event
+		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
+			continue
+		}
+		events = append(events, ev)
+	}
+	return events, sc.Err()
+}
 
 // SessionCostSummary is parsed from trace session.end.
 type SessionCostSummary struct {
@@ -63,7 +93,7 @@ func ReadSessionCost(tracePath string) (SessionCostSummary, string, error) {
 	defer f.Close()
 	var sum SessionCostSummary
 	var salvaged, patches, wellFormed int
-	sc := bufio.NewScanner(f)
+	sc := newTraceScanner(f)
 	for sc.Scan() {
 		var ev Event
 		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
