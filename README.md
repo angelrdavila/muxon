@@ -203,4 +203,4 @@ GitHub Actions runs test, vet, lint, and build on **linux** and **macOS** for ch
 
 ## License
 
-License file not added yet; treat as private development until you declare one.
+Copyright 2026 Angel Davila. Licensed under the [Apache License 2.0](LICENSE).
