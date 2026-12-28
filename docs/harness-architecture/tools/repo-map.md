@@ -8,7 +8,7 @@ Return a map of symbols in the repo: file, name, and line. It is built from the 
 | **Limit** | Fits in the context budget. Ranked by relevance to the task, not alphabetical dump. |
 | **Permission** | read-only |
 
-The map skips ignored, bulk, and secret paths. It is rebuilt when git HEAD or the dirty set changes. It sits in the slow-changing part of the prompt so it can stay in the cache prefix.
+The map skips ignored, bulk, and secret paths, and muxon's own `.muxon/` folder. The tool rebuilds it when a source file changes. The prompt also carries a copy, fixed when the goal starts, so that edits don't clear the provider's prompt cache.
 
 ## Comparison
 

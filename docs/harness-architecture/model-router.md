@@ -2,7 +2,7 @@
 
 The model router selects **which model role** and **which SKU** runs each inference call. It implements the product thesis: **cheap by default, expensive only with evidence**.
 
-It also adapts the loop to **what the bound model can do**. muxon runs anything from an 8B open model to a frontier model, so the tool protocol, edit format, context budget, and batching are read from the model's **capability profile** instead of being hard-coded for one class of model. OpenCode is the counter-example: its loop assumes frontier-grade tool calling and a large window, and degrades badly on small models.
+It also adapts the loop to **what the bound model can do**. muxon runs anything from a 9B open model to a frontier model, so the tool protocol, edit format, context budget, and batching are read from the model's **capability profile** instead of being hard-coded for one class of model. OpenCode is the counter-example: its loop assumes frontier-grade tool calling and a large window, and degrades badly on small models.
 
 ## Roles
 
@@ -142,14 +142,14 @@ cost_usd = ( uncached_in        * rate_in
 ```
 
 - `reasoning_tokens` (from `completion_tokens_details`) is recorded separately for display but already sits inside `output_tokens`; it is not added twice. A model with `reasoning_per_m` set prices that slice at its own rate instead.
-- When the provider returns its own cost (OpenRouter `usage.cost`, a LiteLLM-style gateway, or our API), observability records both and the provider figure wins for display.
+- When the provider returns its own cost (OpenRouter `usage.cost`, a LiteLLM-style gateway, or muxon-server), observability records both and the provider figure wins for display.
 - Missing rates show `$—`; token counts are still recorded.
 
 Display **cumulative session cost** in CLI status line.
 
 ## Out of scope
 
-- ML-based tier routing (OpenSquilla-style). Evidence triggers are enough and are explainable.
+- ML-based tier routing (OpenSquilla-style) in the open-source harness. Evidence triggers are enough and are explainable.
 - Multi-model debate (h5i).
 
 ## Related

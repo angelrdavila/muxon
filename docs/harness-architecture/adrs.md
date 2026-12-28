@@ -9,7 +9,7 @@ Each decision records what we chose, why, and what it costs. Resolve open ADRs b
 | **ADR-003** | Compaction strategy? | Elision + truncate only · + cheap summarizer · Cliff-style drop-only | **Open** (lean elision + truncate + optional summarize) |
 | **ADR-004** | Edit format? | Unified diff only · SEARCH/REPLACE only · **Per-model format + apply ladder** | **Decided** |
 | **ADR-005** | Default verify command? | **Auto-detect with override** · Require `muxon.toml` | **Decided** — auto-detect; strict mode with nothing detected is a setup error, not a weak pass |
-| **ADR-006** | Our API vs BYOK? | **BYOK always; our API optional** | **Decided** — BYOK is the required path; our API is never the only option |
+| **ADR-006** | muxon-server vs BYOK? | **BYOK always; muxon-server optional** | **Decided** — BYOK is the required path; [muxon-server](../api/README.md), which a company installs in its own network, is never the only option |
 | **ADR-007** | Who runs verification? | Model via `shell` · **Harness subprocess** | **Decided** — harness subprocess, trust-gated |
 | **ADR-008** | Tool calling protocol? | One protocol for all models · **Per-model capability profile** | **Decided** — `native` / `two_step` / `fenced` from the manifest |
 | **ADR-009** | Repo-supplied config and hooks? | Always honor · **Workspace trust gate** | **Decided** — untrusted repos can only tighten policy |
@@ -57,7 +57,7 @@ Each decision records what we chose, why, and what it costs. Resolve open ADRs b
 
 ### ADR-008 — Capability-driven tool protocol
 
-- **Context:** The harness must run frontier models and 8B open models alike. A frontier-style loop (all schemas in every prompt, parallel native calls — OpenCode) breaks small models; a small-model loop (one tool per two calls) wastes latency on frontier models. Varying `tools[]` per state also broke prompt caching.
+- **Context:** The harness must run frontier models and 9B open models alike. A frontier-style loop (all schemas in every prompt, parallel native calls — OpenCode) breaks small models; a small-model loop (one tool per two calls) wastes latency on frontier models. Varying `tools[]` per state also broke prompt caching.
 - **Decision:** Each model's capability profile sets `tool_protocol` (`native`, `two_step`, `fenced`), `parallel_tool_calls`, `edit_format`, context window, tokenizer, and cache mode. Unknown models get conservative defaults; `muxon models probe` calibrates. `tools[]` is either the full tier set, constant for the session, or omitted; phase restriction lives in the prompt tail and the runtime.
 - **Consequences:** Manifest schema grows ([providers.md](./providers.md#capability-fields)). One loop serves every model class. Observability tracks parse failures and calls per tool per model so profiles can be tuned.
 - **Date:** 2026-10-13

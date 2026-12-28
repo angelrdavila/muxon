@@ -4,11 +4,11 @@
 
 ## Purpose
 
-muxon is a **frugal, model-agnostic coding agent**: one CLI-first loop that drives **any model from any surface** (frontier APIs, aggregators, local runtimes) from a single place. The loop is **optimized for the weakest supported model**: **tight context**, **tool-native repo access**, and **verification gates** that hold up on a small open model hold up on every model, so stronger models need no separate path. Small open models are the cheap default, not the only target.
+muxon is a **frugal, model-agnostic coding agent**: one CLI-first loop that drives **any model from any surface** (frontier APIs, aggregators, a company's own server, local runtimes) from a single place. The loop is **optimized for the weakest supported model**: **tight context**, **tool-native repo access**, and **verification gates** that hold up on a small open model hold up on every model, so stronger models need no separate path. Small open models are the cheap default, not the only target.
 
-The same loop runs **any** model, from an 8B open model to a frontier model. What changes per model is read from its **capability profile** (tool-calling protocol, edit format, context window, tokenizer, caching), not hard-coded for one class. OpenCode is the reference for what we avoid: a loop tuned for frontier tool calling that degrades on small models. The design takes the pieces that work from Aider (edit formats, repo map, test-in-repair-loop), Ante (profiles, local models, catalog), SWE-agent and zeroshot (verifier-gated loops), and the harness-ablation research, and combines them.
+The same loop runs **any** model, from a 9B open model to a frontier model. What changes per model is read from its **capability profile** (tool-calling protocol, edit format, context window, tokenizer, caching), not hard-coded for one class. OpenCode is the reference for what we avoid: a loop tuned for frontier tool calling that degrades on small models. The design takes the pieces that work from Aider (edit formats, repo map, test-in-repair-loop), Ante (profiles, local models, catalog), SWE-agent and zeroshot (verifier-gated loops), and the harness-ablation research, and combines them.
 
-Inference uses **OpenAI-compatible** APIs. We ship a **recommended default** manifest (e.g. [DeepInfra](../research/01-deepinfra.md) SKUs for frugal OSS)—but users always **bring their own keys (BYOK)** and can point at any supported provider. The harness is not tied to our billing or a single vendor; [our API](../api/README.md) is one provider among many, not a requirement. Anthropic and OpenAI get native adapters so frontier escalation keeps caching and reasoning intact.
+Inference uses **OpenAI-compatible** APIs. We ship a **recommended default** manifest (e.g. [DeepInfra](../research/01-deepinfra.md) SKUs for frugal OSS)—but users always **bring their own keys (BYOK)** and can point at any supported provider. The harness is free, open source, and not tied to a single vendor; [muxon-server](../api/README.md), which a company runs in its own network, is one provider among many, not a requirement. Anthropic and OpenAI get native adapters so frontier escalation keeps caching and reasoning intact.
 
 The harness owns **tokens, routing, and trust**; providers own **inference**.
 
@@ -23,13 +23,13 @@ The harness owns **tokens, routing, and trust**; providers own **inference**.
 | **Token budget** | Per-session and per-task caps; compaction before “just use a bigger window.” |
 | **Verify before done** | No terminal success on a changed workspace without a harness-run evidence step (tests, lint, or manual approval). Exhausted budgets and caps end as `failed`, never `done`. |
 | **Trust before execution** | Repo-supplied hooks, verify commands, skills, and config are honored only in a trusted workspace. |
-| **ZDR by default** | Prompts/completions stay on the client; remote proxy logs metadata only. |
+| **ZDR by default** | muxon stores prompts and completions only on the user's machine. muxon-server runs in the company's network and stores no prompts or completions. The provider that runs the model has its own terms. |
 | **Escalate on evidence** | Cheap worker model first; larger model only when triggers fire. |
 | **Cost visible** | Every turn reports input/output tokens and estimated $. |
 
 ## Small-model strategy: two pillars
 
-Most failures on 8B–32B workers are not “the model can’t code” — they are **(1) too much or wrong context** and **(2) invalid or wrong tool calls**. Frontier harnesses (e.g. OpenCode) often assume both are easy: wide tool schemas in every prompt, LSP dumps, and several native calls per turn. muxon inverts that: **the harness gathers and shapes context; the model requests more with tools.**
+Most failures on 9B–32B workers are not “the model can’t code” — they are **(1) too much or wrong context** and **(2) invalid or wrong tool calls**. Frontier harnesses (e.g. OpenCode) often assume both are easy: wide tool schemas in every prompt, LSP dumps, and several native calls per turn. muxon inverts that: **the harness gathers and shapes context; the model requests more with tools.**
 
 | Pillar | OpenCode-style failure | muxon response | Spec |
 |--------|------------------------|---------------|------|
@@ -100,7 +100,7 @@ flowchart TB
 | Verifier | [verifier.md](./verifier.md) | Test/lint hooks, `finish` gate, failure → router |
 | Providers | [providers.md](./providers.md) | BYOK, adapters, streaming, tiers, failover |
 | Observability | [observability.md](./observability.md) | Traces, cost accounting, eval basket |
-| Security & policy | [security-and-policy.md](./security-and-policy.md) | ZDR, permissions, audit (team tier) |
+| Security & policy | [security-and-policy.md](./security-and-policy.md) | ZDR, permissions, audit |
 | **Tech stack** | [tech-stack.md](./tech-stack.md) | **Go**, repo layout, libraries, build/release |
 | OSS comparison | [oss-comparison.md](./oss-comparison.md) | OpenCode, Aider, Ante, Pi, Goose vs each component |
 | ADRs | [adrs.md](./adrs.md) | Decisions and open questions |
@@ -169,7 +169,7 @@ Everything the harness needs to make a small model do real work, grouped by the 
 | BYOK and a user catalog | Ante `catalog.json` | [providers.md](./providers.md#bring-your-own-keys-byok) |
 | Native adapters: OpenAI-compatible, Anthropic Messages, OpenAI Responses | Pi unified provider API, OpenCode provider breadth | [providers.md](./providers.md#adapters) |
 | Local-server handling (`num_ctx`, tool parsers, concurrency) | Ante llama.cpp, Nanocoder Ollama | [providers.md](./providers.md#local-and-self-hosted-servers) |
-| Capabilities published by gateways and our API | LiteLLM model info | [providers.md](./providers.md#capability-fields) |
+| Capabilities published by gateways and muxon-server | LiteLLM model info | [providers.md](./providers.md#capability-fields) |
 | Normalized usage and cost, including cache writes and reasoning | Ante pricing table | [model-router.md](./model-router.md#cost-accounting) |
 
 ### Running safely and proving it works

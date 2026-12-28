@@ -43,9 +43,10 @@ type Request struct {
 // CallID and CallRecord.Attempt together identify one HTTP attempt.
 type CallIdentity struct {
 	RequestID string
-	CellID    string
-	Role      string
-	CallID    string
+	// CellID names the eval cell. It is empty outside evals.
+	CellID string
+	Role   string
+	CallID string
 }
 
 // CallOutcome is the terminal result of one HTTP attempt.
