@@ -74,7 +74,18 @@ func RunTrial(ctx context.Context, task Task, opt TrialOptions) (res TrialResult
 	if opt.ArtifactDir == "" && opt.ResultsPath != "" {
 		opt.ArtifactDir = filepath.Join(filepath.Dir(opt.ResultsPath), "artifacts", evalArtifactName(opt.CellID+"/"+task.ID))
 	}
-	res.Row = ResultRow{
+	res.Row = newTrialRow(task, opt)
+	defer func() {
+		if err := finishTrial(&res, opt, start); err != nil {
+			retErr = errors.Join(retErr, err)
+		}
+	}()
+	retErr = executeTrial(ctx, task, &opt, &res)
+	return res, retErr
+}
+
+func newTrialRow(task Task, opt TrialOptions) ResultRow {
+	return ResultRow{
 		SchemaVersion: ResultSchemaVersion,
 		RunID:         opt.RunID,
 		BlockID:       opt.BlockID,
@@ -95,201 +106,230 @@ func RunTrial(ctx context.Context, task Task, opt TrialOptions) (res TrialResult
 		UsageComplete: true,
 		CostComplete:  true,
 	}
-	defer func() {
-		if res.Row.Outcome == "" {
-			res.Row.ApplyOutcome(OutcomeRuntimeError, false)
-		}
-		res.Row.WallS = time.Since(start).Seconds()
-		res.Row.RecordedAt = time.Now().UTC()
-		if !opt.KeepWorkspace && opt.Workspace == "" {
-			res.Workspace = ""
-		}
-		if opt.ResultsPath != "" {
-			if err := AppendResult(opt.ResultsPath, res.Row); err != nil {
-				retErr = errors.Join(retErr, fmt.Errorf("write eval result: %w", err))
-			}
-		}
-		if opt.ArtifactDir != "" {
-			if err := writeEvalJSON(opt.ArtifactDir, "cell.json", res.Row); err != nil {
-				retErr = errors.Join(retErr, fmt.Errorf("write cell artifact: %w", err))
-			}
-		}
-	}()
+}
 
-	manifest, err := trialManifest(&opt)
-	if err != nil {
-		res.Row.Reason = err.Error()
+// finishTrial stamps the row and persists it, so every attempted cell leaves
+// exactly one terminal result.
+func finishTrial(res *TrialResult, opt TrialOptions, start time.Time) error {
+	if res.Row.Outcome == "" {
 		res.Row.ApplyOutcome(OutcomeRuntimeError, false)
-		return res, err
+	}
+	res.Row.WallS = time.Since(start).Seconds()
+	res.Row.RecordedAt = time.Now().UTC()
+	if !opt.KeepWorkspace && opt.Workspace == "" {
+		res.Workspace = ""
+	}
+	var errs error
+	if opt.ResultsPath != "" {
+		if err := AppendResult(opt.ResultsPath, res.Row); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("write eval result: %w", err))
+		}
+	}
+	if opt.ArtifactDir != "" {
+		if err := writeEvalJSON(opt.ArtifactDir, "cell.json", res.Row); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("write cell artifact: %w", err))
+		}
+	}
+	return errs
+}
+
+func (r *TrialResult) failSetup(err error) error {
+	r.Row.Reason = err.Error()
+	r.Row.ApplyOutcome(OutcomeRuntimeError, false)
+	return err
+}
+
+func executeTrial(ctx context.Context, task Task, opt *TrialOptions, res *TrialResult) error {
+	manifest, err := trialManifest(opt)
+	if err != nil {
+		return res.failSetup(err)
 	}
 	res.Row.ModelID = modelID(manifest, opt.ModelID)
 	res.Row.Provider = opt.ProviderName
 	res.Row.ManifestHash = opt.ManifestHash
 
-	ownWorkspace := opt.Workspace == ""
 	work := opt.Workspace
-	if ownWorkspace {
-		work, err = prepareWorkspace(task, opt)
+	if work == "" {
+		work, err = prepareWorkspace(task, *opt)
 		if err != nil {
-			res.Row.Reason = err.Error()
-			res.Row.ApplyOutcome(OutcomeRuntimeError, false)
-			return res, err
+			return res.failSetup(err)
 		}
 		if !opt.KeepWorkspace {
-			defer os.RemoveAll(work)
+			defer func() { _ = os.RemoveAll(work) }()
 		}
 	}
 	res.Workspace = work
 	candidate, err := prepareCandidateWorkspace(work)
 	if err != nil {
-		res.Row.Reason = err.Error()
-		res.Row.ApplyOutcome(OutcomeRuntimeError, false)
-		return res, err
+		return res.failSetup(err)
 	}
 	defer candidate.Close()
-	if opt.ArtifactDir != "" {
-		if err := os.MkdirAll(opt.ArtifactDir, 0o700); err != nil {
-			res.Row.Reason = err.Error()
-			res.Row.ApplyOutcome(OutcomeRuntimeError, false)
-			return res, err
-		}
-		if err := writeEvalArtifactAlways(opt.ArtifactDir, "trace.jsonl", ""); err != nil {
-			res.Row.Reason = err.Error()
-			res.Row.ApplyOutcome(OutcomeRuntimeError, false)
-			return res, err
-		}
+	if err := initTrialArtifacts(opt.ArtifactDir); err != nil {
+		return res.failSetup(err)
 	}
-
-	if opt.RequireIsolation {
-		reason := ""
-		switch {
-		case opt.GradingExecutor == nil:
-			reason = "live grading requires a container executor; host execution is not allowed"
-		case strings.TrimSpace(opt.GradingImage) == "" || strings.TrimSpace(opt.GradingDigest) == "":
-			reason = "live grading requires a pinned container image digest"
-		}
-		if reason != "" {
-			res.Row.Reason = reason
-			res.Row.ApplyOutcome(OutcomeRuntimeError, false)
-			return res, fmt.Errorf("%s", reason)
-		}
+	if err := checkIsolation(*opt); err != nil {
+		return res.failSetup(err)
 	}
 
 	res.Row.UsageComplete = false
 	res.Row.CostComplete = false
 	runCtx, cancel := trialContext(ctx, opt.Timeout)
 	defer cancel()
-	out, runErr := director.Run(runCtx, trialConfig(task, opt, manifest, work))
+	out, runErr := director.Run(runCtx, trialConfig(task, *opt, manifest, work))
 	res.Outcome = out
 	res.Row.Reason = out.Reason
-	var artifactErr error
-	if sum, tracePath, err := observability.ReadLatestSessionCost(work); err == nil {
-		res.Row.InputTokens = sum.InputTokens
-		res.Row.OutputTokens = sum.OutputTokens
-		res.Row.CachedTokens = sum.CachedTokens
-		res.Row.CostUSD = sum.EnforcementCostUSD
-		if sum.CallCount == 0 {
-			res.Row.CostUSD = sum.TotalCostUSD
-		}
-		if sum.ListCostCalls == sum.CallCount && sum.CallCount > 0 {
-			res.Row.ListCostUSD = costPointer(sum.TotalCostUSD)
-		}
-		if sum.InvoiceCostCalls == sum.CallCount && sum.CallCount > 0 {
-			res.Row.InvoiceCostUSD = costPointer(sum.InvoiceCostUSD)
-		}
-		res.Row.ToolRounds = sum.ToolRounds
-		res.Row.Escalations = sum.Escalations
-		res.Row.MalformedToolCalls = sum.MalformedToolCalls
-		res.Row.LoopsDetected = sum.LoopsDetected
-		res.Row.SalvagedToolCalls = sum.SalvagedToolCalls
-		res.Row.PatchApplies = sum.PatchApplies
-		res.Row.WellFormedPatches = sum.WellFormedPatches
-		res.Row.UsageComplete = sum.CallCount > 0 && sum.CompleteUsageCalls == sum.CallCount
-		res.Row.CostComplete = sum.CallCount > 0 && sum.EnforcementCostCalls == sum.CallCount
-		artifactErr = copyEvalArtifact(opt.ArtifactDir, "trace.jsonl", tracePath)
-	}
-	if err := candidate.Build(work); err != nil {
-		artifactErr = errors.Join(artifactErr, err)
-	}
-	if err := writeEvalArtifactAlways(opt.ArtifactDir, "original.patch", security.RedactSecrets(candidate.originalPatch)); err != nil {
-		artifactErr = errors.Join(artifactErr, err)
-	}
-	if err := writeEvalArtifactAlways(opt.ArtifactDir, "candidate.patch", security.RedactSecrets(candidate.patch)); err != nil {
-		artifactErr = errors.Join(artifactErr, err)
-	}
+	evidenceErr := retainTrialEvidence(res, candidate, opt.ArtifactDir, work)
 
-	classify := OutcomeInput{Scheduled: true, Attempted: true, DirectorState: string(out.State)}
+	classify, gradable := res.classifyRun(ctx, runCtx, runErr, evidenceErr)
 	switch {
-	case errors.Is(ctx.Err(), context.Canceled):
-		classify.Cancelled = true
-		res.Row.Reason = "cancelled"
-	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-		classify.AgentTimeout = true
-		res.Row.TimeoutHit = true
-		res.Row.Reason = "timeout"
-	case out.State == director.StateCancelled:
-		classify.Cancelled = true
-	case artifactErr != nil:
-		classify.RuntimeError = true
-		res.Row.Reason = artifactErr.Error()
-	case runErr != nil:
-		var apiErr *provider.APIError
-		if errors.As(runErr, &apiErr) {
-			classify.ProviderError = true
-		} else {
-			classify.RuntimeError = true
-		}
-		res.Row.Reason = runErr.Error()
-	case out.Reason == "budget_exhausted":
-		classify.BudgetStopped = true
-	case out.State != director.StateDone:
-	case len(task.Check.Cmd) == 0:
+	case gradable && len(task.Check.Cmd) == 0:
 		classify.RuntimeError = true
 		res.Row.Reason = "independent check is required"
-	default:
-		graderTimeout := opt.GraderTimeout
-		if graderTimeout <= 0 {
-			graderTimeout = 2 * time.Minute
-		}
-		graderCtx, stopGrader := context.WithTimeout(ctx, graderTimeout)
-		var output []byte
-		var code int
-		var checkErr error
-		if opt.GradingExecutor != nil {
-			output, code, checkErr = runContainerCheck(graderCtx, opt.GradingExecutor, opt.GradingImage, opt.GradingDigest, candidate.gradeDir, task, opt.TaskDir)
-		} else {
-			output, code, checkErr = runCheck(graderCtx, candidate.gradeDir, task, opt.TaskDir)
-		}
-		stopGrader()
-		res.CheckOutput = string(output)
-		if err := writeEvalArtifact(opt.ArtifactDir, "grader.log", security.RedactSecrets(res.CheckOutput)); err != nil {
-			classify.RuntimeError = true
-			res.Row.GraderError = err.Error()
-		}
-		res.Row.GraderExitCode = &code
-		classify.GraderAttempted = true
-		classify.GraderPassed = code == 0
-		res.Row.PatchValid = code == 0
-		switch {
-		case errors.Is(ctx.Err(), context.Canceled):
-			classify.Cancelled = true
-			classify.GraderAttempted = false
-			classify.GraderPassed = false
-		case checkErr != nil:
-			classify.GraderInvalid = true
-			classify.GraderPassed = false
-			res.Row.GraderError = checkErr.Error()
-			if errors.Is(graderCtx.Err(), context.DeadlineExceeded) {
-				res.Row.GraderError = "grader timeout"
-			}
-		}
+	case gradable:
+		gradeTrial(ctx, task, *opt, candidate.gradeDir, res, &classify)
 	}
 	outcome, valid := ClassifyOutcome(classify)
 	res.Row.ApplyOutcome(outcome, valid)
-	if outcome == OutcomeTimeout || outcome == OutcomeCancelled || outcome == OutcomeAgentLimit || outcome == OutcomeBudgetStopped {
-		return res, nil
+	switch outcome {
+	case OutcomeTimeout, OutcomeCancelled, OutcomeAgentLimit, OutcomeBudgetStopped:
+		return nil
 	}
-	return res, runErr
+	return runErr
+}
+
+func initTrialArtifacts(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	return writeEvalArtifactAlways(dir, "trace.jsonl", "")
+}
+
+// checkIsolation fails before inference when live grading has no pinned
+// container to run in.
+func checkIsolation(opt TrialOptions) error {
+	if !opt.RequireIsolation {
+		return nil
+	}
+	if opt.GradingExecutor == nil {
+		return errors.New("live grading requires a container executor; host execution is not allowed")
+	}
+	if strings.TrimSpace(opt.GradingImage) == "" || strings.TrimSpace(opt.GradingDigest) == "" {
+		return errors.New("live grading requires a pinned container image digest")
+	}
+	return nil
+}
+
+// retainTrialEvidence records usage, builds the candidate, and keeps the trace
+// and patches.
+func retainTrialEvidence(res *TrialResult, candidate *candidateWorkspace, dir, work string) error {
+	var errs error
+	if sum, tracePath, err := observability.ReadLatestSessionCost(work); err == nil {
+		recordTrialUsage(&res.Row, sum)
+		errs = copyEvalArtifact(dir, "trace.jsonl", tracePath)
+	}
+	if err := candidate.Build(work); err != nil {
+		errs = errors.Join(errs, err)
+	}
+	if err := writeEvalArtifactAlways(dir, "original.patch", security.RedactSecrets(candidate.originalPatch)); err != nil {
+		errs = errors.Join(errs, err)
+	}
+	if err := writeEvalArtifactAlways(dir, "candidate.patch", security.RedactSecrets(candidate.patch)); err != nil {
+		errs = errors.Join(errs, err)
+	}
+	return errs
+}
+
+func recordTrialUsage(row *ResultRow, sum observability.SessionCostSummary) {
+	row.InputTokens = sum.InputTokens
+	row.OutputTokens = sum.OutputTokens
+	row.CachedTokens = sum.CachedTokens
+	row.CostUSD = sum.EnforcementCostUSD
+	if sum.CallCount == 0 {
+		row.CostUSD = sum.TotalCostUSD
+	}
+	if sum.ListCostCalls == sum.CallCount && sum.CallCount > 0 {
+		row.ListCostUSD = costPointer(sum.TotalCostUSD)
+	}
+	if sum.InvoiceCostCalls == sum.CallCount && sum.CallCount > 0 {
+		row.InvoiceCostUSD = costPointer(sum.InvoiceCostUSD)
+	}
+	row.ToolRounds = sum.ToolRounds
+	row.Escalations = sum.Escalations
+	row.MalformedToolCalls = sum.MalformedToolCalls
+	row.LoopsDetected = sum.LoopsDetected
+	row.SalvagedToolCalls = sum.SalvagedToolCalls
+	row.PatchApplies = sum.PatchApplies
+	row.WellFormedPatches = sum.WellFormedPatches
+	row.UsageComplete = sum.CallCount > 0 && sum.CompleteUsageCalls == sum.CallCount
+	row.CostComplete = sum.CallCount > 0 && sum.EnforcementCostCalls == sum.CallCount
+}
+
+// classifyRun maps a finished director run to outcome evidence. The second
+// result reports whether the candidate is eligible for grading.
+func (r *TrialResult) classifyRun(ctx, runCtx context.Context, runErr, evidenceErr error) (OutcomeInput, bool) {
+	in := OutcomeInput{Scheduled: true, Attempted: true, DirectorState: r.Outcome.State}
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		in.Cancelled = true
+		r.Row.Reason = "cancelled"
+	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		in.AgentTimeout = true
+		r.Row.TimeoutHit = true
+		r.Row.Reason = "timeout"
+	case r.Outcome.State == director.StateCancelled:
+		in.Cancelled = true
+	case evidenceErr != nil:
+		in.RuntimeError = true
+		r.Row.Reason = evidenceErr.Error()
+	case runErr != nil:
+		var apiErr *provider.APIError
+		in.ProviderError = errors.As(runErr, &apiErr)
+		in.RuntimeError = !in.ProviderError
+		r.Row.Reason = runErr.Error()
+	case r.Outcome.Reason == "budget_exhausted":
+		in.BudgetStopped = true
+	default:
+		return in, r.Outcome.State == director.StateDone
+	}
+	return in, false
+}
+
+func gradeTrial(ctx context.Context, task Task, opt TrialOptions, gradeDir string, res *TrialResult, in *OutcomeInput) {
+	timeout := opt.GraderTimeout
+	if timeout <= 0 {
+		timeout = 2 * time.Minute
+	}
+	graderCtx, stop := context.WithTimeout(ctx, timeout)
+	defer stop()
+	var output []byte
+	var code int
+	var checkErr error
+	if opt.GradingExecutor != nil {
+		output, code, checkErr = runContainerCheck(graderCtx, opt.GradingExecutor, opt.GradingImage, opt.GradingDigest, gradeDir, task, opt.TaskDir)
+	} else {
+		output, code, checkErr = runCheck(graderCtx, gradeDir, task, opt.TaskDir)
+	}
+	timedOut := errors.Is(graderCtx.Err(), context.DeadlineExceeded)
+	res.CheckOutput = string(output)
+	if err := writeEvalArtifact(opt.ArtifactDir, "grader.log", security.RedactSecrets(res.CheckOutput)); err != nil {
+		in.RuntimeError = true
+		res.Row.GraderError = err.Error()
+	}
+	res.Row.GraderExitCode = &code
+	res.Row.PatchValid = code == 0
+	if errors.Is(ctx.Err(), context.Canceled) {
+		in.Cancelled = true
+		return
+	}
+	in.GraderAttempted = true
+	in.GraderPassed = code == 0 && checkErr == nil
+	if checkErr != nil {
+		in.GraderInvalid = true
+		res.Row.GraderError = checkErr.Error()
+		if timedOut {
+			res.Row.GraderError = "grader timeout"
+		}
+	}
 }
 
 func costPointer(value float64) *float64 {
@@ -386,12 +426,12 @@ func prepareWorkspace(task Task, opt TrialOptions) (string, error) {
 	}
 	src, err := taskSource(task, opt)
 	if err != nil {
-		os.RemoveAll(work)
+		_ = os.RemoveAll(work)
 		return "", err
 	}
 	if src != "" {
 		if _, err := copyTree(src, work); err != nil {
-			os.RemoveAll(work)
+			_ = os.RemoveAll(work)
 			return "", err
 		}
 	}

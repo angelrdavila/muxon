@@ -2,6 +2,7 @@ package director
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -48,6 +49,19 @@ func TestTwoStepAccountsEveryCall(t *testing.T) {
 	if out.State != StateDone {
 		t.Fatalf("Run() state = %s, reason = %s", out.State, out.Reason)
 	}
+	checkTwoStepSummary(t, trace)
+
+	roles, attempts := readCallLedger(t, trace)
+	if roles["two_step_step_1"] != 3 || roles["two_step_step_2"] != 3 {
+		t.Errorf("recorded roles = %+v, want three calls per step", roles)
+	}
+	if attempts != 6 {
+		t.Errorf("unique call-ledger attempts = %d, want 6", attempts)
+	}
+}
+
+func checkTwoStepSummary(t *testing.T, trace string) {
+	t.Helper()
 	summary, _, err := observability.ReadSessionCost(trace)
 	if err != nil {
 		t.Fatal(err)
@@ -62,36 +76,34 @@ func TestTwoStepAccountsEveryCall(t *testing.T) {
 	if summary.CallCount != 6 || summary.CompleteUsageCalls != 6 || summary.ListCostCalls != 6 || summary.EnforcementCostCalls != 6 {
 		t.Errorf("two-step call coverage = %+v, want six complete calls", summary)
 	}
+}
 
-	file, err := os.Open(trace)
+func readCallLedger(t *testing.T, trace string) (roles map[string]int, unique int) {
+	t.Helper()
+	data, err := os.ReadFile(trace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
-	roles := map[string]int{}
-	attempts := map[string]int{}
-	scanner := bufio.NewScanner(file)
+	roles = map[string]int{}
+	attempts := map[string]bool{}
+	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
 		var event observability.Event
 		if err := json.Unmarshal(scanner.Bytes(), &event); err != nil {
 			t.Fatal(err)
 		}
-		if event.Type == "model.call" {
-			roles[event.Role]++
-			key := fmt.Sprintf("%s/%d", event.CallID, event.Attempt)
-			if event.CallID == "" || attempts[key] != 0 {
-				t.Errorf("duplicate or empty call-ledger identity %q", key)
-			}
-			attempts[key]++
+		if event.Type != "model.call" {
+			continue
 		}
+		roles[event.Role]++
+		key := fmt.Sprintf("%s/%d", event.CallID, event.Attempt)
+		if event.CallID == "" || attempts[key] {
+			t.Errorf("duplicate or empty call-ledger identity %q", key)
+		}
+		attempts[key] = true
 	}
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if roles["two_step_step_1"] != 3 || roles["two_step_step_2"] != 3 {
-		t.Errorf("recorded roles = %+v, want three calls per step", roles)
-	}
-	if len(attempts) != 6 {
-		t.Errorf("unique call-ledger attempts = %d, want 6", len(attempts))
-	}
+	return roles, len(attempts)
 }

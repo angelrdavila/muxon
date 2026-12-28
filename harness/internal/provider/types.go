@@ -51,6 +51,7 @@ type CallIdentity struct {
 // CallOutcome is the terminal result of one HTTP attempt.
 type CallOutcome string
 
+// Terminal results of one HTTP attempt.
 const (
 	CallOutcomeSuccess CallOutcome = "success"
 	CallOutcomeFailure CallOutcome = "failure"

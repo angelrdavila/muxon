@@ -53,62 +53,73 @@ type MutationApproval struct {
 // ApproveMutation resolves a mutation target and applies benchmark protections.
 // Outside benchmark mode, protected existing files are allowed and journaled.
 func (e *Env) ApproveMutation(name string) (MutationApproval, error) {
-	approval := MutationApproval{}
-	if err := e.BenchmarkPolicy.Validate(); err != nil {
-		return approval, err
-	}
-	abs, err := ResolveWorkspacePath(e.Workspace, name)
-	if err != nil {
-		return approval, err
-	}
-	rel, err := filepath.Rel(e.Workspace.Root(), abs)
-	if err != nil {
-		return approval, err
-	}
-	rel = normalizePolicyPath(rel)
-	if rel == "." {
-		return approval, fmt.Errorf("workspace root cannot be mutated")
-	}
-	canonical, err := canonicalRelativePath(e.Workspace.Root(), abs)
-	if err != nil {
-		return approval, err
-	}
-	approval.Path = rel
-	approval.AbsPath = abs
-	approval.paths = appendUniquePath(nil, rel)
-	approval.paths = appendUniquePath(approval.paths, canonical)
-
-	existed, err := pathExists(abs)
+	approval, err := e.resolveMutation(name)
 	if err != nil {
 		return MutationApproval{}, err
 	}
-	candidateTest := false
-	protectedTest := false
-	for _, candidatePath := range approval.paths {
-		isTest := verifier.ProtectedTestPath(candidatePath)
-		if !isTest {
-			continue
-		}
-		isCandidate := !existed || e.Session.hasCandidateTest(candidatePath)
-		candidateTest = candidateTest || isCandidate
-		protectedTest = protectedTest || (existed && !isCandidate)
+	existed, err := pathExists(approval.AbsPath)
+	if err != nil {
+		return MutationApproval{}, err
 	}
+	candidateTest, protectedTest := e.classifyTestPaths(approval.paths, existed)
 	approval.candidateTest = candidateTest
-
-	alwaysProtected := false
-	for _, candidatePath := range approval.paths {
-		alwaysProtected = alwaysProtected || protectedMetadataPath(candidatePath) ||
-			verifier.ProtectedConfigPath(candidatePath) || e.BenchmarkPolicy.protects(candidatePath)
-	}
+	protected := protectedTest || e.alwaysProtected(approval.paths)
 	if e.BenchmarkPolicy.Enabled() {
-		approval.protected = alwaysProtected || protectedTest
-		if approval.protected {
-			return MutationApproval{}, fmt.Errorf("path is protected by benchmark policy: %s", rel)
+		if protected {
+			return MutationApproval{}, fmt.Errorf("path is protected by benchmark policy: %s", approval.Path)
 		}
 		return approval, nil
 	}
-	approval.protected = existed && (alwaysProtected || protectedTest)
+	approval.protected = existed && protected
 	return approval, nil
+}
+
+// resolveMutation resolves name to its lexical and symlink-free workspace paths.
+func (e *Env) resolveMutation(name string) (MutationApproval, error) {
+	if err := e.BenchmarkPolicy.Validate(); err != nil {
+		return MutationApproval{}, err
+	}
+	abs, err := ResolveWorkspacePath(e.Workspace, name)
+	if err != nil {
+		return MutationApproval{}, err
+	}
+	rel, err := filepath.Rel(e.Workspace.Root(), abs)
+	if err != nil {
+		return MutationApproval{}, err
+	}
+	rel = normalizePolicyPath(rel)
+	if rel == "." {
+		return MutationApproval{}, fmt.Errorf("workspace root cannot be mutated")
+	}
+	canonical, err := canonicalRelativePath(e.Workspace.Root(), abs)
+	if err != nil {
+		return MutationApproval{}, err
+	}
+	paths := appendUniquePath(appendUniquePath(nil, rel), canonical)
+	return MutationApproval{Path: rel, AbsPath: abs, paths: paths}, nil
+}
+
+func (e *Env) classifyTestPaths(paths []string, existed bool) (candidate, protected bool) {
+	for _, name := range paths {
+		if !verifier.ProtectedTestPath(name) {
+			continue
+		}
+		if !existed || e.Session.hasCandidateTest(name) {
+			candidate = true
+		} else {
+			protected = true
+		}
+	}
+	return candidate, protected
+}
+
+func (e *Env) alwaysProtected(paths []string) bool {
+	for _, name := range paths {
+		if protectedMetadataPath(name) || verifier.ProtectedConfigPath(name) || e.BenchmarkPolicy.protects(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Record journals a successful mutation in the session.

@@ -207,14 +207,14 @@ var evalReportCmd = &cobra.Command{
 			return err
 		}
 		if legacy {
-			fmt.Fprint(cmd.OutOrStdout(), eval.FormatGroupedReport(rows))
+			_, _ = fmt.Fprint(cmd.OutOrStdout(), eval.FormatGroupedReport(rows))
 			return nil
 		}
 		text, err := eval.FormatRunReport(header, rows, eval.ReportOptions{})
 		if err != nil {
 			return err
 		}
-		fmt.Fprint(cmd.OutOrStdout(), text)
+		_, _ = fmt.Fprint(cmd.OutOrStdout(), text)
 		return nil
 	},
 }
@@ -240,7 +240,7 @@ var evalCompareCmd = &cobra.Command{
 			if confirm {
 				return fmt.Errorf("legacy results are descriptive-only and cannot be confirmed")
 			}
-			fmt.Fprint(cmd.OutOrStdout(), eval.CompareRows(leftRows, rightRows))
+			_, _ = fmt.Fprint(cmd.OutOrStdout(), eval.CompareRows(leftRows, rightRows))
 			return nil
 		}
 		text, err := eval.CompareRuns(leftHeader, leftRows, rightHeader, rightRows, eval.CompareOptions{
@@ -249,7 +249,7 @@ var evalCompareCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		fmt.Fprint(cmd.OutOrStdout(), text)
+		_, _ = fmt.Fprint(cmd.OutOrStdout(), text)
 		return nil
 	},
 }
@@ -271,7 +271,7 @@ var evalValidateCmd = &cobra.Command{
 			if err := eval.ValidateTask(cmd.Context(), task, eval.ValidationOptions{Repeat: repeat}); err != nil {
 				return fmt.Errorf("%s: %w", task.Task.ID, err)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "ok %s\n", task.Task.ID)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "ok %s\n", task.Task.ID)
 		}
 		return nil
 	},

@@ -32,37 +32,35 @@ func prepareCandidateWorkspace(work string) (*candidateWorkspace, error) {
 		originalDir: filepath.Join(root, "original"),
 		gradeDir:    filepath.Join(root, "candidate"),
 	}
-	for _, dir := range []string{c.baseDir, c.originalDir, c.gradeDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			os.RemoveAll(root)
-			return nil, err
-		}
-	}
-	if _, err := copyTree(work, c.baseDir); err != nil {
-		os.RemoveAll(root)
-		return nil, fmt.Errorf("snapshot pristine fixture: %w", err)
-	}
-	if _, err := copyTree(c.baseDir, c.originalDir); err != nil {
-		os.RemoveAll(root)
-		return nil, err
-	}
-	if _, err := copyTree(c.baseDir, c.gradeDir); err != nil {
-		os.RemoveAll(root)
-		return nil, err
-	}
-	if err := initEvalGit(c.originalDir); err != nil {
-		os.RemoveAll(root)
-		return nil, err
-	}
-	if err := initEvalGit(c.gradeDir); err != nil {
-		os.RemoveAll(root)
+	if err := c.populate(work); err != nil {
+		c.Close()
 		return nil, err
 	}
 	return c, nil
 }
 
+func (c *candidateWorkspace) populate(work string) error {
+	for _, dir := range []string{c.baseDir, c.originalDir, c.gradeDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the non-root grading container must read the mounted candidate
+			return err
+		}
+	}
+	if _, err := copyTree(work, c.baseDir); err != nil {
+		return fmt.Errorf("snapshot pristine fixture: %w", err)
+	}
+	for _, dir := range []string{c.originalDir, c.gradeDir} {
+		if _, err := copyTree(c.baseDir, dir); err != nil {
+			return err
+		}
+		if err := initEvalGit(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (c *candidateWorkspace) Close() {
-	os.RemoveAll(filepath.Dir(c.baseDir))
+	_ = os.RemoveAll(filepath.Dir(c.baseDir))
 }
 
 func (c *candidateWorkspace) Build(work string) error {
@@ -116,7 +114,7 @@ func hashEvalFiles(root string) (map[string]evalFile, error) {
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return fmt.Errorf("unsupported candidate file %s", rel)
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) //nolint:gosec // G304: path comes from walking an evaluator-owned workspace
 		if err != nil {
 			return err
 		}
@@ -138,16 +136,20 @@ func skipEvalDir(rel, base string) bool {
 }
 
 func (c *candidateWorkspace) syncFiles(base, work map[string]evalFile, workRoot, dst string, includeTests bool) error {
+	if err := syncBaseFiles(base, work, workRoot, dst); err != nil {
+		return err
+	}
+	return syncNewFiles(base, work, workRoot, dst, includeTests)
+}
+
+func syncBaseFiles(base, work map[string]evalFile, workRoot, dst string) error {
 	for rel, before := range base {
 		after, ok := work[rel]
 		if ok && after.sum == before.sum {
 			continue
 		}
 		if verifier.ProtectedTestPath(rel) || protectedEvalConfig(rel) {
-			if !includeTests || !ok || after.sum != before.sum {
-				return fmt.Errorf("protected candidate change %s", rel)
-			}
-			continue
+			return fmt.Errorf("protected candidate change %s", rel)
 		}
 		if !ok {
 			if err := os.Remove(filepath.Join(dst, filepath.FromSlash(rel))); err != nil && !os.IsNotExist(err) {
@@ -155,33 +157,37 @@ func (c *candidateWorkspace) syncFiles(base, work map[string]evalFile, workRoot,
 			}
 			continue
 		}
-		if err := copyEvalFile(filepath.Join(workRoot, filepath.FromSlash(rel)), filepath.Join(dst, filepath.FromSlash(rel)), after.mode); err != nil {
+		if err := syncEvalFile(workRoot, dst, rel, after.mode); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func syncNewFiles(base, work map[string]evalFile, workRoot, dst string, includeTests bool) error {
 	for rel, after := range work {
 		if _, ok := base[rel]; ok {
 			continue
 		}
 		if verifier.ProtectedTestPath(rel) {
-			if includeTests {
-				if err := copyEvalFile(filepath.Join(workRoot, filepath.FromSlash(rel)), filepath.Join(dst, filepath.FromSlash(rel)), after.mode); err != nil {
-					return err
-				}
+			if !includeTests {
+				continue
 			}
-			continue
-		}
-		if protectedEvalConfig(rel) {
+		} else if protectedEvalConfig(rel) {
 			return fmt.Errorf("protected candidate change %s", rel)
-		}
-		if !allowedEvalArtifact(rel) {
+		} else if !allowedEvalArtifact(rel) {
 			continue
 		}
-		if err := copyEvalFile(filepath.Join(workRoot, filepath.FromSlash(rel)), filepath.Join(dst, filepath.FromSlash(rel)), after.mode); err != nil {
+		if err := syncEvalFile(workRoot, dst, rel, after.mode); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func syncEvalFile(workRoot, dst, rel string, mode os.FileMode) error {
+	name := filepath.FromSlash(rel)
+	return copyEvalFile(filepath.Join(workRoot, name), filepath.Join(dst, name), mode)
 }
 
 func protectedEvalConfig(rel string) bool {
@@ -206,15 +212,15 @@ func allowedEvalArtifact(rel string) bool {
 }
 
 func copyEvalFile(src, dst string, mode os.FileMode) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) //nolint:gosec // G304: src comes from walking the candidate workspace
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	defer func() { _ = in.Close() }()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { //nolint:gosec // G301: the non-root grading container must read the mounted candidate
 		return err
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode.Perm())
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode.Perm()) //nolint:gosec // G304: dst stays inside the evaluator workspace
 	if err != nil {
 		return err
 	}
@@ -232,7 +238,7 @@ func initEvalGit(dir string) error {
 		{"add", "-A"}, {"commit", "-m", "baseline", "--allow-empty"},
 	}
 	for _, argv := range commands {
-		cmd := exec.Command("git", append([]string{"-C", dir}, argv...)...)
+		cmd := exec.Command("git", append([]string{"-C", dir}, argv...)...) //nolint:gosec // G204: fixed git arguments on an evaluator directory
 		if output, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("initialize evaluator baseline: %w: %s", err, output)
 		}
@@ -241,11 +247,11 @@ func initEvalGit(dir string) error {
 }
 
 func evalGitDiff(dir string) (string, error) {
-	add := exec.Command("git", "-C", dir, "add", "-A")
+	add := exec.Command("git", "-C", dir, "add", "-A") //nolint:gosec // G204: fixed git arguments on an evaluator directory
 	if output, err := add.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("stage evaluator candidate: %w: %s", err, output)
 	}
-	diff := exec.Command("git", "-C", dir, "diff", "--cached", "--binary", "HEAD")
+	diff := exec.Command("git", "-C", dir, "diff", "--cached", "--binary", "HEAD") //nolint:gosec // G204: fixed git arguments on an evaluator directory
 	output, err := diff.Output()
 	if err != nil {
 		return "", fmt.Errorf("diff evaluator candidate: %w", err)
@@ -274,14 +280,14 @@ func copyEvalArtifact(dir, name, src string) error {
 	if dir == "" || src == "" {
 		return nil
 	}
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) //nolint:gosec // G304: src is the trace the harness just wrote
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, name), data, 0o600)
+	return os.WriteFile(filepath.Join(dir, name), data, 0o600) //nolint:gosec // G703: name is a fixed artifact name
 }
 
 func evalArtifactName(cellID string) string {

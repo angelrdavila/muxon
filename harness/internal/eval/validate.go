@@ -59,13 +59,13 @@ func validateControl(ctx context.Context, prepared PreparedTask, patch, expected
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(work)
+	defer func() { _ = os.RemoveAll(work) }()
 	if patch != "" {
 		path, err := resolveSolutionPath(prepared, patch)
 		if err != nil {
 			return err
 		}
-		cmd := exec.Command("git", "-C", work, "apply", "--whitespace=nowarn", path)
+		cmd := exec.CommandContext(ctx, "git", "-C", work, "apply", "--whitespace=nowarn", path) //nolint:gosec // G204: fixed git arguments; path is contained in the eval root
 		if output, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("apply %s: %w: %s", filepath.Base(path), err, output)
 		}
