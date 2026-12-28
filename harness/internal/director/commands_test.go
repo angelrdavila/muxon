@@ -3,6 +3,7 @@ package director
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -96,5 +97,26 @@ func TestCommandAfterFailedVerifyIsCheckedAgain(t *testing.T) {
 	}
 	if out.Reason != "verify_failed" || verifies != 2 {
 		t.Fatalf("Run() = %s after %d failed checks, want verify_failed after 2", out.Reason, verifies)
+	}
+}
+
+func TestProcessesStopBeforeVerify(t *testing.T) {
+	start, err := json.Marshal(map[string]any{"action": "start", "name": "web", "argv": []string{"go", "version"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(id, args string) provider.Response {
+		return provider.Response{ToolCalls: []provider.ToolCall{{ID: id, Name: "process", Arguments: json.RawMessage(args)}}, FinishReason: "tool_calls"}
+	}
+	out := runEmptyWorkspace(t, true, []provider.Response{
+		call("1", string(start)),
+		writeCall(t, "2", "go.mod", "module example.com/m\n\ngo 1.21\n"),
+		writeCall(t, "3", "main_test.go", "package main\n\nfunc broken( {}\n"),
+		{Text: "Done."},
+		call("4", `{"action":"read","name":"web"}`),
+		{Text: "I can't fix it."},
+	}, allowCommands(t))
+	if history := historyText(out.History); !strings.Contains(history, "web exited with code 0") || !strings.Contains(history, "no process is running") {
+		t.Errorf("history = %q, want the process gone after the check", history)
 	}
 }

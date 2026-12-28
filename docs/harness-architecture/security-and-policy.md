@@ -49,11 +49,11 @@ Security keys are the exception: the user's `max_permission`, `deny` patterns, a
 |------|----------------|
 | `read-only` | search, list, read, repo-map, lsp, git read, memory read/search, ask_user, read-only subagent |
 | `edit` | + patch, write, delete, git write, checkpoint, project memory write, test, writing subagent |
-| `full` | + shell without asking, process, browser, networked MCP |
+| `full` | + shell and process without asking, browser, networked MCP |
 
 Full list and per-tool notes: [tool-runtime.md](./tool-runtime.md#permissions).
 
-In the `edit` tier, an interactive session asks before each `shell` command. The user can allow the same command for the rest of the session.
+In the `edit` tier, an interactive session asks before each `shell` command and `process` start. The user can allow the same command for the rest of the session.
 
 ## Prompt injection
 
