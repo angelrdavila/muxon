@@ -19,7 +19,7 @@ var (
 	colorSelect  = lipgloss.Color("#32343F")
 )
 
-const logo = "▀█▀ █ █ █▀▀ █▀▀\n █  █▀█ ██▄ ██▄"
+const logo = "█▀▄▀█ █ █ ▀▄▀ █▀█ █▄ █\n█ ▀ █ █▄█ █ █ █▄█ █ ▀█"
 
 var (
 	textStyle    = lipgloss.NewStyle().Foreground(colorText)
