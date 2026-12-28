@@ -1,6 +1,6 @@
 # How muxon-server works
 
-What the harness and its users can expect from [muxon-server](./README.md). It is planned, not built, so details may change. Its internal design lives in its own private repo.
+What the harness and its users can expect from [muxon-server](./README.md). The first version is built. Its internal design lives in its own private repo.
 
 ## Role
 
@@ -12,7 +12,7 @@ The server is a **controlled front door to the company's own model**, not a seco
 | Forwarding to the company's model | Prompt construction, compaction, skills |
 | Audit log and test records | Running the tests, local traces |
 
-The harness already speaks OpenAI-compatible chat. Pointing `base_url` at the company's server is the integration. No private SDK is required.
+The harness already speaks OpenAI-compatible chat. `muxon connect <address>` points it at the company's server. No private SDK is required.
 
 ## Request path
 
@@ -36,7 +36,7 @@ Streaming is required. Coding-agent turns are long; the CLI must render tokens a
 
 - The company's IT chooses which models are allowed. Unknown or disallowed ids return 404.
 - Router, worker, and escalated roles in the harness manifest can map to these ids.
-- `GET /v1/models` returns each model's capability block (tool protocol, structured output, reasoning history, prompt variant, sampling, served context), produced by running `muxon models probe` against the company's endpoint. Developers get a tuned profile without configuring anything; local catalog values still win.
+- `GET /v1/models` returns each model's capability block (tool protocol, structured output, reasoning history, prompt variant, sampling, served context), produced by running `muxon models probe` against the company's endpoint. `muxon connect` saves it, so developers get a tuned profile without configuring anything. Run `muxon connect` again after IT changes the models.
 
 ### Models behind a gateway
 
@@ -59,7 +59,7 @@ The company's model endpoint is under the company's control, including anything 
 
 ## Proof of testing
 
-The harness already runs its own check before a task counts as done ([verifier.md](../harness-architecture/verifier.md)). The plan is to send the result to the server, so the company has a record that each change was tested. The [contract](./boundary.md#not-in-the-contract-yet) doesn't cover this yet.
+The harness already runs its own check before a task counts as done ([verifier.md](../harness-architecture/verifier.md)). With a muxon-server, it sends the result of every check, passed or failed, so the company has a record that each change was tested. The record has the command, exit code, time, repository, starting commit, and the git tree of the tested files, but no output and no code. A commit of exactly those files has the same tree. If the server can't store the record, muxon says so and the task still finishes.
 
 The check runs on the developer's machine, so the record is only as trustworthy as that machine.
 
@@ -70,10 +70,11 @@ The check runs on the developer's machine, so the record is only as trustworthy 
 | Bad login | 401, no model call |
 | Over the spending limit | 429, no model call |
 | Model not allowed | 404 |
-| Model endpoint returns 429 or is overloaded | Pass status through, or one retry |
-| Client disconnect | Cancel the model call. Count only tokens already reported, if any. |
+| License lapsed | 403, no model call |
+| Model endpoint returns 429 or is overloaded | Pass status through |
+| Client disconnect | Cancel the model call. Count the tokens reported, or an estimate. |
 
-The harness treats this provider like any other OpenAI-compatible host: backoff, then optional failover to another provider the user configured. A company that must keep code inside its network should not have an outside provider configured.
+The harness shows a refusal (error type `muxon_server_error` below status 500) and doesn't retry it. Other failures get the usual backoff. It never moves the work to another provider, even if the developer has a key for one. That holds for model calls; the `web_search` tool still sends its queries outside.
 
 ## Related
 

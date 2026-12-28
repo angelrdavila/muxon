@@ -13,6 +13,9 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
+// servedModelHeader is how a muxon-server names the model that it chose.
+const servedModelHeader = "X-Muxon-Model"
+
 // Client is an OpenAI-compatible chat completions client.
 type Client struct {
 	BaseURL      string
@@ -105,7 +108,8 @@ type usageWire struct {
 	Cost             *float64 `json:"cost"`
 	EstimatedCost    *float64 `json:"estimated_cost"`
 	PromptDetails    *struct {
-		CachedTokens *int `json:"cached_tokens"`
+		CachedTokens     *int `json:"cached_tokens"`
+		CacheWriteTokens *int `json:"cache_write_tokens"`
 	} `json:"prompt_tokens_details"`
 	CompletionDetails *struct {
 		ReasoningTokens *int `json:"reasoning_tokens"`
@@ -155,6 +159,7 @@ func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *
 		if resp != nil {
 			attempt.record.StatusCode = resp.StatusCode
 			attempt.record.ProviderRequestID = providerRequestID(resp.Header)
+			attempt.record.ServedModel = resp.Header.Get(servedModelHeader)
 		}
 		if err != nil {
 			return attempt.end(out, err)
@@ -208,6 +213,7 @@ func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Str
 	if resp != nil {
 		attempt.record.StatusCode = resp.StatusCode
 		attempt.record.ProviderRequestID = providerRequestID(resp.Header)
+		attempt.record.ServedModel = resp.Header.Get(servedModelHeader)
 	}
 	if err != nil {
 		return nil, attempt.end(provider.Response{}, err)
@@ -220,7 +226,10 @@ func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Str
 		if json.Unmarshal(b, &cr) == nil {
 			out = decodeResponse(cr)
 		}
-		streamErr := fmt.Errorf("openai chat stream: %s: %s", resp.Status, string(b))
+		var streamErr error = fmt.Errorf("openai chat stream: %s: %s", resp.Status, string(b))
+		if message, ok := serverRefusal(resp.StatusCode, string(b)); ok {
+			streamErr = &provider.APIError{Kind: provider.APIErrorRefused, StatusCode: resp.StatusCode, Message: message}
+		}
 		return nil, attempt.end(out, streamErr)
 	}
 	return newSSEStream(resp.Body, attempt), nil
@@ -289,6 +298,9 @@ func (c *Client) encodeRequest(req provider.Request, stream bool) ([]byte, error
 }
 
 func classifyHTTPError(code int, body string) error {
+	if message, ok := serverRefusal(code, body); ok {
+		return &provider.APIError{Kind: provider.APIErrorRefused, StatusCode: code, Message: message}
+	}
 	low := strings.ToLower(body)
 	kind := provider.APIErrorKind("")
 	if code == 400 {
@@ -300,6 +312,21 @@ func classifyHTTPError(code int, body string) error {
 		return &provider.APIError{Kind: kind, StatusCode: code, Message: body}
 	}
 	return fmt.Errorf("openai chat: %d: %s", code, body)
+}
+
+// serverRefusal returns the message of a muxon-server that refuses a request
+// for a reason that a retry can't change, such as a used-up limit.
+func serverRefusal(code int, body string) (string, bool) {
+	var reply struct {
+		Error struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if code >= 500 || json.Unmarshal([]byte(body), &reply) != nil || reply.Error.Type != "muxon_server_error" {
+		return "", false
+	}
+	return reply.Error.Message, true
 }
 
 func decodeResponse(cr chatResponse) provider.Response {
@@ -325,9 +352,10 @@ func normalizeUsage(u *usageWire) provider.Usage {
 	if u == nil {
 		return provider.Usage{}
 	}
-	var cached, reasoning *int
+	var cached, cacheWrite, reasoning *int
 	if u.PromptDetails != nil {
 		cached = u.PromptDetails.CachedTokens
+		cacheWrite = u.PromptDetails.CacheWriteTokens
 	}
 	if u.CompletionDetails != nil {
 		reasoning = u.CompletionDetails.ReasoningTokens
@@ -336,7 +364,7 @@ func normalizeUsage(u *usageWire) provider.Usage {
 	if cost == nil {
 		cost = u.EstimatedCost
 	}
-	return buildUsage(u.PromptTokens, u.CompletionTokens, cached, nil, reasoning, cost)
+	return buildUsage(u.PromptTokens, u.CompletionTokens, cached, cacheWrite, reasoning, cost)
 }
 
 func buildUsage(input, output, cached, cacheWrite, reasoning *int, cost *float64) provider.Usage {

@@ -61,9 +61,11 @@ const (
 // CallRecord is the terminal accounting record for one HTTP attempt.
 type CallRecord struct {
 	CallIdentity
-	Attempt            int
-	API                string
-	ModelID            string
+	Attempt int
+	API     string
+	ModelID string
+	// ServedModel is the model that a muxon-server chose, when it says so.
+	ServedModel        string
 	StatusCode         int
 	Outcome            CallOutcome
 	ProviderRequestID  string
@@ -156,6 +158,9 @@ const (
 	APIErrorToolsRejected      APIErrorKind = "tools_rejected"
 	APIErrorConstraintRejected APIErrorKind = "constraint_rejected"
 	APIErrorContextLength      APIErrorKind = "context_length"
+	// APIErrorRefused means that a muxon-server won't serve the request, however
+	// often it is sent.
+	APIErrorRefused APIErrorKind = "refused"
 )
 
 // APIError is a typed provider failure.
