@@ -16,6 +16,11 @@ tasks:
     cmds:
       - go build -o harness/muxon{{exeExt}} {{.MUXON}}
 
+  install:
+    desc: Install muxon into Go's bin folder, to run it from any directory
+    cmds:
+      - go install {{.MUXON}}
+
   muxon:
     desc: go run muxon CLI (pass args after --, e.g. task muxon -- run -p "hi")
     cmds:
