@@ -17,7 +17,12 @@ func FormatEvent(ev observability.Event) (string, bool) {
 		if ev.Passed {
 			status = "pass"
 		}
+		if ev.Kind == observability.KindStartup {
+			return "▸ startup " + status, true
+		}
 		return fmt.Sprintf("▸ verify %s", status), true
+	case "startup.skipped":
+		return "[harness] app not started for a check: " + ev.Reason, true
 	case "state.transition":
 		if ev.To == "verifying" {
 			return "[harness] verify running", true

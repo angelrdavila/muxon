@@ -68,12 +68,27 @@ on = "finish"            # finish | patch
 filter_command = "pytest -q {filter}"   # enables the `test` tool
 test_edits = "flag"      # allow | flag | approve | deny
 baseline = true
+startup = true           # start web apps too; unset = only with a detected command
 ```
 
 - `on = "finish"` (default): full verify runs when the agent calls `finish` on a changed workspace.
 - `on = "patch"`: full verify after each patch batch. Only sensible for fast suites.
 - `lint`, when set, runs after every patch batch regardless. It is fast feedback, not the gate (except in `lint-only` mode).
 - The model can run a **targeted subset** with the [`test`](./tools/test.md) tool between edits. Targeted runs never set the verified flag; only a full run does.
+
+## Startup check
+
+A web app can build and still fail when it runs. After the verify command passes, the harness starts the app's dev server on a free port, requests `/`, and stops the server. The goal fails verify, with the end of the server's output as the failure text, when:
+
+- the server exits before it answers,
+- the response is a server error (5xx), after redirects on the same host, or
+- nothing answers within 90 seconds.
+
+Any other response passes, including 404, because some apps have no home page. Errors that happen only in the browser are not seen.
+
+It runs when `package.json` has a `dev` script that starts only Next.js, Vite, Astro or Nuxt, and the harness detected the verify command itself. A command from the user or the config is taken as the whole check. Set `[verify] startup = true` to run it then too, or `false` to turn it off, for example when the app needs a database that isn't running. It never runs in evals.
+
+Next.js allows one dev server per folder. If one is already running, the check is skipped and the UI says so (`startup.skipped`).
 
 ## Baseline
 
