@@ -39,15 +39,17 @@ The repo uses a [Go workspace](go.work); harness code lives under `harness/`. Yo
 ```bash
 task                # list tasks
 task build          # → harness/muxon (harness/muxon.exe on Windows)
+task install        # → Go's bin folder, so `muxon` runs from any directory
 task muxon -- version
 task test
 ```
 
-**Make shortcuts** (optional, Unix only):
+**Make shortcuts** (optional; on Windows, `winget install ezwinports.make`):
 
 ```bash
 make help
 make build          # → harness/muxon
+make install        # → Go's bin folder, so `muxon` runs from any directory
 make muxon ARGS=version
 make test
 ```

@@ -2,11 +2,12 @@
 HARNESS := ./harness
 MUXON    := $(HARNESS)/cmd/muxon
 
-.PHONY: help build muxon dev test vet fmt lint eval
+.PHONY: help build install muxon dev test vet fmt lint eval
 
 help:
 	@echo "Targets (from repo root):"
 	@echo "  make build        - build harness/muxon binary"
+	@echo "  make install      - install muxon into Go's bin folder, to run it from any directory"
 	@echo "  make muxon         - go run muxon CLI (pass ARGS=...)"
 	@echo "  make dev           - open the muxdev menu for project tasks (or pass ARGS=...)"
 	@echo "  make test         - go test ./harness/..."
@@ -16,7 +17,10 @@ help:
 	@echo "  make eval         - OpenCode Go basket (from repo root)"
 
 build:
-	go build -o harness/muxon $(MUXON)
+	go build -o harness/muxon$(shell go env GOEXE) $(MUXON)
+
+install:
+	go install $(MUXON)
 
 muxon:
 	go run $(MUXON) $(ARGS)
