@@ -61,8 +61,12 @@ type Config struct {
 	OnTool              func(ToolActivity)
 	AskUser             func(ctx context.Context, question string, choices []string) (string, error)
 	ForceEscalate       bool
-	Interactive         bool
-	History             []provider.Message
+	// TraceToolDetails adds tool arguments, tool output and the reason text of
+	// the last step to the local trace, redacted and clipped. Leave it off for
+	// user sessions, so that workspace content stays out of ZDR traces.
+	TraceToolDetails bool
+	Interactive      bool
+	History          []provider.Message
 	// Ablation controls. Zero values keep the production defaults.
 	EditFormat                  string
 	StructuredOutput            string
@@ -77,7 +81,8 @@ type Config struct {
 
 // ToolActivity describes one tool call for live display. OnTool receives it
 // once before the tool runs (Done false) and once after (Done true). It is
-// never written to the trace, so arguments and output stay out of ZDR logs.
+// never written to the trace, so arguments and output stay out of ZDR logs
+// unless Config.TraceToolDetails is set.
 type ToolActivity struct {
 	Name   string
 	Args   json.RawMessage
@@ -199,6 +204,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		_ = tw.Append(ev)
 		notify(ev)
 	}
+	state := StateActing
 	finish := func(o Outcome, detail string) Outcome {
 		if o.State != StateDone {
 			level := "error"
@@ -210,7 +216,12 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		o.History = append([]provider.Message(nil), history...)
 		o.ProtectedFilesChanged = append([]string(nil), session.ProtectedFilesChanged...)
 		o.CandidateTestFiles = append([]string(nil), session.CandidateTestFiles...)
-		emit(observability.SessionEndEvent(o.State, o.Reason, totals, session.ToolRounds, session.VerifyAttempts, session.EscalationsUsed, malformed, loopsDetected))
+		end := observability.SessionEndEvent(o.State, o.Reason, totals, session.ToolRounds, session.VerifyAttempts, session.EscalationsUsed, malformed, loopsDetected)
+		end.State = state
+		if cfg.TraceToolDetails {
+			end.Detail = traceText(detail)
+		}
+		emit(end)
 		warnDB(database.FinishChat(sid, db.Summary{
 			Outcome:         o.State,
 			Reason:          o.Reason,
@@ -317,7 +328,6 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	var baseline verifier.BaselineCache
 	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.Baseline)
 
-	state := StateActing
 	firstTurn := true
 	baselineNote := ""
 
@@ -576,9 +586,21 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			state = StateTooling
 			session.ToolRounds++
 
-			noteTool := func(call provider.ToolCall, res tools.Result) {
+			noteCall := func(call provider.ToolCall) {
+				ev := observability.ToolCallEvent(call.Name, session.ToolRounds)
+				ev.Salvaged = out.Salvaged
+				if cfg.TraceToolDetails {
+					ev.Arguments = traceText(string(call.Arguments))
+				}
+				emit(ev)
+			}
+			noteTool := func(call provider.ToolCall, res tools.Result, took time.Duration) {
 				loops.RecordResult(call, res.OK)
-				emit(observability.ToolResultEvent(res.OK, res.ApplyStrategy))
+				ev := observability.ToolResultEvent(call.Name, session.ToolRounds, res.OK, res.ApplyStrategy, took.Milliseconds())
+				if cfg.TraceToolDetails {
+					ev.Output = traceText(res.Text)
+				}
+				emit(ev)
 				if cfg.OnTool != nil {
 					cfg.OnTool(ToolActivity{Name: call.Name, Args: call.Arguments, Done: true, OK: res.OK, Output: res.Text})
 				}
@@ -603,17 +625,13 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				if cfg.OnTool != nil {
 					cfg.OnTool(ToolActivity{Name: call.Name, Args: call.Arguments})
 				}
-				noteTool(call, tools.Fail(toolEnv, call.Name, msg))
+				noteTool(call, tools.Fail(toolEnv, call.Name, msg), 0)
 				emit(observability.StateTransitionEvent(state, StateActing, ""))
 				state = StateActing
 			}
 
 			for i, call := range out.Calls {
-				if out.Salvaged {
-					emit(observability.ToolCallSalvagedEvent(call.Name))
-				} else {
-					emit(observability.ToolCallEvent(call.Name))
-				}
+				noteCall(call)
 				if i >= toolcall.MaxBatchCalls {
 					rejectCall(call, fmt.Sprintf("not run: at most %d tool calls run per turn", toolcall.MaxBatchCalls))
 					continue
@@ -631,19 +649,21 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				if cfg.OnTool != nil {
 					cfg.OnTool(ToolActivity{Name: call.Name, Args: call.Arguments})
 				}
+				toolStarted := time.Now()
 				res, err := tool.Run(ctx, toolEnv, call.Arguments)
+				took := time.Since(toolStarted)
 				if err != nil {
-					noteTool(call, tools.Fail(toolEnv, call.Name, err.Error()))
+					noteTool(call, tools.Fail(toolEnv, call.Name, err.Error()), took)
 					for _, later := range out.Calls[i+1:] {
-						emit(observability.ToolCallEvent(later.Name))
+						noteCall(later)
 						if cfg.OnTool != nil {
 							cfg.OnTool(ToolActivity{Name: later.Name, Args: later.Arguments})
 						}
-						noteTool(later, tools.Fail(toolEnv, later.Name, "not run"))
+						noteTool(later, tools.Fail(toolEnv, later.Name, "not run"), 0)
 					}
 					return finish(Outcome{State: StateFailed, Reason: "tool_error", ExitCode: 1}, err.Error()), err
 				}
-				noteTool(call, res)
+				noteTool(call, res, took)
 				if call.Name == "patch" && res.OK {
 					var pa struct {
 						Path string `json:"path"`
@@ -665,11 +685,11 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 						state = StateDone
 					}
 					for _, later := range out.Calls[i+1:] {
-						emit(observability.ToolCallEvent(later.Name))
+						noteCall(later)
 						if cfg.OnTool != nil {
 							cfg.OnTool(ToolActivity{Name: later.Name, Args: later.Arguments})
 						}
-						noteTool(later, tools.Fail(toolEnv, later.Name, "not run: finish was called earlier in this batch"))
+						noteTool(later, tools.Fail(toolEnv, later.Name, "not run: finish was called earlier in this batch"), 0)
 					}
 					break
 				}

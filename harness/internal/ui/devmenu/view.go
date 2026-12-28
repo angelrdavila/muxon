@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
 )
 
 const (
@@ -37,7 +39,7 @@ func (m menu) View() string {
 	case stepTasks:
 		title = fmt.Sprintf("Which tasks? %d of %d selected", m.pickedCount(), len(m.picked))
 		body = m.rows(m.taskRows())
-		help = "↑/↓ move · space toggle · a all/none · enter continue · esc back"
+		help = "↑/↓ move · space toggle · tab next area · a all/none · enter continue · esc back"
 	case stepLimits:
 		title = "How much should it run?"
 		body = "Trials per task   " + m.trials.View() + "\n" +
@@ -105,9 +107,17 @@ func (m menu) taskRows() []string {
 		if m.picked[i] {
 			mark = "x"
 		}
-		lines = append(lines, fmt.Sprintf("[%s] %-20s %s", mark, task.Task.ID, shorten(task.Task.Prompt)))
+		lines = append(lines, fmt.Sprintf("[%s] %-22s %-16s %s", mark, task.Task.ID, areaList(task.Task.Areas), shorten(task.Task.Prompt)))
 	}
 	return lines
+}
+
+func areaList(areas []eval.Area) string {
+	names := make([]string, 0, len(areas))
+	for _, area := range areas {
+		names = append(names, string(area))
+	}
+	return strings.Join(names, ", ")
 }
 
 func shorten(text string) string {

@@ -1,0 +1,74 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
+	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+)
+
+func writeJSON(t *testing.T, path string, value any) {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEvalsRerunRepeatsOnlyFailedTasks(t *testing.T) {
+	isolate(t)
+	script := filepath.Join(t.TempDir(), "script.json")
+	writeJSON(t, script, director.M0ScriptedResponses())
+	t.Setenv("MUXON_SCRIPTED_PROVIDER_FILE", script)
+	fixture := testutil.CopyFixture(t, "go-failing-test")
+	taskDir := t.TempDir()
+	for id, check := range map[string][]string{
+		"good": {"go", "test", "."},
+		"bad":  {"go", "test", "./missing"},
+	} {
+		writeJSON(t, filepath.Join(taskDir, id+".json"), eval.Task{
+			ID: id, Prompt: "fix the failing test", Directory: fixture,
+			Check: eval.Check{Cmd: check}, Areas: []eval.Area{eval.AreaEdit},
+		})
+	}
+	outDir := t.TempDir()
+	common := []string{"--tasks", filepath.Join(taskDir, "*.json"), "--budget-usd", "0", "--out", outDir}
+	out, err := execute(append([]string{"evals", "run", "--provider", "deepinfra", "--model", "qwen4-35b", "--area", "edit"}, common...)...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"1 of 2 runs passed", "missed a hidden requirement: 1", "bad #1", "Run the 1 failed tasks again, 2 times each"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("run output is missing %q:\n%s", want, out)
+		}
+	}
+	first, err := eval.LoadRuns(outDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := first[0].Header.RunID
+	if saved, err := os.ReadFile(filepath.Join(first[0].Dir, "report.txt")); err != nil || !strings.Contains(string(saved), "bad #1") {
+		t.Fatalf("saved report = %q, err %v", saved, err)
+	}
+
+	out, err = execute(append([]string{"evals", "rerun", id}, common...)...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"0 of 2 runs passed", "COMPARED WITH " + id, "was 0 of 1, now 0 of 2  still fails"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rerun output is missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "good") {
+		t.Errorf("rerun repeated a passed task:\n%s", out)
+	}
+}
