@@ -135,6 +135,7 @@ Rules:
 Most "small models don't work in this harness" reports come from the server, not the model. The harness checks the usual failures instead of trusting defaults:
 
 - **Silent truncation.** Ollama's default context is far smaller than the model's window and it drops the start of the prompt without an error, which deletes the system prompt and tool catalog first. The adapter sends `num_ctx` (Ollama `options`) sized to the turn budget, and the probe measures `served_context` for every local endpoint. When usage shows `prompt_tokens` well below the harness estimate, the turn is flagged as truncated and the session drops to the measured window.
+  The `ollama_chat` adapter (`internal/provider/ollama`) uses `/api/chat`, because Ollama's OpenAI-compatible API ignores `num_ctx`. It sends `truncate: false`, so a prompt over the window is an error. Today only `muxdev evals` offers Ollama models; it finds the installed ones itself.
 - **Chat template and tool parser.** vLLM and llama.cpp only return native tool calls when the server runs with the right tool parser and template. Without them, calls arrive as text. The salvage parser handles this, and `muxon doctor` reports when a native-profile model is producing text calls.
 - **Stop sequences.** Some templates leak end-of-turn tokens or continue past them. Per-model `sampling.stop` covers this.
 - **Concurrency.** Local servers often serve one request at a time. The harness does not send concurrent model calls (subagents, background summarization) to an endpoint marked `max_concurrency: 1`; they queue.
@@ -221,7 +222,8 @@ providers:
     base_url: https://api.anthropic.com
     api_key_env: ANTHROPIC_API_KEY
   ollama:
-    base_url: http://localhost:11434/v1
+    api: ollama_chat
+    base_url: http://localhost:11434
     max_concurrency: 1
 models:
   - id: worker-primary

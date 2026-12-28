@@ -175,12 +175,15 @@ func rerun(cmd *cobra.Command, opt evalsRunOptions, runs []eval.RunRecord, all b
 	opt.arm = arm
 	opt.choice.Model = arm.ModelID
 	if opt.choice.Provider == "" {
-		manifest, err := config.LoadMergedManifest()
+		manifest, localErr, err := loadManifest(cmd.Context())
 		if err != nil {
 			return err
 		}
 		opt.choice.Provider, err = eval.ProviderChoice(manifest, arm.ModelID)
 		if err != nil {
+			if localErr != nil {
+				err = fmt.Errorf("%w (%w)", err, localErr)
+			}
 			return fmt.Errorf("%w; for a model that isn't listed, pass --provider, --input-per-m and --output-per-m", err)
 		}
 	}
