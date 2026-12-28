@@ -144,3 +144,21 @@ func TestShellRejects(t *testing.T) {
 		})
 	}
 }
+
+func TestFetchesWeb(t *testing.T) {
+	tests := map[string]bool{
+		"http://localhost:3000/api":   false,
+		"http://127.0.0.1:8080":       false,
+		"http://[::1]:5173/":          false,
+		"src/app.ts":                  false,
+		"https://example.com":         true,
+		"--url=http://example.com/a":  true,
+		"http://localhost.example.io": true,
+		"http://localhost@example.io": true,
+	}
+	for arg, want := range tests {
+		if got := fetchesWeb([]string{"curl", arg}); got != want {
+			t.Errorf("fetchesWeb(%q) = %t, want %t", arg, got, want)
+		}
+	}
+}

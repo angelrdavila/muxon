@@ -64,7 +64,7 @@ func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) err
 		question += "  in " + FormatCommand([]string{dir}) + "\n"
 	}
 	if tainted {
-		question += "\nThe model has read web search results, so check this command carefully.\n"
+		question += "\nThe model has read content from the web, so check this command carefully.\n"
 	}
 	answer, err := e.AskUser(ctx, question, []string{AllowOnce, AllowSession, DenyCommand})
 	if err != nil {

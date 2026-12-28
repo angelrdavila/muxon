@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -113,8 +115,31 @@ func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv []stri
 	}
 	if env.Session != nil {
 		env.Session.CommandsRun++
+		if fetchesWeb(argv) {
+			env.Session.Tainted = true
+		}
 	}
 	return dir, nil
+}
+
+var webURL = regexp.MustCompile(`(?i)https?://[^\s"']+`)
+
+// fetchesWeb reports whether argv names a web address on another machine, whose
+// content the model may then read.
+func fetchesWeb(argv []string) bool {
+	for _, arg := range argv {
+		for _, raw := range webURL.FindAllString(arg, -1) {
+			parsed, err := url.Parse(raw)
+			if err != nil {
+				return true
+			}
+			host := strings.ToLower(parsed.Hostname())
+			if host != "localhost" && !net.ParseIP(host).IsLoopback() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func commandOptions(env *tools.Env, dir string, output *subproc.Tail) subproc.Options {
