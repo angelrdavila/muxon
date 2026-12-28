@@ -13,6 +13,7 @@ Observability makes the harness **debuggable**, **cost-transparent**, and **regr
 
 - Path: `.muxon/sessions/<session-id>/trace.jsonl` (gitignored by default).
 - Verify logs: `.muxon/sessions/<session-id>/verify-<n>.log`, redacted, referenced by path from `verify.run`.
+- Chat history: `$MUXON_HOME/muxon.sqlite` (default `~/.muxon/muxon.sqlite`), one SQLite database for every workspace on the machine. It holds messages, model calls with the context sent, tool calls, and logs, with secrets redacted, and only the owner can read it (on Windows, it takes the permissions of the folder). It runs in WAL mode, so several muxon processes can write at once; `MUXON_HOME` must be on a local disk, not a network share. Earlier versions wrote `.muxon/muxon.sqlite` in each workspace; muxon leaves those files alone and does not read them.
 - **No remote upload** in ZDR mode.
 - Optional export: user runs `muxon export-trace` for bug reports (redact secrets).
 
