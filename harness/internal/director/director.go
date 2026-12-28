@@ -35,6 +35,8 @@ type Outcome struct {
 	History               []provider.Message
 	ProtectedFilesChanged []string
 	CandidateTestFiles    []string
+	// VerifyCommand is the command the user supplied when none was detected.
+	VerifyCommand string
 }
 
 // Config drives a director run.
@@ -178,6 +180,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		warnDB(database.AppendMessages(sid, []db.Message{{Role: "user", Content: goal}}))
 	}
 	var lastTurnID int64
+	var userVerifyCommand string
 	appendMsg := func(msg provider.Message) {
 		warnDB(database.AppendMessages(sid, []db.Message{storedMessage(msg)}))
 	}
@@ -208,6 +211,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			recordChatLog(database, sid, level, o.Reason, "session", detail)
 		}
 		o.History = append([]provider.Message(nil), history...)
+		o.VerifyCommand = userVerifyCommand
 		o.ProtectedFilesChanged = append([]string(nil), session.ProtectedFilesChanged...)
 		o.CandidateTestFiles = append([]string(nil), session.CandidateTestFiles...)
 		emit(observability.SessionEndEvent(o.State, o.Reason, totals, session.ToolRounds, session.VerifyAttempts, session.EscalationsUsed, malformed, loopsDetected))
@@ -310,7 +314,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		verifyArgv = append([]string(nil), cfg.VerifyArgv...)
 		verifyOK = true
 	}
-	if !verifyOK {
+	if !verifyOK && !cfg.Interactive {
 		return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, "no verify command for workspace"), nil
 	}
 
@@ -678,6 +682,27 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 
 		case StateVerifying:
+			if !verifyOK {
+				verifyArgv, verifyOK = verifier.Resolve(ws.Root(), verifyOpt)
+			}
+			if !verifyOK {
+				if cfg.AskUser == nil {
+					return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, "no verify command for workspace"), nil
+				}
+				command, err := askVerifyCommand(ctx, cfg.AskUser)
+				if err != nil {
+					if ctx.Err() != nil {
+						return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
+					}
+					return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, err.Error()), err
+				}
+				if command == "" {
+					emit(observability.StateTransitionEvent(state, StateDone, "unverified"))
+					return finish(Outcome{State: StateDone, Reason: "unverified", ExitCode: 0}, ""), nil
+				}
+				userVerifyCommand = command
+				verifyArgv, verifyOK = verifier.Resolve(ws.Root(), verifier.ResolveOptions{CLIOverride: command})
+			}
 			session.VerifyAttempts++
 			if session.VerifyAttempts > caps.MaxVerifyAttempts {
 				return finish(Outcome{State: StateFailed, Reason: "verify_exhausted", ExitCode: 1}, fmt.Sprintf("attempts %d max %d", session.VerifyAttempts, caps.MaxVerifyAttempts)), nil

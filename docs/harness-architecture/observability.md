@@ -42,7 +42,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 
 An interactive session with several goals emits `goal.end` (same fields) per goal; `session.end` repeats the last goal's outcome plus session totals. A headless run has one goal.
 
-`reason` on `session.end` is one of: `verified`, `answered`, `verify_exhausted`, `tool_rounds_exhausted`, `tool_parse_exhausted`, `loop_detected`, `budget_exhausted` (with `budget`: tokens, usd, wall_clock), `approval_required`, `user_cancel`, `workspace_untrusted`, `no_verify_command`.
+`reason` on `session.end` is one of: `verified`, `unverified` (the user chose to finish without a verify command), `answered`, `verify_exhausted`, `tool_rounds_exhausted`, `tool_parse_exhausted`, `loop_detected`, `budget_exhausted` (with `budget`: tokens, usd, wall_clock), `approval_required`, `user_cancel`, `workspace_untrusted`, `no_verify_command`.
 
 Strict ZDR profile: omit message bodies from events; keep hashes and sizes only.  
 Dev profile: optional full prompt logging locally (required for trace replay fixtures).

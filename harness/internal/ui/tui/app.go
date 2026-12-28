@@ -74,6 +74,7 @@ type Model struct {
 	cost                string
 	modal               *Modal
 	forceEscalate       bool
+	verifyCommand       string
 	lastPatch           string
 	lastOutcome         director.Outcome
 	lastInterrupt       time.Time
@@ -137,7 +138,8 @@ func NewModel(opt Options) Model {
 	if opt.Permission == "" {
 		opt.Permission = "edit"
 	}
-	if opt.ProviderID == "" {
+	knownProvider := opt.ProviderID != ""
+	if !knownProvider {
 		opt.ProviderID = "deepinfra"
 	}
 	ti := textarea.New()
@@ -176,6 +178,9 @@ func NewModel(opt Options) Model {
 	m.layout()
 	if opt.Provider == nil && opt.AutoConnect != "" {
 		m.startCmd = m.autoConnect(opt.AutoConnect)
+	}
+	if opt.Provider != nil && knownProvider {
+		m.restoreModel(opt.ProviderID)
 	}
 	if !m.opt.Trusted && security.IsTrustedRoot(opt.Workspace) {
 		m.opt.Trusted = true
@@ -282,6 +287,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.history = msg.out.History
 		}
 		m.lastOutcome = msg.out
+		if msg.out.VerifyCommand != "" {
+			m.verifyCommand = msg.out.VerifyCommand
+		}
 		if msg.out.State != "" {
 			m.state = msg.out.State
 		}
@@ -455,6 +463,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 
 func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 	opt := m.opt
+	verifyCommand := m.verifyCommand
 	trusted := m.trusted()
 	prior := append([]provider.Message(nil), m.history...)
 	events := make(chan tea.Msg, 32)
@@ -475,6 +484,7 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 			Manifest:         opt.Manifest,
 			SessionID:        opt.SessionID,
 			ForceEscalate:    force,
+			VerifyCmd:        verifyCommand,
 			Interactive:      true,
 			RegisterAllTools: true,
 			History:          prior,

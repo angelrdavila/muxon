@@ -22,8 +22,9 @@ providers:
     api_key_env: ANTHROPIC_API_KEY
 roles:
   worker:
-    model_id: m0-worker
+    model_id: qwen4-35b
 models:
+  # Placeholder for tests with a scripted provider. DeepInfra does not serve it.
   - id: m0-worker
     provider: deepinfra
     model: test/model

@@ -45,8 +45,8 @@ func ProviderChoices() []ProviderChoice {
 			Title:     "DeepInfra",
 			BaseURL:   "https://api.deepinfra.com/v1/openai",
 			APIKeyEnv: "DEEPINFRA_API_KEY",
-			ModelID:   "m0-worker",
-			ModelName: "test/model",
+			ModelID:   "qwen4-35b",
+			ModelName: "Qwen/Qwen4-35B-A3B",
 		},
 	}
 }

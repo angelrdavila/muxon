@@ -37,7 +37,7 @@ Project detection order (ADR-005):
 
 If nothing resolves:
 
-- **strict** mode: interactive asks the user for a command (or to switch mode); headless is a setup error (`no_verify_command`, exit 3).
+- **strict** mode: interactive starts the goal, so questions work in any folder. When `finish` is called on a changed workspace, the harness detects again, then asks the user for a command. The answer is kept for the session. The user can also finish without verifying, which ends the goal as `unverified`. Headless is a setup error (`no_verify_command`, exit 3).
 - `git diff --stat` is **not** a pass under strict. It is only an informational check under `manual` or `off`.
 
 Always optional: `[verify] lint = "..."` (eslint, ruff, etc.).

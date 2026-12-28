@@ -15,8 +15,8 @@ func TestLoadEmbeddedManifestWorkerRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if model.ID != "m0-worker" {
-		t.Fatalf("model id: %q", model.ID)
+	if model.ID != "qwen4-35b" || model.Model != "Qwen/Qwen4-35B-A3B" {
+		t.Fatalf("worker = %q (%q), want a model DeepInfra serves", model.ID, model.Model)
 	}
 	if model.Capabilities.ToolProtocol != "native" {
 		t.Fatalf("protocol: %q", model.Capabilities.ToolProtocol)
