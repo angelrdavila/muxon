@@ -10,10 +10,12 @@ Change a file that already exists. The model sends an edit in the format its cap
 
 Malformed edits are the top risk for small models, so the harness tries a fixed ladder and stops at the first step that applies cleanly:
 
-1. **Exact.** `git apply` for a diff; exact unique match for SEARCH/REPLACE.
-2. **Whitespace-tolerant.** `git apply --recount --ignore-whitespace`; for SEARCH/REPLACE, match ignoring leading/trailing whitespace and line-ending differences.
-3. **Fuzzy locate.** Find the hunk's context or search block by line similarity in the current file. Applied only if there is **exactly one** match above the threshold; ambiguous matches are never applied.
+1. **Exact.** Every hunk of a diff matches at the line its header names; for SEARCH/REPLACE, each search block occurs exactly once.
+2. **Whitespace-tolerant.** SEARCH/REPLACE only. Whole lines match when they differ just in indentation or line endings, in exactly one place. Everything outside the matched lines stays byte for byte the same, and the new lines take the indentation and line endings of the code they replace.
+3. **Fuzzy locate.** For a diff, a hunk whose line number is wrong moves to the one later place where its context and removed lines match exactly. For SEARCH/REPLACE, find the block by similarity. Applied only if there is **exactly one** match; ambiguous matches are never applied.
 4. **Reject.** The file stays as it was. The error names the failing hunk and shows the actual current lines nearest to where it expected to match, so the repair turn has what it needs.
+
+A diff may have several hunks. Models often get line counts wrong, so the counts in hunk headers are ignored, apart from an old count of `0`, which marks a hunk that only adds lines. An empty line inside a hunk counts as empty context, because editors strip the trailing space.
 
 A patch on a file the user changed since the model last read it is rejected before the ladder ("file changed since you read it"). See [tool runtime](../tool-runtime.md#files).
 

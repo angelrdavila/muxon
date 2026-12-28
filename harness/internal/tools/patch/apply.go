@@ -2,6 +2,7 @@ package patch
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -26,37 +27,64 @@ func ApplySearchReplaceExact(content string, reps []Replacement) ([]byte, string
 	return []byte(out), "exact", nil
 }
 
-// ApplyUDiffExact applies a minimal unified diff with one hunk (exact lines).
+// ApplyUDiffExact applies a unified diff. The strategy is "exact" when every hunk
+// matches at its stated line and "fuzzy" when one had to be moved.
 func ApplyUDiffExact(content string, diff string) ([]byte, string, error) {
-	lines := strings.Split(content, "\n")
-	hunk, err := parseSingleHunk(diff)
+	hunks, err := parseHunks(diff)
 	if err != nil {
 		return nil, "", err
 	}
-	if hunk.oldStart < 1 || hunk.oldStart > len(lines)+1 {
-		return nil, "", fmt.Errorf("hunk start out of range")
-	}
-	idx := hunk.oldStart - 1
-	for _, hl := range hunk.lines {
-		switch hl.kind {
-		case ' ':
-			if idx >= len(lines) || lines[idx] != hl.text {
-				return nil, "", fmt.Errorf("context mismatch at line %d", idx+1)
+	lines := strings.Split(content, "\n")
+	var out []string
+	next := 0
+	strategy := "exact"
+	for i, h := range hunks {
+		old := h.oldLines()
+		at := h.index()
+		if at < next || !matchesAt(lines, old, at) {
+			at, err = locate(lines, old, next)
+			if err != nil {
+				return nil, "", fmt.Errorf("hunk %d: %w", i+1, err)
 			}
-			idx++
-		case '-':
-			if idx >= len(lines) || lines[idx] != hl.text {
-				return nil, "", fmt.Errorf("delete mismatch at line %d", idx+1)
-			}
-			lines = append(lines[:idx], lines[idx+1:]...)
-		case '+':
-			lines = append(lines[:idx], append([]string{hl.text}, lines[idx:]...)...)
-			idx++
-		default:
-			return nil, "", fmt.Errorf("invalid hunk line")
+			strategy = "fuzzy"
 		}
+		out = append(out, lines[next:at]...)
+		for _, hl := range h.lines {
+			if hl.kind != '-' {
+				out = append(out, hl.text)
+			}
+		}
+		next = at + len(old)
 	}
-	return []byte(strings.Join(lines, "\n")), "exact", nil
+	out = append(out, lines[next:]...)
+	return []byte(strings.Join(out, "\n")), strategy, nil
+}
+
+func matchesAt(lines, old []string, at int) bool {
+	if at < 0 || at+len(old) > len(lines) {
+		return false
+	}
+	return slices.Equal(lines[at:at+len(old)], old)
+}
+
+func locate(lines, old []string, from int) (int, error) {
+	if len(old) == 0 {
+		return 0, fmt.Errorf("line number is out of range")
+	}
+	found := -1
+	for i := from; i+len(old) <= len(lines); i++ {
+		if !matchesAt(lines, old, i) {
+			continue
+		}
+		if found >= 0 {
+			return 0, fmt.Errorf("lines match in more than one place")
+		}
+		found = i
+	}
+	if found < 0 {
+		return 0, fmt.Errorf("lines don't match the file")
+	}
+	return found, nil
 }
 
 type hunkLine struct {
@@ -64,46 +92,74 @@ type hunkLine struct {
 	text string
 }
 
-type singleHunk struct {
+type hunk struct {
 	oldStart int
+	addOnly  bool
 	lines    []hunkLine
 }
 
-func parseSingleHunk(diff string) (singleHunk, error) {
-	var h singleHunk
-	var inHunk bool
-	for _, line := range strings.Split(diff, "\n") {
+func (h hunk) index() int {
+	if h.addOnly {
+		return h.oldStart
+	}
+	return h.oldStart - 1
+}
+
+func (h hunk) oldLines() []string {
+	var old []string
+	for _, hl := range h.lines {
+		if hl.kind != '+' {
+			old = append(old, hl.text)
+		}
+	}
+	return old
+}
+
+func parseHunks(diff string) ([]hunk, error) {
+	var hunks []hunk
+	for _, line := range strings.Split(strings.TrimRight(diff, "\r\n"), "\n") {
 		if strings.HasPrefix(line, "@@") {
-			inHunk = true
-			// @@ -start,count +start,count @@
-			parts := strings.Fields(line)
-			if len(parts) < 2 {
-				return singleHunk{}, fmt.Errorf("bad hunk header")
-			}
-			old := strings.TrimPrefix(parts[1], "-")
-			oldStart := strings.Split(old, ",")[0]
-			n, err := parseInt(oldStart)
+			h, err := parseHeader(line)
 			if err != nil {
-				return singleHunk{}, err
+				return nil, err
 			}
-			h.oldStart = n
+			hunks = append(hunks, h)
 			continue
 		}
-		if !inHunk {
+		if len(hunks) == 0 {
 			continue
 		}
+		h := &hunks[len(hunks)-1]
 		if line == "" {
+			h.lines = append(h.lines, hunkLine{kind: ' '})
 			continue
 		}
-		if line[0] != ' ' && line[0] != '+' && line[0] != '-' {
-			continue
+		if strings.IndexByte(" +-", line[0]) >= 0 {
+			h.lines = append(h.lines, hunkLine{kind: line[0], text: line[1:]})
 		}
-		h.lines = append(h.lines, hunkLine{kind: line[0], text: line[1:]})
 	}
-	if !inHunk || len(h.lines) == 0 {
-		return singleHunk{}, fmt.Errorf("no hunk found")
+	if len(hunks) == 0 {
+		return nil, fmt.Errorf("no hunk found")
 	}
-	return h, nil
+	for i, h := range hunks {
+		if len(h.lines) == 0 {
+			return nil, fmt.Errorf("hunk %d: empty", i+1)
+		}
+	}
+	return hunks, nil
+}
+
+func parseHeader(line string) (hunk, error) {
+	parts := strings.Fields(line)
+	if len(parts) < 2 || !strings.HasPrefix(parts[1], "-") {
+		return hunk{}, fmt.Errorf("bad hunk header")
+	}
+	start, count, hasCount := strings.Cut(parts[1][1:], ",")
+	n, err := parseInt(start)
+	if err != nil {
+		return hunk{}, err
+	}
+	return hunk{oldStart: n, addOnly: hasCount && count == "0"}, nil
 }
 
 func parseInt(s string) (int, error) {

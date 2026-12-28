@@ -58,7 +58,7 @@ muxon memory list|show|rm|review
 
 muxon trace export|record|replay
 muxon eval run|basket|report|compare|export-swebench
-muxon gc                       # prune old shadow refs / sessions
+muxon gc                       # prune sessions idle for 14 days, with their shadow refs
 
 muxon serve [flags]            # v1 stub or minimal JSONL; full protocol later
 
