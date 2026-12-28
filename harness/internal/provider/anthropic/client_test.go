@@ -327,12 +327,25 @@ func TestCompleteStopsWhenRecordingFails(t *testing.T) {
 func TestCompleteRequiresCallIdentity(t *testing.T) {
 	client, api := newTestClient(t, reply{200, okBody})
 	req := recordedRequest(&callLog{})
-	req.Call.CellID = ""
+	req.Call.Role = ""
 	if _, err := client.Complete(context.Background(), req); err == nil {
 		t.Fatal("expected an identity error")
 	}
 	if len(api.bodies) != 0 {
 		t.Fatalf("requests = %d, want 0", len(api.bodies))
+	}
+}
+
+func TestCompleteWorksOutsideEvals(t *testing.T) {
+	client, _ := newTestClient(t, reply{200, okBody})
+	log := &callLog{}
+	req := recordedRequest(log)
+	req.Call.CellID = ""
+	if _, err := client.Complete(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if len(log.records) != 1 {
+		t.Fatalf("records = %d, want 1", len(log.records))
 	}
 }
 

@@ -58,8 +58,8 @@ type attemptResult struct {
 func (c *Client) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
 	if req.CallRecorder != nil {
 		id := req.Call
-		if id.RequestID == "" || id.CellID == "" || id.Role == "" || id.CallID == "" {
-			return provider.Response{}, errors.New("provider: call recorder requires request, cell, role, and call identity")
+		if id.RequestID == "" || id.Role == "" || id.CallID == "" {
+			return provider.Response{}, errors.New("provider: call recorder requires request, role, and call identity")
 		}
 	}
 	body, err := encodeRequest(req)
