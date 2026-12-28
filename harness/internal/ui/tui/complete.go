@@ -160,6 +160,8 @@ func (m Model) suggestionView(width int) string {
 func suggestionRow(s suggestion, selected bool, nameWidth, width int) string {
 	const cursorWidth = 2
 	const gap = 2
+	nameWidth = min(nameWidth, max(width-cursorWidth, 1))
+	label := truncateRight(s.label, nameWidth)
 	base := lipgloss.NewStyle()
 	cursor, cursorStyle := "  ", base
 	nameStyle := base.Foreground(colorText)
@@ -175,7 +177,7 @@ func suggestionRow(s suggestion, selected bool, nameWidth, width int) string {
 	} else if lipgloss.Width(desc) > room {
 		desc = truncateRight(desc, room)
 	}
-	line := cursorStyle.Render(cursor) + nameStyle.Render(padRight(s.label, nameWidth))
+	line := cursorStyle.Render(cursor) + nameStyle.Render(padRight(label, nameWidth))
 	if desc != "" {
 		line += base.Foreground(colorMuted).Render(strings.Repeat(" ", gap) + desc)
 	}
