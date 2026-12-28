@@ -1,5 +1,7 @@
 # DeepInfra — research brief
 
+> **How this fits today:** DeepInfra is a provider that users can connect with their own key, and one we use for evals. We don't resell or host inference. The [product direction](../product.md) changed after this research, so read any mention of a proxy as background.
+
 **Purpose:** Evaluate [DeepInfra](https://deepinfra.com/) as an **inference provider** for a frugal engineering harness, including whether anything is materially cheaper, how the platform works operationally, and what constraints matter for **serverless / stateless / zero-retention** use.
 
 **Status:** Desk research from official docs and pricing (Oct 2026). Re-verify list prices before relying on them.
@@ -15,7 +17,7 @@
 | **Is it the cheapest?** | For many **identical open-weight SKUs**, DeepInfra is often **among the lowest** (frequently cited as lowest mainstream host in independent comparisons). **Novita** sometimes undercuts on specific models (~5–15%). **Groq/Cerebras** optimize **latency**, not $/token. **OpenRouter** is passthrough + ~5.5% credit fee, but can route to the cheapest endpoint. |
 | **Serverless?** | **Yes** for default API: you call HTTPS; they schedule on shared fleet (queue, autoscale). You do **not** manage pods. |
 | **Stateless for you?** | **Yes** at the API boundary: each request is independent unless **you** send conversation history or use **prompt cache keys / retention**. |
-| **Good fit for muxon?** | **Strong** as default upstream for **cheap coder models** + **prompt caching** + **flex tier** for background jobs + **fail_fast** multi-provider failover. |
+| **Good fit for muxon?** | **Strong** as a default provider for **cheap coder models** + **prompt caching** + **flex tier** for background jobs + **fail_fast** multi-provider failover. |
 
 ---
 
@@ -112,7 +114,7 @@ From [sandboxes overview](https://docs.deepinfra.com/sandboxes/overview):
 
 ### 2.10 Hosted agents
 
-Docs list managed **OpenClaw**, **Hermes-Agent**, etc., billed hourly, pre-wired to DeepInfra inference — relevant as a reference, not core to the harness.
+Docs list managed **OpenClaw**, **Hermes-Agent**, etc., billed hourly, pre-wired to DeepInfra inference — relevant as a reference, not core to muxon.
 
 ---
 
@@ -173,6 +175,12 @@ From [data privacy](https://docs.deepinfra.com/account/data-privacy):
 | **Logs** | **Not** full request content by default; metadata (request ID, cost, sampling params). Reserved right to log small portion for security/debug |
 | **Bulk/batch** | May store encrypted on disk for a **short** period until results delivered |
 | **Image gen** | Outputs may be stored briefly for demo/access |
+
+**Checked again on 2026-12-27:**
+
+- The [terms](https://deepinfra.com/terms) (October 15th, 2026) now commit to zero data retention for models that DeepInfra hosts. Section 7(b) says this controls over its other pages. The exceptions include abuse and legal records, support cases, and optional features such as batch and paid cache retention.
+- The data privacy page now says that request content isn't logged. The "small portion" exception above is gone.
+- Section 11(a) bars reselling the service or making it available to third parties unless the agreement or a service order allows it. It also bars competitive use. Using your own DeepInfra key isn't affected.
 
 **Trust center:** SOC 2 / ISO 27001 cited on privacy policy; see [trust.deepinfra.com](https://trust.deepinfra.com/resources).
 

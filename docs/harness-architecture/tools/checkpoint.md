@@ -15,7 +15,7 @@ Save the workspace and restore it. A checkpoint is a snapshot of the tree plus t
 
 The session base (`refs/muxon/sessions/<id>/base`) is taken at start, including a dirty tree, so restore can always get back to exactly what the user had.
 
-Restore does not rewind our API. It only rewinds the local workspace. The model can call `restore` after a bad patch. The user can call it from the CLI.
+Restore does not rewind anything on a server. It only rewinds the local workspace. The model can call `restore` after a bad patch. The user can call it from the CLI.
 
 ## Comparison
 

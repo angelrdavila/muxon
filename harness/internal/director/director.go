@@ -278,6 +278,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	estimator := contextengine.NewEstimator()
 	pol := security.NewPolicy()
 	ign, _ := security.LoadIgnore(ws.Root(), pol)
+	repoMap := contextengine.RepoMap(ws.Root(), cfg.Goal, ign, pol)
 	cpStore := NewCheckpointStore(ws.Root(), sid)
 
 	caps := ResolveCaps(cfg.Interactive, cfg.Caps, cfg.MaxRounds, uc)
@@ -447,12 +448,11 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				PromptVariant:     model.Capabilities.PromptVariant,
 				ToolSpecs:         reg.Specs(),
 				WorkspaceRoot:     ws.Root(),
+				RepoMap:           repoMap,
 				Trusted:           trusted,
 				Phase:             phase,
 				ContextWindow:     model.Capabilities.ContextWindow,
 				Estimator:         estimator,
-				Policy:            pol,
-				Ignore:            ign,
 				ToolRounds:        session.ToolRounds,
 				MaxToolRounds:     caps.MaxToolRounds,
 				Parallel:          model.Capabilities.ParallelToolCalls,

@@ -1,6 +1,6 @@
 # Agent instructions
 
-This repository is the **muxon** monorepo. The open-source harness is the Go module under `harness/` (`muxon` CLI). Before implementing behavior, read the matching doc under `docs/harness-architecture/` and the [implementation plan](docs/harness-architecture/implementation-plan.md).
+This repository is the **muxon** monorepo. The free, open-source harness is the Go module under `harness/` (`muxon` CLI). Before implementing behavior, read the matching doc under `docs/harness-architecture/` and the [implementation plan](docs/harness-architecture/implementation-plan.md).
 
 ## Go code
 

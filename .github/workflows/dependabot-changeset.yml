@@ -9,9 +9,12 @@
 # goes into the file body as data.
 name: dependabot-changeset
 
+# Automatic runs are off for now, and a manual run does nothing because the job needs a pull
+# request. To turn them back on, restore:
+#   pull_request_target: # zizmor: ignore[dangerous-triggers] never checks the PR out; see above
+#     types: [opened, reopened, synchronize]
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] never checks the PR out; see above
-    types: [opened, reopened, synchronize]
+  workflow_dispatch:
 
 permissions:
   contents: read
