@@ -23,7 +23,6 @@ var ndjsonTypes = map[string]bool{
 	"tool.call":        true,
 	"tool.result":      true,
 	"verify.run":       true,
-	"startup.skipped":  true,
 	"test.record":      true,
 	"session.end":      true,
 }

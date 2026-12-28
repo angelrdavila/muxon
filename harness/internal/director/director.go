@@ -778,15 +778,6 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			emit(verifyEvent)
 			records.send(ctx, tested, started, vres)
-			if vres.Passed && startupWanted(cfg, eff.Startup, verifyOpt, userVerifyCommand) {
-				check, ran, err := checkStartup(ctx, ws.Root(), toolEnv.ScrubKeys, cfg.TraceToolDetails, emit)
-				if err != nil {
-					return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
-				}
-				if ran {
-					vres = check
-				}
-			}
 			if vres.Passed {
 				session.PendingVerify = false
 				session.ConsecutiveVerifyFails = 0

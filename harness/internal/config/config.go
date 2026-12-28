@@ -16,8 +16,6 @@ type EffectiveConfig struct {
 	FilterCommand string
 	AllowCommit   bool
 	Baseline      bool
-	// Startup is [verify] startup. Nil leaves the choice to the harness.
-	Startup *bool
 }
 
 // LoadEffective merges config layers for a workspace.
@@ -45,7 +43,6 @@ type fileConfig struct {
 		Command       string `toml:"command"`
 		FilterCommand string `toml:"filter_command"`
 		Baseline      *bool  `toml:"baseline"`
-		Startup       *bool  `toml:"startup"`
 	} `toml:"verify"`
 	Git struct {
 		AllowCommit bool `toml:"allow_commit"`
@@ -77,9 +74,6 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	}
 	if fc.Git.AllowCommit {
 		out.AllowCommit = true
-	}
-	if fc.Verify.Startup != nil {
-		out.Startup = fc.Verify.Startup
 	}
 	if fc.Verify.Baseline != nil {
 		out.Baseline = *fc.Verify.Baseline

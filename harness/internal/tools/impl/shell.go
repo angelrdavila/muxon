@@ -81,7 +81,7 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	case ctx.Err() != nil:
 		return tools.Fail(env, "shell", "cancelled\n"+text), nil
 	case errors.Is(err, context.DeadlineExceeded):
-		return tools.Fail(env, "shell", fmt.Sprintf("stopped after %s without exiting; set timeout_seconds (at most %d) if it needs longer\n%s",
+		return tools.Fail(env, "shell", fmt.Sprintf("stopped after %s because it did not exit, so it is no longer running. If it is a server or watcher, start it with process instead. Otherwise set timeout_seconds (at most %d)\n%s",
 			timeout, int(shellMaxTimeout.Seconds()), text)), nil
 	case err != nil:
 		return tools.Fail(env, "shell", err.Error()+"\n"+text), nil

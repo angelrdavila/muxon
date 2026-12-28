@@ -35,8 +35,6 @@ type Event struct {
 	Detail    string `json:"detail,omitempty"`
 	State     string `json:"state,omitempty"`
 
-	// Kind tells a startup check apart from the verify command.
-	Kind       string   `json:"kind,omitempty"`
 	Command    []string `json:"command,omitempty"`
 	ExitCode   int      `json:"exit_code,omitempty"`
 	Passed     bool     `json:"passed,omitempty"`
@@ -270,14 +268,6 @@ func VerifyRunEvent(cmd []string, exitCode int, passed bool, durationMS int64) E
 		Passed:     passed,
 		DurationMS: durationMS,
 	}
-}
-
-// KindStartup marks the verify.run event of a startup check.
-const KindStartup = "startup"
-
-// StartupSkippedEvent says why a web app was not started and checked.
-func StartupSkippedEvent(reason string) Event {
-	return Event{Type: "startup.skipped", Reason: reason}
 }
 
 // TestRecordEvent says whether the company's muxon-server stored a test record.

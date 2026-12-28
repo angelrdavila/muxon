@@ -210,7 +210,7 @@ Interrupts: [session-director.md](./session-director.md#interrupts-and-steering)
 | Mode | Use |
 |------|-----|
 | **Human (default)** | Lipgloss-styled transcript; stderr for warnings. |
-| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `startup.skipped`, `test.record`, `session.end`) for CI parsers. |
+| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `test.record`, `session.end`) for CI parsers. |
 | **Quiet** | Final line: `done` / `failed: verify_exhausted` + exit code. |
 
 `muxon run --json` does not include prompt bodies in strict ZDR profile (same as trace export).

@@ -156,7 +156,7 @@ func lineKind(line string) string {
 		return "user"
 	case strings.HasPrefix(line, "[assistant] "):
 		return "assistant"
-	case strings.HasPrefix(line, "▸ verify "), strings.HasPrefix(line, "▸ startup "):
+	case strings.HasPrefix(line, "▸ verify "):
 		return "verify"
 	case strings.HasPrefix(line, "[harness] "):
 		return "harness"
@@ -182,14 +182,10 @@ func renderLine(line, kind string, width int) string {
 	case "assistant":
 		return assistantStyle.Width(width).Render(strings.TrimPrefix(line, "[assistant] "))
 	case "verify":
-		title := "Verify"
-		if strings.HasPrefix(line, "▸ startup ") {
-			title = "Start the app"
-		}
 		if strings.HasSuffix(line, "pass") {
-			return renderToolRow(title, "passed", successStyle, false, width)
+			return renderToolRow("Verify", "passed", successStyle, false, width)
 		}
-		return renderToolRow(title, "failed", errorStyle, true, width)
+		return renderToolRow("Verify", "failed", errorStyle, true, width)
 	case "harness":
 		return infoStyle.Italic(true).Render(strings.TrimPrefix(line, "[harness] "))
 	case "outcome":

@@ -35,8 +35,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 | `loop.detected` | pattern, count, response (`nudge`, `escalate`, `fail`) |
 | `tool.result` | name, round, output (evals only), ok, truncated, duration_ms, apply_strategy (patch), trust, cancelled |
 | `approval` | tool, decision, reason (policy, taint, trust) |
-| `startup.skipped` | reason the web app was not started |
-| `verify.run` | kind (`startup` for the [startup check](./verifier.md#startup-check), unset for the verify command), command, exit_code, passed, duration_ms, failure_count, tests_run, log_path |
+| `verify.run` | kind (baseline, full, lint, test), command, exit_code, passed, duration_ms, failure_count, tests_run, log_path |
 | `test.record` | ok, error. Whether the company's muxon-server stored the result of the check. Only with a muxon-server. |
 | `compact.run` | level, tokens_before, tokens_after |
 | `escalate` | from_model, to_model, reason, escalation_generation |
