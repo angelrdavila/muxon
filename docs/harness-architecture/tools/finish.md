@@ -8,7 +8,7 @@ Tell the session the goal is done. If the session changed the workspace, the run
 | **Limit** | One successful call ends the goal |
 | **Permission** | any tier |
 
-Calling `finish` before a pass makes the harness run verify. A failed verifier sends the model back to work, and the caps in the [session director](../session-director.md#caps-and-budgets) decide when it stops as `failed` instead. An edit after a pass clears it. `finish` is also rejected while required [todo](./todo.md) items are open.
+Calling `finish` before a pass makes the harness run verify. A failed verifier sends the model back to work, and the caps in the [session director](../session-director.md#caps-and-budgets) decide when it stops as `failed` instead. An edit after a pass clears it. In an interactive session, a plain closing message without `finish` gets the same check. `finish` is also rejected while required [todo](./todo.md) items are open.
 
 The summary the user sees adds the diff stat against the session base and lists any protected test files changed ([verifier.md](../verifier.md#verify-gaming)).
 

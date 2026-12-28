@@ -29,11 +29,12 @@ Project detection order (ADR-005):
 
 1. CLI `--verify-cmd`
 2. User or project `muxon.toml` → `[verify] command = "..."`
-3. `package.json` → `npm test` / `pnpm test` / `yarn test` (by lockfile)
+3. `package.json` with a `test` script → `npm test` / `pnpm test` / `yarn test` (by lockfile). The placeholder script from `npm init` doesn't count.
 4. `Makefile` → `make test` if target exists
 5. Python → `pytest -q` if pytest config present
 6. Go → `go test ./...`
 7. Rust → `cargo test`
+8. `package.json` with a `build` script → `npm run build` / `pnpm run build` / `yarn run build`. A build is weaker than tests, so it comes last.
 
 If nothing resolves:
 
@@ -165,6 +166,7 @@ The failure signature (failing test ids, or the first error line when there are 
 - `finish` handler checks: workspace unchanged, or `session.verified == true` for the current tree hash.
 - An edit after a pass clears the verified flag.
 - If agent calls `finish` before a pass, the harness runs verify; `finish` succeeds only if it passes.
+- In an interactive session, a plain closing message on a changed workspace runs verify too. If verify fails and the model then replies without changing anything, the goal ends as `failed` with `verify_failed`, because running the same check again would not help.
 
 ## Influences
 

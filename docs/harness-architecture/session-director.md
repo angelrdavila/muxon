@@ -33,7 +33,7 @@ The rule that actually gates `finish` is **"did the session change the workspace
 | `planning` | Plan mode on / complex goal | Plan approved or skipped → `acting` |
 | `acting` | Model turn in progress | Turn complete (text or tools) |
 | `tooling` | Model emitted tool calls | All tools resolved or error |
-| `verifying` | Agent calls `finish` on a changed workspace (or `[verify] on = "patch"`) | Pass → `done`; fail → `acting` or `escalating` or `failed` per caps |
+| `verifying` | Agent calls `finish`, or ends with a plain message in an interactive session, on a changed workspace (or `[verify] on = "patch"`) | Pass → `done`; fail → `acting` or `escalating` or `failed` per caps |
 | `escalating` | Router triggered upscale | New worker model bound → `acting` |
 | `blocked` | Needs human: approval, clarification (`ask_user`), plan approval, or interrupt | User input → `acting`; double interrupt → `cancelled` |
 | `done` | `finish` accepted (verifier passed, or `question` session with no changes) | — terminal success |

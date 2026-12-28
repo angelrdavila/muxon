@@ -1,6 +1,7 @@
 package verifier
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,8 +27,9 @@ func Resolve(workspaceRoot string, opt ResolveOptions) ([]string, bool) {
 	if opt.ConfigCmd != "" {
 		return splitCmd(opt.ConfigCmd), true
 	}
-	if cmd := npmTest(workspaceRoot); cmd != nil {
-		return cmd, true
+	pkg, hasPkg := readPackage(workspaceRoot)
+	if hasPkg && pkg.hasTest() {
+		return []string{packageManager(workspaceRoot), "test"}, true
 	}
 	if cmd := makeTest(workspaceRoot); cmd != nil {
 		return cmd, true
@@ -41,6 +43,9 @@ func Resolve(workspaceRoot string, opt ResolveOptions) ([]string, bool) {
 	if hasCargo(workspaceRoot) {
 		return []string{"cargo", "test"}, true
 	}
+	if hasPkg && pkg.Scripts["build"] != "" {
+		return []string{packageManager(workspaceRoot), "run", "build"}, true
+	}
 	return nil, false
 }
 
@@ -48,17 +53,39 @@ func splitCmd(s string) []string {
 	return strings.Fields(s)
 }
 
-func npmTest(root string) []string {
-	if _, err := os.Stat(filepath.Join(root, "package.json")); err != nil {
-		return nil
+type packageJSON struct {
+	Scripts map[string]string `json:"scripts"`
+	broken  bool
+}
+
+// readPackage reads package.json. A file that does not parse is still reported as present.
+func readPackage(root string) (packageJSON, bool) {
+	b, err := os.ReadFile(filepath.Join(root, "package.json")) //nolint:gosec // G304: fixed name in the workspace root
+	if err != nil {
+		return packageJSON{}, false
 	}
+	var pkg packageJSON
+	if err := json.Unmarshal(b, &pkg); err != nil {
+		return packageJSON{broken: true}, true
+	}
+	return pkg, true
+}
+
+// hasTest reports whether the test script is worth running. The placeholder from npm init is not.
+// An unreadable package.json counts, so that the package manager reports what is wrong with it.
+func (p packageJSON) hasTest() bool {
+	script := p.Scripts["test"]
+	return p.broken || (script != "" && !strings.Contains(script, "no test specified"))
+}
+
+func packageManager(root string) string {
 	if _, err := os.Stat(filepath.Join(root, "pnpm-lock.yaml")); err == nil {
-		return []string{"pnpm", "test"}
+		return "pnpm"
 	}
 	if _, err := os.Stat(filepath.Join(root, "yarn.lock")); err == nil {
-		return []string{"yarn", "test"}
+		return "yarn"
 	}
-	return []string{"npm", "test"}
+	return "npm"
 }
 
 func makeTest(root string) []string {
