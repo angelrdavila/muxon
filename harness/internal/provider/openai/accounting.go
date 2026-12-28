@@ -38,8 +38,8 @@ func (e *callRecordError) Unwrap() error {
 func newCallSession(req provider.Request, api string) (*callSession, error) {
 	if req.CallRecorder != nil {
 		identity := req.Call
-		if identity.RequestID == "" || identity.CellID == "" || identity.Role == "" || identity.CallID == "" {
-			return nil, fmt.Errorf("provider: call recorder requires request, cell, role, and call identity")
+		if identity.RequestID == "" || identity.Role == "" || identity.CallID == "" {
+			return nil, fmt.Errorf("provider: call recorder requires request, role, and call identity")
 		}
 	}
 	return &callSession{
