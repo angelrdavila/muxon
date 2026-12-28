@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -87,11 +88,15 @@ func truncateLeft(s string, n int) string {
 	return "…" + string(r[len(r)-n+1:])
 }
 
+var commitSuffix = regexp.MustCompile(`-g[0-9a-f]+$`)
+
+// displayVersion shortens a version for the status bar. A build made between
+// releases keeps the commit count but drops the hash: 0.1.0-10-g3802c35 is v0.1.0-10.
 func displayVersion(v string) string {
 	if v == "" || v == "dev" {
 		return "dev"
 	}
-	return "v" + strings.TrimPrefix(v, "v")
+	return "v" + strings.TrimPrefix(commitSuffix.ReplaceAllString(v, ""), "v")
 }
 
 func padRight(s string, n int) string {
