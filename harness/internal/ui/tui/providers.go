@@ -230,6 +230,8 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.modelsLoading = false
 	m.modelsAuthoritative = false
 	m.modelChoices = nil
+	m.modelsNonChat = nil
+	m.modelsUnknownKind = 0
 	m.modelPicker = false
 	model := msg.choice.ModelName
 	if config.LastProvider() == msg.choice.ID {

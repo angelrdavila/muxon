@@ -19,6 +19,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
@@ -63,6 +64,9 @@ type Model struct {
 	modelEpoch          int
 	modelPicker         bool
 	modelPickerIndex    int
+	modelSearch         textinput.Model
+	modelsNonChat       []openai.ModelInfo
+	modelsUnknownKind   int
 	state               string
 	taskType            string
 	rounds              int
@@ -165,15 +169,16 @@ func NewModel(opt Options) Model {
 	keyIn.EchoMode = textinput.EchoPassword
 	keyIn.EchoCharacter = '•'
 	m := Model{
-		opt:      opt,
-		input:    ti,
-		keyInput: keyIn,
-		viewport: viewport.New(76, 16),
-		state:    "idle",
-		cost:     "$0.00",
-		width:    80,
-		height:   24,
-		run:      &runCtrl{},
+		opt:         opt,
+		input:       ti,
+		keyInput:    keyIn,
+		modelSearch: newModelSearch(),
+		viewport:    viewport.New(76, 16),
+		state:       "idle",
+		cost:        "$0.00",
+		width:       80,
+		height:      24,
+		run:         &runCtrl{},
 	}
 	m.layout()
 	if opt.Provider == nil && opt.AutoConnect != "" {
@@ -652,6 +657,7 @@ func (m *Model) layout() {
 	m.input.SetWidth(width - 4)
 	m.input.SetHeight(inputLines)
 	m.keyInput.Width = width - 6
+	m.modelSearch.Width = m.modelPickerWidth() - lipgloss.Width(m.modelSearch.Prompt) - 1
 	m.syncViewport()
 }
 
@@ -720,6 +726,9 @@ func (m Model) welcomeView() string {
 }
 
 func (m Model) activityView() string {
+	if m.modelPicker {
+		return mutedStyle.Render(m.modelPickerHint())
+	}
 	if m.connecting != "" {
 		return accentStyle.Render("● ") + textStyle.Render("connecting to "+m.connecting+"…")
 	}
@@ -731,6 +740,9 @@ func (m Model) activityView() string {
 	}
 	if m.modelsLoading && wantsModelList(m.input.Value()) {
 		return mutedStyle.Render("loading models…")
+	}
+	if m.noModelSuggestions() {
+		return warnStyle.Render("no matching models")
 	}
 	if m.suggestionRows() > 0 {
 		return mutedStyle.Render("↑↓ select · tab complete · enter run · esc close")

@@ -2,22 +2,20 @@ package tui
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 )
 
-const modelPickerRows = 8
-
 type modelsLoaded struct {
-	names []string
-	err   error
-	epoch int
+	models []openai.ModelInfo
+	err    error
+	epoch  int
 }
 
 func wantsModelList(raw string) bool {
@@ -56,8 +54,8 @@ func (m *Model) loadModels() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		names, err := client.ListModels(ctx)
-		return modelsLoaded{names: names, err: err, epoch: epoch}
+		models, err := client.ListModels(ctx)
+		return modelsLoaded{models: models, err: err, epoch: epoch}
 	}
 }
 
@@ -74,8 +72,29 @@ func (m *Model) finishModels(msg modelsLoaded) {
 		return
 	}
 	m.modelsAuthoritative = true
-	m.modelChoices = orderModels(msg.names, m.opt.WorkerModel)
-	m.modelPickerIndex = 0
+	m.setModels(msg.models)
+	m.resetModelIndex()
+}
+
+// setModels keeps the models that can chat and sets aside those the provider says cannot.
+func (m *Model) setModels(models []openai.ModelInfo) {
+	var names []string
+	m.modelsNonChat = nil
+	m.modelsUnknownKind = 0
+	for _, info := range models {
+		if info.NonChat() {
+			m.modelsNonChat = append(m.modelsNonChat, info)
+			continue
+		}
+		if info.Kind == "" {
+			m.modelsUnknownKind++
+		}
+		names = append(names, info.ID)
+	}
+	sort.SliceStable(names, func(i, j int) bool {
+		return m.modelPrice(names[i]) != "" && m.modelPrice(names[j]) == ""
+	})
+	m.modelChoices = orderModels(names, m.opt.WorkerModel)
 }
 
 func orderModels(names []string, current string) []string {
@@ -98,15 +117,7 @@ func (m *Model) modelCommand(rest string) tea.Cmd {
 	}
 	rest = strings.TrimSpace(rest)
 	if rest == "" {
-		m.modelPicker = true
-		m.modelPickerIndex = 0
-		for i, name := range m.modelChoices {
-			if name == m.opt.WorkerModel {
-				m.modelPickerIndex = i
-				break
-			}
-		}
-		return m.loadModels()
+		return m.openModelPicker()
 	}
 	m.selectModel(rest)
 	return nil
@@ -119,7 +130,10 @@ func (m *Model) selectModel(name string) {
 	}
 	if matched, ok := matchModelName(m.modelChoices, name); ok {
 		name = matched
-	} else if m.modelsAuthoritative {
+	} else if kind := m.nonChatKind(name); kind != "" {
+		m.appendLine("[error] " + name + " is not a chat model (" + kind + ")")
+		return
+	} else if m.modelsAuthoritative || strings.ContainsAny(name, " \t") {
 		m.appendLine("[error] unknown model " + name)
 		return
 	}
@@ -202,16 +216,17 @@ func installWorkerModel(manifest *config.Manifest, providerID, modelName string)
 }
 
 func matchModelName(choices []string, query string) (string, bool) {
-	query = strings.ToLower(strings.TrimSpace(query))
+	query = strings.TrimSpace(query)
 	if query == "" {
 		return "", false
 	}
+	terms := searchTerms(query)
 	var hits []string
 	for _, name := range choices {
 		if strings.EqualFold(name, query) {
 			return name, true
 		}
-		if strings.Contains(strings.ToLower(name), query) {
+		if containsAll(strings.ToLower(name), terms) {
 			hits = append(hits, name)
 		}
 	}
@@ -230,89 +245,7 @@ func (m Model) modelSuggestions(raw string) ([]suggestion, bool) {
 	if !hasSpace || (token != "model" && token != "models") {
 		return nil, false
 	}
-	if strings.Contains(rest, " ") {
-		return nil, true
-	}
-	query := strings.ToLower(rest)
-	var out []suggestion
-	for _, name := range m.modelChoices {
-		if query != "" && !strings.Contains(strings.ToLower(name), query) {
-			continue
-		}
-		item := suggestion{label: name, insert: "/model " + name}
-		if name == m.opt.WorkerModel {
-			item.desc = "current"
-		}
-		out = append(out, item)
-	}
-	return out, true
-}
-
-func (m Model) updateModelPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc", "ctrl+c", "q":
-		m.modelPicker = false
-		return m, nil
-	case "up", "k", "shift+tab":
-		if len(m.modelChoices) == 0 {
-			return m, nil
-		}
-		m.modelPickerIndex = (m.modelPickerIndex + len(m.modelChoices) - 1) % len(m.modelChoices)
-		return m, nil
-	case "down", "j", "tab":
-		if len(m.modelChoices) == 0 {
-			return m, nil
-		}
-		m.modelPickerIndex = (m.modelPickerIndex + 1) % len(m.modelChoices)
-		return m, nil
-	case "enter":
-		if m.modelsLoading || len(m.modelChoices) == 0 {
-			return m, nil
-		}
-		idx := m.modelPickerIndex
-		if idx < 0 || idx >= len(m.modelChoices) {
-			idx = 0
-		}
-		m.selectModel(m.modelChoices[idx])
-		return m, nil
-	default:
-		return m, nil
-	}
-}
-
-func (m Model) modelPickerView() string {
-	title := "Switch model"
-	if m.choice.Title != "" {
-		title += " · " + m.choice.Title
-	}
-	rows := []string{textStyle.Bold(true).Render(title), ""}
-	switch {
-	case m.modelsLoading && len(m.modelChoices) == 0:
-		rows = append(rows, mutedStyle.Render("Loading models…"))
-	case len(m.modelChoices) == 0:
-		rows = append(rows, warnStyle.Render("No models returned"))
-	default:
-		start, selected := sliceWindow(len(m.modelChoices), m.modelPickerIndex, modelPickerRows)
-		for i, name := range m.modelChoices[start:min(start+modelPickerRows, len(m.modelChoices))] {
-			cursor := "  "
-			label := textStyle.Render(name)
-			if i == selected {
-				cursor = accentStyle.Render("› ")
-				label = accentStyle.Bold(true).Render(name)
-			}
-			line := cursor + label
-			if name == m.opt.WorkerModel {
-				line += mutedStyle.Render("  current")
-			}
-			rows = append(rows, line)
-		}
-	}
-	rows = append(rows, "", mutedStyle.Render("↑↓ select · enter switch · esc close"))
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(colorAccent).
-		Padding(1, 3).
-		Render(strings.Join(rows, "\n"))
+	return m.modelRows(m.filterModels(rest)), true
 }
 
 func sliceWindow(n, idx, limit int) (start, selected int) {
