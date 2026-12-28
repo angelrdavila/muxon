@@ -112,7 +112,7 @@ Compaction and elision apply to **tool trace**, not a growing paste of the repo.
 ### Pipeline steps
 
 1. **Repo map** — symbol map from tree + index; regenerated on git HEAD / dirty set change or TTL.
-2. **search** — ripgrep with path/glob limits; return paths + line hits only. Respects ignore rules.
+2. **search** — ripgrep, or a built-in search when it is not installed, with path/glob limits; return paths + line hits only. Respects ignore rules.
 3. **read** — bounded line ranges into snippets (max lines/tokens per read).
 4. **Symbol index** — local **SQLite** at `.muxon/index/<workspace-id>.db` (v1), built from tree-sitter or language-specific extractors where available, else ctags/`go list`-style fallbacks; LSP enriches when installed. Used for `repo-map` ranking and `lsp` fallback.
 

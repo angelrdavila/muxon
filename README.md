@@ -20,7 +20,7 @@ Monorepo for **muxon**: an open-source, CLI-first coding agent harness that runs
 
 - **Go 1.24+** ([install](https://go.dev/doc/install))
 - **Git**
-- For upcoming tools: **ripgrep** (`rg`) — CI installs it; optional locally until Part 2
+- Optional: **ripgrep** (`rg`) makes the `search` tool faster; muxon falls back to a built-in search without it
 
 ---
 

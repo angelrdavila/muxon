@@ -70,3 +70,33 @@ func TestPatchSearchReplaceStillDefaults(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 }
+
+func TestPatchSpecNamesReplacementKeys(t *testing.T) {
+	for _, format := range []string{EditFormatAny, EditFormatSearchReplace} {
+		var schema struct {
+			Properties struct {
+				Replacements struct {
+					Items struct {
+						Properties map[string]any `json:"properties"`
+						Required   []string       `json:"required"`
+					} `json:"items"`
+				} `json:"replacements"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(NewPatchFormat(format).Spec().Parameters, &schema); err != nil {
+			t.Fatalf("format %q: %v", format, err)
+		}
+		items := schema.Properties.Replacements.Items
+		if items.Properties["search"] == nil || items.Properties["replace"] == nil || len(items.Required) != 2 {
+			t.Errorf("format %q: replacement items = %+v, want required search and replace", format, items)
+		}
+	}
+}
+
+func TestPatchNamesKeysWhenSearchIsMissing(t *testing.T) {
+	env := toolEnv(t, map[string]string{"a.txt": "hello\n"})
+	res := runTool(t, NewPatch(), env, `{"path":"a.txt","replacements":[{"old_string":"hello","new_string":"bye"}]}`)
+	if res.OK || !strings.Contains(res.Text, `"search"`) || !strings.Contains(res.Text, `"replace"`) {
+		t.Fatalf("result = %+v, want a rejection naming both keys", res)
+	}
+}

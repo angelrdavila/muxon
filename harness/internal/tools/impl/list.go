@@ -22,8 +22,8 @@ func (listTool) Name() string { return "list" }
 func (listTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:        "list",
-		Description: "List directory entries",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"glob":{"type":"string"}},"required":["path"]}`),
+		Description: "List a directory, or the files under it that match a glob",
+		Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Directory to list; defaults to the project root"},"glob":{"type":"string","description":"File pattern such as *.go or src/**/*.ts"}}}`),
 	}
 }
 
@@ -38,6 +38,9 @@ func (listTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "list", "invalid list args"), nil
 	}
+	if strings.TrimSpace(a.Path) == "" {
+		a.Path = "."
+	}
 	abs, err := env.Workspace.Resolve(a.Path)
 	if err != nil {
 		return tools.Fail(env, "list", err.Error()), nil
@@ -48,6 +51,13 @@ func (listTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 	}
 	if !st.IsDir() {
 		return tools.Fail(env, "list", "not a directory"), nil
+	}
+	if a.Glob != "" {
+		names, err := globFiles(ctx, env, abs, a.Glob)
+		if err != nil {
+			return tools.Fail(env, "list", err.Error()), nil
+		}
+		return tools.OK(env, "list", strings.Join(names, "\n"), 0, maxListEntries), nil
 	}
 	entries, err := os.ReadDir(abs)
 	if err != nil {
@@ -77,4 +87,20 @@ func (listTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 	}
 	body := strings.Join(names, "\n")
 	return tools.OK(env, "list", body, 0, maxListEntries), nil
+}
+
+func globFiles(ctx context.Context, env *tools.Env, dir, glob string) ([]string, error) {
+	match := compileGlob(glob)
+	var names []string
+	err := walkFiles(ctx, env, dir, func(_, rel string) error {
+		if !match(rel) {
+			return nil
+		}
+		names = append(names, rel)
+		if len(names) >= maxListEntries {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return names, err
 }

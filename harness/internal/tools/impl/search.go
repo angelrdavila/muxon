@@ -3,11 +3,13 @@ package impl
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
@@ -24,7 +26,7 @@ func (searchTool) Name() string { return "search" }
 func (searchTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:        "search",
-		Description: "Search workspace with ripgrep",
+		Description: "Search file contents with a regular expression",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string"},"path":{"type":"string"},"glob":{"type":"string"},"max_hits":{"type":"integer"}},"required":["pattern"]}`),
 	}
 }
@@ -54,31 +56,47 @@ func (searchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 	if err != nil {
 		return tools.Fail(env, "search", err.Error()), nil
 	}
-	if _, err := exec.LookPath("rg"); err != nil {
-		return tools.Fail(env, "search", "rg not found on PATH"), nil
+	if env.Policy.DenyRead(searchPath) {
+		return tools.Fail(env, "search", security.DenyReadMessage), nil
 	}
 	limit := a.MaxHits
 	if limit <= 0 || limit > maxSearchHits {
 		limit = maxSearchHits
 	}
-	argv := []string{"rg", "--no-heading", "--line-number", "--max-count", fmt.Sprintf("%d", limit), a.Pattern}
-	if a.Glob != "" {
-		argv = append(argv, "--glob", a.Glob)
+	var lines []string
+	if _, lookErr := exec.LookPath("rg"); lookErr == nil {
+		lines, err = ripgrep(ctx, env, a, searchPath, limit)
+	} else {
+		lines, err = searchFiles(ctx, env, resolvedPath, a.Pattern, a.Glob, limit)
 	}
-	argv = append(argv, searchPath)
-	out, code, err := subproc.Run(ctx, env.Workspace.Root(), argv, nil)
 	if err != nil {
 		return tools.Fail(env, "search", err.Error()), nil
 	}
-	if code > 1 {
-		return tools.Fail(env, "search", strings.TrimSpace(string(out))), nil
-	}
-	lines := filterSearchLines(env, string(out))
-	body := formatSearchHits(lines)
-	return tools.OK(env, "search", body, 0, 0), nil
+	return tools.OK(env, "search", formatSearchHits(lines), 0, 0), nil
 }
 
-func filterSearchLines(env *tools.Env, raw string) []string {
+func ripgrep(ctx context.Context, env *tools.Env, a searchArgs, searchPath string, limit int) ([]string, error) {
+	out, code, err := subproc.Run(ctx, env.Workspace.Root(), ripgrepArgs(a, searchPath, limit), nil)
+	if err != nil {
+		return nil, err
+	}
+	if code > 1 {
+		return nil, errors.New(strings.TrimSpace(string(out)))
+	}
+	return filterSearchLines(env, string(out), limit), nil
+}
+
+// ripgrepArgs always asks for file names, because filterSearchLines needs them
+// to apply the deny list and rg omits them when it searches a single file.
+func ripgrepArgs(a searchArgs, searchPath string, limit int) []string {
+	argv := []string{"rg", "--no-heading", "--with-filename", "--line-number", "--max-count", strconv.Itoa(limit)}
+	if a.Glob != "" {
+		argv = append(argv, "--glob", a.Glob)
+	}
+	return append(argv, "--regexp", a.Pattern, "--", searchPath)
+}
+
+func filterSearchLines(env *tools.Env, raw string, limit int) []string {
 	var kept []string
 	for _, line := range strings.Split(strings.TrimSpace(raw), "\n") {
 		if line == "" {
@@ -95,7 +113,7 @@ func filterSearchLines(env *tools.Env, raw string) []string {
 			continue
 		}
 		kept = append(kept, line)
-		if len(kept) >= maxSearchHits {
+		if len(kept) >= limit {
 			break
 		}
 	}
