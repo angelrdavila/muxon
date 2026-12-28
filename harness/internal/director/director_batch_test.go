@@ -186,3 +186,16 @@ func toolRoundsInTrace(t *testing.T, path string) int {
 	t.Fatal("session.end missing")
 	return 0
 }
+
+func TestListRunsInSession(t *testing.T) {
+	out, _ := runBatch(t, true, true, []provider.Response{
+		{ToolCalls: []provider.ToolCall{
+			{ID: "1", Name: "list", Arguments: json.RawMessage(`{}`)},
+		}, FinishReason: "tool_calls"},
+		{Text: "Listed."},
+	})
+	joined := historyText(out.History)
+	if strings.Contains(joined, "not allowed") || !strings.Contains(joined, "sum_test.go") {
+		t.Fatalf("list did not run: %s", joined)
+	}
+}

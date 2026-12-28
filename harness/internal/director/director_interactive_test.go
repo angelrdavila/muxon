@@ -119,9 +119,9 @@ func historyText(msgs []provider.Message) string {
 }
 
 func TestRejectedToolCallStaysPaired(t *testing.T) {
-	listArgs, _ := json.Marshal(map[string]any{"path": "."})
+	args, _ := json.Marshal(map[string]any{"command": "ls"})
 	first, _ := runInteractiveGoal(t, "add a clear command", nil, []provider.Response{
-		{ToolCalls: []provider.ToolCall{{ID: "call_list", Name: "list", Arguments: listArgs}}, FinishReason: "tool_calls"},
+		{ToolCalls: []provider.ToolCall{{ID: "call_shell", Name: "shell", Arguments: args}}, FinishReason: "tool_calls"},
 		{Text: "I will edit the command list instead."},
 	})
 	if first.State != StateDone || first.Reason != "answered" {
@@ -135,13 +135,13 @@ func TestRejectedToolCallStaysPaired(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, _ := runInteractiveGoal(t, "try again", first.History, []provider.Response{
-		{Text: "Starting from the failed list call."},
+		{Text: "Starting from the failed shell call."},
 	})
 	if second.State != StateDone || second.Reason != "answered" {
 		t.Fatalf("follow-up outcome = %+v, want done answered", second)
 	}
 	again := historyText(second.History)
-	for _, want := range []string{"not allowed in editing phase", "try again", "Starting from the failed list call."} {
+	for _, want := range []string{"not allowed in editing phase", "try again", "Starting from the failed shell call."} {
 		if !strings.Contains(again, want) {
 			t.Fatalf("follow-up history = %q, want %q", again, want)
 		}
