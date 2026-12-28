@@ -126,7 +126,12 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	var escalatedProv provider.Provider
 	var escalatedModel *config.ModelDef
 	hasEscalatedRole := false
-	if eb, err := router.ResolveEscalated(manifest); err == nil {
+	// A company's code must not reach another provider, whatever keys the
+	// developer has. The server does its own escalation.
+	allowed := func(b *router.Binding) bool {
+		return !workerBind.Provider.MuxonServer || b.ProviderName == workerBind.ProviderName
+	}
+	if eb, err := router.ResolveEscalated(manifest); err == nil && allowed(eb) {
 		escalatedModel = eb.Model
 		if cfg.Provider != nil {
 			escalatedProv = cfg.Provider
@@ -137,7 +142,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 	}
 	var routerProv provider.Provider
-	if rb, err := router.ResolveRole(manifest, "router"); err == nil {
+	if rb, err := router.ResolveRole(manifest, "router"); err == nil && allowed(rb) {
 		routerProv, _ = router.NewProvider(rb)
 	}
 
@@ -281,7 +286,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		return &accountingProvider{
 			base: p,
 			accounting: &callAccounting{
-				rates: router.RatesFromModel(md), budget: &budget, totals: &totals,
+				rates: router.RatesFromModel(md), served: servedRates(manifest, md.Provider), budget: &budget, totals: &totals,
 				write: tw.Append, notify: notify,
 			},
 			identity: provider.CallIdentity{
@@ -318,6 +323,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, "no verify command for workspace"), nil
 	}
 
+	records := newTestRecorder(workerBind, ws.Root(), sid, cfg.MuxonVersion, emit)
 	var baseline verifier.BaselineCache
 	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.Baseline)
 
@@ -707,11 +713,13 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			if session.VerifyAttempts > caps.MaxVerifyAttempts {
 				return finish(Outcome{State: StateFailed, Reason: "verify_exhausted", ExitCode: 1}, fmt.Sprintf("attempts %d max %d", session.VerifyAttempts, caps.MaxVerifyAttempts)), nil
 			}
+			tested, started := records.identify(ctx), time.Now()
 			vres, err := verifier.Run(ctx, ws.Root(), verifyArgv)
 			if err != nil {
 				return finish(Outcome{State: StateFailed, Reason: "verify_error", ExitCode: 1}, err.Error()), err
 			}
 			emit(observability.VerifyRunEvent(vres.Command, vres.ExitCode, vres.Passed, vres.DurationMS))
+			records.send(ctx, tested, started, vres)
 			if vres.Passed {
 				session.PendingVerify = false
 				session.ConsecutiveVerifyFails = 0

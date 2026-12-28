@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
 const maxAttempts = 3
@@ -23,6 +25,10 @@ func withRetry(ctx context.Context, backoff time.Duration, fn func() error) erro
 		}
 		var recordErr *callRecordError
 		if errors.As(err, &recordErr) {
+			return err
+		}
+		var apiErr *provider.APIError
+		if errors.As(err, &apiErr) && apiErr.Kind == provider.APIErrorRefused {
 			return err
 		}
 		if attempt == maxAttempts-1 {

@@ -30,7 +30,10 @@ func RunDoctor(m *Manifest) DoctorReport {
 			continue
 		}
 		keyOK := false
-		if pd.APIKeyEnv != "" {
+		if pd.MuxonServer {
+			_, err := ResolveProviderKey(pd.APIKeyEnv, md.Provider)
+			lines = append(lines, fmt.Sprintf("role %s: muxon-server=%s model=%s key saved=%t", role, md.Provider, md.Model, err == nil))
+		} else if pd.APIKeyEnv != "" {
 			keyOK = envSet(pd.APIKeyEnv)
 			lines = append(lines, fmt.Sprintf("role %s: provider=%s model=%s key_env=%s present=%t", role, md.Provider, md.Model, pd.APIKeyEnv, keyOK))
 		} else {

@@ -50,7 +50,9 @@ muxon resume [session-id]      # interactive; latest in cwd if id omitted
 muxon doctor                   # keys, providers, rg, optional LSP, tool-parser hints
 muxon cost [--last]            # session totals from trace
 
-muxon auth login [provider]    # keychain / catalog; optional company muxon-server
+muxon auth login [provider]    # keychain / catalog
+muxon connect [address]        # log in to a company muxon-server; no address = refresh its models
+muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
 
 muxon trust list|add|rm        # ~/.muxon/trust.json
@@ -207,7 +209,7 @@ Interrupts: [session-director.md](./session-director.md#interrupts-and-steering)
 | Mode | Use |
 |------|-----|
 | **Human (default)** | Lipgloss-styled transcript; stderr for warnings. |
-| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `session.end`) for CI parsers. |
+| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `test.record`, `session.end`) for CI parsers. |
 | **Quiet** | Final line: `done` / `failed: verify_exhausted` + exit code. |
 
 `muxon run --json` does not include prompt bodies in strict ZDR profile (same as trace export).

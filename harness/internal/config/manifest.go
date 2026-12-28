@@ -22,6 +22,8 @@ type ProviderDef struct {
 	BaseURL   string `yaml:"base_url" json:"base_url"`
 	APIKeyEnv string `yaml:"api_key_env" json:"api_key_env"`
 	MaxConc   int    `yaml:"max_concurrency" json:"max_concurrency"`
+	// MuxonServer marks a company's muxon-server.
+	MuxonServer bool `yaml:"-" json:"muxon_server,omitempty"`
 }
 
 // RoleDef binds a logical role to a manifest model id.

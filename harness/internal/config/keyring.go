@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -14,6 +15,7 @@ const keyringService = "muxon"
 type SecretStore interface {
 	Set(service, user, secret string) error
 	Get(service, user string) (string, error)
+	Delete(service, user string) error
 }
 
 type osKeyring struct{}
@@ -24,6 +26,13 @@ func (osKeyring) Set(service, user, secret string) error {
 
 func (osKeyring) Get(service, user string) (string, error) {
 	return keyring.Get(service, user)
+}
+
+func (osKeyring) Delete(service, user string) error {
+	if err := keyring.Delete(service, user); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return err
+	}
+	return nil
 }
 
 type memoryKeyring struct {
@@ -51,6 +60,13 @@ func (m *memoryKeyring) Get(service, user string) (string, error) {
 	return v, nil
 }
 
+func (m *memoryKeyring) Delete(service, user string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.m, service+"\x00"+user)
+	return nil
+}
+
 var secrets SecretStore = osKeyring{}
 
 // SetSecretStore replaces the keyring. Tests must not call the OS keychain.
@@ -73,6 +89,11 @@ func StoreProviderKey(providerID, secret string) error {
 		return fmt.Errorf("provider and key are required")
 	}
 	return secrets.Set(keyringService, providerID, secret)
+}
+
+// DeleteProviderKey removes a provider key from the keyring, if it is there.
+func DeleteProviderKey(providerID string) error {
+	return secrets.Delete(keyringService, providerID)
 }
 
 // ResolveProviderKey reads the env var, then the keyring for providerID.

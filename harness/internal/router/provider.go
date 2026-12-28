@@ -3,6 +3,7 @@ package router
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -10,6 +11,9 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
+
+// companyTimeout allows for a company's own GPUs, which can be slow and busy.
+const companyTimeout = 10 * time.Minute
 
 // NewProvider builds a provider client for a binding.
 func NewProvider(b *Binding) (provider.Provider, error) {
@@ -22,6 +26,9 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 		client := openai.NewClient(b.Provider.BaseURL, key)
 		if strings.Contains(b.Provider.BaseURL, "opencode.ai") {
 			client.Headers = map[string]string{"x-opencode-session": session.NewID()}
+		}
+		if b.Provider.MuxonServer {
+			client.HTTPClient.Timeout = companyTimeout
 		}
 		return client, nil
 	case "anthropic_messages":

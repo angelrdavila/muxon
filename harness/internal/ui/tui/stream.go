@@ -25,6 +25,11 @@ func FormatEvent(ev observability.Event) (string, bool) {
 		return "", false
 	case "escalate":
 		return fmt.Sprintf("[harness] escalating to %s (%s)", ev.ToModel, ev.Reason), true
+	case "test.record":
+		if ev.OK {
+			return "▸ test record saved", true
+		}
+		return "[error] test record not saved: " + ev.Error, true
 	case "loop.detected":
 		return "[harness] loop detected", true
 	default:

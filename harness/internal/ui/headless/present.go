@@ -23,6 +23,7 @@ var ndjsonTypes = map[string]bool{
 	"tool.call":        true,
 	"tool.result":      true,
 	"verify.run":       true,
+	"test.record":      true,
 	"session.end":      true,
 }
 
@@ -47,6 +48,10 @@ func (p *Presenter) Handle(ev observability.Event) {
 		if ndjsonTypes[ev.Type] {
 			b, _ := json.Marshal(ev)
 			fmt.Fprintln(p.Out, string(b))
+		}
+	case ModeHuman:
+		if ev.Type == "test.record" && !ev.OK {
+			fmt.Fprintln(os.Stderr, "warning: the test record was not saved on the muxon-server: "+ev.Error)
 		}
 	case ModeQuiet:
 		if ev.Type == "session.end" {

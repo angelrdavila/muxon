@@ -21,12 +21,14 @@ They share **no code**. The contract is HTTP.
 - Error JSON with HTTP status codes from [approach.md](./approach.md)
 
 If the server changes a field, it keeps the OpenAI shape so the client does not fork.
+- `GET /v1/models` also returns a top-level `muxon_server` object, which marks a muxon-server, and may give each model a `price` in USD per million tokens (`input_per_m`, `output_per_m`, `cached_input_per_m`, `cache_write_per_m`). The first model is the default.
+- `POST /v1/test_records` stores the result of a check: `tested_at`, `passed`, `exit_code`, `duration_ms`, `command`, `repository`, `base_commit`, `tree`, `session_id`, `muxon_version`. It replies 201.
+- Errors from the server itself have the type `muxon_server_error`. Below status 500, a retry won't help.
+- **Server-side routing.** The server may offer a model that stands for several, such as `auto`. Its capability block suits all of them, because the harness builds the request before the server chooses. The reply header `X-Muxon-Model` names the model that served the request, which the harness uses for its cost.
 
 ### Not in the contract yet
 
-- **Proof of testing.** The server is meant to record that each change was tested. The harness has no call that sends it a result.
-- **Company login.** The harness can store a credential. It has no single sign-on flow.
-- **Server-side routing.** The server sees chat requests, not the plan or its subtasks. The harness adapts its tool protocol, edit format, and context budget to the model, so it has to know which model was chosen **before** it builds the request. The harness names the model in every request.
+- **Single sign-on.** Developers log in with a key that IT gives them.
 
 ## What stays out of this repo
 
@@ -53,7 +55,7 @@ On your own:
 At a company with muxon-server:
 
 1. Install the CLI.
-2. Point it at the company's server and log in.
+2. Run `muxon connect <address>` and paste the key from IT.
 
 The loop is the same either way.
 
