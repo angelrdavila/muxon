@@ -2,18 +2,18 @@
 
 A server that a company installs inside its own network, between muxon and its own model. It is planned, not built.
 
-The harness is free and works without it. muxon-server is a separate paid product, developed in a private repo. These docs cover what the harness and its users can rely on.
+The harness is free and open source, and works without it. muxon-server is a separate paid product, developed in a private repo. These docs cover what the harness and its users can rely on.
 
 ## Split
 
 | Piece | Terms | Owns |
 |-------|-------|------|
-| **Harness** (`muxon` CLI) | Free | Loop, tools, context, routing policy, verification, local traces |
+| **Harness** (`muxon` CLI) | Free, open source | Loop, tools, context, routing policy, verification, local traces |
 | **muxon-server** | Paid, closed source, shipped as a Docker image | Logins, allowed models, spending limits, audit log, proof that changes were tested |
 | **Model** | The user's or company's choice | Model execution |
 
 ```text
-muxon CLI (free, on each laptop)
+muxon CLI (open source, on each laptop)
     │  OpenAI-compatible chat + stream
     ├─ direct ──────────────► any provider, or a local model
     └─ company login ───────► muxon-server (in the company's network)

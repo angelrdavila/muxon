@@ -132,13 +132,13 @@ Three adapters behind one interface ([providers.md](./providers.md#adapters)): `
 
 ## muxon-server (separate repo)
 
-Not part of the harness module. Spec: [../api/README.md](../api/README.md).
+Not part of the open-source harness module. Spec: [../api/README.md](../api/README.md).
 
 | Layer | Choice |
 |-------|--------|
 | Service | Go, private repo, shipped as a Docker image |
 | Role | OpenAI-compatible proxy that a company runs in front of its own model |
-| Harness | Free CLI; BYOK still talks to providers directly |
+| Harness | Free, open-source CLI; BYOK still talks to providers directly |
 
 ---
 

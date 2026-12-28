@@ -7,7 +7,7 @@
 **Start here for system design:** [harness-architecture/README.md](./harness-architecture/README.md)  
 **CLI (commands & TUI):** [harness-architecture/cli.md](./harness-architecture/cli.md)  
 **Implementation plan:** [harness-architecture/implementation-plan.md](./harness-architecture/implementation-plan.md)  
-**Stack:** [harness-architecture/tech-stack.md](./harness-architecture/tech-stack.md) (Go)
+**Stack:** [harness-architecture/tech-stack.md](./harness-architecture/tech-stack.md) (Go, open source)
 
 ## muxon-server (paid, closed source)
 

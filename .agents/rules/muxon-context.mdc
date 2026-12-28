@@ -5,7 +5,7 @@ alwaysApply: true
 
 # muxon
 
-Free **Go** CLI (`muxon`) and libraries. Specs live in `docs/harness-architecture/`; build order in `docs/harness-architecture/implementation-plan.md`.
+Free, open-source **Go** CLI (`muxon`) and libraries. Specs live in `docs/harness-architecture/`; build order in `docs/harness-architecture/implementation-plan.md`.
 
 ## Layout (do not invent alternatives)
 

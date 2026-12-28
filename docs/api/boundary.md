@@ -4,7 +4,7 @@
 
 | Part | Where | Who gets it | Language |
 |------|-------|-------------|----------|
-| Harness | `harness/` in this repo | Free for anyone | Go |
+| Harness | `harness/` in this repo | Public, free and open source | Go |
 | muxon-server | A separate private repo | Companies that license it, as a Docker image | Go |
 
 They share **no code**. The contract is HTTP.

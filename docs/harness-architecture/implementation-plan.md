@@ -1,6 +1,6 @@
 # Harness implementation plan
 
-**Scope:** The free `muxon` CLI and libraries only. The paid [muxon-server](../api/README.md) lives in a separate private repo and is not part of this plan.
+**Scope:** The free, open-source `muxon` CLI and libraries only. The paid [muxon-server](../api/README.md) lives in a separate private repo and is not part of this plan.
 
 **Code root:** Step **Files** paths are relative to the `harness/` module (`harness/cmd/muxon/...`, `harness/internal/...`).
 

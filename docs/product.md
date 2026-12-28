@@ -20,7 +20,7 @@ A cheap model can handle most work. A larger model is used when the cheap path f
 
 ## Free on your own, with a server for companies
 
-The harness is free and works with any model, from a 9B open model up to Opus. Bring your own key, or point it at a model on your own machine, and the request goes straight there. That never needs a muxon account.
+The harness is free and open source, and works with any model, from a 9B open model up to Opus. Bring your own key, or point it at a model on your own machine, and the request goes straight there. That never needs a muxon account.
 
 **muxon-server** is planned as the paid product, for companies whose code can't leave their network. The company installs it inside that network and points it at its own model, on its own GPUs or private cloud. muxon on each laptop connects to it. The server adds what a company needs around the agent:
 
