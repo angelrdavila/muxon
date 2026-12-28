@@ -29,6 +29,10 @@ If a skill conflicts with `.agents/rules/` or `docs/harness-architecture/`, **fo
 
 External references: [Effective Go](https://go.dev/doc/effective_go), [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments), [Go module layout](https://go.dev/doc/modules/layout).
 
+## Git worktrees
+
+Put worktrees inside the repo, under `.claude/worktrees/` (ignored by git), never beside the repo. From the root of the main checkout: `git worktree add .claude/worktrees/<name> -b <branch> origin/main`. Remove yours with `git worktree remove` when you are done.
+
 ## Tool config layout
 
 `.agents/` is the single source of truth. Each tool's directory symlinks back to it:
