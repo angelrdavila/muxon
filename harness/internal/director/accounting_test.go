@@ -41,7 +41,7 @@ func TestTwoStepAccountsEveryCall(t *testing.T) {
 	trace := filepath.Join(t.TempDir(), "trace.jsonl")
 	out, err := Run(context.Background(), Config{
 		Goal: "fix the sum", Workspace: testutil.CopyFixture(t, "go-failing-test"), Trusted: true,
-		MuxonVersion: "test", Provider: scripted.New(responses), Manifest: manifest, TracePath: trace,
+		MuxonVersion: "test", Provider: scripted.New(responses), Manifest: manifest, TracePath: trace, WorkerModelOverride: "m0-worker",
 	})
 	if err != nil {
 		t.Fatal(err)

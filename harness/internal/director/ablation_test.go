@@ -129,7 +129,7 @@ func TestDisableCompactionKeepsHistory(t *testing.T) {
 		stub := scripted.New([]provider.Response{{Text: "plain reply"}})
 		runAblation(t, Config{
 			Goal: "inspect", Workspace: testutil.CopyFixture(t, "go-failing-test"),
-			Provider: stub, Manifest: manifest, History: history,
+			Provider: stub, Manifest: manifest, History: history, WorkerModelOverride: "m0-worker",
 			DisableCompaction: disabled, DisableEscalation: true,
 		})
 		requests := stub.Requests()

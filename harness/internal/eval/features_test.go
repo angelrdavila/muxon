@@ -67,7 +67,7 @@ func TestEditFormatOverrideChangesRenderedRequest(t *testing.T) {
 	_, _ = director.Run(context.Background(), director.Config{
 		Goal: "do it", Workspace: testutil.CopyFixture(t, "go-failing-test"), Trusted: true,
 		Provider: providerStub, Manifest: manifest, VerifyArgv: []string{"go", "test", "."},
-		TracePath: t.TempDir() + "/trace.jsonl",
+		TracePath: t.TempDir() + "/trace.jsonl", WorkerModelOverride: "m0-worker",
 	})
 	requests := providerStub.Requests()
 	if len(requests) == 0 || len(requests[0].Tools) == 0 {
@@ -107,7 +107,7 @@ func TestStructuredOutputOverrideChangesRenderedRequest(t *testing.T) {
 	_, _ = director.Run(context.Background(), director.Config{
 		Goal: "do it", Workspace: testutil.CopyFixture(t, "go-failing-test"), Trusted: true,
 		Provider: providerStub, Manifest: manifest, VerifyArgv: []string{"go", "test", "."},
-		TracePath: t.TempDir() + "/trace.jsonl",
+		TracePath: t.TempDir() + "/trace.jsonl", WorkerModelOverride: "m0-worker",
 	})
 	requests := providerStub.Requests()
 	if len(requests) == 0 {

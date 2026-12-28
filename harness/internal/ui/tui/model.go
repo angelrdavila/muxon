@@ -128,8 +128,20 @@ func (m *Model) selectModel(name string) {
 		return
 	}
 	m.modelPicker = false
+	_ = config.SaveLastProvider(m.opt.ProviderID)
 	_ = config.SaveLastModel(name)
 	m.appendLine("[harness] model " + name)
+}
+
+// restoreModel selects the model saved for providerID by an earlier session.
+func (m *Model) restoreModel(providerID string) {
+	saved := config.LastModel()
+	if saved == "" || saved == m.opt.WorkerModel || config.LastProvider() != providerID {
+		return
+	}
+	if err := m.applyWorkerModel(saved); err != nil {
+		m.appendLine("[error] " + err.Error())
+	}
 }
 
 func (m *Model) applyWorkerModel(name string) error {

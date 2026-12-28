@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 )
 
 func TestModelCommandSwitchesWorker(t *testing.T) {
@@ -138,5 +139,40 @@ func TestConnectedProviderKeepsParallelAcrossModelSwitch(t *testing.T) {
 	}
 	if switched.Model != "gpt-6-luna-next" || !switched.Capabilities.ParallelToolCalls {
 		t.Fatalf("worker after /model = %+v", switched)
+	}
+}
+
+func TestDefaultModelsAreInManifest(t *testing.T) {
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range ProviderChoices() {
+		md, err := manifest.ResolveModel(c.ModelID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if md.Provider != c.ID || md.Model != c.ModelName || md.InputPerM == 0 {
+			t.Errorf("%s default %q does not match priced manifest entry %+v", c.Title, c.ModelName, md)
+		}
+	}
+}
+
+func TestStartupRestoresSavedModel(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	m := sessionModel(t.TempDir())
+	m.modelCommand("zai-org/GLM-5.3-Flash")
+	tests := []struct{ provider, start, want string }{
+		{provider: "deepinfra", start: "Qwen/Qwen4-35B-A3B", want: "zai-org/GLM-5.3-Flash"},
+		{provider: "opencode-go", start: "kimi-k2.7-code", want: "kimi-k2.7-code"},
+	}
+	for _, tt := range tests {
+		got := NewModel(Options{
+			Workspace: t.TempDir(), Trusted: true, Provider: scripted.New(nil),
+			ProviderID: tt.provider, WorkerModel: tt.start,
+		})
+		if got.opt.WorkerModel != tt.want {
+			t.Errorf("%s WorkerModel = %q, want %q", tt.provider, got.opt.WorkerModel, tt.want)
+		}
 	}
 }
