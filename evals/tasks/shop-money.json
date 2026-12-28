@@ -9,6 +9,7 @@
   },
   "timeout_s": 1200,
   "tags": ["go", "refactor", "multi-package"],
+  "areas": ["search", "planning"],
   "repository": "synthetic/shop",
   "cluster": "shop",
   "stratum": "refactor",

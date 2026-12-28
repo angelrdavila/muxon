@@ -71,6 +71,7 @@ type BasketOptions struct {
 	Live            bool
 	GradingExecutor ContainerExecutor
 	GradingImage    string
+	Rerun           *RerunOf
 }
 
 // TaskIdentity records the analysis metadata for one task.
@@ -79,6 +80,7 @@ type TaskIdentity struct {
 	Repository string `json:"repository,omitempty"`
 	Cluster    string `json:"cluster,omitempty"`
 	Stratum    string `json:"stratum,omitempty"`
+	Areas      []Area `json:"areas,omitempty"`
 	TaskHash   string `json:"task_hash,omitempty"`
 	GraderHash string `json:"grader_hash,omitempty"`
 }
@@ -117,6 +119,7 @@ type RunHeader struct {
 	StartedAt        time.Time      `json:"started_at"`
 	BudgetUSD        float64        `json:"budget_usd,omitempty"`
 	StoppedReason    string         `json:"stopped_reason,omitempty"`
+	Rerun            *RerunOf       `json:"rerun,omitempty"`
 }
 
 // PlannedCell is one immutable scheduled experiment cell.
@@ -357,6 +360,7 @@ func newRunHeader(opt BasketOptions, manifest *config.Manifest, models []ModelSp
 		StartedAt:        time.Now().UTC(),
 		BudgetUSD:        opt.BudgetUSD,
 		CostComplete:     true,
+		Rerun:            opt.Rerun,
 		Arms:             append([]ModelSpec(nil), models...),
 	}
 	for _, m := range models {
@@ -368,6 +372,7 @@ func newRunHeader(opt BasketOptions, manifest *config.Manifest, models []ModelSp
 			Repository: task.Task.Repository,
 			Cluster:    task.Task.Cluster,
 			Stratum:    task.Task.Stratum,
+			Areas:      task.Task.Areas,
 			TaskHash:   TaskContentHash(task.Task),
 			GraderHash: GraderContentHash(task.Task, task.TaskDir),
 		})

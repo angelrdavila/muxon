@@ -394,6 +394,7 @@ func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work st
 		SessionID:           session.NewID(),
 		Caps:                caps,
 		RegisterAllTools:    true,
+		TraceToolDetails:    true,
 		WorkerModelOverride: opt.ModelID,
 		EvalCellID:          opt.CellID,
 		BenchmarkPolicy:     benchmarkPolicyFor(task),

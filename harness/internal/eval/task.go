@@ -16,14 +16,16 @@ type Check struct {
 
 // Task is a self-graded eval fixture descriptor.
 type Task struct {
-	ID         string             `json:"id"`
-	Prompt     string             `json:"prompt"`
-	Fixture    string             `json:"fixture,omitempty"`
-	VerifyCmd  []string           `json:"verify_cmd,omitempty"`
-	Directory  string             `json:"directory,omitempty"`
-	Check      Check              `json:"check,omitempty"`
-	TimeoutS   int                `json:"timeout_s,omitempty"`
-	Tags       []string           `json:"tags,omitempty"`
+	ID        string   `json:"id"`
+	Prompt    string   `json:"prompt"`
+	Fixture   string   `json:"fixture,omitempty"`
+	VerifyCmd []string `json:"verify_cmd,omitempty"`
+	Directory string   `json:"directory,omitempty"`
+	Check     Check    `json:"check,omitempty"`
+	TimeoutS  int      `json:"timeout_s,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
+	// Areas are the parts of muxon the task puts under load, to select tasks by.
+	Areas      []Area             `json:"areas,omitempty"`
 	Repository string             `json:"repository,omitempty"`
 	Cluster    string             `json:"cluster,omitempty"`
 	Stratum    string             `json:"stratum,omitempty"`
@@ -55,6 +57,9 @@ func LoadTask(path string) (Task, error) {
 	}
 	if t.Prompt == "" {
 		return Task{}, fmt.Errorf("task %s: missing prompt", path)
+	}
+	if err := checkAreas(t.Areas); err != nil {
+		return Task{}, fmt.Errorf("task %s: %w", path, err)
 	}
 	return t, nil
 }
