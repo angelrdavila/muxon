@@ -220,6 +220,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case providerConnected:
 		m.finishConnect(msg)
+		if msg.err == nil && msg.chooseModel {
+			cmd := m.openModelPicker()
+			return m, cmd
+		}
 		return m, nil
 	case modelsLoaded:
 		m.finishModels(msg)

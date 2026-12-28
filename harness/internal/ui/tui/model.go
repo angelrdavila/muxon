@@ -9,13 +9,17 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/ollama"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
+	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 )
 
 type modelsLoaded struct {
 	models []openai.ModelInfo
-	err    error
-	epoch  int
+	// local holds the models of an Ollama server, with their settings.
+	local []config.ModelDef
+	err   error
+	epoch int
 }
 
 func wantsModelList(raw string) bool {
@@ -42,6 +46,9 @@ func (m *Model) loadModels() tea.Cmd {
 	if m.modelsLoading || m.modelsAuthoritative {
 		return nil
 	}
+	if _, ok := m.opt.Provider.(*ollama.Client); ok {
+		return m.loadLocalModels()
+	}
 	client, ok := m.opt.Provider.(*openai.Client)
 	if !ok {
 		if m.opt.WorkerModel != "" && len(m.modelChoices) == 0 {
@@ -59,6 +66,19 @@ func (m *Model) loadModels() tea.Cmd {
 	}
 }
 
+func (m *Model) loadLocalModels() tea.Cmd {
+	m.modelsLoading = true
+	epoch := m.modelEpoch
+	return func() tea.Msg {
+		local, err := router.LocalModels(context.Background())
+		loaded := modelsLoaded{local: local, err: err, epoch: epoch}
+		for _, model := range local {
+			loaded.models = append(loaded.models, openai.ModelInfo{ID: model.Model, Kind: "chat"})
+		}
+		return loaded
+	}
+}
+
 func (m *Model) finishModels(msg modelsLoaded) {
 	if msg.epoch != m.modelEpoch {
 		return
@@ -70,6 +90,10 @@ func (m *Model) finishModels(msg modelsLoaded) {
 			m.modelChoices = []string{m.opt.WorkerModel}
 		}
 		return
+	}
+	if len(msg.local) > 0 && m.opt.Manifest != nil {
+		m.opt.Manifest = cloneManifest(m.opt.Manifest)
+		router.InstallLocalModels(m.opt.Manifest, msg.local)
 	}
 	m.modelsAuthoritative = true
 	m.setModels(msg.models)
@@ -175,6 +199,24 @@ func (m *Model) applyWorkerModel(name string) error {
 	}
 	installWorkerModel(m.opt.Manifest, providerID, name)
 	m.opt.WorkerModel = name
+	return m.resizeLocalWindow()
+}
+
+// resizeLocalWindow replaces an Ollama client, which carries the context window
+// of one model, by one for the current model.
+func (m *Model) resizeLocalWindow() error {
+	if _, ok := m.opt.Provider.(*ollama.Client); !ok {
+		return nil
+	}
+	bind, err := router.ResolveWorker(m.opt.Manifest, "")
+	if err != nil {
+		return err
+	}
+	p, err := router.NewProvider(bind)
+	if err != nil {
+		return err
+	}
+	m.opt.Provider = p
 	return nil
 }
 

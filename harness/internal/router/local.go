@@ -1,4 +1,4 @@
-package eval
+package router
 
 import (
 	"cmp"
@@ -15,8 +15,6 @@ import (
 const (
 	// OllamaProvider is the name of the provider for local models.
 	OllamaProvider = "ollama"
-	// LocalTimeoutFactor gives models on this machine more time per trial.
-	LocalTimeoutFactor = 4
 
 	ollamaDefaultURL  = "http://localhost:11434"
 	ollamaListTimeout = 3 * time.Second
@@ -52,29 +50,47 @@ func OllamaURL() string {
 	return scheme + "://" + name + ":" + port
 }
 
-// AddLocalModels adds the models installed in Ollama to m, at no cost. An error
-// means that Ollama can't be reached, and leaves m without local models.
-func AddLocalModels(ctx context.Context, m *config.Manifest) error {
+// LocalModels returns the models installed in Ollama. An error means that Ollama
+// can't be reached.
+func LocalModels(ctx context.Context) ([]config.ModelDef, error) {
 	url := OllamaURL()
 	ctx, cancel := context.WithTimeout(ctx, ollamaListTimeout)
 	defer cancel()
 	installed, err := ollama.NewClient(url, 0).ListModels(ctx)
 	if err != nil {
-		return fmt.Errorf("can't reach Ollama at %s; start it, or set OLLAMA_HOST: %w", url, err)
+		return nil, fmt.Errorf("can't reach Ollama at %s; start it, or set OLLAMA_HOST: %w", url, err)
 	}
-	m.Providers[OllamaProvider] = config.ProviderDef{API: "ollama_chat", BaseURL: url, MaxConc: 1}
+	models := make([]config.ModelDef, 0, len(installed))
 	for _, local := range installed {
-		if _, err := m.ResolveModel(local.Name); err == nil {
-			continue
-		}
 		model := config.ModelDef{ID: local.Name, Provider: OllamaProvider, Model: local.Name, Free: true}
 		model.Capabilities.ContextWindow = min(cmp.Or(local.ContextWindow, localWindow), localWindow)
 		if local.Tools {
 			model.Capabilities.ToolProtocol = "native"
 		}
 		config.ApplyDefaults(&model.Capabilities)
-		m.Models = append(m.Models, model)
+		models = append(models, model)
 	}
+	return models, nil
+}
+
+// InstallLocalModels adds the Ollama provider and the models m doesn't have yet.
+func InstallLocalModels(m *config.Manifest, models []config.ModelDef) {
+	m.Providers[OllamaProvider] = config.ProviderDef{API: "ollama_chat", BaseURL: OllamaURL(), MaxConc: 1}
+	for _, model := range models {
+		if _, err := m.ResolveModel(model.ID); err != nil {
+			m.Models = append(m.Models, model)
+		}
+	}
+}
+
+// AddLocalModels adds the models installed in Ollama to m, at no cost. When
+// Ollama can't be reached, it returns an error and leaves m as it is.
+func AddLocalModels(ctx context.Context, m *config.Manifest) error {
+	models, err := LocalModels(ctx)
+	if err != nil {
+		return err
+	}
+	InstallLocalModels(m, models)
 	return nil
 }
 

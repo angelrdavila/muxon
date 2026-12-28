@@ -74,7 +74,7 @@ The model edits and runs code on this machine without a sandbox.`,
 			if opt.choice.Provider == "" {
 				return errors.New(`required flag(s) "provider" not set`)
 			}
-			if opt.choice.Provider == eval.OllamaProvider && !cmd.Flags().Changed("concurrency") {
+			if opt.choice.Provider == router.OllamaProvider && !cmd.Flags().Changed("concurrency") {
 				opt.concurrency = 1
 			}
 			return runEvals(cmd, opt)
@@ -133,6 +133,9 @@ you can afford to lose, such as a disposable VM.`,
 	_ = cmd.MarkFlagRequired("provider")
 	return cmd
 }
+
+// localTimeoutFactor gives models on this machine more time per trial.
+const localTimeoutFactor = 4
 
 // checkConcurrency is how many small checks run at once by default.
 const checkConcurrency = 4
@@ -219,7 +222,7 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 	if err != nil {
 		return err
 	}
-	local := opt.choice.Provider == eval.OllamaProvider
+	local := opt.choice.Provider == router.OllamaProvider
 	if local && localErr != nil {
 		return localErr
 	}
@@ -252,9 +255,9 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if local {
-		timeoutFactor = eval.LocalTimeoutFactor
+		timeoutFactor = localTimeoutFactor
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "loading %s\n", model.ID)
-		if err := eval.LoadLocalModel(ctx, manifest, model); err != nil {
+		if err := router.LoadLocalModel(ctx, manifest, model); err != nil {
 			return err
 		}
 	}

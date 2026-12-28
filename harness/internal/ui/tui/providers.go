@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -27,6 +28,9 @@ type ProviderChoice struct {
 	APIKeyEnv string
 	ModelID   string
 	ModelName string
+	// Local marks a server on the user's own machine. It needs no key, and its
+	// models are known only once it answers.
+	Local bool
 }
 
 // ProviderChoices lists providers the session can connect: the user's
@@ -73,6 +77,12 @@ func builtInChoices() []ProviderChoice {
 			ModelID:   "qwen4-35b",
 			ModelName: "Qwen/Qwen4-35B-A3B",
 		},
+		{
+			ID:        router.OllamaProvider,
+			Title:     "Ollama",
+			ModelName: "local models",
+			Local:     true,
+		},
 	}
 }
 
@@ -81,6 +91,8 @@ type providerConnected struct {
 	provider provider.Provider
 	manifest *config.Manifest
 	err      error
+	// chooseModel opens the model picker, because nobody chose the model yet.
+	chooseModel bool
 }
 
 func choiceByArg(arg string) (ProviderChoice, bool) {
@@ -129,6 +141,9 @@ func (m *Model) providersCommand(rest string) tea.Cmd {
 
 func (m *Model) selectProvider(c ProviderChoice) tea.Cmd {
 	m.pickerOpen = false
+	if c.Local {
+		return m.connectLocal(c)
+	}
 	secret := knownProviderKey(c)
 	if secret == "" {
 		m.awaitingKey = c.ID
@@ -171,7 +186,10 @@ func (m Model) pickerView() string {
 			title = accentStyle.Bold(true).Render(c.Title)
 		}
 		status := mutedStyle.Render("needs key")
-		if knownProviderKey(c) != "" {
+		switch {
+		case c.Local:
+			status = successStyle.Render("free, no key")
+		case knownProviderKey(c) != "":
 			status = successStyle.Render("key found")
 		}
 		rows = append(rows, fmt.Sprintf("%s%s  %s  %s", cursor, padRight(title, 14), mutedStyle.Render(padRight(c.ModelName, 16)), status))
@@ -200,16 +218,11 @@ func (m *Model) beginConnect(c ProviderChoice, secret string) tea.Cmd {
 		m.appendLine("[error] save provider: " + err.Error())
 		return nil
 	}
-	base := m.opt.Manifest
-	if base == nil {
-		embedded, err := config.LoadEmbeddedManifest()
-		if err != nil {
-			m.appendLine("[error] " + err.Error())
-			return nil
-		}
-		base = embedded
+	manifest, err := m.manifestCopy()
+	if err != nil {
+		m.appendLine("[error] " + err.Error())
+		return nil
 	}
-	manifest := cloneManifest(base)
 	installChoice(manifest, c)
 	bind, err := router.ResolveWorker(manifest, "")
 	if err != nil {
@@ -241,6 +254,71 @@ func (m *Model) beginConnect(c ProviderChoice, secret string) tea.Cmd {
 	}
 }
 
+// connectLocal asks Ollama for its models and connects the one used last, or the
+// first that can call tools.
+func (m *Model) connectLocal(c ProviderChoice) tea.Cmd {
+	manifest, err := m.manifestCopy()
+	if err != nil {
+		m.appendLine("[error] " + err.Error())
+		return nil
+	}
+	last := ""
+	if config.LastProvider() == c.ID {
+		last = config.LastModel()
+	}
+	m.connecting = c.Title
+	return func() tea.Msg {
+		models, err := router.LocalModels(context.Background())
+		if err != nil {
+			return providerConnected{choice: c, err: err}
+		}
+		model, remembered, ok := pickLocalModel(models, last)
+		if !ok {
+			return providerConnected{choice: c, err: errors.New("no models installed; get one with: ollama pull <model>")}
+		}
+		router.InstallLocalModels(manifest, models)
+		manifest.Roles["worker"] = config.RoleDef{ModelID: model.ID}
+		bind, err := router.ResolveWorker(manifest, "")
+		if err != nil {
+			return providerConnected{choice: c, err: err}
+		}
+		p, err := router.NewProvider(bind)
+		c.ModelID, c.ModelName = model.ID, model.Model
+		return providerConnected{choice: c, provider: p, manifest: manifest, err: err, chooseModel: !remembered && len(models) > 1}
+	}
+}
+
+func pickLocalModel(models []config.ModelDef, last string) (model config.ModelDef, remembered, ok bool) {
+	if len(models) == 0 {
+		return config.ModelDef{}, false, false
+	}
+	model = models[0]
+	for i := len(models) - 1; i >= 0; i-- {
+		if models[i].Capabilities.ToolProtocol == "native" {
+			model = models[i]
+		}
+	}
+	for _, m := range models {
+		if m.Model == last {
+			return m, true, true
+		}
+	}
+	return model, false, true
+}
+
+// manifestCopy returns a copy of the session's manifest that is safe to change.
+func (m *Model) manifestCopy() (*config.Manifest, error) {
+	base := m.opt.Manifest
+	if base == nil {
+		embedded, err := config.LoadEmbeddedManifest()
+		if err != nil {
+			return nil, err
+		}
+		base = embedded
+	}
+	return cloneManifest(base), nil
+}
+
 func (m *Model) finishConnect(msg providerConnected) {
 	m.connecting = ""
 	if msg.err != nil {
@@ -259,7 +337,7 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.modelsUnknownKind = 0
 	m.modelPicker = false
 	model := msg.choice.ModelName
-	if config.LastProvider() == msg.choice.ID {
+	if !msg.choice.Local && config.LastProvider() == msg.choice.ID {
 		if saved := config.LastModel(); saved != "" {
 			model = saved
 		}
@@ -278,6 +356,9 @@ func (m *Model) autoConnect(id string) tea.Cmd {
 	c, ok := choiceByArg(id)
 	if !ok {
 		return nil
+	}
+	if c.Local {
+		return m.connectLocal(c)
 	}
 	secret := knownProviderKey(c)
 	if secret == "" {

@@ -7,6 +7,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 )
 
 func TestSelectModel(t *testing.T) {
@@ -71,7 +72,7 @@ func TestEveryProviderHasPricedModels(t *testing.T) {
 		t.Fatalf("ProviderNames (-want +got):\n%s", diff)
 	}
 	for _, name := range ProviderNames() {
-		if name == OllamaProvider {
+		if name == router.OllamaProvider {
 			continue
 		}
 		models, err := PricedModels(manifest, name)

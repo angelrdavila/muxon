@@ -177,6 +177,8 @@ Future: `/resume`, `/checkpoint` — defer until loop is stable.
 
 `/model` lists the models that the connected provider returns from its `/models` endpoint. Models from other providers are not listed; connect one with `/providers` first.
 
+**Ollama** needs no key. Choosing it in `/providers` lists the models installed on the machine, and the next session starts with the last one used. If Ollama isn't running then, the session starts without a provider instead of using a cloud one. `OLLAMA_HOST` sets another address.
+
 - **Search:** typing filters the list. Terms are separated by spaces, ignore case, and must all appear in the model id or provider name, in any order. An exact id comes first, then matches on the id alone, then matches that need the provider name. `/model <text>` suggestions use the same search.
 - **Keys:** ↑/↓ move, Enter switches, Backspace edits the search. Esc clears the search, and closes the picker when the search is empty.
 - **Order:** the current model, then models with a price in the manifest (the price is shown), then the rest by id.

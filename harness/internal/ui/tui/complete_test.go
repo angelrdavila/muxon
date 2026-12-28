@@ -18,9 +18,9 @@ func TestMatchSuggestions(t *testing.T) {
 		{in: "/qu", want: []string{"/exit"}},
 		{in: "/co", want: []string{"/cost", "/continue"}},
 		{in: "/con", want: []string{"/continue"}},
-		{in: "/providers ", want: []string{"opencode-go", "deepinfra"}},
+		{in: "/providers ", want: []string{"opencode-go", "deepinfra", "ollama"}},
 		{in: "/providers d", want: []string{"deepinfra"}},
-		{in: "/connect o", want: []string{"opencode-go"}},
+		{in: "/connect o", want: []string{"opencode-go", "ollama"}},
 		{in: "/cost "},
 	}
 	for _, tt := range tests {

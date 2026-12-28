@@ -148,6 +148,9 @@ func TestDefaultModelsAreInManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range ProviderChoices() {
+		if c.Local {
+			continue
+		}
 		md, err := manifest.ResolveModel(c.ModelID)
 		if err != nil {
 			t.Fatal(err)
