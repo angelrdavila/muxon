@@ -133,7 +133,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `--verify-cmd` | Override verify argv (whitespace-separated) |
 | `--model` | Force worker model id from manifest |
 | `--max-tool-rounds`, `--cost-budget-usd` | Per-run caps |
-| `--permission`, `--yolo` | Tier / auto-approve within user `max_permission` |
+| `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands |
 | `--no-plan` | Skip planning (v1 records only; no planning state) |
 | `--eval` | Append a row to `.muxon/eval/results.jsonl` after the run |
 

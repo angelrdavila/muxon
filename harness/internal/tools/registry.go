@@ -26,6 +26,7 @@ type WorkspaceOps interface {
 	NoteReadRange(string, []byte, int, int)
 	NoteMutation()
 	Changed() bool
+	Files() (map[string]string, error)
 }
 
 // Env is per-run tool execution context.
@@ -39,6 +40,12 @@ type Env struct {
 	Headless        bool
 	AllowGitCommit  bool
 	FilterCommand   string
+	// AutoApprove runs model commands without asking. See [Env.ApproveCommand].
+	AutoApprove bool
+	// Approvals remembers the commands the user allowed for the session.
+	Approvals *CommandApprovals
+	// ScrubKeys names environment variables that hold provider keys.
+	ScrubKeys []string
 	// AskUser blocks until the interactive user answers. Nil when no user is present.
 	AskUser func(ctx context.Context, question string, choices []string) (string, error)
 }
@@ -73,6 +80,10 @@ type SessionState struct {
 	ConsecutiveVerifyFails int
 	EverVerifyPassed       bool
 	Checkpoints            []string
+	// CommandsRun counts model commands that started, whether or not they changed files.
+	CommandsRun int
+	// Tainted is set once web content enters the goal. Commands then always need approval.
+	Tainted bool
 }
 
 // SetProtectedTestEdit marks that a protected test file was edited.

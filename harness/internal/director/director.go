@@ -61,11 +61,17 @@ type Config struct {
 	EvalCellID          string
 	BenchmarkPolicy     *tools.BenchmarkPolicy
 	NoPlan              bool
-	OnEvent             func(observability.Event)
-	OnAssistant         func(text string)
-	OnTool              func(ToolActivity)
-	AskUser             func(ctx context.Context, question string, choices []string) (string, error)
-	ForceEscalate       bool
+	// Permission is the tier: read-only, edit or full. Empty means edit.
+	Permission string
+	// AutoApprove lets a headless session use the commands of the full tier.
+	AutoApprove bool
+	// Approvals carries the user's command approvals from one goal to the next.
+	Approvals     *tools.CommandApprovals
+	OnEvent       func(observability.Event)
+	OnAssistant   func(text string)
+	OnTool        func(ToolActivity)
+	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
+	ForceEscalate bool
 	// TraceToolDetails adds tool arguments, tool output and the reason text of
 	// the last step to the local trace, redacted and clipped. Leave it off for
 	// user sessions, so that workspace content stays out of ZDR traces.
@@ -271,6 +277,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		if eff.FilterCommand != "" {
 			reg.Register(impl.NewTest())
 		}
+		if commandsOffered(cfg) {
+			reg.Register(impl.NewShell())
+		}
 		cp := NewCheckpointStore(ws.Root(), sid)
 		reg.Register(impl.NewCheckpoint(cp.RestoreLatest))
 	}
@@ -278,6 +287,10 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		reg.Register(extra)
 	}
 
+	approvals := cfg.Approvals
+	if approvals == nil {
+		approvals = &tools.CommandApprovals{}
+	}
 	toolEnv := &tools.Env{
 		Workspace:       ws,
 		Trusted:         trusted,
@@ -286,6 +299,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		Headless:        !cfg.Interactive,
 		AllowGitCommit:  eff.AllowCommit,
 		FilterCommand:   eff.FilterCommand,
+		AutoApprove:     cfg.Permission == permissionFull,
+		Approvals:       approvals,
+		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,
 	}
 	estimator := contextengine.NewEstimator()
@@ -342,7 +358,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	var baseline verifier.BaselineCache
 	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.Baseline)
 
-	failedRevision := -1
+	failedRevision, failedCommands := -1, 0
 	firstTurn := true
 	baselineNote := ""
 
@@ -538,7 +554,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 					msg := provider.Message{Role: "assistant", Content: text}
 					history = append(history, msg)
 					appendMsg(msg)
-					if ws.Revision() == failedRevision {
+					if ws.Revision() == failedRevision && session.CommandsRun == failedCommands {
 						return finish(Outcome{State: StateFailed, Reason: "verify_failed", ExitCode: 1}, "the model stopped without fixing the failed check"), nil
 					}
 					if ws.Changed() {
@@ -766,7 +782,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				state = StateDone
 			} else {
 				session.ConsecutiveVerifyFails++
-				failedRevision = ws.Revision()
+				failedRevision, failedCommands = ws.Revision(), session.CommandsRun
 				bundle := verifier.ParseGoTest(vres.Excerpt)
 				failure := verifier.FormatVerifyFailure(vres, bundle)
 				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))

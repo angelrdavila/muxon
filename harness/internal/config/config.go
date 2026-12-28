@@ -30,7 +30,7 @@ func LoadEffective(workspaceRoot string) (EffectiveConfig, error) {
 		mergeFile(&out, filepath.Join(home, "config.toml"), false)
 	}
 	mergeFile(&out, filepath.Join(workspaceRoot, "muxon.toml"), true)
-	out.Permission = capPermission(out.Permission, out.MaxPermission)
+	out.Permission = CapPermission(out.Permission, out.MaxPermission)
 	return out, nil
 }
 
@@ -54,18 +54,17 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	if _, err := toml.DecodeFile(path, &fc); err != nil {
 		return
 	}
-	if fc.Security.MaxPermission != "" {
-		out.MaxPermission = fc.Security.MaxPermission
-	}
-	if fc.Security.Permission != "" {
+	if v := fc.Security.MaxPermission; v != "" {
 		if project {
-			out.Permission = capPermission(fc.Security.Permission, out.MaxPermission)
-		} else {
-			out.Permission = fc.Security.Permission
-			if fc.Security.MaxPermission != "" {
-				out.MaxPermission = fc.Security.MaxPermission
-			}
+			v = CapPermission(v, out.MaxPermission)
 		}
+		out.MaxPermission = v
+	}
+	if v := fc.Security.Permission; v != "" {
+		if project {
+			v = CapPermission(v, out.Permission)
+		}
+		out.Permission = v
 	}
 	if fc.Verify.Command != "" {
 		out.VerifyCommand = fc.Verify.Command
@@ -81,14 +80,16 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	}
 }
 
-func capPermission(project, ceiling string) string {
+// CapPermission returns tier, or ceiling when tier is above it. An unknown tier
+// counts as read-only.
+func CapPermission(tier, ceiling string) string {
 	rank := map[string]int{"read-only": 0, "edit": 1, "full": 2}
-	p := rank[normalizePerm(project)]
+	p := rank[normalizePerm(tier)]
 	c := rank[normalizePerm(ceiling)]
 	if p > c {
 		return ceiling
 	}
-	return project
+	return tier
 }
 
 func normalizePerm(p string) string {

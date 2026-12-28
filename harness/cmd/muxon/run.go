@@ -76,12 +76,11 @@ var runCmd = &cobra.Command{
 		eff, _ := config.LoadEffective(dir)
 		perm := eff.Permission
 		if permission != "" {
-			perm = permission
+			perm = config.CapPermission(permission, eff.MaxPermission)
 		}
 		if yolo {
 			perm = eff.MaxPermission
 		}
-		_ = perm
 
 		caps := director.DefaultCaps()
 		if maxRounds > 0 {
@@ -107,6 +106,8 @@ var runCmd = &cobra.Command{
 			VerifyCmd:           verifyCmd,
 			WorkerModelOverride: model,
 			NoPlan:              noPlan,
+			Permission:          perm,
+			AutoApprove:         yolo,
 			Caps:                caps,
 			RegisterAllTools:    true,
 			OnEvent:             present.Handle,

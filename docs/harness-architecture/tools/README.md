@@ -8,7 +8,7 @@ OpenCode puts a wide tool surface in every prompt and expects several calls in o
 
 The harness still has every tool below. A single turn uses only a few of them.
 
-The session director chooses the active **phase** from the current state. Planning: `search`, `list`, `read`, `repo-map`, `ask_user`. Editing: `read`, `search`, `list`, `patch`, `write`, `delete`, `test`, `todo`, `finish`. Verification is not a tool phase: the harness runs the verify command itself and hands the model a `verify_result` ([verifier.md](../verifier.md)); the model goes back to editing. LSP, git, skills, and the rest are real tools that join a phase when the state needs them.
+The session director chooses the active **phase** from the current state. Planning: `search`, `list`, `read`, `repo-map`, `ask_user`. Editing: `read`, `search`, `list`, `patch`, `write`, `delete`, `test`, `shell`, `todo`, `finish`. Verification is not a tool phase: the harness runs the verify command itself and hands the model a `verify_result` ([verifier.md](../verifier.md)); the model goes back to editing. LSP, git, skills, and the rest are real tools that join a phase when the state needs them.
 
 The phase is one line in the volatile tail of the prompt (`Active: read, patch, ...`). It never changes the cached prefix, and the runtime rejects a call outside it. See [context-engine.md](../context-engine.md#tools-on-the-wire).
 
@@ -106,7 +106,7 @@ Results stay shaped and capped: a hit list, a diff stat, an exit code and the la
 |------|----------------|
 | [test](./test.md) | Run a targeted subset of the project's tests |
 | `web_search` | Search the public web and return a capped list of links and snippets |
-| [shell](./shell.md) | Run one command (debug, `full` tier) |
+| [shell](./shell.md) | Run one command and wait for it; the user approves it in the `edit` tier |
 | [process](./process.md) | Start a long-running process and read it later |
 | [browser](./browser.md) | Fetch a URL or drive a page |
 

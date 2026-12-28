@@ -3,40 +3,65 @@ package subproc
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
 )
 
+// Options configures one subprocess.
+type Options struct {
+	Dir string
+	// ScrubKeys names environment variables to remove, on top of the built-in patterns.
+	ScrubKeys []string
+	// Env adds KEY=value entries after scrubbing.
+	Env []string
+	// Output receives stdout and stderr.
+	Output io.Writer
+}
+
 // Run executes argv directly with env scrubbing and process-group timeout.
 func Run(ctx context.Context, dir string, argv []string, scrubKeys []string) (stdout []byte, exitCode int, err error) {
-	if err := validateArgv(argv); err != nil {
+	var buf bytes.Buffer
+	code, err := RunTo(ctx, argv, Options{Dir: dir, ScrubKeys: scrubKeys, Output: &buf})
+	if err != nil && code == 0 {
 		return nil, 0, err
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Dir = dir
-	cmd.Env = scrubEnv(os.Environ(), scrubKeys)
+	return buf.Bytes(), code, err
+}
+
+// RunTo is Run with the output sent to opt.Output. The exit code is -1 when ctx
+// ended the process, and 0 with an error when the process could not start.
+func RunTo(ctx context.Context, argv []string, opt Options) (int, error) {
+	if err := validateArgv(argv); err != nil {
+		return 0, err
+	}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: running the caller's argv is the purpose
+	cmd.Dir = opt.Dir
+	cmd.Env = append(scrubEnv(os.Environ(), opt.ScrubKeys), opt.Env...)
 	setProcessGroup(cmd)
 	cmd.Cancel = func() error { return killProcessTree(cmd.Process) }
 	cmd.WaitDelay = waitDelay
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	cmd.Stdout = opt.Output
+	cmd.Stderr = opt.Output
 	runErr := cmd.Run()
 	if ctx.Err() != nil {
-		return buf.Bytes(), -1, ctx.Err()
+		return -1, ctx.Err()
 	}
-	code := 0
-	if runErr != nil {
-		if ee, ok := runErr.(*exec.ExitError); ok {
-			code = ee.ExitCode()
-		} else {
-			return nil, 0, runErr
-		}
+	if runErr == nil {
+		return 0, nil
 	}
-	return buf.Bytes(), code, nil
+	var exitErr *exec.ExitError
+	if errors.As(runErr, &exitErr) {
+		return exitErr.ExitCode(), nil
+	}
+	if errors.Is(runErr, exec.ErrWaitDelay) {
+		return cmd.ProcessState.ExitCode(), nil
+	}
+	return 0, runErr
 }
 
 // waitDelay bounds how long Run waits for output pipes after the process tree is killed.
