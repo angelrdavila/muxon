@@ -46,6 +46,19 @@ Each check starts in the middle of a session. Muxon replays the same earlier ste
 
 Passing small checks doesn't prove that muxon finishes more full tasks. Run two or three full tasks after a section improves.
 
+### Use a local model
+
+Models installed in [Ollama](https://ollama.com) appear in the menu and in `evals models` while Ollama is running. They cost nothing and need no key:
+
+```sh
+evals check --provider ollama --model qwen2.5:7b --section edit
+```
+
+- Muxon loads the model with a 32K context window, or the model's own if that is smaller. A prompt that doesn't fit is an error, not silently cut.
+- Trials run one at a time and get four times the time limit. If your graphics card has room, add `--concurrency 2`.
+- For an Ollama on another machine or port, set `OLLAMA_HOST`.
+- A local model is often a compressed version, so its results can differ from the same model at a provider.
+
 ### Try something different
 
 `--set` changes a model setting and `--off` turns a part of muxon off, for one run:
@@ -166,7 +179,7 @@ go run ./harness/cmd/muxdev evals run --provider deepinfra --model qwen3-32b --t
 go run ./harness/cmd/muxdev evals run --provider opencode --model opencode-go-kimi --tasks 'evals/tasks/muxon-*.json'
 ```
 
-- Keys come from `.env` or your shell: `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`, `OPENCODE_API_KEY`. A missing key stops the run before the first trial.
+- Keys come from `.env` or your shell: `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`, `OPENCODE_API_KEY`. A missing key stops the run before the first trial. Local models need none.
 - Use `--task <id>` to run one task, or `--area <area>` for the tasks of one [area](#areas). Repeat either for more.
 - Runs default to one trial per task and a $5 budget (`--budget-usd`).
 - For a model that isn't listed, pass the provider's name for it with `--input-per-m` and `--output-per-m`. It runs with the conservative defaults (two-step tools, 32K window).

@@ -318,6 +318,9 @@ func (s *failureSummary) writeSections(b *strings.Builder) {
 
 // FormatUSD prints an amount with enough digits for small ones.
 func FormatUSD(amount float64) string {
+	if amount == 0 {
+		return "$0"
+	}
 	if amount < 0.1 {
 		return fmt.Sprintf("$%.4f", amount)
 	}

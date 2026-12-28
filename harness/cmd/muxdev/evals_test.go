@@ -20,6 +20,7 @@ func isolate(t *testing.T) {
 	t.Setenv("MUXON_HOME", home)
 	t.Setenv("MUXON_OPENCODE_AUTH", filepath.Join(home, "auth.json"))
 	t.Setenv("MUXON_SCRIPTED_PROVIDER_FILE", "")
+	t.Setenv("OLLAMA_HOST", "http://127.0.0.1:1")
 	for _, name := range []string{"ANTHROPIC_API_KEY", "DEEPINFRA_API_KEY", "OPENCODE_API_KEY"} {
 		t.Setenv(name, "")
 	}

@@ -87,7 +87,10 @@ func (m menu) providerRows() []string {
 	var lines []string
 	for _, p := range m.opts.Providers {
 		status := "key found"
-		if !p.KeyFound {
+		switch {
+		case p.KeyEnv == "":
+			status = "local models, free"
+		case !p.KeyFound:
 			status = "no key: set " + p.KeyEnv
 		}
 		lines = append(lines, fmt.Sprintf("%-12s %s", p.Name, status))
@@ -98,6 +101,10 @@ func (m menu) providerRows() []string {
 func (m menu) modelRows() []string {
 	var lines []string
 	for _, model := range m.provider().Models {
+		if model.Free {
+			lines = append(lines, fmt.Sprintf("%-20s free", model.ID))
+			continue
+		}
 		lines = append(lines, fmt.Sprintf("%-20s $%.2f in / $%.2f out per 1M tokens", model.ID, model.InputPerM, model.OutputPerM))
 	}
 	return lines

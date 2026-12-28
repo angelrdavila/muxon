@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -19,9 +20,12 @@ func runMenu(cmd *cobra.Command) error {
 	if !isatty.IsTerminal(os.Stdin.Fd()) || !isatty.IsTerminal(os.Stdout.Fd()) {
 		return errors.New("the menu needs a terminal; use flags instead, see: muxdev evals run --help")
 	}
-	manifest, err := config.LoadMergedManifest()
+	manifest, localErr, err := loadManifest(cmd.Context())
 	if err != nil {
 		return err
+	}
+	if localErr != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "no local models: %v\n", localErr)
 	}
 	providers, err := menuProviders(manifest)
 	if err != nil {
@@ -41,7 +45,7 @@ func runMenu(cmd *cobra.Command) error {
 	}
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "to repeat this run: %s\n", repeatCommand(sel))
 	concurrency := 1
-	if sel.Checks {
+	if sel.Checks && sel.Provider != eval.OllamaProvider {
 		concurrency = checkConcurrency
 	}
 	return runEvals(cmd, evalsRunOptions{
@@ -55,10 +59,23 @@ func runMenu(cmd *cobra.Command) error {
 	})
 }
 
+// loadManifest returns the models of muxon and of a running Ollama. The first
+// error says why there are no local models, which matters only if one is wanted.
+func loadManifest(ctx context.Context) (manifest *config.Manifest, localErr, err error) {
+	manifest, err = config.LoadMergedManifest()
+	if err != nil {
+		return nil, nil, err
+	}
+	return manifest, eval.AddLocalModels(ctx, manifest), nil
+}
+
 func menuProviders(manifest *config.Manifest) ([]devmenu.Provider, error) {
 	scripted := os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") != ""
 	var providers []devmenu.Provider
 	for _, name := range eval.ProviderNames() {
+		if _, ok := manifest.Providers[name]; name == eval.OllamaProvider && !ok {
+			continue
+		}
 		models, err := eval.PricedModels(manifest, name)
 		if err != nil {
 			return nil, err
@@ -68,7 +85,10 @@ func menuProviders(manifest *config.Manifest) ([]devmenu.Provider, error) {
 		}
 		id := models[0].Provider
 		env := manifest.Providers[id].APIKeyEnv
-		_, keyErr := config.ResolveProviderKey(env, id)
+		keyErr := error(nil)
+		if env != "" {
+			_, keyErr = config.ResolveProviderKey(env, id)
+		}
 		providers = append(providers, devmenu.Provider{
 			Name: name, KeyEnv: env, KeyFound: scripted || keyErr == nil, Models: models,
 		})

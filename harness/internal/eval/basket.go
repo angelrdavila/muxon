@@ -73,6 +73,8 @@ type BasketOptions struct {
 	GradingExecutor ContainerExecutor
 	GradingImage    string
 	Rerun           *RerunOf
+	// TimeoutFactor multiplies the time limit of each trial. Zero means one.
+	TimeoutFactor int
 }
 
 // TaskIdentity records the analysis metadata for one task.
@@ -506,7 +508,7 @@ func (s *basketState) runJob(ctx context.Context, j basketJob) TrialResult {
 		RunID: s.opt.RunID, BlockID: s.opt.BlockID, ArmID: j.cell.ArmID, CellID: j.cell.CellID,
 		AnalysisRole: s.opt.AnalysisRole, Overrides: j.model.Overrides,
 		Features:         &j.model.controls,
-		Timeout:          time.Duration(j.task.Task.TimeoutS) * time.Second,
+		Timeout:          time.Duration(j.task.Task.TimeoutS*max(s.opt.TimeoutFactor, 1)) * time.Second,
 		SessionBudgetUSD: s.priceGuard(j.model.ModelID), MuxonVersion: s.opt.MuxonVersion,
 		Trusted: s.opt.Trusted, TaskDir: j.task.TaskDir,
 		HarnessSHA: s.header.HarnessSHA, ManifestHash: s.header.ManifestHash,

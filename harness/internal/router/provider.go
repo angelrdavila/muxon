@@ -8,6 +8,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/anthropic"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/ollama"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
@@ -37,6 +38,8 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 			return nil, err
 		}
 		return anthropic.NewClient(b.Provider.BaseURL, key), nil
+	case "ollama_chat":
+		return ollama.NewClient(b.Provider.BaseURL, b.Model.Capabilities.ContextWindow), nil
 	default:
 		return nil, fmt.Errorf("unsupported provider api %q", b.Provider.API)
 	}

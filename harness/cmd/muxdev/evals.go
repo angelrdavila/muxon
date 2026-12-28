@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
@@ -64,6 +63,7 @@ don't show whether muxon finishes whole tasks; "evals run" does.
 The model edits and runs code on this machine without a sandbox.`,
 		Example: `  muxdev evals check --list
   muxdev evals check --provider deepinfra --model qwen3-9b --section edit
+  muxdev evals check --provider ollama --model qwen2.5:7b --section edit
   muxdev evals check --provider deepinfra --model qwen3-9b --check edit/second-match --trials 5
   muxdev evals check --provider deepinfra --model qwen3-9b --section edit --set edit_format=udiff`,
 		Args: cobra.NoArgs,
@@ -73,6 +73,9 @@ The model edits and runs code on this machine without a sandbox.`,
 			}
 			if opt.choice.Provider == "" {
 				return errors.New(`required flag(s) "provider" not set`)
+			}
+			if opt.choice.Provider == eval.OllamaProvider && !cmd.Flags().Changed("concurrency") {
+				opt.concurrency = 1
 			}
 			return runEvals(cmd, opt)
 		},
@@ -212,9 +215,13 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 	if opt.budgetUSD < 0 {
 		return fmt.Errorf("--budget-usd must not be negative")
 	}
-	manifest, err := config.LoadMergedManifest()
+	manifest, localErr, err := loadManifest(cmd.Context())
 	if err != nil {
 		return err
+	}
+	local := opt.choice.Provider == eval.OllamaProvider
+	if local && localErr != nil {
+		return localErr
 	}
 	model, err := eval.SelectModel(manifest, opt.choice)
 	if err != nil {
@@ -241,20 +248,29 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 	progress := eval.NewTrialProgress(cmd.ErrOrStderr())
 	progress.Steps = !opt.small
 	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: the model edits and runs code on this machine without a sandbox")
+	timeoutFactor := 1
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if local {
+		timeoutFactor = eval.LocalTimeoutFactor
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "loading %s\n", model.ID)
+		if err := eval.LoadLocalModel(ctx, manifest, model); err != nil {
+			return err
+		}
+	}
 	header, rows, err := eval.RunBasket(ctx, tasks, []eval.ModelSpec{armFor(opt, model.ID)}, eval.BasketOptions{
-		Trials:       opt.trials,
-		Concurrency:  opt.concurrency,
-		BudgetUSD:    opt.budgetUSD,
-		OutputDir:    opt.outDir,
-		MuxonVersion: "dev",
-		Trusted:      true,
-		Manifest:     manifest,
-		Progress:     progress,
-		Dataset:      dataset,
-		ProviderFor:  providerFor,
-		Rerun:        opt.rerun,
+		Trials:        opt.trials,
+		Concurrency:   opt.concurrency,
+		BudgetUSD:     opt.budgetUSD,
+		OutputDir:     opt.outDir,
+		MuxonVersion:  "dev",
+		Trusted:       true,
+		Manifest:      manifest,
+		Progress:      progress,
+		Dataset:       dataset,
+		ProviderFor:   providerFor,
+		Rerun:         opt.rerun,
+		TimeoutFactor: timeoutFactor,
 	})
 	if len(rows) > 0 {
 		err = errors.Join(err, printReport(cmd, opt.outDir, header, rows))
@@ -292,7 +308,7 @@ func newEvalsModelsCmd() *cobra.Command {
 		Short: "List the providers and models evals can use",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			manifest, err := config.LoadMergedManifest()
+			manifest, localErr, err := loadManifest(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -307,11 +323,20 @@ func newEvalsModelsCmd() *cobra.Command {
 				if !p.KeyFound {
 					key = "set " + p.KeyEnv
 				}
+				if p.KeyEnv == "" {
+					key = "not needed"
+				}
 				for _, model := range p.Models {
 					_, _ = fmt.Fprintf(table, "%s\t%s\t%.2f\t%.2f\t%s\n", p.Name, model.ID, model.InputPerM, model.OutputPerM, key)
 				}
 			}
-			return table.Flush()
+			if err := table.Flush(); err != nil {
+				return err
+			}
+			if localErr != nil {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\nno local models: %v\n", localErr)
+			}
+			return nil
 		},
 	}
 }
