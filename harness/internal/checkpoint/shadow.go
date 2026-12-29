@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -121,13 +120,13 @@ func (s *shadow) fullTree(ctx context.Context) (string, error) {
 func (s *shadow) seedIndex() {
 	if _, err := os.Stat(s.index); errors.Is(err, fs.ErrNotExist) {
 		_ = os.MkdirAll(filepath.Dir(s.index), 0o700)
-		_ = copyIndex(s.lastIndex(), s.index)
+		_ = CopyIndex(s.lastIndex(), s.index)
 	}
 }
 
 func (s *shadow) shareIndex() {
 	tmp := s.index + ".share"
-	if err := copyIndex(s.index, tmp); err == nil {
+	if err := CopyIndex(s.index, tmp); err == nil {
 		err = os.Rename(tmp, s.lastIndex())
 	}
 	_ = os.Remove(tmp)
@@ -135,9 +134,9 @@ func (s *shadow) shareIndex() {
 
 func (s *shadow) lastIndex() string { return filepath.Join(s.dir, "muxon-last-index") }
 
-// copyIndex copies a git index with its time. Git compares that time with those of
+// CopyIndex copies a git index with its time. Git compares that time with those of
 // the files, to find files that changed right after they were added.
-func copyIndex(src, dest string) error {
+func CopyIndex(src, dest string) error {
 	info, err := os.Stat(src)
 	if err != nil {
 		return err
@@ -286,16 +285,11 @@ func nextObject(r *bufio.Reader) ([]byte, error) {
 	return content[:size], nil
 }
 
-// withoutGit drops git's own variables, which are set when muxon runs in a hook.
-func withoutGit(env []string) []string {
-	return slices.DeleteFunc(env, func(v string) bool { return strings.HasPrefix(strings.ToUpper(v), "GIT_") })
-}
-
 func (s *shadow) git(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
 	settings := []string{"-c", "core.longpaths=true", "-c", "core.fsync=none", "-c", "core.safecrlf=false", "-c", "core.bare=false", "-c", "core.fsmonitor=false"}
 	cmd := subproc.Command(ctx, "git", append(settings, args...)...)
 	cmd.Dir = s.root
-	cmd.Env = append(withoutGit(os.Environ()), "GIT_DIR="+s.dir, "GIT_WORK_TREE="+s.root, "GIT_INDEX_FILE="+s.index, "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(subproc.WithoutGit(os.Environ()), "GIT_DIR="+s.dir, "GIT_WORK_TREE="+s.root, "GIT_INDEX_FILE="+s.index, "GIT_OPTIONAL_LOCKS=0")
 	cmd.Stdin = stdin
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
