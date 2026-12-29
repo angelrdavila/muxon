@@ -141,6 +141,7 @@ Tool lines use a fixed icon (`▸`) and never dump full file bodies — details 
 │   npm run build                                                                   │
 │                                                                                   │
 │   1. Allow once   2. Allow this command for the session   3. Don't run it         │
+│   4. Run all commands without asking                                              │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -169,6 +170,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/session` | Copy the session id to the clipboard and print it with the trace path, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |
+| `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
 On exit, muxon prints the session id and trace path when the session ran a goal, so both can be selected in the terminal.

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,57 @@ func TestSessionApprovalMatchesExactCommand(t *testing.T) {
 		if asked != step.asked {
 			t.Errorf("step %d: asked %d times, want %d", i, asked, step.asked)
 		}
+	}
+}
+
+func TestAllowAllTurnsOnAutoMode(t *testing.T) {
+	var offered []string
+	answer := AllowAll
+	env := Env{
+		Session:   &SessionState{},
+		Approvals: NewCommandApprovals(true),
+		AskUser: func(_ context.Context, _ string, choices []string) (string, error) {
+			offered = choices
+			return answer, nil
+		},
+	}
+	approve := func(argv ...string) error {
+		offered = nil
+		return env.ApproveCommand(context.Background(), ".", argv)
+	}
+	if err := approve("made-up-tool", "build"); err != nil || !slices.Contains(offered, AllowAll) {
+		t.Fatalf("first command: err %v, offered %q", err, offered)
+	}
+	if err := approve("another-tool"); err != nil || offered != nil {
+		t.Fatalf("auto mode: err %v, asked %t", err, offered != nil)
+	}
+	env.Session.Tainted = true
+	if err := approve("another-tool"); err == nil || offered == nil || slices.Contains(offered, AllowAll) {
+		t.Fatalf("after web content: err %v, offered %q", err, offered)
+	}
+	env.Session.Tainted = false
+	env.Approvals.SetAuto(false)
+	answer = DenyCommand
+	if err := approve("another-tool"); err == nil || offered == nil {
+		t.Fatalf("auto mode off: err %v, asked %t", err, offered != nil)
+	}
+}
+
+func TestAutoModeRespectsCap(t *testing.T) {
+	env := Env{
+		Approvals: NewCommandApprovals(false),
+		AskUser: func(_ context.Context, _ string, choices []string) (string, error) {
+			if slices.Contains(choices, AllowAll) {
+				t.Error("auto mode offered above the cap")
+			}
+			return AllowAll, nil
+		},
+	}
+	if err := env.ApproveCommand(context.Background(), ".", []string{"go", "version"}); err == nil {
+		t.Error("ApproveCommand() accepted an answer that was not offered")
+	}
+	if env.Approvals.SetAuto(true) || env.Approvals.Auto() {
+		t.Error("auto mode turned on above the cap")
 	}
 }
 
