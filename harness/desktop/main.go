@@ -3,6 +3,8 @@ package main
 
 import (
 	"errors"
+	"flag"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -20,7 +22,15 @@ func main() {
 	if err := openLog(); err != nil {
 		slog.Warn("no log file", "err", err)
 	}
-	if err := ui.Run(ui.Options{Version: version}); err != nil {
+	flag.Usage = func() { fmt.Fprintln(flag.CommandLine.Output(), "usage: muxon-desktop [folder]") }
+	flag.Parse()
+	folder := flag.Arg(0)
+	if folder != "" {
+		if abs, err := filepath.Abs(folder); err == nil {
+			folder = abs
+		}
+	}
+	if err := ui.Run(ui.Options{Version: version, Folder: folder}); err != nil {
 		slog.Error("the window did not open", "err", err)
 		platform.Alert("muxon can't open its window", err.Error()+"\n\nThe muxon command still works in a terminal.")
 		os.Exit(1)

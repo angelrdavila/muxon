@@ -2,46 +2,78 @@
 package ui
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/window"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
 // Options configures the app.
 type Options struct {
 	Version string
+	// Folder is the project to open at the start. It may be empty.
+	Folder string
 }
 
 // Window is the app's window. Its fields belong to the UI thread.
 type Window struct {
-	opt Options
-	ui  *fluidui.UI
+	opt  Options
+	ui   *fluidui.UI
+	chat *chatView
+
+	// openURL shows an address in the browser of the user.
+	openURL func(string) error
+	// openSession is [app.Open], except in tests.
+	openSession func(folder, version string) (*app.Session, app.Start, error)
 }
 
 // NewWindow returns a window that is not on screen yet.
 func NewWindow(opt Options) *Window {
-	return &Window{opt: opt}
+	return &Window{opt: opt, openSession: app.Open}
 }
 
 // Run shows the window and returns when the user closes it.
 func Run(opt Options) error {
 	w := NewWindow(opt)
 	desktop := application.New(application.Options{
-		Name:   "muxon",
-		Logger: slog.Default(),
-		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Name:       "muxon",
+		Logger:     slog.Default(),
+		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		OnShutdown: w.close,
 	})
+	w.openURL = desktop.Browser.OpenURL
 	desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
 		Title: "muxon", Width: 1280, Height: 820, MinWidth: 760, MinHeight: 480,
-		Content: window.Content(w.content, window.WithView(func(v *window.View) { w.ui = v.UI })),
+		Content: window.Content(w.content, window.WithView(func(v *window.View) { w.attach(v.UI) })),
 	})
 	return desktop.Run()
 }
 
+// attach connects the window to the UI that shows its content.
+func (w *Window) attach(ui *fluidui.UI) {
+	w.ui = ui
+	ui.OnKey = w.key
+	if w.opt.Folder != "" {
+		ui.Post(func() { w.openFolder(w.opt.Folder) })
+	}
+}
+
+func (w *Window) close() {
+	if w.chat != nil {
+		w.chat.close()
+	}
+}
+
 func (w *Window) content() fluidui.Element {
-	return fluidui.FlexRow(w.sidebar(), w.welcome())
+	return fluidui.FlexRow(
+		w.sidebar(),
+		fluidui.FlexColumn(w.welcome()).ID("main").Grow(1).Basis(fluidui.Px(0)),
+	)
 }
 
 func (w *Window) sidebar() fluidui.Element {
@@ -56,6 +88,60 @@ func (w *Window) sidebar() fluidui.Element {
 
 func (w *Window) welcome() fluidui.Element {
 	return fluidui.FlexColumn(
-		fluidui.NewEmpty("Open a project", fluidui.EmptyProps{Description: "muxon reads and changes the files in one folder.", Icon: "folder-open"}).ID("welcome"),
-	).ID("main").Grow(1).Basis(fluidui.Px(0)).Center()
+		fluidui.NewEmpty("Open a project", fluidui.EmptyProps{Description: "muxon reads and changes the files in one folder.", Icon: "folder-open"}),
+	).ID("welcome").Fluid().Grow(1).Center()
+}
+
+// show replaces the main area with the chat of session.
+func (w *Window) show(session *app.Session) {
+	old := "welcome"
+	if w.chat != nil {
+		old = "chat"
+		go w.chat.close()
+	}
+	w.report("Close the last chat", w.ui.RemoveTree(old))
+	forgetRemoved(w.ui)
+	w.chat = newChatView(w, session)
+	w.report("Show the chat", w.ui.AddChildTree("main", w.chat.element()))
+	w.report("Focus", w.chat.prompt.Focus())
+}
+
+func (w *Window) openFolder(folder string) {
+	session, start, err := w.openSession(folder, w.opt.Version)
+	if err != nil {
+		w.report("Open "+folder, err)
+		return
+	}
+	w.show(session)
+	if start.Reconnect != "" {
+		go func() { w.report("Connect", session.Reconnect(context.Background(), start.Reconnect)) }()
+	}
+}
+
+func (w *Window) key(key fluidui.Key, mods fluidui.Modifiers) bool {
+	return key == fluidui.KeyC && mods.Control && w.chat != nil && w.chat.copySelection()
+}
+
+// report shows err to the user and logs it. It is safe on any goroutine.
+func (w *Window) report(action string, err error) {
+	if err != nil {
+		slog.Error(action, "err", err)
+		w.ui.ReportError(action, err)
+	}
+}
+
+func (w *Window) copy(text string) {
+	if w.ui.Clipboard == nil {
+		return
+	}
+	w.report("Copy", w.ui.Clipboard.WriteText(text))
+}
+
+func (w *Window) openLink(link string) {
+	address := webLink(link)
+	if address == "" {
+		w.report("Open the link", fmt.Errorf("muxon only opens web and mail links, not %q", link))
+		return
+	}
+	w.report("Open the link", w.openURL(address))
 }
