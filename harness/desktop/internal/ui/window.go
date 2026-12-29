@@ -4,8 +4,11 @@ package ui
 import (
 	"fmt"
 	"log/slog"
+	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/window"
 
@@ -26,6 +29,12 @@ type Window struct {
 	chat *chatView
 	// settings covers the chat while it is open.
 	settings *settingsView
+	projects *projectsView
+	// opening counts the sessions that the user chose to open. leaving holds those that
+	// are still being closed, and closing waits for them.
+	opening int
+	leaving map[target]<-chan struct{}
+	closing sync.WaitGroup
 	// asking is the number of the question on the screen, or 0. questions counts them.
 	asking, questions int
 
@@ -36,13 +45,13 @@ type Window struct {
 	// pickFolder asks for a folder. It returns "" when the user picks none.
 	pickFolder func() (string, error)
 	// openSession is [app.Open], except in tests.
-	openSession func(folder, version string) (*app.Session, app.Start, error)
+	openSession func(app.OpenOptions) (*app.Session, app.Start, error)
 }
 
 // NewWindow returns a window that is not on screen yet.
 func NewWindow(opt Options) *Window {
-	w := &Window{opt: opt, openSession: app.Open}
-	w.settings = newSettingsView(w)
+	w := &Window{opt: opt, openSession: app.Open, leaving: map[target]<-chan struct{}{}}
+	w.settings, w.projects = newSettingsView(w), newProjectsView(w)
 	return w
 }
 
@@ -58,9 +67,18 @@ func Run(opt Options) error {
 	w.openURL = desktop.Browser.OpenURL
 	w.showFile = func(file string) error { return desktop.Env.OpenFileManager(file, true) }
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
-	desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
+	var attached atomic.Pointer[fluidui.UI]
+	shown := desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
 		Title: "muxon", Width: 1280, Height: 820, MinWidth: 760, MinHeight: 480, EnableFileDrop: true,
-		Content: window.Content(w.content, window.WithView(func(v *window.View) { w.attach(v.UI) })),
+		Content: window.Content(w.content, window.WithView(func(v *window.View) {
+			w.attach(v.UI)
+			attached.Store(v.UI)
+		})),
+	})
+	shown.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		if ui := attached.Load(); ui != nil {
+			ui.Post(w.projects.refresh)
+		}
 	})
 	return desktop.Run()
 }
@@ -69,6 +87,7 @@ func Run(opt Options) error {
 func (w *Window) attach(ui *fluidui.UI) {
 	w.ui = ui
 	ui.OnKey = w.key
+	ui.Post(w.projects.refresh)
 	if w.opt.Folder != "" {
 		ui.Post(func() { w.openProject(w.opt.Folder) })
 	}
@@ -79,6 +98,8 @@ func (w *Window) close() {
 	if w.chat != nil {
 		w.chat.close()
 	}
+	w.closing.Wait()
+	w.projects.close()
 }
 
 func (w *Window) content() fluidui.Element {
@@ -96,7 +117,7 @@ func (w *Window) sidebar() fluidui.Element {
 			fluidui.Text(w.opt.Version).FontSize(12).Muted(),
 		).Gap(8).Align(fluidui.AlignCenter),
 		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
-		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projectList()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
+		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projects.element()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show),
 	).ID("sidebar").Width(fluidui.Px(240)).NoShrink().Gap(12).Padding(16).
 		Background(fluidui.Paint{Theme: fluidui.ColorSidebar})
@@ -115,7 +136,7 @@ func (w *Window) show(session *app.Session) {
 	old := "welcome"
 	if w.chat != nil {
 		old = "session"
-		go w.chat.close()
+		w.leave(w.chat)
 	}
 	w.report("Close the last chat", w.ui.RemoveTree(old))
 	forgetRemoved(w.ui)

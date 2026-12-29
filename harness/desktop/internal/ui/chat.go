@@ -171,6 +171,7 @@ func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
 func (c *chatView) draw() {
 	for _, ev := range c.feed.Take() {
 		c.chat.Apply(ev)
+		c.w.projects.follow(ev)
 		if _, finished := ev.(app.GoalFinished); finished {
 			c.changes.refresh()
 		}

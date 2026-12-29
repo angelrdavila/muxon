@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,8 @@ var ErrNothingToContinue = errors.New("nothing to continue")
 
 // LoadPast reads a saved session to continue it with [SessionOptions.Past]. An
 // empty id means the newest session of the workspace. It returns the session's id.
+// The conversation is in the database, so a session whose folder is gone, for example
+// because it was idle for long, can still be continued.
 func LoadPast(workspace, id string) (string, director.PastSession, error) {
 	if id == "" {
 		var err error
@@ -29,13 +32,17 @@ func LoadPast(workspace, id string) (string, director.PastSession, error) {
 		}
 	}
 	major, err := session.MajorSchema(tracePath(workspace, id))
-	if err != nil {
+	gone := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !gone {
 		return "", director.PastSession{}, err
 	}
 	if major > 1 {
 		return "", director.PastSession{}, &NewerSessionError{Schema: major}
 	}
 	past, err := director.LoadSession(workspace, id)
+	if err == nil && gone && len(past.Messages) == 0 && past.State == "" {
+		err = fmt.Errorf("no session %q is saved for %s", id, workspace)
+	}
 	return id, past, err
 }
 
