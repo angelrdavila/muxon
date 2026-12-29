@@ -35,10 +35,10 @@ func TestSlashSession(t *testing.T) {
 
 			m := sessionModel(t.TempDir())
 			if tt.trace {
-				if err := os.MkdirAll(filepath.Dir(m.tracePath()), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Dir(m.session.TracePath()), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(m.tracePath(), nil, 0o600); err != nil {
+				if err := os.WriteFile(m.session.TracePath(), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -57,7 +57,7 @@ func TestSlashSession(t *testing.T) {
 			if !strings.Contains(got, m.opt.SessionID) || !strings.Contains(got, tt.want) {
 				t.Errorf("transcript = %q, want the session id and %q", got, tt.want)
 			}
-			if strings.Contains(got, m.tracePath()) != tt.trace {
+			if strings.Contains(got, m.session.TracePath()) != tt.trace {
 				t.Errorf("transcript = %q, trace path shown = %t, want %t", got, !tt.trace, tt.trace)
 			}
 			if (m.exitText() != "") != tt.trace {

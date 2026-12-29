@@ -19,18 +19,20 @@ import (
 
 func testSession(t *testing.T) *Session {
 	t.Helper()
-	s := NewSession(SessionOptions{Workspace: testutil.CopyFixture(t, "go-failing-test"), Version: "test"})
+	s := NewSession(SessionOptions{Workspace: testutil.CopyFixture(t, "go-failing-test"), Version: "test", Trusted: true})
 	t.Cleanup(s.Close)
 	return s
 }
 
-func goal(t *testing.T, text string, p provider.Provider) Goal {
+// send starts a goal that p answers.
+func send(t *testing.T, s *Session, text string, p provider.Provider) error {
 	t.Helper()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Goal{Text: text, Trusted: true, Provider: p, Manifest: manifest, Permission: "edit"}
+	s.SetConnection(Connection{Provider: p, Manifest: manifest})
+	return s.Send(text)
 }
 
 func toolCall(t *testing.T, name string, args any) provider.Response {
@@ -83,7 +85,7 @@ func finished(t *testing.T, events <-chan Event) GoalFinished {
 func TestGoalRunsToDone(t *testing.T) {
 	s := testSession(t)
 	events := watch(t, s)
-	if err := s.Send(goal(t, "fix the failing test", scripted.New(scripted.FixtureFix()))); err != nil {
+	if err := send(t, s, "fix the failing test", scripted.New(scripted.FixtureFix())); err != nil {
 		t.Fatal(err)
 	}
 	seen := until(t, events, isKind[GoalFinished])
@@ -121,18 +123,18 @@ func TestCancelMidRun(t *testing.T) {
 	s := testSession(t)
 	events := watch(t, s)
 	stuck := blockingProvider{asked: make(chan struct{}, 1)}
-	if err := s.Send(goal(t, "wait", stuck)); err != nil {
+	if err := send(t, s, "wait", stuck); err != nil {
 		t.Fatal(err)
 	}
 	<-stuck.asked
-	if err := s.Send(goal(t, "another", stuck)); !errors.Is(err, ErrBusy) {
+	if err := send(t, s, "another", stuck); !errors.Is(err, ErrBusy) {
 		t.Errorf("Send() while running = %v, want ErrBusy", err)
 	}
 	s.Cancel()
 	if done := finished(t, events); done.Outcome.State != director.StateCancelled {
 		t.Errorf("outcome = %+v, want cancelled", done.Outcome)
 	}
-	if err := s.Send(goal(t, "again", scripted.New([]provider.Response{{Text: "Sure."}}))); err != nil {
+	if err := send(t, s, "again", scripted.New([]provider.Response{{Text: "Sure."}})); err != nil {
 		t.Fatalf("Send() after a cancelled goal = %v", err)
 	}
 	if done := finished(t, events); done.Outcome.State != director.StateDone {
@@ -144,7 +146,7 @@ func TestQuestionWaitsForItsAnswer(t *testing.T) {
 	s := testSession(t)
 	events := watch(t, s)
 	ask := toolCall(t, "ask_user", map[string]any{"question": "Which file?", "choices": []string{"a", "b"}})
-	if err := s.Send(goal(t, "help", scripted.New([]provider.Response{ask, {Text: "Thanks."}}))); err != nil {
+	if err := send(t, s, "help", scripted.New([]provider.Response{ask, {Text: "Thanks."}})); err != nil {
 		t.Fatal(err)
 	}
 	seen := until(t, events, isKind[QuestionAsked])
@@ -170,7 +172,7 @@ func TestCancelClosesTheQuestion(t *testing.T) {
 	s := testSession(t)
 	events := watch(t, s)
 	ask := toolCall(t, "ask_user", map[string]any{"question": "Really?"})
-	if err := s.Send(goal(t, "help", scripted.New([]provider.Response{ask}))); err != nil {
+	if err := send(t, s, "help", scripted.New([]provider.Response{ask})); err != nil {
 		t.Fatal(err)
 	}
 	seen := until(t, events, isKind[QuestionAsked])
@@ -187,7 +189,7 @@ func TestLateSubscriberSeesTheSameEvents(t *testing.T) {
 	s := testSession(t)
 	early := watch(t, s)
 	ask := toolCall(t, "ask_user", map[string]any{"question": "Go on?"})
-	if err := s.Send(goal(t, "help", scripted.New([]provider.Response{ask, {Text: "Done."}}))); err != nil {
+	if err := send(t, s, "help", scripted.New([]provider.Response{ask, {Text: "Done."}})); err != nil {
 		t.Fatal(err)
 	}
 	seen := until(t, early, isKind[QuestionAsked])
@@ -213,7 +215,7 @@ func TestSlowSubscriberDoesNotHoldUpTheGoal(t *testing.T) {
 	defer stop()
 	defer close(release)
 	events := watch(t, s)
-	if err := s.Send(goal(t, "hello", scripted.New([]provider.Response{{Text: "Hi."}}))); err != nil {
+	if err := send(t, s, "hello", scripted.New([]provider.Response{{Text: "Hi."}})); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, events)
@@ -223,7 +225,7 @@ func TestTwoSessionsAtOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, s := range []*Session{testSession(t), testSession(t)} {
 		events := watch(t, s)
-		if err := s.Send(goal(t, "fix the failing test", scripted.New(scripted.FixtureFix()))); err != nil {
+		if err := send(t, s, "fix the failing test", scripted.New(scripted.FixtureFix())); err != nil {
 			t.Fatal(err)
 		}
 		wg.Go(func() {
@@ -244,7 +246,7 @@ func TestCloseEndsTheGoalAndTheSubscription(t *testing.T) {
 	s := testSession(t)
 	events := watch(t, s)
 	stuck := blockingProvider{asked: make(chan struct{}, 1)}
-	if err := s.Send(goal(t, "wait", stuck)); err != nil {
+	if err := send(t, s, "wait", stuck); err != nil {
 		t.Fatal(err)
 	}
 	<-stuck.asked
@@ -255,7 +257,7 @@ func TestCloseEndsTheGoalAndTheSubscription(t *testing.T) {
 	if done := finished(t, events); done.Outcome.State != director.StateCancelled {
 		t.Errorf("outcome = %+v, want cancelled", done.Outcome)
 	}
-	if err := s.Send(goal(t, "more", stuck)); !errors.Is(err, ErrClosed) {
+	if err := send(t, s, "more", stuck); !errors.Is(err, ErrClosed) {
 		t.Errorf("Send() after Close = %v, want ErrClosed", err)
 	}
 }
@@ -273,7 +275,7 @@ func TestCommandWaitsForADecision(t *testing.T) {
 			s := testSession(t)
 			events := watch(t, s)
 			run := toolCall(t, "shell", map[string]any{"argv": []string{"go", "version"}})
-			if err := s.Send(goal(t, "which go?", scripted.New([]provider.Response{run, {Text: "Go."}}))); err != nil {
+			if err := send(t, s, "which go?", scripted.New([]provider.Response{run, {Text: "Go."}})); err != nil {
 				t.Fatal(err)
 			}
 			seen := until(t, events, isKind[CommandAsked])
@@ -302,7 +304,7 @@ func TestToolIDsAreUniqueAcrossGoals(t *testing.T) {
 	started := map[string]bool{}
 	for range 2 {
 		read := toolCall(t, "read", map[string]any{"path": "sum.go"})
-		if err := s.Send(goal(t, "look", scripted.New([]provider.Response{read, {Text: "Seen."}}))); err != nil {
+		if err := send(t, s, "look", scripted.New([]provider.Response{read, {Text: "Seen."}})); err != nil {
 			t.Fatal(err)
 		}
 		for _, ev := range until(t, events, isKind[GoalFinished]) {

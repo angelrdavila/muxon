@@ -2,7 +2,6 @@ package tui
 
 import (
 	"os"
-	"path/filepath"
 
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
@@ -21,12 +20,8 @@ func copyText(text string) tea.Cmd {
 	}
 }
 
-func (m Model) tracePath() string {
-	return filepath.Join(m.opt.Workspace, ".muxon", "sessions", m.opt.SessionID, "trace.jsonl")
-}
-
 func (m Model) hasTrace() bool {
-	_, err := os.Stat(m.tracePath())
+	_, err := os.Stat(m.session.TracePath())
 	return err == nil
 }
 
@@ -40,12 +35,12 @@ func (m Model) sessionText(copyErr error) string {
 	if !m.hasTrace() {
 		return text + "\nno trace yet · it is written when a goal runs"
 	}
-	return text + "\ntrace " + m.tracePath()
+	return text + "\ntrace " + m.session.TracePath()
 }
 
 func (m Model) exitText() string {
 	if !m.hasTrace() {
 		return ""
 	}
-	return "Session " + m.opt.SessionID + "\nTrace   " + m.tracePath()
+	return "Session " + m.opt.SessionID + "\nTrace   " + m.session.TracePath()
 }

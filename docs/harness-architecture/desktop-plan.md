@@ -214,7 +214,7 @@ Moves code and changes no behavior. The existing terminal tests must pass with o
 ### Step 1.4 — Trust, permissions, undo and resume
 **Depends on:** 1.2
 
-**Files:** `internal/app/{trust,permission,history}.go`, from `tui/{auto,history}.go`
+**Files:** `internal/app/{trust,history,connection}.go`, from `tui/{auto,history}.go`
 
 **Tests:** An untrusted project runs nothing. Undo with a conflicting edit. Resume after a crash.
 

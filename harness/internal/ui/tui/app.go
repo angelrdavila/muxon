@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -17,9 +18,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -54,11 +53,9 @@ type Model struct {
 	startCmd            tea.Cmd
 	viewport            viewport.Model
 	transcript          []entry
-	history             []provider.Message
 	expandTools         bool
 	completeIndex       int
 	completeDismissed   bool
-	conn                app.Connection
 	modelChoices        []string
 	modelsLoading       bool
 	modelsAuthoritative bool
@@ -78,10 +75,6 @@ type Model struct {
 	costUSD             float64
 	cost                string
 	modal               *Modal
-	escalateTo          string
-	escalationOff       bool
-	verifyCommand       string
-	approvals           *tools.CommandApprovals
 	lastOutcome         director.Outcome
 	lastInterrupt       time.Time
 	notice              string
@@ -150,18 +143,11 @@ type goalDone struct {
 
 // NewModel builds the TUI model.
 func NewModel(opt Options) Model {
-	sess := app.NewSession(app.SessionOptions{Workspace: opt.Workspace, ID: opt.SessionID, Version: opt.Version})
+	sess := app.NewSession(app.SessionOptions{
+		Workspace: opt.Workspace, ID: opt.SessionID, Past: opt.Resumed, Version: opt.Version,
+		Connection: opt.Connection, Trusted: opt.Trusted, Permission: opt.Permission, MaxPermission: opt.MaxPermission,
+	})
 	opt.SessionID = sess.ID()
-	if opt.Permission == "" {
-		opt.Permission = permissionEdit
-	}
-	if opt.MaxPermission == "" {
-		opt.MaxPermission = permissionFull
-	}
-	conn := opt.Connection
-	if conn.ProviderID == "" {
-		conn.ProviderID = app.WorkerProvider(conn.Manifest)
-	}
 	ti := textarea.New()
 	ti.Placeholder = "Ask muxon to change something  (/help for commands)"
 	ti.Prompt = ""
@@ -186,8 +172,6 @@ func NewModel(opt Options) Model {
 	keyIn.EchoCharacter = '•'
 	m := Model{
 		opt:         opt,
-		conn:        conn,
-		approvals:   newApprovals(opt),
 		input:       ti,
 		keyInput:    keyIn,
 		modelSearch: newModelSearch(),
@@ -200,23 +184,18 @@ func NewModel(opt Options) Model {
 	}
 	m.layout()
 	if opt.Resumed != nil {
-		m.resume(*opt.Resumed)
+		m.resume()
 	}
-	if conn.Provider == nil && opt.AutoConnect != "" {
+	if m.conn().Provider == nil && opt.AutoConnect != "" {
 		m.startCmd = m.autoConnect(opt.AutoConnect)
 	}
-	if !m.opt.Trusted && security.IsTrustedRoot(opt.Workspace) {
-		m.opt.Trusted = true
-	}
-	if !m.opt.Trusted {
+	if !m.session.Trusted() {
 		m.modal = NewTrustModal(opt.Workspace)
 	}
 	return m
 }
 
-func (m Model) trusted() bool {
-	return m.opt.Trusted
-}
+func (m Model) conn() app.Connection { return m.session.Connection() }
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
@@ -285,7 +264,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.String() == "shift+tab" && len(m.currentSuggestions()) == 0 {
-			m.setAuto(!m.approvals.Auto())
+			m.setAuto(!m.session.Auto())
 			return m, nil
 		}
 		switch msg.String() {
@@ -332,13 +311,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.input.Focus(), listen(m.events))
 	case goalDone:
 		m.asking = nil
-		if len(msg.out.History) > 0 {
-			m.history = msg.out.History
-		}
 		m.lastOutcome = msg.out
-		if msg.out.VerifyCommand != "" {
-			m.verifyCommand = msg.out.VerifyCommand
-		}
 		if msg.out.State != "" {
 			m.state = msg.out.State
 		}
@@ -390,20 +363,13 @@ func (m *Model) applyModal() tea.Cmd {
 	m.modal = nil
 	switch decision {
 	case "trust":
-		root := m.opt.Workspace
-		s, err := security.LoadTrust()
-		if err == nil {
-			s.AddRootWithConfigHash(root, security.HashMuxonToml(root))
-			err = security.SaveTrust(s)
-		}
-		m.opt.Trusted = true
-		if err != nil {
+		if err := m.session.Trust(); err != nil {
 			m.appendLine("[error] trusted for this session only; could not save trust: " + err.Error())
 		} else {
-			m.appendLine("[harness] trusted " + shortPath(root))
+			m.appendLine("[harness] trusted " + shortPath(m.opt.Workspace))
 		}
 	case "trust_once":
-		m.opt.Trusted = true
+		m.session.TrustOnce()
 		m.appendLine("[harness] trusted " + shortPath(m.opt.Workspace) + " for this session")
 	case "dont_trust":
 		m.pendingGoal = ""
@@ -420,14 +386,8 @@ func (m *Model) applyModal() tea.Cmd {
 	return m.runGoal(goal)
 }
 
-const continueGoal = "Continue the previous task from where you left off."
-
 func (m *Model) runGoal(goal string) tea.Cmd {
-	m.state = director.StateActing
-	force := m.escalateTo != ""
-	m.escalateTo = ""
-	m.input.Blur()
-	return m.startGoal(goal, force)
+	return m.start(func() error { return m.session.Send(goal) })
 }
 
 func (m Model) submit(line string) (tea.Model, tea.Cmd) {
@@ -438,12 +398,9 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.appendLine(HelpText())
 		case "clear":
 			m.transcript = nil
-			m.escalateTo = ""
-			if m.events == nil && len(m.history) > 0 {
-				m.history = nil
-				if err := director.ClearSession(m.opt.Workspace, m.opt.SessionID); err != nil {
-					m.appendLine("[error] cleared, but muxon resume will bring the chat back: " + shortError(err))
-				}
+			m.session.CancelEscalation()
+			if err := m.session.Clear(); err != nil && !errors.Is(err, app.ErrBusy) {
+				m.appendLine("[error] cleared, but muxon resume will bring the chat back: " + shortError(err))
 			}
 			m.syncViewport()
 		case "providers":
@@ -465,16 +422,16 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		case "escalate":
 			m.escalateCommand(slash.Rest)
 		case "continue":
-			if m.lastOutcome.State != director.StatePaused && m.lastOutcome.State != director.StateFailed {
+			if !m.session.CanContinue() {
 				m.appendLine("nothing to continue")
 				break
 			}
-			if m.conn.Provider == nil {
+			if m.conn().Provider == nil {
 				m.appendLine("No provider connected · run /providers")
 				break
 			}
-			m.appendLine("> " + continueGoal)
-			return m, m.runGoal(continueGoal)
+			m.appendLine("> " + app.ContinueText)
+			return m, m.start(m.session.Continue)
 		case "cost":
 			m.appendLine(m.statusText())
 		case "session":
@@ -493,7 +450,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		m.answerQuestion(line)
 		return m, nil
 	}
-	if m.conn.Provider == nil {
+	if m.conn().Provider == nil {
 		m.appendLine("> " + line)
 		if m.connecting != "" {
 			m.appendLine("Still connecting to " + m.connecting + " · try again in a moment")
@@ -503,7 +460,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.appendLine("> " + line)
-	if !m.trusted() {
+	if !m.session.Trusted() {
 		m.pendingGoal = line
 		m.modal = NewTrustModal(m.opt.Workspace)
 		return m, nil
@@ -512,7 +469,10 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *Model) startGoal(goal string, force bool) tea.Cmd {
+// start shows the events of the goal that send starts.
+func (m *Model) start(send func() error) tea.Cmd {
+	m.state = director.StateActing
+	m.input.Blur()
 	events := make(chan tea.Msg, 32)
 	unused := make(chan struct{})
 	var stop func()
@@ -528,18 +488,7 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 			stop()
 		}
 	})
-	err := m.session.Send(app.Goal{
-		Text:              goal,
-		Trusted:           m.trusted(),
-		Provider:          m.conn.Provider,
-		Manifest:          m.conn.Manifest,
-		Permission:        m.permission(),
-		Approvals:         m.approvals,
-		VerifyCommand:     m.verifyCommand,
-		ForceEscalate:     force,
-		DisableEscalation: m.escalationOff && !force,
-		History:           m.history,
-	})
+	err := send()
 	if err != nil {
 		stop()
 		close(unused)
@@ -772,7 +721,7 @@ func (m Model) welcomeView() string {
 	switch {
 	case m.connecting != "":
 		parts = append(parts, "", accentStyle.Render("Connecting to "+m.connecting+"…"))
-	case m.conn.Provider == nil:
+	case m.conn().Provider == nil:
 		parts = append(parts, "", warnStyle.Render("No provider connected · run /providers"))
 	}
 	view := lipgloss.JoinVertical(lipgloss.Center, parts...)
@@ -849,25 +798,25 @@ func (m Model) inputView(width int) string {
 
 func (m Model) footerView(width int) string {
 	brand := accentStyle.Bold(true).Render("muxon") + " " + mutedStyle.Render(displayVersion(m.opt.Version)) + "  "
-	model := m.conn.Model
+	model := m.conn().Model
 	if model == "" {
 		model = "no model"
 	}
-	if m.escalateTo != "" {
-		model = "next goal: " + m.escalateTo
+	if next := m.session.Escalating(); next != "" {
+		model = "next goal: " + next
 	}
 	right := textStyle.Render(model)
-	if m.conn.Provider != nil && m.conn.ProviderID != "" {
-		right += mutedStyle.Render(" · " + m.conn.ProviderID)
+	if m.conn().Provider != nil && m.conn().ProviderID != "" {
+		right += mutedStyle.Render(" · " + m.conn().ProviderID)
 	}
 	right += mutedStyle.Render(" · ")
-	if m.approvals.Auto() {
+	if m.session.Auto() {
 		right += warnStyle.Render("auto")
 	} else {
-		right += mutedStyle.Render(m.permission())
+		right += mutedStyle.Render(m.session.Permission())
 	}
 	right += mutedStyle.Render(" · " + m.cost)
-	if !m.opt.Trusted {
+	if !m.session.Trusted() {
 		right += mutedStyle.Render(" · ") + warnStyle.Render("untrusted")
 	}
 	room := width - lipgloss.Width(brand) - lipgloss.Width(right) - 2

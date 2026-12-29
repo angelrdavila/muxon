@@ -1,0 +1,195 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/session"
+)
+
+// ContinueText is the goal that [Session.Continue] sends.
+const ContinueText = "Continue the previous task from where you left off."
+
+// ErrNothingToContinue is returned by [Session.Continue] when the last goal did
+// not stop early.
+var ErrNothingToContinue = errors.New("nothing to continue")
+
+// LoadPast reads a saved session to continue it with [SessionOptions.Past]. An
+// empty id means the newest session of the workspace. It returns the session's id.
+func LoadPast(workspace, id string) (string, director.PastSession, error) {
+	if id == "" {
+		var err error
+		if id, err = newestSession(workspace); err != nil {
+			return "", director.PastSession{}, err
+		}
+	}
+	major, err := session.MajorSchema(tracePath(workspace, id))
+	if err != nil {
+		return "", director.PastSession{}, err
+	}
+	if major > 1 {
+		return "", director.PastSession{}, &NewerSessionError{Schema: major}
+	}
+	past, err := director.LoadSession(workspace, id)
+	return id, past, err
+}
+
+// NewerSessionError means that a newer muxon wrote the session.
+type NewerSessionError struct{ Schema int }
+
+func (e *NewerSessionError) Error() string {
+	return fmt.Sprintf("trace schema %d needs a newer muxon", e.Schema)
+}
+
+// newestSession relies on session ids that sort by the time they were made.
+func newestSession(workspace string) (string, error) {
+	entries, err := os.ReadDir(filepath.Join(workspace, ".muxon", "sessions"))
+	if err != nil {
+		return "", err
+	}
+	newest := ""
+	for _, e := range entries {
+		if e.IsDir() {
+			newest = max(newest, e.Name())
+		}
+	}
+	if newest == "" {
+		return "", errors.New("no sessions")
+	}
+	return newest, nil
+}
+
+func tracePath(workspace, id string) string {
+	return filepath.Join(workspace, ".muxon", "sessions", id, "trace.jsonl")
+}
+
+// TracePath is where the session's trace is written once a goal runs.
+func (s *Session) TracePath() string { return tracePath(s.opt.Workspace, s.opt.ID) }
+
+// restore puts a saved conversation into a new session. The events show it like a
+// conversation that just happened.
+func (s *Session) restore(past director.PastSession) {
+	if len(past.Messages) == 0 {
+		return
+	}
+	results := map[string]string{}
+	for _, msg := range past.Messages {
+		if msg.Role == "tool" {
+			results[msg.ToolCallID] = msg.Content
+		}
+	}
+	calls := 0
+	for _, msg := range past.Messages {
+		s.history = append(s.history, msg.Message)
+		text := strings.TrimSpace(msg.Content)
+		switch {
+		case msg.Role == "user" && !msg.FromHarness:
+			s.events = append(s.events, GoalStarted{Text: text})
+		case msg.Role == "assistant" && text != "":
+			s.events = append(s.events, AssistantText{Text: text})
+		}
+		for _, call := range msg.ToolCalls {
+			calls++
+			s.events = append(s.events, ToolActivity{director.ToolActivity{
+				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: results[call.ID],
+			}})
+		}
+	}
+	s.outcome = director.Outcome{State: past.State}
+	if past.State == "" {
+		s.outcome = director.Outcome{State: director.StatePaused, Reason: "interrupted"}
+	}
+}
+
+// History returns the conversation as the model sees it.
+func (s *Session) History() []provider.Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]provider.Message(nil), s.history...)
+}
+
+// LastOutcome is how the last goal ended. It is empty before the first one.
+func (s *Session) LastOutcome() director.Outcome {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.outcome
+}
+
+// CanContinue reports whether the last goal stopped early, so that
+// [Session.Continue] can take it up again.
+func (s *Session) CanContinue() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.canContinueLocked()
+}
+
+func (s *Session) canContinueLocked() bool {
+	return !s.busyLocked() && (s.outcome.State == director.StatePaused || s.outcome.State == director.StateFailed)
+}
+
+// Continue takes up a goal that stopped early.
+func (s *Session) Continue() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.canContinueLocked() {
+		return ErrNothingToContinue
+	}
+	return s.sendLocked(ContinueText)
+}
+
+// Undo reverts the newest batch of file changes and tells the model. It returns
+// [checkpoint.ErrNone] when there is none and [ErrBusy] while a goal runs.
+func (s *Session) Undo() (director.UndoResult, error) {
+	if err := s.reserve(); err != nil {
+		return director.UndoResult{}, err
+	}
+	res, err := director.Undo(s.opt.Workspace, s.opt.ID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reserved = false
+	if err == nil && len(res.Restored) > 0 {
+		s.history = append(append([]provider.Message(nil), s.history...), res.Note)
+	}
+	return res, err
+}
+
+// Clear starts the conversation over. An error means that a later resume brings
+// the old one back, or [ErrBusy] that nothing was cleared.
+func (s *Session) Clear() error {
+	if err := s.reserve(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	saved := len(s.history) > 0
+	s.history, s.events, s.outcome, s.escalate = nil, nil, director.Outcome{}, ""
+	s.mu.Unlock()
+	var err error
+	if saved {
+		err = director.ClearSession(s.opt.Workspace, s.opt.ID)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reserved = false
+	return err
+}
+
+// reserve keeps goals from starting until reserved is reset.
+func (s *Session) reserve() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.closed:
+		return ErrClosed
+	case s.busyLocked():
+		return ErrBusy
+	}
+	s.reserved = true
+	return nil
+}
+
+func (s *Session) busyLocked() bool { return s.cancel != nil || s.reserved }
