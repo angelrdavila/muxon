@@ -37,8 +37,10 @@ type Options struct {
 	Version     string
 	WorkerModel string
 	Permission  string
-	SetupHint   string
-	AutoConnect string
+	// MaxPermission is the highest tier the user may switch to. Empty means full.
+	MaxPermission string
+	SetupHint     string
+	AutoConnect   string
 	// Resumed is the conversation to continue. Nil starts a new session.
 	Resumed *director.PastSession
 }
@@ -144,7 +146,10 @@ func NewModel(opt Options) Model {
 		opt.SessionID = session.NewID()
 	}
 	if opt.Permission == "" {
-		opt.Permission = "edit"
+		opt.Permission = permissionEdit
+	}
+	if opt.MaxPermission == "" {
+		opt.MaxPermission = permissionFull
 	}
 	knownProvider := opt.ProviderID != ""
 	if !knownProvider {
@@ -174,7 +179,7 @@ func NewModel(opt Options) Model {
 	keyIn.EchoCharacter = '•'
 	m := Model{
 		opt:         opt,
-		approvals:   &tools.CommandApprovals{},
+		approvals:   newApprovals(opt),
 		input:       ti,
 		keyInput:    keyIn,
 		modelSearch: newModelSearch(),
@@ -272,6 +277,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+o" {
 			m.expandTools = !m.expandTools
 			m.syncViewport()
+			return m, nil
+		}
+		if msg.String() == "shift+tab" && len(m.currentSuggestions()) == 0 {
+			m.setAuto(!m.approvals.Auto())
 			return m, nil
 		}
 		switch msg.String() {
@@ -466,6 +475,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			return m, copyText(m.opt.SessionID)
 		case "trust":
 			m.modal = NewTrustModal(m.opt.Workspace)
+		case "auto":
+			m.autoCommand(slash.Rest)
 		}
 		return m, nil
 	}
@@ -497,6 +508,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 
 func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 	opt := m.opt
+	permission := m.permission()
 	verifyCommand := m.verifyCommand
 	approvals := m.approvals
 	trusted := m.trusted()
@@ -520,7 +532,7 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 			SessionID:        opt.SessionID,
 			ForceEscalate:    force,
 			VerifyCmd:        verifyCommand,
-			Permission:       opt.Permission,
+			Permission:       permission,
 			Approvals:        approvals,
 			Interactive:      true,
 			RegisterAllTools: true,
@@ -771,6 +783,14 @@ func (m Model) welcomeView() string {
 		parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
 		view = lipgloss.JoinVertical(lipgloss.Center, parts...)
 	}
+	const logoPart, versionPart = 0, 1
+	for _, part := range []int{versionPart, logoPart} {
+		if lipgloss.Height(view) <= m.viewport.Height {
+			break
+		}
+		parts = slices.Delete(parts, part, part+1)
+		view = lipgloss.JoinVertical(lipgloss.Center, parts...)
+	}
 	return view
 }
 
@@ -799,7 +819,7 @@ func (m Model) activityView() string {
 	if !m.viewport.AtBottom() {
 		return mutedStyle.Render(m.scrollHint())
 	}
-	return mutedStyle.Render("enter send · alt+enter newline · ctrl+o tool details · /help commands")
+	return mutedStyle.Render("enter send · alt+enter newline · shift+tab auto · ctrl+o tools · /help")
 }
 
 func (m Model) scrollHint() string {
@@ -840,7 +860,13 @@ func (m Model) footerView(width int) string {
 	if m.opt.Provider != nil && m.opt.ProviderID != "" {
 		right += mutedStyle.Render(" · " + m.opt.ProviderID)
 	}
-	right += mutedStyle.Render(" · " + m.opt.Permission + " · " + m.cost)
+	right += mutedStyle.Render(" · ")
+	if m.approvals.Auto() {
+		right += warnStyle.Render("auto")
+	} else {
+		right += mutedStyle.Render(m.permission())
+	}
+	right += mutedStyle.Render(" · " + m.cost)
 	if !m.opt.Trusted {
 		right += mutedStyle.Render(" · ") + warnStyle.Render("untrusted")
 	}

@@ -14,7 +14,7 @@ func TestMatchSuggestions(t *testing.T) {
 		want []string
 	}{
 		{in: "hello"},
-		{in: "/", want: []string{"/providers", "/model", "/clear", "/help", "/trust", "/cost", "/session", "/escalate", "/continue", "/undo", "/abort", "/exit"}},
+		{in: "/", want: []string{"/providers", "/model", "/clear", "/help", "/trust", "/auto", "/cost", "/session", "/escalate", "/continue", "/undo", "/abort", "/exit"}},
 		{in: "/ex", want: []string{"/exit"}},
 		{in: "/qu", want: []string{"/exit"}},
 		{in: "/co", want: []string{"/cost", "/continue"}},

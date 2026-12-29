@@ -69,6 +69,8 @@ type Config struct {
 	// AutoApprove lets a headless session use the commands of the full tier.
 	AutoApprove bool
 	// Approvals carries the user's command approvals from one goal to the next.
+	// When set, its auto mode decides whether commands run without asking, not
+	// Permission, so that the user can change it while the goal runs.
 	Approvals     *tools.CommandApprovals
 	OnEvent       func(observability.Event)
 	OnAssistant   func(text string)
@@ -294,7 +296,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 
 	approvals := cfg.Approvals
 	if approvals == nil {
-		approvals = &tools.CommandApprovals{}
+		approvals = tools.NewCommandApprovals(false)
 	}
 	checkpoints := checkpoint.New(ws.Root(), sid)
 	toolEnv := &tools.Env{
@@ -306,7 +308,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		AllowGitCommit:  eff.AllowCommit,
 		FilterCommand:   eff.FilterCommand,
 		TestPaths:       verifier.NewTestPaths(eff.TestFiles),
-		AutoApprove:     cfg.Permission == permissionFull,
+		AutoApprove:     cfg.Approvals == nil && cfg.Permission == permissionFull,
 		Approvals:       approvals,
 		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,

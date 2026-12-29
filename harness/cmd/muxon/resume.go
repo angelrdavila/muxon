@@ -59,18 +59,19 @@ var resumeCmd = &cobra.Command{
 			return err
 		}
 		return tui.Run(tui.Options{
-			Workspace:   dir,
-			SessionID:   id,
-			Trusted:     security.WorkspaceTrusted(dir, false),
-			Provider:    prov,
-			ProviderID:  providerID,
-			Manifest:    manifest,
-			Version:     version,
-			WorkerModel: worker,
-			Permission:  eff.Permission,
-			SetupHint:   hint,
-			AutoConnect: autoConnectID(prov),
-			Resumed:     &past,
+			Workspace:     dir,
+			SessionID:     id,
+			Trusted:       security.WorkspaceTrusted(dir, false),
+			Provider:      prov,
+			ProviderID:    providerID,
+			Manifest:      manifest,
+			Version:       version,
+			WorkerModel:   worker,
+			Permission:    eff.Permission,
+			MaxPermission: eff.MaxPermission,
+			SetupHint:     hint,
+			AutoConnect:   autoConnectID(prov),
+			Resumed:       &past,
 		})
 	},
 }

@@ -15,13 +15,57 @@ const (
 	AllowOnce    = "Allow once"
 	AllowSession = "Allow this command for the session"
 	DenyCommand  = "Don't run it"
+	AllowAll     = "Run all commands without asking"
 )
 
-// CommandApprovals remembers commands the user allowed for the session. Only the
-// same arguments in the same directory match. The zero value is ready to use.
+// CommandApprovals remembers what the user allowed for the session: single
+// commands, matched by the same arguments in the same directory, or every command
+// (auto mode). It is safe for concurrent use, so the user can switch auto mode
+// while a goal runs. The zero value asks for each command and does not offer auto
+// mode.
 type CommandApprovals struct {
-	mu      sync.Mutex
-	allowed map[string]bool
+	mu       sync.Mutex
+	allowed  map[string]bool
+	mayAuto  bool
+	autoMode bool
+}
+
+// NewCommandApprovals returns approvals that can be switched to auto mode if
+// mayAuto is set.
+func NewCommandApprovals(mayAuto bool) *CommandApprovals {
+	return &CommandApprovals{mayAuto: mayAuto}
+}
+
+// MayAuto reports whether auto mode can be turned on.
+func (c *CommandApprovals) MayAuto() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.mayAuto
+}
+
+// Auto reports whether commands run without asking.
+func (c *CommandApprovals) Auto() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.autoMode
+}
+
+// SetAuto turns auto mode on or off and reports whether it now has that value.
+// It stays off when auto mode is not allowed.
+func (c *CommandApprovals) SetAuto(on bool) bool {
+	if c == nil {
+		return !on
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.autoMode = on && c.mayAuto
+	return c.autoMode == on
 }
 
 func (c *CommandApprovals) allow(key string) {
@@ -46,14 +90,14 @@ func (c *CommandApprovals) has(key string) bool {
 }
 
 // ApproveCommand returns nil when argv may run in dir, a slash-separated path
-// from the workspace root. It asks the user unless commands are auto-approved or
-// this one was allowed for the session. Once web content has entered the goal it
+// from the workspace root. It asks the user unless commands are auto-approved,
+// auto mode is on or this one was allowed for the session. Once web content has entered the goal it
 // always asks, because that content may have steered the model.
 func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) error {
 	tainted := e.Session != nil && e.Session.Tainted
 	command := FormatCommand(argv)
 	key := dir + "\x00" + command
-	if !tainted && (e.AutoApprove || e.Approvals.has(key)) {
+	if !tainted && (e.AutoApprove || e.Approvals.Auto() || e.Approvals.has(key)) {
 		return nil
 	}
 	if e.AskUser == nil {
@@ -66,7 +110,12 @@ func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) err
 	if tainted {
 		question += "\nThe model has read content from the web, so check this command carefully.\n"
 	}
-	answer, err := e.AskUser(ctx, question, []string{AllowOnce, AllowSession, DenyCommand})
+	choices := []string{AllowOnce, AllowSession, DenyCommand}
+	offerAll := !tainted && e.Approvals.MayAuto()
+	if offerAll {
+		choices = append(choices, AllowAll)
+	}
+	answer, err := e.AskUser(ctx, question, choices)
 	if err != nil {
 		return fmt.Errorf("ask for approval: %w", err)
 	}
@@ -76,6 +125,9 @@ func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) err
 		return nil
 	case answer == AllowSession:
 		e.Approvals.allow(key)
+		return nil
+	case offerAll && answer == AllowAll:
+		e.Approvals.SetAuto(true)
 		return nil
 	case answer == "", answer == DenyCommand:
 		return errors.New("the user did not allow this command; do not run it again")

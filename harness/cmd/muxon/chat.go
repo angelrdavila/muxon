@@ -56,16 +56,17 @@ func startChat(cmd *cobra.Command, args []string) error {
 	eff, _ := config.LoadEffective(dir)
 	trusted := security.WorkspaceTrusted(dir, false)
 	if err := tui.Run(tui.Options{
-		Workspace:   dir,
-		Trusted:     trusted,
-		Provider:    prov,
-		ProviderID:  providerID,
-		Manifest:    manifest,
-		Version:     version,
-		WorkerModel: worker,
-		Permission:  eff.Permission,
-		SetupHint:   hint,
-		AutoConnect: autoConnectID(prov),
+		Workspace:     dir,
+		Trusted:       trusted,
+		Provider:      prov,
+		ProviderID:    providerID,
+		Manifest:      manifest,
+		Version:       version,
+		WorkerModel:   worker,
+		Permission:    eff.Permission,
+		MaxPermission: eff.MaxPermission,
+		SetupHint:     hint,
+		AutoConnect:   autoConnectID(prov),
 	}); err != nil {
 		return fmt.Errorf("chat: %w", err)
 	}
