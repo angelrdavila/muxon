@@ -3,16 +3,41 @@
 package subproc
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"syscall"
 )
 
 // setProcessGroup starts cmd in a new console process group, detached from Ctrl+C sent to the harness.
 func setProcessGroup(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
+	addFlags(cmd, syscall.CREATE_NEW_PROCESS_GROUP)
+}
+
+// createNoWindow gives a program a console without a window. Programs that it starts
+// share that console.
+const createNoWindow = 0x08000000
+
+// hasConsole is replaced in tests.
+var hasConsole = sync.OnceValue(func() bool {
+	codePage, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetConsoleCP").Call()
+	return codePage != 0
+})
+
+func hideWindow(cmd *exec.Cmd) {
+	if !hasConsole() {
+		addFlags(cmd, createNoWindow)
+	}
+}
+
+func addFlags(cmd *exec.Cmd, flags uint32) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= flags
 }
 
 // killProcessTree force-kills p and its descendants with taskkill, falling back to p alone.
@@ -24,7 +49,7 @@ func killProcessTree(p *os.Process) error {
 	if root := os.Getenv("SystemRoot"); root != "" {
 		taskkill = filepath.Join(root, "System32", "taskkill.exe")
 	}
-	if err := exec.Command(taskkill, "/T", "/F", "/PID", strconv.Itoa(p.Pid)).Run(); err != nil { //nolint:gosec // G204: system taskkill.exe with a numeric PID
+	if err := Command(context.Background(), taskkill, "/T", "/F", "/PID", strconv.Itoa(p.Pid)).Run(); err != nil {
 		return p.Kill()
 	}
 	return nil

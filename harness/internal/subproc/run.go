@@ -39,7 +39,7 @@ func RunTo(ctx context.Context, argv []string, opt Options) (int, error) {
 	if err := validateArgv(argv); err != nil {
 		return 0, err
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: running the caller's argv is the purpose
+	cmd := Command(ctx, argv[0], argv[1:]...)
 	cmd.Dir = opt.Dir
 	cmd.Env = append(scrubEnv(os.Environ(), opt.ScrubKeys), opt.Env...)
 	setProcessGroup(cmd)

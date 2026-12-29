@@ -13,6 +13,8 @@ func setProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
+func hideWindow(*exec.Cmd) {}
+
 // killProcessTree sends SIGKILL to the process group led by p, falling back to p alone.
 func killProcessTree(p *os.Process) error {
 	if p == nil {
