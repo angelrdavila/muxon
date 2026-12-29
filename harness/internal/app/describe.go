@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -153,6 +154,20 @@ func DescribeGroup(calls []ToolCall) (title, summary string) {
 	}
 	group := toolGroups[calls[0].Name]
 	return fmt.Sprintf("%s %d %s", group[0], len(calls), group[1]), strings.Join(targets, " · ")
+}
+
+// DescribeReply says in a word or two what the model is doing in an unfinished reply.
+func DescribeReply(reply provider.Delta) string {
+	switch {
+	case reply.Tool != "":
+		return "preparing " + strings.ToLower(toolName(reply.Tool))
+	case reply.Text != "":
+		return "writing"
+	case reply.Reasoning != "":
+		return "thinking"
+	default:
+		return ""
+	}
 }
 
 // toolName turns the name of any tool into words: "web_search" is "Web search".

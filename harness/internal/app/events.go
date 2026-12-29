@@ -1,14 +1,16 @@
 package app
 
 import (
+	"cmp"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
-// Event is one change in a session: a [GoalStarted], [AssistantText],
-// [ToolActivity], [EngineEvent], [QuestionAsked], [CommandAsked], [RequestClosed]
+// Event is one change in a session: a [GoalStarted], [AssistantDelta],
+// [AssistantText], [ToolActivity], [EngineEvent], [QuestionAsked], [CommandAsked], [RequestClosed]
 // or [GoalFinished]. Events are plain data and are not changed after they are sent.
 type Event interface{ sessionEvent() }
 
@@ -17,6 +19,11 @@ type GoalStarted struct{ Text string }
 
 // AssistantText is one complete text from the model.
 type AssistantText struct{ Text string }
+
+// AssistantDelta is a piece of a reply while the model writes it. Its last piece has
+// Reset set: drop the pieces, because the complete [AssistantText] follows or the
+// reply was not meant to be read. A [Snapshot] holds the pieces so far as one.
+type AssistantDelta struct{ provider.Delta }
 
 // ToolActivity is sent before a tool runs and again, with the same ID and Done set,
 // after it. The ID is unique in the session.
@@ -32,11 +39,12 @@ type GoalFinished struct {
 	Error string
 }
 
-func (GoalStarted) sessionEvent()   {}
-func (AssistantText) sessionEvent() {}
-func (ToolActivity) sessionEvent()  {}
-func (EngineEvent) sessionEvent()   {}
-func (GoalFinished) sessionEvent()  {}
+func (GoalStarted) sessionEvent()    {}
+func (AssistantText) sessionEvent()  {}
+func (AssistantDelta) sessionEvent() {}
+func (ToolActivity) sessionEvent()   {}
+func (EngineEvent) sessionEvent()    {}
+func (GoalFinished) sessionEvent()   {}
 
 // Snapshot is the state of a session when a subscriber joined.
 type Snapshot struct {
@@ -44,6 +52,8 @@ type Snapshot struct {
 	Events []Event
 	// Running reports whether a goal is running.
 	Running bool
+	// Reply is what the model has written of the reply it is working on.
+	Reply provider.Delta
 }
 
 // subscriber delivers events in order on its own goroutine, so that a slow
@@ -113,4 +123,12 @@ func (s *subscriber) deliver(fn func(Event)) {
 			return
 		}
 	}
+}
+
+// Join adds the next piece to the pieces so far.
+func Join(sofar, next provider.Delta) provider.Delta {
+	if next.Reset {
+		return provider.Delta{}
+	}
+	return provider.Delta{Text: sofar.Text + next.Text, Reasoning: sofar.Reasoning + next.Reasoning, Tool: cmp.Or(next.Tool, sofar.Tool)}
 }

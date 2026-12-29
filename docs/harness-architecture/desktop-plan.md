@@ -236,16 +236,16 @@ Moves code and changes no behavior. The existing terminal tests must pass with o
 
 **Files:** `internal/provider/types.go`, `internal/provider/openai/`, `internal/toolcall/`, `internal/director/`
 
-**Build:** A request can carry a callback for text as it arrives. `Complete` still returns the full reply, so retries, accounting and parsing do not change. If a retry starts over, a reset event clears the partial text. If a server cannot stream, muxon logs it and falls back to the full reply.
+**Build:** A request can carry a callback for text as it arrives. `Complete` still returns the full reply, so retries, accounting and parsing do not change. If a retry starts over, a reset event clears the partial text. If a server cannot stream, the failed attempt is in the trace and muxon falls back to the full reply.
 
-For models that write tool calls inside their text, show progress instead of raw JSON.
+Reasoning is separated from the answer while it streams, even when a tag is split across chunks. For models that write tool calls inside their text, show progress instead of raw JSON. The CLI shows live text.
 
 **Tests:** Recorded streams with interleaved tool calls, a cut connection, a retry after partial text and a server that rejects streaming.
 
 ### Step 2.2 — Live text everywhere
 **Depends on:** 2.1
 
-**Build:** The Anthropic, OpenAI Responses and Ollama adapters. Reasoning is separated from the answer while it streams, even when a tag is split across chunks. The CLI shows live text.
+**Build:** The Anthropic, OpenAI Responses and Ollama adapters. Each passes on its pieces like the first adapter does.
 
 ### Step 2.3 — Keys per project
 **Files:** `internal/config/{dotenv,credential}.go`, `internal/subproc/`, `cmd/muxon/root.go`

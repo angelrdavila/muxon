@@ -45,6 +45,9 @@ func Next(ctx context.Context, p provider.Provider, req provider.Request, in Dis
 
 func nextNative(ctx context.Context, p provider.Provider, req provider.Request) (Outcome, provider.Response, error) {
 	req = withProtocolCall(req, "native", "native")
+	if show := req.OnDelta; show != nil {
+		req.OnDelta = (&liveReply{show: show, text: true}).delta
+	}
 	resp, err := p.Complete(ctx, req)
 	if err != nil {
 		return Outcome{}, resp, err

@@ -56,6 +56,7 @@ type Session struct {
 	mu          sync.Mutex
 	closed      bool
 	events      []Event
+	reply       provider.Delta
 	subscribers map[*subscriber]struct{}
 
 	conn          Connection
@@ -114,7 +115,7 @@ func (s *Session) Subscribe(fn func(Event)) (Snapshot, func()) {
 	sub := newSubscriber()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	snapshot := Snapshot{Events: append([]Event(nil), s.events...), Running: s.cancel != nil}
+	snapshot := Snapshot{Events: append([]Event(nil), s.events...), Running: s.cancel != nil, Reply: s.reply}
 	if s.closed {
 		return snapshot, func() {}
 	}
@@ -178,6 +179,7 @@ func (s *Session) sendLocked(text string) error {
 		History:           append([]provider.Message(nil), s.history...),
 		OnEvent:           func(ev observability.Event) { s.emit(EngineEvent{ev}) },
 		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
+		OnDelta:           func(d provider.Delta) { s.emit(AssistantDelta{d}) },
 		OnTool:            s.onTool(s.goals),
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,
@@ -253,7 +255,11 @@ func (s *Session) emit(ev Event) {
 }
 
 func (s *Session) emitLocked(ev Event) {
-	s.events = append(s.events, ev)
+	if d, ok := ev.(AssistantDelta); ok {
+		s.reply = Join(s.reply, d.Delta)
+	} else {
+		s.events = append(s.events, ev)
+	}
 	for sub := range s.subscribers {
 		sub.push(ev)
 	}

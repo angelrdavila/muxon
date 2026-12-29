@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -83,5 +84,18 @@ func TestDescribeGroup(t *testing.T) {
 	shell, _ := DescribeTool(director.ToolActivity{Name: "shell"})
 	if !SameGroup(calls[0], calls[1]) || SameGroup(calls[0], shell) || SameGroup(shell, shell) {
 		t.Error("only calls that read may be shown as one")
+	}
+}
+
+func TestDescribeReply(t *testing.T) {
+	for want, reply := range map[string]provider.Delta{
+		"":                     {},
+		"thinking":             {Reasoning: "a"},
+		"writing":              {Reasoning: "a", Text: "b"},
+		"preparing web search": {Reasoning: "a", Text: "b", Tool: "web_search"},
+	} {
+		if got := DescribeReply(reply); got != want {
+			t.Errorf("DescribeReply(%+v) = %q, want %q", reply, got, want)
+		}
 	}
 }

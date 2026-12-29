@@ -182,7 +182,12 @@ Harness still does not log bodies; provider choice reduces subprocessors.
 
 ## Streaming
 
-- Session director consumes stream for UX (token display).
+- A request can ask for the reply in pieces (`Request.OnDelta`). `Complete` still returns the whole reply, so retries, accounting and parsing are the same with and without a stream. Sessions ask for pieces; `muxon run` and evals don't.
+- If an attempt fails after some text, a reset piece takes that text back before the next attempt. The last attempt of a call doesn't stream.
+- A server that refuses to stream, whose streams keep breaking, or that leaves token counts out of streams only, gets normal requests for that model from then on. Each failed attempt is in the trace.
+- While a reply streams, the request timeout limits the silence between two pieces, not the whole reply.
+- Models that write tool calls as text show the tool's name while they write, not the JSON.
+- Only `openai_chat` streams today. Other adapters return the reply at once.
 - Tool calls: accumulate until finish_reason complete; validate JSON args before tool runtime. Text is buffered for the salvage parser when no native call arrived.
 - Reasoning deltas (`reasoning_content`, `<think>` spans, thinking blocks) are routed to a separate channel as they stream, so the UI can show or hide them and parsers never see them.
 - `finish_reason: length` inside a tool call means the arguments were cut off. Salvage may close a final brace; otherwise the call is retried once with a larger `max_tokens`, not sent to repair.
