@@ -118,7 +118,7 @@ func (w *Window) show(session *app.Session) {
 }
 
 func (w *Window) key(key fluidui.Key, mods fluidui.Modifiers) bool {
-	return key == fluidui.KeyC && mods.Control && w.chat != nil && w.chat.copySelection()
+	return key == fluidui.KeyC && (mods.Control || mods.Meta) && w.chat != nil && w.chat.copySelection()
 }
 
 // report shows err to the user and logs it. It is safe on any goroutine.
