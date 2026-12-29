@@ -1,0 +1,204 @@
+package state
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+)
+
+func tool(id, name, args string, done, ok bool) app.Event {
+	return app.ToolActivity{ToolActivity: director.ToolActivity{ID: id, Name: name, Args: json.RawMessage(args), Done: done, OK: ok}}
+}
+
+func piece(text, thinking string) app.Event {
+	return app.AssistantDelta{Delta: provider.Delta{Text: text, Reasoning: thinking}}
+}
+
+func engine(ev observability.Event) app.Event { return app.EngineEvent{Event: ev} }
+
+var (
+	reset = app.AssistantDelta{Delta: provider.Delta{Reset: true}}
+	done  = app.GoalFinished{Outcome: director.Outcome{State: director.StateDone, Reason: "verified"}}
+	ask   = app.QuestionAsked{ID: "1", Text: "Really?"}
+)
+
+// transcript writes each row as "kind: text", with calls as their titles.
+func transcript(c *Chat) string {
+	var lines []string
+	for _, row := range c.Rows() {
+		text := row.Text
+		for _, call := range row.Calls {
+			text += fmt.Sprintf("[%s %t]", call.Title, call.Done)
+		}
+		if row.Question != nil {
+			text = fmt.Sprintf("%s open=%t %s", row.Question.Text, row.Open, row.Answer)
+		}
+		if row.Live {
+			text += "…"
+		}
+		if row.Thinking != "" {
+			text += " (" + row.Thinking + ")"
+		}
+		lines = append(lines, strings.TrimSpace(string(row.Kind)+": "+text))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestChat(t *testing.T) {
+	tests := []struct {
+		name   string
+		events []app.Event
+		want   string
+	}{
+		{"goal and answer", []app.Event{app.GoalStarted{Text: "hi"}, app.AssistantText{Text: "hello"}, done}, "goal: hi\nreply: hello\nend: Verified"},
+		{"a reply grows", []app.Event{piece("", "hm"), piece("Hel", ""), piece("lo", "")}, "reply: Hello… (hm)"},
+		{"the final text replaces the pieces", []app.Event{piece("Hel", "hm"), reset, app.AssistantText{Text: "Hello"}}, "reply: Hello"},
+		{"pieces of a tool call disappear", []app.Event{piece(`{"tool`, ""), reset, tool("1", "write", `{"path":"a.zz"}`, false, false)}, "tools: [Write a.zz false]"},
+		{"a new reply does not join a dropped one", []app.Event{piece("old", ""), reset, piece("new", "")}, "reply: new…"},
+		{"reads in a row are one entry", []app.Event{
+			tool("1", "read", `{"path":"a"}`, false, false), tool("1", "read", `{"path":"a"}`, true, true),
+			tool("2", "read", `{"path":"b"}`, false, false), tool("3", "patch", `{"path":"b"}`, false, false),
+			tool("2", "read", `{"path":"b"}`, true, true),
+		}, "tools: [Read a true][Read b true]\ntools: [Edit b false]"},
+		{"questions and the end of a goal have their own rows", []app.Event{tool("1", "ask_user", `{}`, false, false), ask, app.RequestClosed{ID: "1"}}, "request: Really? open=false"},
+		{"the end closes requests", []app.Event{ask, app.GoalFinished{Outcome: director.Outcome{State: director.StateFailed, Reason: "model_error"}, Error: "no network"}}, "request: Really? open=false\nend: Model error\nno network"},
+		{"a tool that no list mentions", []app.Event{tool("1", "zorp-frobnicate", `{"x":"y"}`, true, true)}, "tools: [Zorp frobnicate y true]"},
+		{"checks", []app.Event{engine(observability.Event{Type: "verify.run", Command: []string{"zz", "check"}, ExitCode: 3, DurationMS: 1234})}, "note: Checks failed with exit code 3 · zz check · 1.2s"},
+		{"events that say nothing to the user", []app.Event{engine(observability.Event{Type: "zorp"}), app.RequestClosed{ID: "9"}}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			chat := NewChat(app.Snapshot{})
+			for _, ev := range tt.events {
+				chat.Apply(ev)
+			}
+			if got := transcript(chat); got != tt.want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestChangesRaiseTheRevision(t *testing.T) {
+	chat := NewChat(app.Snapshot{})
+	chat.Apply(piece("a", ""))
+	row := chat.Rows()[0]
+	for _, ev := range []app.Event{piece("b", ""), reset, app.AssistantText{Text: "ab"}} {
+		before := row.Rev
+		chat.Apply(ev)
+		if ev != app.Event(reset) && row.Rev <= before {
+			t.Errorf("%#v did not raise the revision", ev)
+		}
+	}
+	chat.Apply(ask)
+	if open := chat.Open(); open == nil || open.Question.ID != "1" {
+		t.Errorf("Open() = %+v", open)
+	}
+	request := chat.Rows()[1]
+	before := request.Rev
+	chat.Answered("1", "yes")
+	if request.Rev <= before || request.Answer != "yes" {
+		t.Errorf("after an answer: %+v", request)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	chat := NewChat(app.Snapshot{})
+	chat.Apply(app.GoalStarted{Text: "x"})
+	chat.Apply(piece("", "hm"))
+	if got := chat.Status(); !got.Running || got.Doing != "thinking" {
+		t.Errorf("while thinking: %+v", got)
+	}
+	for _, ev := range []app.Event{
+		engine(observability.Event{Type: "tool.call"}),
+		engine(observability.Event{Type: "model.response", InputTokens: 10, CachedTokens: 4, OutputTokens: 2, CostUSD: 0.5}),
+		engine(observability.Event{Type: "model.response", InputTokens: 5, CostUSD: 0.25}),
+		engine(observability.Event{Type: "verify.run", Passed: true}),
+		engine(observability.Event{Type: "state.transition", To: director.StateVerifying}),
+	} {
+		chat.Apply(ev)
+	}
+	want := Status{Running: true, State: director.StateVerifying, Rounds: 1, Checks: 1, LastCheck: "Checks passed ·  · 0s", CheckOK: true, InputTokens: 15, CachedTokens: 4, OutputTokens: 2, CostUSD: 0.75}
+	if got := chat.Status(); got != want {
+		t.Errorf("Status() = %+v\nwant %+v", got, want)
+	}
+	chat.Apply(done)
+	if got := chat.Status(); got.Running || got.State != director.StateDone {
+		t.Errorf("after the end: %+v", got)
+	}
+	resumed := NewChat(app.Snapshot{Events: []app.Event{app.GoalStarted{Text: "x"}}})
+	if got := resumed.Status(); got.Running || got.State != "" {
+		t.Errorf("resumed: %+v", got)
+	}
+}
+
+func TestTasksFollowTheTodoTool(t *testing.T) {
+	chat := NewChat(app.Snapshot{})
+	todo := func(args string, ok bool) { chat.Apply(tool(args, "todo", args, true, ok)) }
+	todo(`{"action":"add","text":"a"}`, true)
+	todo(`{"action":"add","text":"b"}`, true)
+	todo(`{"action":"add","text":"refused"}`, false)
+	todo(`{"action":"done","id":1}`, true)
+	todo(`{"action":"done", "id":1}`, true)
+	todo(`{"action":"add","text":"c"}`, true)
+	if want := []Task{{"a", true}, {"b", true}, {"c", false}}; !reflect.DeepEqual(chat.Tasks(), want) {
+		t.Errorf("Tasks() = %v, want %v", chat.Tasks(), want)
+	}
+	chat.Apply(app.GoalStarted{})
+	if len(chat.Tasks()) != 0 {
+		t.Errorf("a new goal starts with %v", chat.Tasks())
+	}
+}
+
+// Whatever the order, no event is lost, IDs stay unique and a screen that joins late
+// shows the same.
+func TestEventsInAnyOrder(t *testing.T) {
+	all := []app.Event{
+		app.GoalStarted{Text: "a"}, app.GoalStarted{Text: "b"}, piece("x", ""), piece("", "y"), reset, reset, app.AssistantText{Text: "z"},
+		tool("1", "read", `{}`, false, false), tool("1", "read", `{}`, true, true), tool("2", "read", `[]`, true, false), tool("3", "todo", `7`, true, true),
+		ask, app.CommandAsked{ID: "2"}, app.RequestClosed{ID: "1"}, app.RequestClosed{ID: "2"}, app.RequestClosed{ID: "3"},
+		engine(observability.Event{Type: "verify.run"}), engine(observability.Event{Type: "loop.detected"}), done, done,
+	}
+	random := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		random.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
+		cut := random.IntN(len(all) + 1)
+		whole := NewChat(app.Snapshot{})
+		past := app.Snapshot{}
+		for i, ev := range all {
+			whole.Apply(ev)
+			if i >= cut {
+				continue
+			}
+			if d, ok := ev.(app.AssistantDelta); ok {
+				past.Reply = app.Join(past.Reply, d.Delta)
+			} else {
+				past.Events = append(past.Events, ev)
+			}
+		}
+		late := NewChat(past)
+		for _, ev := range all[cut:] {
+			late.Apply(ev)
+		}
+		ids := map[string]bool{}
+		for _, row := range whole.Rows() {
+			if ids[row.ID] {
+				t.Fatalf("two rows are %s after %v", row.ID, all)
+			}
+			ids[row.ID] = true
+		}
+		whole.dropReply()
+		late.dropReply()
+		if a, b := transcript(whole), transcript(late); a != b {
+			t.Fatalf("from the start:\n%s\n\njoined after %d events:\n%s\n\nevents %v", a, cut, b, all)
+		}
+	}
+}
