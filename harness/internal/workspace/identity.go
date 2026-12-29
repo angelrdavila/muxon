@@ -54,7 +54,7 @@ func currentTree(ctx context.Context, top string) (string, error) {
 	}
 	defer os.RemoveAll(dir)
 	tmp := filepath.Join(dir, "index")
-	if err := copyFile(tmp, index); err != nil && !os.IsNotExist(err) {
+	if err := copyIndex(tmp, index); err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
 	env := []string{"GIT_INDEX_FILE=" + tmp}
@@ -64,12 +64,18 @@ func currentTree(ctx context.Context, top string) (string, error) {
 	return git(ctx, top, env, "write-tree")
 }
 
-func copyFile(dst, src string) error {
+// copyIndex copies a git index with its time. Git compares that time with those of
+// the files, to find files that changed right after they were added.
+func copyIndex(dst, src string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
 	out, err := os.Create(dst)
 	if err != nil {
 		return err
@@ -78,7 +84,10 @@ func copyFile(dst, src string) error {
 		out.Close()
 		return err
 	}
-	return out.Close()
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Chtimes(dst, info.ModTime(), info.ModTime())
 }
 
 func git(ctx context.Context, dir string, env []string, args ...string) (string, error) {

@@ -268,11 +268,11 @@ The current upgrade code assumes any older database lacks a column that version 
 ### Step 2.5 — What a session changed
 **Depends on:** 1.1
 
-**Files:** `internal/workspace/{snapshot,changes}.go`, `internal/app/changes.go`
+**Files:** `internal/checkpoint/changes.go`, `internal/app/changes.go`
 
-**Build:** `Changes` returns each changed file with its before and after. Two fixes come first: the starting snapshot is retaken on every goal, so it must be kept from the first one, and each session needs its own temporary git index. A failed snapshot is reported instead of ignored. Without git, changes come from undo checkpoints and are marked as possibly incomplete.
+**Build:** `Changes` returns each changed file with its before and after. The starting snapshot was retaken on every goal and written into the user's repository. It is now kept from the first goal, in the private snapshot repository that undo uses, so it also works in a folder that is not a repository. A failed snapshot is reported instead of ignored. If the `git` program is missing, changes come from undo checkpoints and are marked as possibly incomplete.
 
-**Tests:** Two goals in one session. New, deleted, renamed, binary and very large files. A folder without git.
+**Tests:** Two goals in one session. New, deleted, renamed, binary and very large files. A folder without git, and a computer without it.
 
 ### Step 2.6 — Safe beside the CLI
 **Depends on:** 1.1

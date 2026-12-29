@@ -53,6 +53,9 @@ type Session struct {
 	opt       SessionOptions
 	approvals *tools.CommandApprovals
 
+	// changes lets one comparison run at a time, because they share a git index.
+	changes sync.Mutex
+
 	mu          sync.Mutex
 	closed      bool
 	events      []Event

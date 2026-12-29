@@ -1,9 +1,11 @@
 package workspace
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestIdentifyTreeMatchesTheCommit(t *testing.T) {
@@ -56,6 +58,41 @@ func TestIdentifyTreeMatchesTheCommit(t *testing.T) {
 	run("commit", "-qm", "work")
 	if want := run("rev-parse", "HEAD^{tree}"); id.Tree != want {
 		t.Errorf("Tree = %s, want the commit's tree %s", id.Tree, want)
+	}
+}
+
+// A file that changes in the same moment in which git adds it, without a change in
+// size, looks unchanged unless git knows when the index was written.
+func TestIdentifySeesAChangeInTheSameMoment(t *testing.T) {
+	root := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if _, err := git(t.Context(), root, nil, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, index := filepath.Join(root, "a.txt"), filepath.Join(root, ".git", "index")
+	moment := time.Now().Add(-time.Hour).Truncate(time.Second)
+	set := func(text string) {
+		t.Helper()
+		if err := errors.Join(os.WriteFile(file, []byte(text), 0o600), os.Chtimes(file, moment, moment)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("init", "-q")
+	set("one")
+	run("add", "-A")
+	before, err := Identify(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set("two")
+	if err := os.Chtimes(index, moment, moment); err != nil {
+		t.Fatal(err)
+	}
+	after, err := Identify(t.Context(), root)
+	if err != nil || after.Tree == before.Tree {
+		t.Errorf("Identify() = %+v, %v; want another tree than %s", after, err, before.Tree)
 	}
 }
 

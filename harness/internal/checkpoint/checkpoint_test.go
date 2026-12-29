@@ -24,7 +24,7 @@ func write(t *testing.T, root, name, content string) {
 	}
 }
 
-// tree returns the content of every file and folder outside .muxon.
+// tree returns the content of every file and folder outside .muxon, without links.
 func tree(t *testing.T, root string) map[string]string {
 	t.Helper()
 	got := map[string]string{}
@@ -40,6 +40,7 @@ func tree(t *testing.T, root string) map[string]string {
 		case rel == ".":
 		case d.IsDir():
 			got[rel+"/"] = ""
+		case !d.Type().IsRegular():
 		default:
 			b, err := os.ReadFile(path)
 			if err != nil {

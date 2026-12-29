@@ -147,9 +147,10 @@ Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so pe
 
 ## Workspace state at start
 
-- **Git repo, clean tree.** Record `HEAD` as the session base.
-- **Git repo, dirty tree.** Allowed. The director snapshots the current tree (including untracked, non-ignored files) into a shadow ref `refs/muxon/sessions/<id>/base` without touching the user's index, branch, or stash. The user's uncommitted work is never stashed or reset. Interactive mode prints one line noting the dirty files.
-- **Not a git repo.** Allowed. Checkpoints fall back to file snapshots (see [checkpoint](./tools/checkpoint.md)). Verify baselines still work.
+- Before the first goal, the director saves all files that git doesn't ignore into muxon's own snapshot repository, `.muxon/shadow/git`. The user's repository, index, branch and stash stay as they are. Later goals of the session keep that first snapshot.
+- **Dirty tree.** Allowed. Uncommitted work is part of the snapshot and is never stashed or reset.
+- **Not a git repo.** Allowed, and the same, as long as the `git` program is installed.
+- **The snapshot fails.** The session continues and its log has a warning. The list of changes then comes from the undo checkpoints and says that it may be incomplete.
 
 The diff the user reviews at the end is always `base → current`, so pre-existing edits are not attributed to the agent.
 

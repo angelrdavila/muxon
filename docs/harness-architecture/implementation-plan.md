@@ -159,7 +159,7 @@ testdata/fixtures/, testdata/traces/, testdata/provider/
 | `$MUXON_HOME/muxon.sqlite` (with `-wal`, `-shm`) | Chat history of every workspace on the machine |
 | `<ws>/.muxon/sessions/<id>/trace.jsonl` | Trace |
 | `<ws>/.muxon/sessions/<id>/verify-<n>.log` | Verify log |
-| `refs/muxon/sessions/<id>/base`, `cp-<n>` | Shadow git refs (user index untouched) |
+| `<ws>/.muxon/shadow/git` | Snapshots of the workspace, apart from the user's repository |
 
 Session id: `YYYYMMDDTHHMMSSZ-xxxxxx`. `.muxon/` excluded from tools; append to `.git/info/exclude` on first session if needed.
 
@@ -575,8 +575,8 @@ Tests: `*_test.go` edit flagged.
 
 Depends on: 1.7  
 Read: [session-director § Workspace state](./session-director.md#workspace-state-at-start), [checkpoint](./tools/checkpoint.md)  
-Files: `internal/workspace/snapshot.go`  
-Build: dirty tree → `refs/muxon/sessions/<id>/base` without touching user index.
+Files: `internal/checkpoint/changes.go`  
+Build: save the tree at the start of a session in `.muxon/shadow/git`, without touching the user's repository.
 
 ### Step 5.10 — Checkpoints + undo
 

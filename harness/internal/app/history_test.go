@@ -249,3 +249,23 @@ func TestEscalation(t *testing.T) {
 		t.Error("Escalate() without a stronger model = nil")
 	}
 }
+
+func TestChangesCountFromTheFirstGoal(t *testing.T) {
+	s := emptySession(t, SessionOptions{Trusted: true})
+	if got, err := s.Changes(t.Context()); err != nil || len(got.Files) != 0 || got.Incomplete != "" {
+		t.Errorf("Changes() before the first goal = %+v, %v", got, err)
+	}
+	writeNote(t, s)
+	events := watch(t, s)
+	if err := send(t, s, "thanks", scripted.New([]provider.Response{{Text: "You're welcome."}})); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, events)
+	got, err := s.Changes(t.Context())
+	if err != nil || len(got.Files) != 1 || got.Files[0].Path != "notes.zz" || got.Files[0].Kind != checkpoint.Added {
+		t.Fatalf("Changes() = %+v, %v, want only the note", got, err)
+	}
+	if patch, err := s.Patch(t.Context(), got.Files[0]); !strings.Contains(patch, "\n+hello") || err != nil {
+		t.Errorf("Patch() = %q, %v", patch, err)
+	}
+}

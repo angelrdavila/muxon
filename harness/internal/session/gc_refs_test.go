@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
 )
 
 func TestGCKeepsRefsOfFreshSession(t *testing.T) {
@@ -23,8 +21,11 @@ func TestGCKeepsRefsOfFreshSession(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, ".muxon", "sessions", id), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := workspace.EnsureSessionBase(root, id); err != nil {
-		t.Fatal(err)
+	ref := "refs/muxon/sessions/" + id + "/base"
+	for _, args := range [][]string{{"commit", "--allow-empty", "-qm", "base"}, {"update-ref", ref, "HEAD"}} {
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
 	}
 	n, err := GC(root, time.Now())
 	if err != nil {
@@ -33,7 +34,6 @@ func TestGCKeepsRefsOfFreshSession(t *testing.T) {
 	if n != 0 {
 		t.Errorf("GC() = %d, want 0", n)
 	}
-	ref := "refs/muxon/sessions/" + id + "/base"
 	if out, err := exec.Command("git", "-C", root, "rev-parse", "--verify", ref).CombinedOutput(); err != nil {
 		t.Errorf("%s is gone: %s", ref, out)
 	}

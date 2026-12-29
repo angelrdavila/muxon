@@ -440,17 +440,12 @@ func (s *Store) newest() (*record, error) {
 		return nil, err
 	}
 	for _, n := range slices.Backward(numbers) {
-		dir := s.recordDir(n)
-		b, err := os.ReadFile(filepath.Join(dir, recordFile))
+		rec, err := s.read(n)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read checkpoint: %w", err)
-		}
-		rec := &record{number: n, dir: dir}
-		if err := json.Unmarshal(b, rec); err != nil {
-			return nil, fmt.Errorf("read checkpoint %d: %w", n, err)
+			return nil, err
 		}
 		if rec.changedNothing() {
 			continue
@@ -458,6 +453,18 @@ func (s *Store) newest() (*record, error) {
 		return rec, nil
 	}
 	return nil, ErrNone
+}
+
+func (s *Store) read(n int) (*record, error) {
+	rec := &record{number: n, dir: s.recordDir(n)}
+	b, err := os.ReadFile(filepath.Join(rec.dir, recordFile))
+	if err == nil {
+		err = json.Unmarshal(b, rec)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read checkpoint %d: %w", n, err)
+	}
+	return rec, nil
 }
 
 // numbers returns the stored checkpoints, oldest first.
