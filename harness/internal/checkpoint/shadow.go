@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
 const (
@@ -291,7 +293,7 @@ func withoutGit(env []string) []string {
 
 func (s *shadow) git(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
 	settings := []string{"-c", "core.longpaths=true", "-c", "core.fsync=none", "-c", "core.safecrlf=false", "-c", "core.bare=false", "-c", "core.fsmonitor=false"}
-	cmd := exec.CommandContext(ctx, "git", append(settings, args...)...) //nolint:gosec // G204: fixed program and arguments
+	cmd := subproc.Command(ctx, "git", append(settings, args...)...)
 	cmd.Dir = s.root
 	cmd.Env = append(withoutGit(os.Environ()), "GIT_DIR="+s.dir, "GIT_WORK_TREE="+s.root, "GIT_INDEX_FILE="+s.index, "GIT_OPTIONAL_LOCKS=0")
 	cmd.Stdin = stdin

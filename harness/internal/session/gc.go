@@ -1,11 +1,13 @@
 package session
 
 import (
+	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
 const gcAge = 14 * 24 * time.Hour
@@ -90,7 +92,7 @@ func gcShadowRefs(workspace string, now time.Time, olderThan time.Duration, sess
 	if _, err := os.Stat(filepath.Join(workspace, ".git")); err != nil {
 		return 0, nil
 	}
-	cmd := exec.Command("git", "for-each-ref", "--format=%(refname)", "refs/muxon/sessions")
+	cmd := subproc.Command(context.Background(), "git", "for-each-ref", "--format=%(refname)", "refs/muxon/sessions")
 	cmd.Dir = workspace
 	out, err := cmd.Output()
 	if err != nil {
@@ -107,7 +109,7 @@ func gcShadowRefs(workspace string, now time.Time, olderThan time.Duration, sess
 		if !refExpired(workspace, id, now, olderThan, sessions) {
 			continue
 		}
-		del := exec.Command("git", "update-ref", "-d", ref)
+		del := subproc.Command(context.Background(), "git", "update-ref", "-d", ref)
 		del.Dir = workspace
 		if err := del.Run(); err != nil {
 			return removed, err

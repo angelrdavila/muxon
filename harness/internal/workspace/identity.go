@@ -6,9 +6,10 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
 // Identity says which files a check ran on.
@@ -91,7 +92,7 @@ func copyIndex(dst, src string) error {
 }
 
 func git(ctx context.Context, dir string, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := subproc.Command(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	var stderr strings.Builder
