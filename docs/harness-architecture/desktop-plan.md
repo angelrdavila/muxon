@@ -378,6 +378,15 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Tests:** Upgrades from every version, the statements of the last release in an upgraded database, archived sessions between listed ones, the same session id in two projects, archiving the open session with and without a running goal, and the menu by keyboard.
 
+### Step 3.16 — Collapse the sessions of a project
+**Depends on:** 3.8
+
+**Files:** `desktop/internal/recent/`, `desktop/internal/state/projects.go`, `desktop/internal/ui/sessions.go`
+
+**Build:** An arrow on the line of each project hides its sessions or shows them again, and the app remembers it for each project. Opening a project, a new session or one of its sessions expands it. A collapsed project that hides the open session is marked. Its sessions are not read until it is expanded, and the list says so while they are being read.
+
+**Tests:** The state after a restart, every way to open something in a collapsed project, and a collapsed project that is removed and added again.
+
 ### Step 3.17 — Delete sessions
 **Depends on:** 3.15
 

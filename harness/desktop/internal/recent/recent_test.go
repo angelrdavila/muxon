@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -52,6 +54,77 @@ func TestProjects(t *testing.T) {
 	entries, err := os.ReadDir(home)
 	if err != nil || len(entries) != 1 {
 		t.Errorf("files left behind: %v, %v", entries, err)
+	}
+}
+
+func collapse(t *testing.T, folder string, collapsed bool) {
+	t.Helper()
+	if err := SetCollapsed(folder, collapsed); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCollapsed(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	expect := func(when string, projects, collapsed []string) {
+		t.Helper()
+		got, err := Collapsed()
+		if err != nil || !slices.Equal(got, collapsed) || !slices.Equal(list(t), projects) {
+			t.Errorf("%s: projects %q, collapsed %q, %v; want %q and %q", when, list(t), got, err, projects, collapsed)
+		}
+	}
+	expect("at the start", nil, nil)
+	folder := t.TempDir()
+	add(t, "a", "b", folder)
+	expect("after opening", []string{folder, "b", "a"}, nil)
+	collapse(t, "a", true)
+	collapse(t, folder, true)
+	collapse(t, folder, true)
+	expect("after collapsing two", []string{folder, "b", "a"}, []string{"a", folder})
+	collapse(t, "a", false)
+	collapse(t, "b", false)
+	expect("after expanding one", []string{folder, "b", "a"}, []string{folder})
+	add(t, "b")
+	expect("after opening another one", []string{"b", folder, "a"}, []string{folder})
+	collapse(t, "b", true)
+	add(t, "b")
+	expect("after opening it again", []string{"b", folder, "a"}, []string{folder})
+	alias := folder + string(filepath.Separator) + "."
+	add(t, alias)
+	expect("after opening it by another name", []string{alias, "b", "a"}, nil)
+
+	collapse(t, "a", true)
+	collapse(t, "b", true)
+	if err := Remove("a"); err != nil {
+		t.Fatal(err)
+	}
+	add(t, "a")
+	expect("after removing one and adding it again", []string{"a", alias, "b"}, []string{"b"})
+	collapse(t, "never opened", true)
+	for i := range most {
+		add(t, strconv.Itoa(i))
+	}
+	raw, err := os.ReadFile(filepath.Join(home, fileName))
+	if err != nil || strings.Contains(string(raw), "collapsed") {
+		t.Errorf("the file still has collapsed projects that are not in the list: %s, %v", raw, err)
+	}
+}
+
+func TestCollapseWhileOthersAreAdded(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	add(t, "a")
+	var work sync.WaitGroup
+	for i := range 10 {
+		work.Go(func() { add(t, strconv.Itoa(i)) })
+		work.Go(func() { collapse(t, "a", true) })
+	}
+	work.Wait()
+	if got := list(t); len(got) != 11 {
+		t.Errorf("%d projects are left of 11: %v", len(got), got)
+	}
+	if got, err := Collapsed(); err != nil || !slices.Equal(got, []string{"a"}) {
+		t.Errorf("collapsed: %v, %v", got, err)
 	}
 }
 

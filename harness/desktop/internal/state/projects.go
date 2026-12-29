@@ -17,7 +17,13 @@ const (
 
 // Project is a project in the sidebar.
 type Project struct {
-	Folder   string
+	Folder string
+	// Collapsed is set when the sessions are hidden. Sessions is empty then.
+	Collapsed bool
+	// HidesOpen is set when the open session is one of the hidden ones.
+	HidesOpen bool
+	// Unread is set until the saved sessions are read. Sessions is not complete then.
+	Unread   bool
 	Sessions []Session
 	// More is set when the project has older sessions that are not listed.
 	More    bool
@@ -59,15 +65,19 @@ type Saved struct {
 	Active, Archived app.SessionList
 }
 
-// Projects lists the sessions of each folder, the last used one first. saved holds what
-// was read for a folder, and expanded has the folders whose archived sessions are listed.
-// The open session is listed even if it is not saved yet.
-func Projects(folders []string, saved map[string]Saved, expanded map[string]bool, open OpenSession) []Project {
+// Projects lists the sessions of each folder that is not collapsed, the last used one
+// first. saved holds what was read for a folder, and expanded has the folders whose
+// archived sessions are listed. The open session is listed even if it is not saved yet.
+func Projects(folders, collapsed []string, saved map[string]Saved, expanded map[string]bool, open OpenSession) []Project {
 	projects := make([]Project, len(folders))
 	for i, folder := range folders {
-		read := saved[folder]
+		if slices.Contains(collapsed, folder) {
+			projects[i] = Project{Folder: folder, Collapsed: true, HidesOpen: open.ID != "" && open.Folder == folder}
+			continue
+		}
+		read, isRead := saved[folder]
 		p := Project{
-			Folder: folder, Sessions: sessions(read.Active, false), More: read.Active.More,
+			Folder: folder, Unread: !isRead, Sessions: sessions(read.Active, false), More: read.Active.More,
 			Archive: Archive{Count: read.Active.Archived, Expanded: expanded[folder], Sessions: sessions(read.Archived, true), More: read.Archived.More},
 		}
 		if open.ID != "" && open.Folder == folder && !mark(p.Sessions, open) && !mark(p.Archive.Sessions, open) {

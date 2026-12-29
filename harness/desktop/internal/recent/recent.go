@@ -1,4 +1,5 @@
-// Package recent remembers the projects that the user opened in the desktop app.
+// Package recent remembers how the user left the desktop app: the projects that were
+// opened, and which of them are collapsed.
 package recent
 
 import (
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 )
@@ -17,41 +19,69 @@ const (
 	most     = 20
 )
 
+// editing keeps two changes of the file from overwriting each other.
+var editing sync.Mutex
+
 type file struct {
 	Projects []string `json:"projects"`
+	// Collapsed holds those of Projects that are collapsed, and no other folders.
+	Collapsed []string `json:"collapsed,omitempty"`
 }
 
 // Projects returns the folders of the projects, the last opened one first.
 func Projects() ([]string, error) {
+	f, err := read()
+	return f.Projects, err
+}
+
+// Collapsed returns those of [Projects] whose sessions are hidden.
+func Collapsed() ([]string, error) {
+	f, err := read()
+	return f.Collapsed, err
+}
+
+// SetCollapsed hides the sessions of folder, which is one of [Projects], or shows them
+// again.
+func SetCollapsed(folder string, collapsed bool) error {
+	return edit(func(f *file) {
+		f.Collapsed = without(f.Collapsed, folder)
+		if collapsed {
+			f.Collapsed = append(f.Collapsed, folder)
+		}
+	})
+}
+
+func read() (file, error) {
 	path, err := location()
 	if err != nil {
-		return nil, err
+		return file{}, err
 	}
 	raw, err := os.ReadFile(path) //nolint:gosec // G304: the path is always in muxon's home folder
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return file{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return file{}, err
 	}
 	var f file
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, err
+		return file{}, err
 	}
-	return f.Projects, nil
+	return f, nil
 }
 
-// Add puts folder first in the list.
+// Add puts folder first in the list, and shows its sessions.
 func Add(folder string) error {
-	return edit(func(folders []string) []string {
-		folders = append([]string{folder}, without(folders, folder)...)
-		return folders[:min(len(folders), most)]
+	return edit(func(f *file) {
+		folders := append([]string{folder}, without(f.Projects, folder)...)
+		f.Projects = folders[:min(len(folders), most)]
+		f.Collapsed = without(f.Collapsed, folder)
 	})
 }
 
 // Remove takes folder off the list. The folder itself stays.
 func Remove(folder string) error {
-	return edit(func(folders []string) []string { return without(folders, folder) })
+	return edit(func(f *file) { f.Projects = without(f.Projects, folder) })
 }
 
 // Same reports whether a and b are the same folder, also when their names differ,
@@ -69,18 +99,22 @@ func without(folders []string, folder string) []string {
 	return slices.DeleteFunc(folders, func(other string) bool { return Same(other, folder) })
 }
 
-// edit changes the list. A file that cannot be read is replaced, because the list
-// is only a convenience.
-func edit(change func([]string) []string) error {
+// edit changes the file, and keeps what change leaves alone. A file that cannot be read
+// is replaced, because everything in it is only a convenience.
+func edit(change func(*file)) error {
+	editing.Lock()
+	defer editing.Unlock()
 	path, err := location()
 	if err != nil {
 		return err
 	}
-	folders, err := Projects()
+	f, err := read()
 	if err != nil {
-		folders = nil
+		f = file{}
 	}
-	raw, err := json.MarshalIndent(file{Projects: change(folders)}, "", "  ")
+	change(&f)
+	f.Collapsed = slices.DeleteFunc(f.Collapsed, func(folder string) bool { return !slices.Contains(f.Projects, folder) })
+	raw, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}

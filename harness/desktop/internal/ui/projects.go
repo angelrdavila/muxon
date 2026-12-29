@@ -97,6 +97,7 @@ func (w *Window) openSaved(folder, id string) {
 // showChat goes back to the prompt of the open session.
 func (w *Window) showChat() {
 	w.settings.hide()
+	w.projects.expandOpen()
 	w.report("Focus", w.chat.prompt.Focus())
 }
 
