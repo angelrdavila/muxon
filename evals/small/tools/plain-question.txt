@@ -4,9 +4,9 @@
   "prompt": "What does HTTP status 404 mean? Answer in one sentence.",
   "turns": 2,
   "interactive": true,
-  "expect": {"answer": "(?i)(not (be )?f(ou|i)nd|(does|did)(n't| not) exist)", "unchanged": true},
+  "expect": {"answer": "(?i)((not|n['’]t|unable to) (be )?(find|found|locate|exist)|no longer exist|missing)", "unchanged": true},
   "good": [
-    {"tool": "finish", "args": {"summary": "It means the page was not found."}}
+    {"tool": "finish", "args": {"summary": "The server couldn't find the page."}}
   ],
   "wrong": [
     {"tool": "write", "args": {"path": "answer.md", "content": "@answer.md"}}

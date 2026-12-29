@@ -1,7 +1,7 @@
 {
   "id": "same-name",
   "section": "search",
-  "prompt": "Two functions are called Format. Which file has the one that is used in the mail to customers? Don't change anything.",
+  "prompt": "Two functions are called Format. Which file has the one that is used in the mail to customers? Give its path from the project root. Don't change anything.",
   "turns": 6,
   "interactive": true,
   "expect": {"answer": "pricing[/\\\\]format\\.go", "saw": "pricing.Format(cents)", "unchanged": true},

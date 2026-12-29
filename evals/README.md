@@ -83,6 +83,8 @@ Add `small/<section>/<name>.txt`: a JSON header, then the files, each after a `-
 | `good`, `wrong` | Replies that must pass and must fail |
 | `verify_cmd`, `check_cmd` | What tests the project, and what runs the hidden files. Checks with Go files default to `go test` |
 
+Allow only one reading. If a prompt can be understood in two ways, say which one you mean, and let `answer` match every normal way to say the right thing.
+
 Write new checks in different languages. Muxon must work in all of them, and checks in one language hide what is broken in the others.
 
 Files under `work/` are the project, `hidden/` holds tests the model never sees, and `data/` holds text for a `"@name"` argument. `go test ./internal/eval -run SmallChecks` proves for free that the good replies pass and the wrong ones fail.
