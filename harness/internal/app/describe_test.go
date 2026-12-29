@@ -2,9 +2,12 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -96,6 +99,29 @@ func TestDescribeReply(t *testing.T) {
 	} {
 		if got := DescribeReply(reply); got != want {
 			t.Errorf("DescribeReply(%+v) = %q, want %q", reply, got, want)
+		}
+	}
+}
+
+func TestDescribeUndo(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		res     director.UndoResult
+		err     error
+		did     string
+		problem string
+	}{
+		{"nothing", director.UndoResult{}, checkpoint.ErrNone, "nothing to undo", ""},
+		{"failed", director.UndoResult{}, errors.New("zorp"), "", "undo failed: zorp"},
+		{"kept", director.UndoResult{UndoResult: tools.UndoResult{Restored: []string{"a", "b"}, Kept: "old/1"}}, nil,
+			"undid changes to a, b|the undone versions are in old/1", ""},
+		{"partly", director.UndoResult{UndoResult: tools.UndoResult{Restored: []string{"a"}, Unsaved: []string{"c"}}}, nil,
+			"undid changes to a", "not undone, because there is no earlier copy: c"},
+	} {
+		did, problem := DescribeUndo(tt.res, tt.err)
+		if got := strings.Join(did, "|"); got != tt.did || problem != tt.problem {
+			t.Errorf("%s: %q, %q, want %q, %q", tt.name, got, problem, tt.did, tt.problem)
 		}
 	}
 }

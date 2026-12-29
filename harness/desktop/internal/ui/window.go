@@ -29,6 +29,8 @@ type Window struct {
 
 	// openURL shows an address in the browser of the user.
 	openURL func(string) error
+	// showFile selects a file in the file manager of the system.
+	showFile func(string) error
 	// pickFolder asks for a folder. It returns "" when the user picks none.
 	pickFolder func() (string, error)
 	// openSession is [app.Open], except in tests.
@@ -50,6 +52,7 @@ func Run(opt Options) error {
 		OnShutdown: w.close,
 	})
 	w.openURL = desktop.Browser.OpenURL
+	w.showFile = func(file string) error { return desktop.Env.OpenFileManager(file, true) }
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
 	desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
 		Title: "muxon", Width: 1280, Height: 820, MinWidth: 760, MinHeight: 480, EnableFileDrop: true,
@@ -103,7 +106,7 @@ func (w *Window) show(session *app.Session) {
 	w.closeQuestion()
 	old := "welcome"
 	if w.chat != nil {
-		old = "chat"
+		old = "session"
 		go w.chat.close()
 	}
 	w.report("Close the last chat", w.ui.RemoveTree(old))

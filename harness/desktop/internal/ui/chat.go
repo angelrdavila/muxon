@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
@@ -15,11 +17,21 @@ import (
 // before earlier ones are loaded.
 const loadAbove = 400
 
+// The views of a session.
+const (
+	chatTab    = "chat"
+	changesTab = "changes"
+)
+
 // chatView shows a session and sends goals to it.
 type chatView struct {
 	w       *Window
 	session *app.Session
 	stop    func()
+	// ctx ends when the session is closed.
+	ctx    context.Context
+	cancel context.CancelFunc
+	work   sync.WaitGroup
 
 	chat   *state.Chat
 	loaded *state.Window
@@ -32,6 +44,9 @@ type chatView struct {
 	tasks    *fluidui.TaskList
 	planned  *fluidui.Property[bool]
 	prompt   *fluidui.PromptInput
+	changes  *changesView
+	// inChat and inChanges say which view is shown.
+	inChat, inChanges *fluidui.Property[bool]
 	// auto is whether commands run without asking.
 	auto *fluidui.Property[bool]
 	// loading is set while earlier messages are about to be added.
@@ -41,7 +56,10 @@ type chatView struct {
 // newChatView follows session. The caller adds [chatView.element] to the window.
 func newChatView(w *Window, session *app.Session) *chatView {
 	c := &chatView{w: w, session: session, views: map[string]*fluidui.MarkdownView{}}
-	c.feed = state.NewFeed(func() { w.ui.Post(c.draw) })
+	c.feed = state.NewFeed(func() { c.post(c.draw) })
+	c.ctx, c.cancel = context.WithCancel(context.Background())
+	c.changes = newChangesView(c)
+	c.inChat, c.inChanges = fluidui.NewProperty(true), fluidui.NewProperty(false)
 	var past app.Snapshot
 	past, c.stop = session.Subscribe(c.feed.Add)
 	c.chat = state.NewChat(past)
@@ -52,6 +70,44 @@ func newChatView(w *Window, session *app.Session) *chatView {
 }
 
 func (c *chatView) element() fluidui.Element {
+	return fluidui.FlexColumn(
+		fluidui.FlexRow(
+			fluidui.NewTabs(fluidui.TabsProps{
+				Items: []fluidui.TabItem{{Value: chatTab, Text: "Chat"}, {Value: changesTab, Text: "Changes"}},
+				Value: chatTab, OnChange: c.turnTo,
+			}).ID("tabs").Width(fluidui.Px(220)).NoShrink(),
+		).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 16, 0, 16),
+		c.conversation().BindVisible(c.inChat),
+		c.changes.element().BindVisible(c.inChanges),
+	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+}
+
+// turnTo shows the chat or the changes.
+func (c *chatView) turnTo(tab string) {
+	c.inChat.Set(tab == chatTab)
+	c.inChanges.Set(tab == changesTab)
+	if tab == changesTab {
+		c.changes.refresh()
+		return
+	}
+	c.w.report("Focus", c.prompt.Focus())
+}
+
+// background runs work that [chatView.close] waits for. It must end when c.ctx does.
+func (c *chatView) background(work func()) {
+	c.work.Go(work)
+}
+
+// post runs do on the UI thread, unless another session is shown by then.
+func (c *chatView) post(do func()) {
+	c.w.ui.Post(func() {
+		if c.w.chat == c {
+			do()
+		}
+	})
+}
+
+func (c *chatView) conversation() fluidui.Element {
 	return fluidui.FlexColumn(
 		fluidui.FlexColumn(c.messages()).ID("messages-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		fluidui.FlexColumn(
@@ -99,11 +155,11 @@ func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
 
 // draw shows the events that arrived since the last call.
 func (c *chatView) draw() {
-	if c.w.chat != c {
-		return
-	}
 	for _, ev := range c.feed.Take() {
 		c.chat.Apply(ev)
+		if _, finished := ev.(app.GoalFinished); finished {
+			c.changes.refresh()
+		}
 	}
 	c.sync()
 }
@@ -172,10 +228,7 @@ func (c *chatView) scrolled(at fluidui.MessageScrollerState) {
 		return
 	}
 	c.loading = true
-	c.w.ui.Post(func() {
-		if c.w.chat != c {
-			return
-		}
+	c.post(func() {
 		c.loading = false
 		c.w.report("Load earlier messages", c.scroller.Prepend(c.elements(c.loaded.Earlier(), false)...))
 	})
@@ -217,6 +270,8 @@ func (c *chatView) copySelection() bool {
 }
 
 func (c *chatView) close() {
+	c.cancel()
 	c.stop()
 	c.session.Close()
+	c.work.Wait()
 }

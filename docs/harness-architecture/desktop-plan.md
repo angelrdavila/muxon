@@ -270,7 +270,7 @@ The current upgrade code assumes any older database lacks a column that version 
 
 **Files:** `internal/checkpoint/changes.go`, `internal/app/changes.go`
 
-**Build:** `Changes` returns each changed file with its before and after. The starting snapshot was retaken on every goal and written into the user's repository. It is now kept from the first goal, in the private snapshot repository that undo uses, so it also works in a folder that is not a repository. A failed snapshot is reported instead of ignored. If the `git` program is missing, changes come from undo checkpoints and are marked as possibly incomplete.
+**Build:** `Changes` returns each changed file, and `Patch` its difference. The starting snapshot was retaken on every goal and written into the user's repository. It is now kept from the first goal, in the private snapshot repository that undo uses, so it also works in a folder that is not a repository. A failed snapshot is reported instead of ignored. If the `git` program is missing, changes come from undo checkpoints and are marked as possibly incomplete.
 
 **Tests:** Two goals in one session. New, deleted, renamed, binary and very large files. A folder without git, and a computer without it.
 
@@ -340,7 +340,7 @@ The current upgrade code assumes any older database lacks a column that version 
 ### Step 3.7 — Changes and undo
 **Depends on:** 3.3, 2.5
 
-**Build:** File list, diffs, next and previous change, open in your editor, and undo with its conflict message.
+**Build:** File list, diffs, next and previous change, show a file in its folder, and undo with its conflict message. The app does not open a changed file itself, because some systems run a script when it is opened. Opening it in your editor needs a setting, which comes in 3.10.
 
 ### Step 3.8 — Sessions
 **Depends on:** 3.3, 2.4
@@ -355,7 +355,7 @@ The current upgrade code assumes any older database lacks a column that version 
 ### Step 3.10 — Settings, shortcuts and accessibility
 **Depends on:** 3.3–3.9
 
-**Build:** Settings, a command palette, shortcuts for every main action, and labels for screen readers.
+**Build:** Settings, including the editor that opens a file, a command palette, shortcuts for every main action, and labels for screen readers.
 
 **Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
 

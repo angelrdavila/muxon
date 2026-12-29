@@ -66,6 +66,12 @@ func open(t *testing.T, opt Options) *testWindow {
 	return w
 }
 
+// show shows a session, and closes it before the test removes its folder.
+func (w *testWindow) show(session *app.Session) {
+	w.Window.show(session)
+	w.t.Cleanup(w.chat.close)
+}
+
 // layout does what the window does before each frame.
 func (w *testWindow) layout() {
 	w.t.Helper()
@@ -94,6 +100,9 @@ func (w *testWindow) text() string {
 		text := node.Name + " " + node.Description
 		if node.Text != nil {
 			text += " " + node.Text.Value
+			if node.Text.Content != nil {
+				text += " " + node.Text.Content.Value()
+			}
 		}
 		if text = strings.TrimSpace(text); text != "" {
 			lines = append(lines, text)

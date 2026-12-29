@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -211,6 +213,27 @@ func toolText(output string) string {
 		body = body[:end]
 	}
 	return strings.TrimSuffix(body, "\n")
+}
+
+// DescribeUndo says what [Session.Undo] did, a line for each fact, and what went
+// wrong, which is empty when nothing did.
+func DescribeUndo(res director.UndoResult, err error) (did []string, problem string) {
+	if errors.Is(err, checkpoint.ErrNone) {
+		return []string{"nothing to undo"}, ""
+	}
+	if err != nil {
+		return nil, "undo failed: " + err.Error()
+	}
+	if len(res.Restored) > 0 {
+		did = append(did, "undid changes to "+strings.Join(res.Restored, ", "))
+	}
+	if res.Kept != "" {
+		did = append(did, "the undone versions are in "+res.Kept)
+	}
+	if len(res.Unsaved) > 0 {
+		problem = "not undone, because there is no earlier copy: " + strings.Join(res.Unsaved, ", ")
+	}
+	return did, problem
 }
 
 func words(parts ...string) string {
