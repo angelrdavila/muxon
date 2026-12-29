@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -192,7 +193,7 @@ func TestLateSubscriberSeesTheSameEvents(t *testing.T) {
 	if err := send(t, s, "help", scripted.New([]provider.Response{ask, {Text: "Done."}})); err != nil {
 		t.Fatal(err)
 	}
-	seen := until(t, early, isKind[QuestionAsked])
+	seen := slices.DeleteFunc(until(t, early, isKind[QuestionAsked]), isKind[AssistantDelta])
 
 	late := make(chan Event, 1000)
 	snapshot, stop := s.Subscribe(func(ev Event) { late <- ev })
@@ -318,5 +319,51 @@ func TestToolIDsAreUniqueAcrossGoals(t *testing.T) {
 	}
 	if len(started) != 2 {
 		t.Errorf("%d calls started, want 2", len(started))
+	}
+}
+
+type halfReply struct{ blockingProvider }
+
+func (p halfReply) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
+	req.OnDelta(provider.Delta{Reasoning: "Hm."})
+	req.OnDelta(provider.Delta{Text: "Half a "})
+	req.OnDelta(provider.Delta{Text: "reply"})
+	return p.blockingProvider.Complete(ctx, req)
+}
+
+func TestReplyShowsWhileItIsWritten(t *testing.T) {
+	s := testSession(t)
+	events := watch(t, s)
+	p := halfReply{blockingProvider{asked: make(chan struct{}, 1)}}
+	if err := send(t, s, "hello", p); err != nil {
+		t.Fatal(err)
+	}
+	<-p.asked
+	snapshot, stop := s.Subscribe(func(Event) {})
+	stop()
+	if want := (provider.Delta{Text: "Half a reply", Reasoning: "Hm."}); snapshot.Reply != want {
+		t.Errorf("reply so far = %+v, want %+v", snapshot.Reply, want)
+	}
+	s.Cancel()
+	var reply provider.Delta
+	pieces := 0
+	for ev := range events {
+		if d, ok := ev.(AssistantDelta); ok {
+			reply = Join(reply, d.Delta)
+			pieces++
+		}
+		if _, ok := ev.(GoalFinished); ok {
+			break
+		}
+	}
+	if pieces != 4 || reply != (provider.Delta{}) {
+		t.Errorf("after the goal: %d pieces, %+v left, want 4 and nothing", pieces, reply)
+	}
+	snapshot, stop = s.Subscribe(func(Event) {})
+	stop()
+	for _, ev := range snapshot.Events {
+		if _, ok := ev.(AssistantDelta); ok {
+			t.Error("a snapshot keeps single pieces")
+		}
 	}
 }

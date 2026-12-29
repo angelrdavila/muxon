@@ -33,6 +33,9 @@ func NextTwoStep(ctx context.Context, p provider.Provider, req provider.Request,
 	}
 	req1 := withProtocolCall(req, protocol+"_step_1", "step-1")
 	req1.Tools = nil
+	if show := req.OnDelta; show != nil {
+		req1.OnDelta = (&liveReply{show: show}).delta
+	}
 	format, err := structuredFormat(Step1Schema(names), in.StructuredOutput)
 	if err != nil {
 		return Outcome{}, provider.Response{}, err
@@ -48,6 +51,10 @@ func NextTwoStep(ctx context.Context, p provider.Provider, req provider.Request,
 	}
 	spec := nameToSpec[toolName]
 	req2 := withProtocolCall(req, protocol+"_step_2", "step-2")
+	if show := req.OnDelta; show != nil {
+		show(provider.Delta{Tool: toolName})
+		req2.OnDelta = (&liveReply{show: show, tool: toolName}).delta
+	}
 	req2.Messages = append(req2.Messages, provider.Message{Role: "assistant", Content: resp1.Text})
 	req2.Messages = append(req2.Messages, provider.Message{
 		Role:    "user",

@@ -35,8 +35,22 @@ type Request struct {
 	Tools           []ToolDef
 	MaxOutputTokens int
 	ResponseFormat  ResponseFormat
-	Call            CallIdentity
-	CallRecorder    CallRecorder
+	// OnDelta receives the reply while the model writes it, on the goroutine that
+	// called Complete. Complete still returns the whole reply. A provider that can't
+	// stream leaves it out.
+	OnDelta      func(Delta)
+	Call         CallIdentity
+	CallRecorder CallRecorder
+}
+
+// Delta is a piece of a reply.
+type Delta struct {
+	Text      string
+	Reasoning string
+	// Tool is the name of a tool that the model starts to write a call for.
+	Tool string
+	// Reset drops all earlier pieces, because the call starts over.
+	Reset bool
 }
 
 // CallIdentity identifies a logical model call and its evaluation context.

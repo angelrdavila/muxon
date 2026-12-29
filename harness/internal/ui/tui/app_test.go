@@ -587,3 +587,33 @@ func TestOverlappingCallsToOneToolKeepTheirResults(t *testing.T) {
 		t.Errorf("first call %+v, second %+v, want only the first to be done", *first, *second)
 	}
 }
+
+func TestReplyGrowsOnScreen(t *testing.T) {
+	m := sessionModel(t.TempDir())
+	m.appendLine("> hello")
+	m.state = director.StateActing
+	piece := func(d provider.Delta) {
+		updated, _ := m.Update(replyPiece{delta: d})
+		m = updated.(Model)
+		m.replyDrawn = time.Time{}
+	}
+	piece(provider.Delta{Reasoning: "Hm."})
+	if view := m.View(); !strings.Contains(view, "thinking…") {
+		t.Errorf("no sign of thinking:\n%s", view)
+	}
+	piece(provider.Delta{Text: "Half a "})
+	piece(provider.Delta{Text: "reply"})
+	if view := m.View(); !strings.Contains(view, "Half a reply") || strings.Contains(m.transcriptText(), "Half") {
+		t.Errorf("the reply is not shown, or already part of the transcript:\n%s", view)
+	}
+	piece(provider.Delta{Tool: "web_search"})
+	if view := m.View(); !strings.Contains(view, "preparing web search…") {
+		t.Errorf("no sign of the tool:\n%s", view)
+	}
+	piece(provider.Delta{Reset: true})
+	updated, _ := m.Update(assistantLine{text: "Half a reply, now whole."})
+	m = updated.(Model)
+	if n := strings.Count(m.View(), "Half a reply"); n != 1 {
+		t.Errorf("the reply shows %d times:\n%s", n, m.View())
+	}
+}

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
@@ -53,6 +55,8 @@ type Model struct {
 	startCmd            tea.Cmd
 	viewport            viewport.Model
 	transcript          []entry
+	reply               provider.Delta
+	replyDrawn          time.Time
 	expandTools         bool
 	completeIndex       int
 	completeDismissed   bool
@@ -135,6 +139,15 @@ func chosen(line string, choices int) (int, bool) {
 	n, err := strconv.Atoi(line)
 	return n - 1, err == nil && n >= 1 && n <= choices
 }
+
+// replyPiece is a part of a reply that the model is still writing.
+type replyPiece struct {
+	delta provider.Delta
+}
+
+// replyInterval limits how often a growing reply is drawn, because each time draws
+// the whole transcript.
+const replyInterval = 80 * time.Millisecond
 
 type goalDone struct {
 	out director.Outcome
@@ -300,6 +313,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, listen(m.events)
 	case assistantLine:
 		m.appendLine("[assistant] " + msg.text)
+		return m, listen(m.events)
+	case replyPiece:
+		m.reply = app.Join(m.reply, msg.delta)
+		if now := time.Now(); !msg.delta.Reset && now.Sub(m.replyDrawn) >= replyInterval {
+			m.replyDrawn = now
+			m.syncViewport()
+		}
 		return m, listen(m.events)
 	case toolMsg:
 		m.applyTool(msg.act)
@@ -508,6 +528,8 @@ func eventMsg(ev app.Event) tea.Msg {
 		return liveEvent{ev: ev.Event}
 	case app.AssistantText:
 		return assistantLine{text: ev.Text}
+	case app.AssistantDelta:
+		return replyPiece{delta: ev.Delta}
 	case app.ToolActivity:
 		return toolMsg{act: ev.ToolActivity}
 	case app.QuestionAsked:
@@ -629,7 +651,11 @@ func (m *Model) syncViewport() {
 }
 
 func (m *Model) renderViewport(follow bool) {
-	m.viewport.SetContent(renderTranscript(m.transcript, m.viewport.Width, m.expandTools))
+	entries := m.transcript
+	if m.reply.Text != "" {
+		entries = append(slices.Clip(entries), entry{line: "[assistant] " + m.reply.Text})
+	}
+	m.viewport.SetContent(renderTranscript(entries, m.viewport.Width, m.expandTools))
 	if follow {
 		m.viewport.GotoBottom()
 		return
@@ -748,7 +774,7 @@ func (m Model) activityView() string {
 		return accentStyle.Render("? ") + textStyle.Render("waiting for your answer") + mutedStyle.Render("   enter reply · ctrl+c cancel goal")
 	}
 	if m.inputBusy() {
-		return accentStyle.Render("● ") + textStyle.Render(m.state+"…") + mutedStyle.Render("   ctrl+c interrupt · "+m.scrollHint())
+		return accentStyle.Render("● ") + textStyle.Render(cmp.Or(app.DescribeReply(m.reply), m.state)+"…") + mutedStyle.Render("   ctrl+c interrupt · "+m.scrollHint())
 	}
 	if m.modelsLoading && wantsModelList(m.input.Value()) {
 		return mutedStyle.Render("loading models…")

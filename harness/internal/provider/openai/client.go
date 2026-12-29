@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,6 +33,7 @@ type Client struct {
 	ResponsesURL string
 	retryBackoff time.Duration
 	limits       outputLimits
+	streams      streamSupport
 }
 
 // NewClient returns a client with sane defaults.
@@ -162,43 +164,99 @@ func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *
 }
 
 func (c *Client) sendChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
-	body, err := c.encodeRequest(req, field, false)
-	if err != nil {
-		return provider.Response{}, err
-	}
 	var out provider.Response
-	err = withRetry(ctx, c.retryBackoff, func() error {
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
-		if err != nil {
-			return err
-		}
-		c.authorize(httpReq)
-		attempt := calls.start()
-		out = provider.Response{}
-		resp, err := c.HTTPClient.Do(httpReq)
-		if resp != nil {
-			attempt.record.StatusCode = resp.StatusCode
-			attempt.record.ProviderRequestID = providerRequestID(resp.Header)
-			attempt.record.ServedModel = resp.Header.Get(servedModelHeader)
-		}
-		if err != nil {
-			return attempt.end(out, err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode >= 400 {
-			b, _ := io.ReadAll(resp.Body)
-			var cr chatResponse
-			if json.Unmarshal(b, &cr) == nil {
-				out = decodeResponse(cr)
+	streamed, failures := 0, 0
+	err := withRetry(ctx, c.retryBackoff, func() error {
+		var err error
+		// The last attempt doesn't stream, so that a server whose streams always
+		// break still answers.
+		if req.OnDelta != nil && streamed < maxAttempts-1 && c.streams.use(req.ModelID) {
+			streamed++
+			if out, err = c.streamChat(ctx, req, field, calls); err == nil {
+				c.streams.streamed(req.ModelID, out.Usage)
+				return nil
 			}
-			return attempt.end(out, classifyHTTPError(resp, string(b)))
+			var apiErr *provider.APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests {
+				failures = 1
+			}
+			if !streamRefused(err) {
+				return err
+			}
+			failures = maxStreamFailures
 		}
-		var cr chatResponse
-		decodeErr := json.NewDecoder(resp.Body).Decode(&cr)
-		out = decodeResponse(cr)
-		return attempt.end(out, decodeErr)
+		if out, err = c.postChat(ctx, req, field, calls); err == nil && req.OnDelta != nil {
+			c.streams.complete(req.ModelID, out.Usage, failures)
+		}
+		return err
 	})
 	return out, err
+}
+
+func (c *Client) streamChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
+	resp, attempt, out, err := c.openChat(ctx, req, field, calls, true)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	live := liveAttempt{show: req.OnDelta}
+	out, err = readStream(resp.Body, live.delta)
+	if err != nil {
+		live.fail()
+	}
+	return out, attempt.end(out, err)
+}
+
+func (c *Client) postChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
+	resp, attempt, out, err := c.openChat(ctx, req, field, calls, false)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	var cr chatResponse
+	err = json.NewDecoder(resp.Body).Decode(&cr)
+	out = decodeResponse(cr)
+	return out, attempt.end(out, err)
+}
+
+// openChat sends a request and returns the accepted reply with its open body. An
+// error ends the attempt.
+func (c *Client) openChat(ctx context.Context, req provider.Request, field limitField, calls *callSession, stream bool) (*http.Response, *callAttempt, provider.Response, error) {
+	var out provider.Response
+	body, err := c.encodeRequest(req, field, stream)
+	if err != nil {
+		return nil, nil, out, err
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, out, err
+	}
+	c.authorize(httpReq)
+	send := c.HTTPClient.Do
+	if stream {
+		httpReq.Header.Set("Accept", "text/event-stream")
+		send = c.doStream
+	}
+	attempt := calls.start()
+	resp, err := send(httpReq)
+	if resp != nil {
+		attempt.record.StatusCode = resp.StatusCode
+		attempt.record.ProviderRequestID = providerRequestID(resp.Header)
+		attempt.record.ServedModel = resp.Header.Get(servedModelHeader)
+	}
+	if err != nil {
+		return nil, nil, out, attempt.end(out, err)
+	}
+	if resp.StatusCode < 400 {
+		return resp, attempt, out, nil
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	var cr chatResponse
+	if json.Unmarshal(b, &cr) == nil {
+		out = decodeResponse(cr)
+	}
+	return nil, nil, out, attempt.end(out, classifyHTTPError(resp, string(b)))
 }
 
 // Stream implements provider.Provider.
@@ -218,41 +276,11 @@ func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Str
 		}
 		return &singleResponse{resp: resp}, nil
 	}
-	body, err := c.encodeRequest(req, c.limits.field(req.ModelID), true)
+	resp, attempt, _, err := c.openChat(ctx, req, c.limits.field(req.ModelID), calls, true)
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	c.authorize(httpReq)
-	httpReq.Header.Set("Accept", "text/event-stream")
-	attempt := calls.start()
-	resp, err := c.HTTPClient.Do(httpReq)
-	if resp != nil {
-		attempt.record.StatusCode = resp.StatusCode
-		attempt.record.ProviderRequestID = providerRequestID(resp.Header)
-		attempt.record.ServedModel = resp.Header.Get(servedModelHeader)
-	}
-	if err != nil {
-		return nil, attempt.end(provider.Response{}, err)
-	}
-	if resp.StatusCode >= 400 {
-		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		var cr chatResponse
-		out := provider.Response{}
-		if json.Unmarshal(b, &cr) == nil {
-			out = decodeResponse(cr)
-		}
-		var streamErr error = fmt.Errorf("openai chat stream: %s: %s", resp.Status, string(b))
-		if message, ok := serverRefusal(resp.StatusCode, string(b)); ok {
-			streamErr = &provider.APIError{Kind: provider.APIErrorRefused, StatusCode: resp.StatusCode, Message: message}
-		}
-		return nil, attempt.end(out, streamErr)
-	}
-	return newSSEStream(resp.Body, attempt), nil
+	return &sseStream{body: resp.Body, attempt: attempt}, nil
 }
 
 func (c *Client) authorize(req *http.Request) {

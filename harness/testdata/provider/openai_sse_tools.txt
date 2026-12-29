@@ -1,0 +1,22 @@
+data: {"id":"x","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":"Two files."},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{"content":"Reading "},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{"content":"both."},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"read","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":"}}]},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_b","type":"function","function":{"name":"search","arguments":"{\"pattern\""}}]},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"a.go\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":":\"zorp\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"x","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"id":"x","choices":[],"usage":{"prompt_tokens":30,"completion_tokens":12}}
+
+data: [DONE]
+

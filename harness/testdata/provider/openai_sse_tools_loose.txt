@@ -1,0 +1,13 @@
+event: message
+data:{"choices":[{"delta":{"reasoning":"Two files."}}]}
+
+data:{"choices":[{"delta":{"content":"Reading "}}]}
+
+data:{"choices":[{"delta":{"content":"both."}}]}
+
+data:{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","function":{"name":"read","arguments":"{\"path\":\"a.go\"}"}}]}}]}
+
+data:{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_b","function":{"name":"search","arguments":"{\"pattern\":"}}]}}]}
+
+data:{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_b","function":{"name":"search","arguments":"\"zorp\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":30,"completion_tokens":12}}
+

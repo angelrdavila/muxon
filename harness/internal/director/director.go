@@ -74,7 +74,10 @@ type Config struct {
 	Approvals   *tools.CommandApprovals
 	OnEvent     func(observability.Event)
 	OnAssistant func(text string)
-	OnTool      func(ToolActivity)
+	// OnDelta receives a reply while the model writes it. The last piece of each
+	// reply has Reset set, and OnAssistant with the complete text may follow.
+	OnDelta func(provider.Delta)
+	OnTool  func(ToolActivity)
 	// AskUser and AskCommand block until the user answers. Leave them nil when no
 	// user is present.
 	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
@@ -488,11 +491,14 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		if maxOutput := maxOutputTokens(); budget.FitsModelCall(estimator.EstimateMessages(msgs), maxOutput) {
 			history = msgs
 			appendMsg(history[len(history)-1])
+			onDelta, endReply := liveReply(cfg.OnDelta)
 			resp, err := activeProv.Complete(ctx, provider.Request{
 				ModelID:         model.Model,
 				Messages:        history,
 				MaxOutputTokens: maxOutput,
+				OnDelta:         onDelta,
 			})
+			endReply()
 			if err != nil {
 				if errors.Is(err, context.Canceled) {
 					return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
@@ -586,11 +592,13 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			if !budget.FitsCost(estUSD) {
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("cost budget: estimated %.4f + spent %.4f exceeds cap %.4f", estUSD, budget.CostSpentUSD, caps.CostBudgetUSD)), nil
 			}
+			onDelta, endReply := liveReply(cfg.OnDelta)
 			req := provider.Request{
 				ModelID:         model.Model,
 				Messages:        turn.Messages,
 				Tools:           turn.Tools,
 				MaxOutputTokens: maxOutput,
+				OnDelta:         onDelta,
 			}
 			started := time.Now()
 			structuredOutput := cfg.StructuredOutput
@@ -604,6 +612,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				StructuredOutput: structuredOutput,
 				DisableSalvage:   cfg.DisableSalvage,
 			})
+			endReply()
 			callCost, _ := router.CostUSD(rates, resp.Usage)
 			if id, werr := database.RecordTurn(chatID, db.Turn{
 				Request:              storedRequest(turn),

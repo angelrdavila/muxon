@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -51,7 +52,7 @@ func (p *Provider) next() (provider.Response, error) {
 	return r, nil
 }
 
-// Complete implements provider.Provider.
+// Complete implements provider.Provider. It streams the text word by word.
 func (p *Provider) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
 	if err := ctx.Err(); err != nil {
 		return provider.Response{}, err
@@ -59,7 +60,16 @@ func (p *Provider) Complete(ctx context.Context, req provider.Request) (provider
 	p.mu.Lock()
 	p.requests = append(p.requests, req)
 	p.mu.Unlock()
-	return p.next()
+	resp, err := p.next()
+	if err == nil && req.OnDelta != nil {
+		for _, word := range strings.SplitAfter(resp.Text, " ") {
+			req.OnDelta(provider.Delta{Text: word})
+		}
+		for _, call := range resp.ToolCalls {
+			req.OnDelta(provider.Delta{Tool: call.Name})
+		}
+	}
+	return resp, err
 }
 
 // Requests returns a copy of the requests seen so far.
