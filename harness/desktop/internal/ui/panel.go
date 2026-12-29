@@ -45,6 +45,7 @@ type panelTab interface {
 func panelTabs(w *Window) []panelTab {
 	return []panelTab{
 		newChangesTab(w),
+		newFilesTab(w),
 	}
 }
 

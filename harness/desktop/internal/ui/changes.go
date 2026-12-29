@@ -121,6 +121,7 @@ func (v *changesTab) element() fluidui.Element {
 			fluidui.Text("").BindText(v.title).ID("changes-title").FontSize(13).Weight(600).Truncate().Grow(1).Basis(fluidui.Px(0)),
 			icon("changes-previous", "Previous change", "arrow-up", func() { v.jump(-1) }).BindVisible(v.hasDiff),
 			icon("changes-next", "Next change", "arrow-down", func() { v.jump(1) }).BindVisible(v.hasDiff),
+			icon("changes-open", "Open in Files", "folder-tree", func() { v.w.openInFiles(v.at.path) }).BindVisible(v.hasShownFolder),
 			icon("changes-reveal", "Show in folder", "folder-open", v.reveal).BindVisible(v.hasShownFolder),
 		).Gap(4).Align(fluidui.AlignCenter).NoShrink().BindVisible(v.hasFile),
 		line("changes-notice", v.notice, v.hasNotice),
