@@ -17,10 +17,10 @@ func TestModelCommandSwitchesWorker(t *testing.T) {
 	t.Setenv("MUXON_HOME", t.TempDir())
 	m := sessionModel(t.TempDir())
 	m.modelCommand("qwen3-coder")
-	if m.conn.Model != "qwen3-coder" {
-		t.Fatalf("WorkerModel = %q, want qwen3-coder", m.conn.Model)
+	if m.conn().Model != "qwen3-coder" {
+		t.Fatalf("WorkerModel = %q, want qwen3-coder", m.conn().Model)
 	}
-	md, err := m.conn.Manifest.ResolveRole("worker")
+	md, err := m.conn().Manifest.ResolveRole("worker")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestModelCommandRejectsUnknownWhenListed(t *testing.T) {
 	m.modelsAuthoritative = true
 	m.modelChoices = []string{"kimi-k2.7-code"}
 	m.modelCommand("nope")
-	if m.conn.Model == "nope" {
+	if m.conn().Model == "nope" {
 		t.Fatal("switched to an unknown model")
 	}
 	if !strings.Contains(m.transcriptText(), "unknown model nope") {
@@ -54,7 +54,7 @@ func TestModelCommandRejectsUnknownWhenListed(t *testing.T) {
 func TestModelSuggestionsFilter(t *testing.T) {
 	m := sessionModel(t.TempDir())
 	m.modelChoices = []string{"kimi-k2.7-code", "qwen3-coder"}
-	m.conn.Model = "kimi-k2.7-code"
+	setConn(m, func(c *app.Connection) { c.Model = "kimi-k2.7-code" })
 	m.input.SetValue("/model q")
 	menu := m.suggestionView(m.contentWidth())
 	if !strings.Contains(menu, "qwen3-coder") {
@@ -77,7 +77,7 @@ func TestModelPickerSelects(t *testing.T) {
 	m.modelChoices = []string{"kimi-k2.7-code", "qwen3-coder"}
 	m.modelsAuthoritative = true
 	m.modelPicker = true
-	m.conn.Model = "kimi-k2.7-code"
+	setConn(m, func(c *app.Connection) { c.Model = "kimi-k2.7-code" })
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
 	m = updated.(Model)
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -85,8 +85,8 @@ func TestModelPickerSelects(t *testing.T) {
 	if m.modelPicker {
 		t.Fatal("picker stayed open")
 	}
-	if m.conn.Model != "qwen3-coder" {
-		t.Fatalf("WorkerModel = %q, want qwen3-coder", m.conn.Model)
+	if m.conn().Model != "qwen3-coder" {
+		t.Fatalf("WorkerModel = %q, want qwen3-coder", m.conn().Model)
 	}
 	if !strings.Contains(m.View(), "qwen3-coder") {
 		t.Fatalf("footer missing model:\n%s", m.View())

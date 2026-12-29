@@ -3,64 +3,77 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 var (
-	// ErrBusy is returned by [Session.Send] while a goal is running.
+	// ErrBusy is returned while a goal is running.
 	ErrBusy = errors.New("a goal is still running")
-	// ErrClosed is returned by [Session.Send] after [Session.Close].
+	// ErrClosed is returned after [Session.Close].
 	ErrClosed = errors.New("the session is closed")
+	// ErrNoProvider is returned by [Session.Send] before a provider is connected.
+	ErrNoProvider = errors.New("no provider is connected")
+	// ErrUntrusted is returned by [Session.Send] until the user trusts the workspace.
+	ErrUntrusted = errors.New("the workspace is not trusted")
 )
 
-// SessionOptions says where a session works.
+// SessionOptions says where a session works and what it starts with.
 type SessionOptions struct {
 	Workspace string
 	// ID continues that session. Empty starts a new one.
 	ID string
+	// Past is the conversation to continue. See [LoadPast].
+	Past *director.PastSession
 	// Version is the muxon version written to the trace.
-	Version string
-}
-
-// Goal is one request to the model and the settings it runs with.
-type Goal struct {
-	Text              string
-	Trusted           bool
-	Provider          provider.Provider
-	Manifest          *config.Manifest
-	Permission        string
-	Approvals         *tools.CommandApprovals
-	VerifyCommand     string
-	ForceEscalate     bool
-	DisableEscalation bool
-	History           []provider.Message
+	Version    string
+	Connection Connection
+	// Trusted skips the question whether the user trusts the workspace.
+	Trusted bool
+	// Permission is the tier to start with. Empty means [PermissionEdit].
+	Permission string
+	// MaxPermission is the highest tier the user may switch to. Empty means
+	// [PermissionFull].
+	MaxPermission string
 }
 
 // Session is one conversation in one folder. It runs one goal at a time and is safe
 // for concurrent use.
 type Session struct {
-	opt SessionOptions
+	opt       SessionOptions
+	approvals *tools.CommandApprovals
 
 	mu          sync.Mutex
 	closed      bool
 	events      []Event
 	subscribers map[*subscriber]struct{}
-	goals       int
-	cancel      context.CancelFunc
-	finished    chan struct{}
-	requests    int
-	questions   map[string]chan string
-	commands    map[string]chan tools.CommandAnswer
+
+	conn          Connection
+	trusted       bool
+	history       []provider.Message
+	outcome       director.Outcome
+	verifyCommand string
+	escalate      string
+	stayOnModel   bool
+
+	goals int
+	// reserved keeps goals from starting while undo or clear runs.
+	reserved  bool
+	cancel    context.CancelFunc
+	finished  chan struct{}
+	requests  int
+	questions map[string]chan string
+	commands  map[string]chan tools.CommandAnswer
 }
 
 // NewSession returns a session that has not run anything yet.
@@ -68,12 +81,24 @@ func NewSession(opt SessionOptions) *Session {
 	if opt.ID == "" {
 		opt.ID = session.NewID()
 	}
-	return &Session{
+	opt.Permission = cmp.Or(opt.Permission, PermissionEdit)
+	opt.MaxPermission = cmp.Or(opt.MaxPermission, PermissionFull)
+	if opt.Connection.ProviderID == "" {
+		opt.Connection.ProviderID = WorkerProvider(opt.Connection.Manifest)
+	}
+	s := &Session{
 		opt:         opt,
+		approvals:   newApprovals(opt),
+		conn:        opt.Connection,
+		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
 		subscribers: map[*subscriber]struct{}{},
 		questions:   map[string]chan string{},
 		commands:    map[string]chan tools.CommandAnswer{},
 	}
+	if opt.Past != nil {
+		s.restore(*opt.Past)
+	}
+	return s
 }
 
 // ID identifies the session on disk and in the history.
@@ -112,51 +137,66 @@ func (s *Session) Running() bool {
 
 // Send starts a goal and returns at once. Events show its progress, and
 // [GoalFinished] its end.
-func (s *Session) Send(goal Goal) error {
+func (s *Session) Send(text string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.sendLocked(text)
+}
+
+func (s *Session) sendLocked(text string) error {
 	switch {
 	case s.closed:
 		return ErrClosed
-	case s.cancel != nil:
+	case s.busyLocked():
 		return ErrBusy
+	case s.conn.Provider == nil:
+		return ErrNoProvider
+	case !s.trusted:
+		return ErrUntrusted
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.finished = make(chan struct{})
 	s.goals++
-	s.emitLocked(GoalStarted{Text: goal.Text})
-	go s.run(ctx, goal, s.goals, s.finished)
+	force := s.escalate != ""
+	s.escalate = ""
+	cfg := director.Config{
+		Goal:              text,
+		Workspace:         s.opt.Workspace,
+		Trusted:           true,
+		MuxonVersion:      s.opt.Version,
+		Provider:          s.conn.Provider,
+		Manifest:          s.conn.Manifest,
+		SessionID:         s.opt.ID,
+		ForceEscalate:     force,
+		DisableEscalation: s.stayOnModel && !force,
+		VerifyCmd:         s.verifyCommand,
+		Permission:        s.Permission(),
+		Approvals:         s.approvals,
+		Interactive:       true,
+		RegisterAllTools:  true,
+		History:           append([]provider.Message(nil), s.history...),
+		OnEvent:           func(ev observability.Event) { s.emit(EngineEvent{ev}) },
+		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
+		OnTool:            s.onTool(s.goals),
+		AskUser:           s.askUser,
+		AskCommand:        s.askCommand,
+	}
+	s.emitLocked(GoalStarted{Text: text})
+	go s.run(ctx, cfg, s.finished)
 	return nil
 }
 
-func (s *Session) run(ctx context.Context, goal Goal, number int, finished chan<- struct{}) {
+func (s *Session) onTool(goal int) func(director.ToolActivity) {
+	return func(act director.ToolActivity) {
+		act.ID = fmt.Sprintf("%d.%s", goal, act.ID)
+		s.emit(ToolActivity{act})
+	}
+}
+
+func (s *Session) run(ctx context.Context, cfg director.Config, finished chan<- struct{}) {
 	defer close(finished)
-	out, err := director.Run(ctx, director.Config{
-		Goal:              goal.Text,
-		Workspace:         s.opt.Workspace,
-		Trusted:           goal.Trusted,
-		MuxonVersion:      s.opt.Version,
-		Provider:          goal.Provider,
-		Manifest:          goal.Manifest,
-		SessionID:         s.opt.ID,
-		ForceEscalate:     goal.ForceEscalate,
-		DisableEscalation: goal.DisableEscalation,
-		VerifyCmd:         goal.VerifyCommand,
-		Permission:        goal.Permission,
-		Approvals:         goal.Approvals,
-		Interactive:       true,
-		RegisterAllTools:  true,
-		History:           append([]provider.Message(nil), goal.History...),
-		OnEvent:           func(ev observability.Event) { s.emit(EngineEvent{ev}) },
-		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
-		OnTool: func(act director.ToolActivity) {
-			act.ID = fmt.Sprintf("%d.%s", number, act.ID)
-			s.emit(ToolActivity{act})
-		},
-		AskUser:    s.askUser,
-		AskCommand: s.askCommand,
-	})
+	out, err := director.Run(ctx, cfg)
 	done := GoalFinished{Outcome: out}
 	if err != nil {
 		done.Error = err.Error()
@@ -165,6 +205,13 @@ func (s *Session) run(ctx context.Context, goal Goal, number int, finished chan<
 	defer s.mu.Unlock()
 	s.cancel()
 	s.cancel = nil
+	s.outcome = out
+	if len(out.History) > 0 {
+		s.history = out.History
+	}
+	if out.VerifyCommand != "" {
+		s.verifyCommand = out.VerifyCommand
+	}
 	s.emitLocked(done)
 }
 

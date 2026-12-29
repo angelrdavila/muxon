@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -25,16 +26,16 @@ func TestAutoModeToggle(t *testing.T) {
 	m := sessionModel(t.TempDir())
 	shiftTab := tea.KeyMsg{Type: tea.KeyShiftTab}
 	m = pressKey(t, m, shiftTab)
-	if !m.approvals.Auto() || m.permission() != "full" || !strings.Contains(m.footerView(76), "auto") {
-		t.Fatalf("shift+tab: permission %q, footer %q", m.permission(), m.footerView(76))
+	if !m.session.Auto() || m.session.Permission() != "full" || !strings.Contains(m.footerView(76), "auto") {
+		t.Fatalf("shift+tab: permission %q, footer %q", m.session.Permission(), m.footerView(76))
 	}
 	if view := m.View(); !strings.Contains(view, "except after web content") {
 		t.Errorf("message is cut off:\n%s", view)
 	}
 	m.state = director.StateTooling
 	m = pressKey(t, m, shiftTab)
-	if m.approvals.Auto() || m.permission() != "edit" {
-		t.Fatalf("shift+tab while running: permission %q", m.permission())
+	if m.session.Auto() || m.session.Permission() != "edit" {
+		t.Fatalf("shift+tab while running: permission %q", m.session.Permission())
 	}
 	m.state = "idle"
 	for _, step := range []struct {
@@ -43,7 +44,7 @@ func TestAutoModeToggle(t *testing.T) {
 	}{{"/auto", true}, {"/auto on", true}, {"/auto maybe", true}, {"/auto off", false}} {
 		updated, _ := m.submit(step.line)
 		m = updated.(Model)
-		if m.approvals.Auto() != step.want {
+		if m.session.Auto() != step.want {
 			t.Errorf("%s: auto = %t, want %t", step.line, !step.want, step.want)
 		}
 	}
@@ -61,11 +62,11 @@ func TestAutoModeStart(t *testing.T) {
 	}
 	for _, tt := range tests {
 		m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Permission: tt.permission, MaxPermission: tt.ceiling})
-		if got := m.permission(); got != tt.start {
+		if got := m.session.Permission(); got != tt.start {
 			t.Errorf("%+v: start = %q", tt, got)
 		}
 		m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyShiftTab})
-		if got := m.permission(); got != tt.after {
+		if got := m.session.Permission(); got != tt.after {
 			t.Errorf("%+v: after shift+tab = %q", tt, got)
 		}
 	}
@@ -89,10 +90,10 @@ func TestRunAllAnswerStopsAsking(t *testing.T) {
 		return provider.Response{ToolCalls: []provider.ToolCall{{ID: id, Name: "shell", Arguments: args}}, FinishReason: "tool_calls"}
 	}
 	m := sessionModel(testutil.CopyFixture(t, "go-failing-test"))
-	m.conn.Manifest = manifest
-	m.conn.Provider = scripted.New([]provider.Response{
+	prov := scripted.New([]provider.Response{
 		call("1", "go", "version"), call("2", "go", "env", "GOOS"), {Text: "You have Go."},
 	})
+	setConn(m, func(c *app.Connection) { c.Manifest, c.Provider = manifest, prov })
 	m.input.SetValue("which go do I have?")
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	model := updated.(Model)
@@ -111,8 +112,8 @@ func TestRunAllAnswerStopsAsking(t *testing.T) {
 			cmd = nil
 		}
 	}
-	if asked != 1 || !model.approvals.Auto() || model.LastOutcome().State != director.StateDone {
-		t.Fatalf("asked %d times, auto %t, outcome %+v\n%s", asked, model.approvals.Auto(), model.LastOutcome(), model.transcriptText())
+	if asked != 1 || !model.session.Auto() || model.LastOutcome().State != director.StateDone {
+		t.Fatalf("asked %d times, auto %t, outcome %+v\n%s", asked, model.session.Auto(), model.LastOutcome(), model.transcriptText())
 	}
 	if got := strings.Count(model.transcriptText(), "go "); got < 2 {
 		t.Errorf("both commands should show:\n%s", model.transcriptText())

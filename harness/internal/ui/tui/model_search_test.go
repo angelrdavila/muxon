@@ -35,9 +35,7 @@ func pickerModel(t *testing.T, width, height int, models []openai.ModelInfo) Mod
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.conn.Manifest = manifest
-	m.conn.ProviderID = "opencode-go"
-	m.conn.Model = "kimi-k2.7-code"
+	setConn(m, func(c *app.Connection) { c.Manifest, c.ProviderID, c.Model = manifest, "opencode-go", "kimi-k2.7-code" })
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	m = updated.(Model)
 	m.modelCommand("")
@@ -94,7 +92,7 @@ func TestModelPickerKeysEditQuery(t *testing.T) {
 		t.Fatalf("no-match view:\n%s", view)
 	}
 	m = press(t, m, tea.KeyMsg{Type: tea.KeyEnter}, tea.KeyMsg{Type: tea.KeyDown}, tea.KeyMsg{Type: tea.KeyUp})
-	if !m.modelPicker || m.conn.Model != "kimi-k2.7-code" {
+	if !m.modelPicker || m.conn().Model != "kimi-k2.7-code" {
 		t.Fatal("enter with no match changed the model or closed the picker")
 	}
 	m = press(t, m, tea.KeyMsg{Type: tea.KeyBackspace})
@@ -118,8 +116,8 @@ func TestModelPickerSelectsFilteredModel(t *testing.T) {
 		t.Fatalf("index after typing = %d, want 0", m.modelPickerIndex)
 	}
 	m = press(t, m, tea.KeyMsg{Type: tea.KeyDown}, tea.KeyMsg{Type: tea.KeyEnter})
-	if m.modelPicker || m.conn.Model != "qwen-b" {
-		t.Fatalf("open = %v, WorkerModel = %q, want qwen-b", m.modelPicker, m.conn.Model)
+	if m.modelPicker || m.conn().Model != "qwen-b" {
+		t.Fatalf("open = %v, WorkerModel = %q, want qwen-b", m.modelPicker, m.conn().Model)
 	}
 	m.modelCommand("")
 	if m.modelSearch.Value() != "" || m.modelChoices[m.modelPickerIndex] != "qwen-b" {
@@ -132,8 +130,8 @@ func TestModelPickerKeepsQueryWhenListArrives(t *testing.T) {
 	m = press(t, m, typed("luna"))
 	updated, _ := m.Update(modelsLoaded{list: app.ModelList{Models: longList()}})
 	m = press(t, updated.(Model), tea.KeyMsg{Type: tea.KeyEnter})
-	if m.conn.Model != "gpt-6-luna" {
-		t.Fatalf("WorkerModel = %q, want gpt-6-luna", m.conn.Model)
+	if m.conn().Model != "gpt-6-luna" {
+		t.Fatalf("WorkerModel = %q, want gpt-6-luna", m.conn().Model)
 	}
 }
 
@@ -186,8 +184,8 @@ func TestModelPickerShowsUsableModelsFirst(t *testing.T) {
 		}
 	}
 	m.modelCommand("text-embedding-3-small")
-	if m.conn.Model != "kimi-k2.7-code" || !strings.Contains(m.transcriptText(), "not a chat model (embedding)") {
-		t.Fatalf("WorkerModel = %q, transcript %q", m.conn.Model, m.transcriptText())
+	if m.conn().Model != "kimi-k2.7-code" || !strings.Contains(m.transcriptText(), "not a chat model (embedding)") {
+		t.Fatalf("WorkerModel = %q, transcript %q", m.conn().Model, m.transcriptText())
 	}
 }
 
@@ -199,8 +197,8 @@ func TestModelSuggestionsUseSearch(t *testing.T) {
 		t.Fatalf("suggestions = %v", got)
 	}
 	picked := press(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	if picked.conn.Model != "Qwen/Qwen3-Coder" {
-		t.Fatalf("WorkerModel = %q, want Qwen/Qwen3-Coder", picked.conn.Model)
+	if picked.conn().Model != "Qwen/Qwen3-Coder" {
+		t.Fatalf("WorkerModel = %q, want Qwen/Qwen3-Coder", picked.conn().Model)
 	}
 	m.input.SetValue("/model zzz")
 	if view := m.View(); !strings.Contains(view, "no matching models") {

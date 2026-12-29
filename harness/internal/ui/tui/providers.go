@@ -108,7 +108,7 @@ func (m *Model) beginConnect(c app.ProviderChoice, secret string) tea.Cmd {
 		return nil
 	}
 	m.connecting = c.Title
-	opt := app.ConnectOptions{Manifest: m.conn.Manifest, SessionID: m.opt.SessionID, Version: displayVersion(m.opt.Version)}
+	opt := app.ConnectOptions{Manifest: m.conn().Manifest, SessionID: m.opt.SessionID, Version: displayVersion(m.opt.Version)}
 	return func() tea.Msg {
 		conn, err := app.Connect(context.Background(), c, secret, opt)
 		return providerConnected{title: c.Title, conn: conn, err: err}
@@ -121,8 +121,8 @@ func (m *Model) finishConnect(msg providerConnected) {
 		m.appendLine("[error] could not connect to " + msg.title + ": " + msg.err.Error())
 		return
 	}
-	m.conn = msg.conn
-	m.escalateTo = ""
+	m.session.CancelEscalation()
+	m.session.SetConnection(msg.conn)
 	m.modelEpoch++
 	m.modelsLoading = false
 	m.modelsAuthoritative = false
@@ -130,7 +130,7 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.modelsNonChat = nil
 	m.modelsUnknownKind = 0
 	m.modelPicker = false
-	m.appendLine("[connected] " + msg.title + " · " + m.conn.Model)
+	m.appendLine("[connected] " + msg.title + " · " + m.conn().Model)
 }
 
 // autoConnect reconnects the provider saved by the last session when its key is available.

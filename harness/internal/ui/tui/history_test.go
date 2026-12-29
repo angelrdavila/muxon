@@ -63,15 +63,15 @@ func TestResumeUndoAndClear(t *testing.T) {
 			t.Errorf("transcript lacks %q:\n%s", want, text)
 		}
 	}
-	if len(m.history) != 4 {
-		t.Errorf("history = %d messages, want 4", len(m.history))
+	if len(m.session.History()) != 4 {
+		t.Errorf("history = %d messages, want 4", len(m.session.History()))
 	}
 
 	m = submitLine(t, m, "/undo")
 	if _, err := os.Stat(filepath.Join(dir, "notes.zz")); !os.IsNotExist(err) {
 		t.Errorf("notes.zz is still there after /undo: %v", err)
 	}
-	if last := m.history[len(m.history)-1]; last.Role != "user" || !strings.Contains(last.Content, "notes.zz") {
+	if last := m.session.History()[len(m.session.History())-1]; last.Role != "user" || !strings.Contains(last.Content, "notes.zz") {
 		t.Errorf("the model isn't told about the undo: %+v", last)
 	}
 	m = submitLine(t, m, "/undo")
@@ -81,8 +81,8 @@ func TestResumeUndoAndClear(t *testing.T) {
 
 	m = submitLine(t, m, "/clear")
 	past, err := director.LoadSession(dir, opt.SessionID)
-	if err != nil || len(past.Messages) != 0 || len(m.history) != 0 {
-		t.Errorf("after /clear: %d stored, %d in memory, %v", len(past.Messages), len(m.history), err)
+	if err != nil || len(past.Messages) != 0 || len(m.session.History()) != 0 {
+		t.Errorf("after /clear: %d stored, %d in memory, %v", len(past.Messages), len(m.session.History()), err)
 	}
 	opt.Resumed = &past
 	if text := NewModel(opt).transcriptText(); !strings.Contains(text, "no saved conversation") {
@@ -108,8 +108,8 @@ func TestEscalateSaysWhatHappens(t *testing.T) {
 	}
 	for stronger, want := range map[string]string{"big": "zorp/big", "": "no stronger model"} {
 		m := submitLine(t, NewModel(Options{Workspace: t.TempDir(), Trusted: true, Connection: app.Connection{Manifest: manifest(stronger)}}), "/escalate")
-		if text := m.transcriptText(); !strings.Contains(text, want) || (m.escalateTo != "") != (stronger != "") {
-			t.Errorf("escalated model %q: next %q, transcript %s", stronger, m.escalateTo, text)
+		if text := m.transcriptText(); !strings.Contains(text, want) || (m.session.Escalating() != "") != (stronger != "") {
+			t.Errorf("escalated model %q: next %q, transcript %s", stronger, m.session.Escalating(), text)
 		}
 	}
 }
@@ -132,8 +132,8 @@ func TestEscalateCanBeStopped(t *testing.T) {
 				t.Fatalf("footer = %q", footer)
 			}
 			m = submitLine(t, m, stop)
-			if footer := m.footerView(120); m.escalateTo != "" || strings.Contains(footer, "zorp/big") {
-				t.Errorf("still escalating to %q, footer %q, transcript %s", m.escalateTo, footer, m.transcriptText())
+			if footer := m.footerView(120); m.session.Escalating() != "" || strings.Contains(footer, "zorp/big") {
+				t.Errorf("still escalating to %q, footer %q, transcript %s", m.session.Escalating(), footer, m.transcriptText())
 			}
 		})
 	}

@@ -39,14 +39,14 @@ func (m *Model) loadModels() tea.Cmd {
 	if m.modelsLoading || m.modelsAuthoritative {
 		return nil
 	}
-	if !m.conn.CanListModels() {
-		if m.conn.Model != "" && len(m.modelChoices) == 0 {
-			m.modelChoices = m.conn.KnownModels()
+	if !m.conn().CanListModels() {
+		if m.conn().Model != "" && len(m.modelChoices) == 0 {
+			m.modelChoices = m.conn().KnownModels()
 		}
 		return nil
 	}
 	m.modelsLoading = true
-	epoch, conn := m.modelEpoch, m.conn
+	epoch, conn := m.modelEpoch, m.conn()
 	return func() tea.Msg {
 		list, err := conn.ListModels(context.Background())
 		return modelsLoaded{list: list, err: err, epoch: epoch}
@@ -58,26 +58,27 @@ func (m *Model) finishModels(msg modelsLoaded) {
 		return
 	}
 	m.modelsLoading = false
-	err := msg.err
+	conn, err := m.conn(), msg.err
 	if err == nil {
-		err = m.conn.AddModels(msg.list)
+		err = conn.AddModels(msg.list)
 	}
 	if err != nil {
 		m.appendLine("[error] could not list models: " + err.Error())
-		if m.conn.Model != "" {
-			m.modelChoices = []string{m.conn.Model}
+		if m.conn().Model != "" {
+			m.modelChoices = []string{m.conn().Model}
 		}
 		return
 	}
+	m.session.SetConnection(conn)
 	m.modelsAuthoritative = true
 	m.modelsNonChat = msg.list.NonChat()
 	m.modelsUnknownKind = msg.list.UnknownKind()
-	m.modelChoices = m.conn.ChatModels(msg.list)
+	m.modelChoices = conn.ChatModels(msg.list)
 	m.resetModelIndex()
 }
 
 func (m *Model) modelCommand(rest string) tea.Cmd {
-	if m.conn.Provider == nil {
+	if m.conn().Provider == nil {
 		m.appendLine("[error] no provider connected · run /providers")
 		return nil
 	}
@@ -103,13 +104,15 @@ func (m *Model) selectModel(name string) {
 		m.appendLine("[error] unknown model " + name)
 		return
 	}
-	if err := m.conn.SetModel(name); err != nil {
+	conn := m.conn()
+	if err := conn.SetModel(name); err != nil {
 		m.appendLine("[error] " + err.Error())
 		return
 	}
-	m.escalateTo = ""
+	m.session.CancelEscalation()
+	m.session.SetConnection(conn)
 	m.modelPicker = false
-	m.conn.Remember()
+	conn.Remember()
 	m.appendLine("[harness] model " + name)
 }
 

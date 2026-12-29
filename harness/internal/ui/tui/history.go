@@ -4,57 +4,39 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 )
 
-// resume continues a saved conversation and shows it.
-func (m *Model) resume(past director.PastSession) {
-	if len(past.Messages) == 0 {
+// resume shows the conversation that the session continues.
+func (m *Model) resume() {
+	past, stop := m.session.Subscribe(func(app.Event) {})
+	stop()
+	if len(past.Events) == 0 {
 		m.appendLine("[harness] this session has no saved conversation, so it starts empty")
 		return
 	}
-	results := map[string]string{}
-	for _, msg := range past.Messages {
-		if msg.Role == "tool" {
-			results[msg.ToolCallID] = msg.Content
+	for _, ev := range past.Events {
+		switch ev := ev.(type) {
+		case app.GoalStarted:
+			m.transcript = append(m.transcript, entry{line: "> " + ev.Text})
+		case app.AssistantText:
+			m.transcript = append(m.transcript, entry{line: "[assistant] " + ev.Text})
+		case app.ToolActivity:
+			m.applyTool(ev.ToolActivity)
 		}
 	}
-	for _, msg := range past.Messages {
-		m.history = append(m.history, msg.Message)
-		text := strings.TrimSpace(msg.Content)
-		switch {
-		case msg.Role == "user" && !msg.FromHarness:
-			m.transcript = append(m.transcript, entry{line: "> " + text})
-		case msg.Role == "assistant" && text != "":
-			m.transcript = append(m.transcript, entry{line: "[assistant] " + text})
-		}
-		for _, call := range msg.ToolCalls {
-			if hiddenTools[call.Name] {
-				continue
-			}
-			act := director.ToolActivity{Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: results[call.ID]}
-			tc := newToolCall(act)
-			tc.finish(act)
-			m.transcript = append(m.transcript, entry{tool: tc})
-		}
-	}
-	m.lastOutcome = director.Outcome{State: past.State}
-	if past.State == "" {
-		m.lastOutcome = director.Outcome{State: director.StatePaused, Reason: "interrupted"}
-	}
+	m.lastOutcome = m.session.LastOutcome()
 	m.appendLine("[harness] resumed this session")
 }
 
 // undo reverts the newest batch of file changes and tells the model.
 func (m *Model) undo() {
-	if m.events != nil {
+	res, err := m.session.Undo()
+	if errors.Is(err, app.ErrBusy) {
 		m.appendLine("a goal is running · /abort it before /undo")
 		return
 	}
-	res, err := director.Undo(m.opt.Workspace, m.opt.SessionID)
 	if errors.Is(err, checkpoint.ErrNone) {
 		m.appendLine("nothing to undo")
 		return
@@ -65,7 +47,6 @@ func (m *Model) undo() {
 	}
 	if len(res.Restored) > 0 {
 		m.appendLine("undid changes to " + strings.Join(res.Restored, ", "))
-		m.history = append(append([]provider.Message(nil), m.history...), res.Note)
 	}
 	if res.Kept != "" {
 		m.appendLine("the undone versions are in " + res.Kept)
@@ -80,18 +61,17 @@ func (m *Model) undo() {
 func (m *Model) escalateCommand(arg string) {
 	switch strings.ToLower(strings.TrimSpace(arg)) {
 	case "":
-		if m.escalateTo != "" {
-			m.escalateTo = ""
-			m.appendLine("[harness] the next goal uses " + m.conn.Model)
+		if m.session.Escalating() != "" {
+			m.session.CancelEscalation()
+			m.appendLine("[harness] the next goal uses " + m.conn().Model)
 			return
 		}
 		m.escalate()
 	case "on":
-		m.escalationOff = false
+		m.session.SetAutoEscalation(true)
 		m.appendLine("[harness] escalation on · a stuck goal may switch to the stronger model, within max_escalations")
 	case "off":
-		m.escalateTo = ""
-		m.escalationOff = true
+		m.session.SetAutoEscalation(false)
 		m.appendLine("[harness] escalation off · goals stay on the model you chose")
 	default:
 		m.appendLine("usage: /escalate [on|off]")
@@ -100,16 +80,10 @@ func (m *Model) escalateCommand(arg string) {
 
 // escalate makes the next goal use the stronger model, or says why it can't.
 func (m *Model) escalate() {
-	worker, err := router.ResolveWorker(m.conn.Manifest, "")
-	if err != nil {
-		m.appendLine("[error] can't escalate: " + err.Error())
-		return
-	}
-	stronger, err := router.ResolveEscalated(m.conn.Manifest, worker)
+	stronger, err := m.session.Escalate()
 	if err != nil {
 		m.appendLine("can't escalate: " + err.Error())
 		return
 	}
-	m.escalateTo = stronger.Model.Model
-	m.appendLine("[harness] the next goal uses " + m.escalateTo + " · /escalate again to cancel")
+	m.appendLine("[harness] the next goal uses " + stronger + " · /escalate again to cancel")
 }

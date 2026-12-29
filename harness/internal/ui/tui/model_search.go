@@ -29,7 +29,7 @@ func newModelSearch() textinput.Model {
 
 // filterModels returns the choices that match query, best first.
 func (m Model) filterModels(query string) []string {
-	return m.conn.FilterModels(m.modelChoices, query)
+	return m.conn().FilterModels(m.modelChoices, query)
 }
 
 func (m Model) nonChatKind(name string) string {
@@ -45,10 +45,10 @@ func (m Model) modelRows(names []string) []suggestion {
 	rows := make([]suggestion, len(names))
 	for i, name := range names {
 		var notes []string
-		if name == m.conn.Model {
+		if name == m.conn().Model {
 			notes = append(notes, "current")
 		}
-		if price := m.conn.ModelPrice(name); price != "" {
+		if price := m.conn().ModelPrice(name); price != "" {
 			notes = append(notes, price)
 		}
 		rows[i] = suggestion{label: name, desc: strings.Join(notes, " · "), insert: "/model " + name}
@@ -80,7 +80,7 @@ func (m *Model) resetModelIndex() {
 		return
 	}
 	for i, name := range m.modelChoices {
-		if name == m.conn.Model {
+		if name == m.conn().Model {
 			m.modelPickerIndex = i
 			return
 		}
@@ -172,7 +172,7 @@ func (m Model) modelPickerView() string {
 	if compact {
 		return strings.Join([]string{padRight(m.modelSearch.View(), width), list, padRight(count, width)}, "\n")
 	}
-	title := textStyle.Bold(true).Render(truncateRight("Switch model · "+m.conn.ProviderTitle(), width))
+	title := textStyle.Bold(true).Render(truncateRight("Switch model · "+m.conn().ProviderTitle(), width))
 	body := strings.Join([]string{title, "", m.modelSearch.View(), "", list, "", count}, "\n")
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
