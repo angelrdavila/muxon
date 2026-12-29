@@ -132,6 +132,39 @@ func TestIgnoredEntries(t *testing.T) {
 	}
 }
 
+func TestExceptionsInAnIgnoredFolder(t *testing.T) {
+	t.Parallel()
+	p, _ := project(t, map[string]string{
+		".gitignore": "zorp/*\n!zorp/kept\n!zorp/keep.txt\nall/*\n", "zorp/kept/x": "", "zorp/keep.txt": "", "zorp/made/keep.txt": "", "all/x": "", "all/deep/y": "",
+	})
+	for folder, wanted := range map[string]map[string]bool{
+		".": {"zorp": false, "all": true}, "zorp": {"kept": false, "keep.txt": false, "made": true},
+		"zorp/kept": {"x": false}, "zorp/made": {"keep.txt": true}, "all": {"x": true, "deep": true}, "all/deep": {"y": true},
+	} {
+		found := read(t, p, folder)
+		for name, want := range wanted {
+			if got := entry(t, found, name).Ignored; got != want {
+				t.Errorf("%s in %s: ignored = %t", name, folder, got)
+			}
+		}
+	}
+}
+
+func TestRulesThatAreNotUsed(t *testing.T) {
+	t.Parallel()
+	outside := t.TempDir()
+	write(t, outside, "rules", "a.txt\n")
+	linked, root := project(t, map[string]string{"a.txt": "", ".git/x": ""})
+	link(t, root, filepath.Join(outside, "rules"), ".gitignore")
+	large, _ := project(t, map[string]string{"a.txt": "", ".git/x": "", ".gitignore": strings.Repeat("a.txt\n", maxRules/6+1)})
+	for name, p := range map[string]Project{"a link out of the project": linked, "a very large file": large} {
+		found := read(t, p, ".")
+		if entry(t, found, "a.txt").Ignored || !entry(t, found, ".git").Ignored {
+			t.Errorf("%s: %+v", name, found.Entries)
+		}
+	}
+}
+
 func TestLinks(t *testing.T) {
 	t.Parallel()
 	outside := t.TempDir()
@@ -180,6 +213,82 @@ func TestLinks(t *testing.T) {
 	}
 	if got := read(t, p, "out"); !errors.Is(got.Err, ErrOutside) || len(got.Entries) > 0 {
 		t.Errorf("a folder outside was listed: %+v", got)
+	}
+}
+
+func TestLinksStopAtTheEdge(t *testing.T) {
+	t.Parallel()
+	outside := t.TempDir()
+	write(t, outside, "locked/secret", "zorp")
+	p, root := project(t, map[string]string{"a/file": "text"})
+	name := filepath.Base(root)
+	link(t, root, filepath.Join(outside, "locked", "secret"), "locked")
+	link(t, root, "../"+name+"/a/file", "around")
+	link(t, root, "a", "one")
+	link(t, root, "one/../one/./file", "two")
+	link(t, root, root+"-other/file", "beside")
+	if err := os.Chmod(filepath.Join(outside, "locked"), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(outside, "locked"), 0o700) })
+	for name, want := range map[string]error{"locked": ErrOutside, "around": ErrOutside, "beside": ErrOutside, "two": nil} {
+		if got := entry(t, read(t, p, "."), name); !errors.Is(got.Blocked, want) || (want == nil) != (got.Blocked == nil) {
+			t.Errorf("%s: %+v, want %v", name, got, want)
+		}
+		if _, err := p.File(name); !errors.Is(err, want) || (want == nil) != (err == nil) {
+			t.Errorf("File(%q): %v, want %v", name, err, want)
+		}
+	}
+	if _, err := p.File("one/gone"); !errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrBroken) {
+		t.Errorf("a file that is gone from a linked folder: %v", err)
+	}
+}
+
+func TestSpelled(t *testing.T) {
+	t.Parallel()
+	p, root := project(t, map[string]string{"Zorp/cafe\u0301/File": "text"})
+	ctx := context.Background()
+	for _, name := range []string{"Zorp/cafe\u0301/File", "gone/x", "Zorp/gone", "."} {
+		if got := p.Spelled(ctx, name); got != name {
+			t.Errorf("Spelled(%q) = %q", name, got)
+		}
+	}
+	for _, name := range []string{"zorp/cafe\u0301/file", "Zorp/caf\u00e9/File"} {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(name))); err != nil {
+			t.Logf("this file system does not find %q: %v", name, err)
+			continue
+		}
+		if got := p.Spelled(ctx, name); got != "Zorp/cafe\u0301/File" {
+			t.Errorf("Spelled(%q) = %q", name, got)
+		}
+	}
+}
+
+// ending is a context that ends after some questions whether it has.
+type ending struct {
+	context.Context
+	left int
+}
+
+func (e *ending) Err() error {
+	if e.left--; e.left < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestWorkEndsInsideAFolder(t *testing.T) {
+	t.Parallel()
+	content := map[string]string{}
+	for i := range 200 {
+		content[fmt.Sprint("many/f", i)] = ""
+	}
+	p, _ := project(t, content)
+	for _, after := range []int{1, 50, 300} {
+		ctx := &ending{Context: context.Background(), left: after}
+		if found := p.Folders(ctx, []string{"many", "."}); len(found) != 0 || ctx.left < -10 {
+			t.Errorf("ended after %d questions: %d folders, and %d more questions", after, len(found), -ctx.left)
+		}
 	}
 }
 

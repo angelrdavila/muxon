@@ -50,8 +50,9 @@ type filesTab struct {
 	content    files.File
 	// share is how much of the tab the tree keeps beside a file, in percent.
 	share float64
-	// reading and loading are the work for the tree and for the file.
-	reading, loading latest
+	// reading and loading are the work for the tree and for the file, and seeking is what
+	// comes before both when another tab asks for a file.
+	reading, loading, seeking latest
 
 	tree *fluidui.TreeView
 	text *fluidui.TextView
@@ -131,6 +132,7 @@ func (v *filesTab) follow(c *chatView) {
 	v.unfollow = func() {}
 	v.reading.stop()
 	v.loading.stop()
+	v.seeking.stop()
 	root := ""
 	if c != nil {
 		root = c.session.Workspace()
@@ -227,7 +229,7 @@ func (v *filesTab) list(found []files.Folder) {
 }
 
 // draw makes the tree match what is known. The rows that are still there stay open,
-// selected and in place.
+// selected and in place. The row of the open file is selected again when it comes back.
 func (v *filesTab) draw() {
 	clear(v.rows)
 	var opened []string
@@ -235,8 +237,12 @@ func (v *filesTab) draw() {
 		opened = append(opened, nodeID(folder))
 	}
 	v.w.report("Show the files", v.tree.SetTree(v.nodes(nil, "."), opened))
-	if _, there := v.rows[v.goal]; there {
-		v.w.report("Show the files", v.tree.Select(nodeID(v.goal)))
+	goal := v.goal
+	if goal == "" && v.tree.State().Selected == "" {
+		goal = v.at
+	}
+	if _, there := v.rows[goal]; there {
+		v.w.report("Show the files", v.tree.Select(nodeID(goal)))
 	}
 }
 
@@ -392,6 +398,7 @@ func (v *filesTab) expanded(change fluidui.TreeExpansion) {
 
 // open shows a file.
 func (v *filesTab) open(name string) {
+	v.seeking.stop()
 	v.wanted = name
 	v.load()
 }
@@ -427,7 +434,7 @@ func (v *filesTab) present(name string, content files.File, err error) {
 	v.title.Set(title)
 	v.notice.Set(strings.Join(notes, "\n"))
 	v.hasNotices.Set(len(notes) > 0)
-	v.hasText.Set(content.Shown != "")
+	v.hasText.Set(content.Text != "")
 	same := name == v.at
 	x, y := 0.0, 0.0
 	if same {
@@ -445,6 +452,7 @@ func (v *filesTab) present(name string, content files.File, err error) {
 
 // closeFile gives the whole tab back to the tree.
 func (v *filesTab) closeFile() {
+	v.seeking.stop()
 	v.loading.stop()
 	v.wanted, v.at, v.content = "", "", files.File{}
 	v.w.report("Close the file", v.text.SetText(""))
@@ -477,7 +485,8 @@ func (v *filesTab) divide() {
 // keepInView scrolls to the selected row, which an opened file can cover. It runs after the
 // layout that gave the tree its new height.
 func (v *filesTab) keepInView() {
-	if selected := v.tree.State().Selected; selected != "" {
+	selected := v.tree.State().Selected
+	if _, there := v.tree.RowBounds(selected); there {
 		v.w.report("Show the file", v.tree.Select(selected))
 	}
 }
@@ -492,8 +501,8 @@ func (v *filesTab) resized(sizes []fluidui.ResizablePanelSize) {
 }
 
 func (v *filesTab) reveal() {
-	target := revealed(v.full(v.at))
-	go func() { v.w.report("Show the file", v.w.showFile(target)) }()
+	full := v.full(v.at)
+	go func() { v.w.report("Show the file", v.w.showFile(revealed(full))) }()
 }
 
 // revealed returns what the file manager is asked for to show a path: the file itself, or
@@ -514,13 +523,19 @@ func revealed(full string) string {
 	return full
 }
 
-// goTo opens a file, and the folders around it, the next time the tab is shown.
+// goTo opens a file, and the folders around it. A hidden tab does it when it is shown.
 func (v *filesTab) goTo(name string) {
-	name = path.Clean(name)
-	for folder := path.Dir(name); folder != "."; folder = path.Dir(folder) {
-		v.opened[folder] = true
-	}
-	v.goal, v.wanted = name, name
+	project := files.In(v.root)
+	v.seeking.run(v.c, func(ctx context.Context) func() {
+		name := project.Spelled(ctx, name)
+		return func() {
+			for folder := path.Dir(name); folder != "."; folder = path.Dir(folder) {
+				v.opened[folder] = true
+			}
+			v.goal, v.wanted = name, name
+			v.refresh()
+		}
+	})
 }
 
 // openInFiles turns the panel to a file of the project.

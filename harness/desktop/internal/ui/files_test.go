@@ -86,6 +86,17 @@ func (w *testWindow) pressRow(name string) {
 	w.layout()
 }
 
+// turnFolder opens or closes a folder and leaves the selection where it is, as the arrow
+// before its name does.
+func (w *testWindow) turnFolder(name string, open bool) {
+	w.t.Helper()
+	v := w.filesTab()
+	if err := v.tree.SetExpanded(nodeID(name), open); err != nil {
+		w.t.Fatal(err)
+	}
+	v.expanded(fluidui.TreeExpansion{ID: nodeID(name), Expanded: open})
+}
+
 // filesOf returns a window that shows the files of a new project.
 func filesOf(t *testing.T, content map[string]string) (*testWindow, *app.Session) {
 	t.Helper()
@@ -510,6 +521,84 @@ func TestOpenedRowStaysInView(t *testing.T) {
 	}
 	w.openInFiles("file39")
 	w.wait("row of file39", func() bool { return !w.widget("files-file").Hidden && inView("file39") })
+	w.noProblems()
+}
+
+func TestSelectionComesBack(t *testing.T) {
+	w, _ := filesOf(t, map[string]string{"dir/file": "zorp", "other": ""})
+	w.hasRows("tree", "dir", "other")
+	w.pickRow("dir")
+	w.hasRows("folder", "dir", " file", "other")
+	w.pressRow("dir/file")
+	v := w.filesTab()
+	w.wait("text", w.shows("zorp"))
+	w.turnFolder("dir", false)
+	w.hasRows("closed folder", "dir", "other")
+	v.draw()
+	v.keepInView()
+	w.hasRows("closed folder", "dir", "other")
+	w.turnFolder("dir", true)
+	w.hasRows("folder", "dir", " file", "other")
+	if selected := v.tree.State().Selected; selected != nodeID("dir/file") {
+		t.Errorf("%q is selected, not the open file", selected)
+	}
+	w.noProblems()
+}
+
+func TestFolderClosedWhileItsFileLoads(t *testing.T) {
+	w, _ := filesOf(t, map[string]string{"dir/file": "zorp", "other": ""})
+	w.hasRows("tree", "dir", "other")
+	w.pickRow("dir")
+	w.hasRows("folder", "dir", " file", "other")
+	v := w.filesTab()
+	if err := v.tree.Select(nodeID("dir/file")); err != nil {
+		t.Fatal(err)
+	}
+	v.open("dir/file")
+	w.turnFolder("dir", false)
+	w.wait("text", w.shows("zorp"))
+	w.layout()
+	w.hasRows("closed folder", "dir", "other")
+	w.noProblems()
+}
+
+func TestFileClosedWhileItLoads(t *testing.T) {
+	w, _ := filesOf(t, map[string]string{"a": "zorp", "b": ""})
+	w.hasRows("tree", "a", "b")
+	v := w.filesTab()
+	v.open("a")
+	v.closeFile()
+	v.goTo("a")
+	v.closeFile()
+	w.pickRow("b")
+	w.wait("other file", w.shows("This file is empty."))
+	if v.at != "b" || strings.Contains(w.text(), "zorp") {
+		t.Errorf("%q is open:\n%s", v.at, w.text())
+	}
+	w.noProblems()
+}
+
+func TestOpenAFileWithAnotherSpelling(t *testing.T) {
+	w, session := filesOf(t, map[string]string{"cafe\u0301/File": "zorp"})
+	w.hasRows("tree", "cafe\u0301")
+	opened := false
+	for _, name := range []string{"caf\u00e9/File", "cafe\u0301/file"} {
+		if _, err := os.Lstat(filepath.Join(session.Workspace(), filepath.FromSlash(name))); err != nil {
+			continue
+		}
+		opened = true
+		w.click("panel-tabs::tab:Changes")
+		w.openInFiles(name)
+		w.wait("text", w.shows("zorp"))
+		w.hasRows("opened folder", "cafe\u0301", " File")
+		if selected := w.filesTab().tree.State().Selected; selected != nodeID("cafe\u0301/File") {
+			t.Errorf("%q: %s is selected", name, selected)
+		}
+		w.click("files-close")
+	}
+	if !opened {
+		t.Skip("this file system knows only one spelling")
+	}
 	w.noProblems()
 }
 

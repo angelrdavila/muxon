@@ -29,7 +29,7 @@ type File struct {
 	// Text is the whole text in UTF-8, without a byte order mark.
 	Text string
 	// Shown is what the window draws: the lines that fit, separated by "\n", with
-	// characters that nobody could see spelled out.
+	// characters that nobody could see written as their number.
 	Shown string
 	// Notes say how Shown differs from the file, for the user.
 	Notes []string
@@ -149,6 +149,9 @@ func fit(text string) (string, []string) {
 		}
 	}
 	var notes []string
+	if shown.Len() == 0 {
+		notes = append(notes, "This file has only one empty line.")
+	}
 	if total := strings.Count(text, "\n") + 1; total > lines {
 		notes = append(notes, fmt.Sprintf("Only the first %d of %d lines are shown. Copy takes all of them.", lines, total))
 	}
@@ -158,8 +161,7 @@ func fit(text string) (string, []string) {
 	return shown.String(), notes
 }
 
-// drawLine writes the start of a line and returns how many characters it left out. A
-// character that would be invisible or change the text around it is written as its number.
+// drawLine writes the start of a line and returns how many characters it left out.
 func drawLine(shown *strings.Builder, line string) int {
 	drawn := 0
 	for i, char := range line {
@@ -168,13 +170,23 @@ func drawLine(shown *strings.Builder, line string) int {
 			return utf8.RuneCountInString(line[i:])
 		}
 		drawn++
-		if char != '\t' && (unicode.IsControl(char) || unicode.Is(unicode.Bidi_Control, char) || unicode.In(char, unicode.Zl, unicode.Zp)) {
+		if unseen(char) {
 			fmt.Fprintf(shown, "<U+%04X>", char)
 			continue
 		}
 		shown.WriteRune(char)
 	}
 	return 0
+}
+
+// unseen reports whether a character is invisible or changes the text around it. Joiners
+// and variation selectors are not, because they are a part of the character before them,
+// as in many emoji.
+func unseen(char rune) bool {
+	if char == '\t' || unicode.In(char, unicode.Join_Control, unicode.Prepended_Concatenation_Mark) {
+		return false
+	}
+	return unicode.In(char, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 func count(n int, one, many string) string {

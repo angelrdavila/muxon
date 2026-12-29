@@ -30,6 +30,10 @@ func TestTextOfAFile(t *testing.T) {
 		{"one wrong byte", "caf\xE9", "caf\uFFFD", "caf\uFFFD", "1 byte is not UTF-8"},
 		{"a real replacement character", "\uFFFD", "\uFFFD", "\uFFFD", ""},
 		{"characters nobody sees", "a\x1b[31m\u202eb\u2028c\u0085d", "a\x1b[31m\u202eb\u2028c\u0085d", "a<U+001B>[31m<U+202E>b<U+2028>c<U+0085>d", ""},
+		{"characters without a width", "a\u200bb\u00adc\ufeffd\u3164e\U000E0041", "a\u200bb\u00adc\ufeffd\u3164e\U000E0041", "a<U+200B>b<U+00AD>c<U+FEFF>d<U+3164>e<U+E0041>", ""},
+		{"only a line break", "\n", "\n", "", "only one empty line"},
+		{"only a line break of Windows", "\r\n", "\r\n", "", "only one empty line"},
+		{"emoji with a variation selector", "❤\ufe0f", "❤\ufe0f", "❤\ufe0f", ""},
 		{"joined emoji", "👩\u200d💻", "👩\u200d💻", "👩\u200d💻", ""},
 		{"zero far from the start", far + "\x00", far + "\x00", far + "<U+0000>", ""},
 	} {
