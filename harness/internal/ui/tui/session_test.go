@@ -1,0 +1,75 @@
+package tui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+func TestSlashSession(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		copyErr error
+		trace   bool
+		want    string
+	}{
+		{name: "copied", command: "/session", trace: true, want: "copied to clipboard"},
+		{name: "alias", command: "/id", trace: true, want: "copied to clipboard"},
+		{name: "no clipboard", command: "/session", copyErr: errors.New("no clipboard tool"), trace: true, want: "could not copy: no clipboard tool"},
+		{name: "before the first goal", command: "/session", want: "no trace yet"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var copied string
+			original := writeClipboard
+			writeClipboard = func(text string) error {
+				copied = text
+				return tt.copyErr
+			}
+			t.Cleanup(func() { writeClipboard = original })
+
+			m := sessionModel(t.TempDir())
+			if tt.trace {
+				if err := os.MkdirAll(filepath.Dir(m.tracePath()), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(m.tracePath(), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m.input.SetValue(tt.command)
+			updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd == nil {
+				t.Fatalf("Update(%s) cmd = nil, want copy", tt.command)
+			}
+			updated, _ = updated.Update(cmd())
+			m = updated.(Model)
+
+			if copied != m.opt.SessionID {
+				t.Errorf("copied %q, want %q", copied, m.opt.SessionID)
+			}
+			got := m.transcriptText()
+			if !strings.Contains(got, m.opt.SessionID) || !strings.Contains(got, tt.want) {
+				t.Errorf("transcript = %q, want the session id and %q", got, tt.want)
+			}
+			if strings.Contains(got, m.tracePath()) != tt.trace {
+				t.Errorf("transcript = %q, trace path shown = %t, want %t", got, !tt.trace, tt.trace)
+			}
+			if (m.exitText() != "") != tt.trace {
+				t.Errorf("exitText() = %q, trace exists = %t", m.exitText(), tt.trace)
+			}
+		})
+	}
+}
+
+func TestWelcomeFitsDefaultTerminal(t *testing.T) {
+	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true})
+	if got := strings.Count(m.View(), "\n") + 1; got > m.height {
+		t.Errorf("View() has %d lines, want at most %d", got, m.height)
+	}
+}
