@@ -19,9 +19,26 @@ const (
 	// NoVerifyCommandDetail tells the user what an unverified headless run lacks.
 	NoVerifyCommandDetail = "the change was not checked: no verify command is known; set one with --verify-cmd or [verify] command in muxon.toml"
 
-	// exitNotVerified tells a script that nothing checked the change.
+	// ReasonPreexistingFailures ends a goal whose check still fails, but only as it
+	// did before the change.
+	ReasonPreexistingFailures = "preexisting_failures"
+
+	// PreexistingFailuresDetail tells the user what such a run did not prove.
+	PreexistingFailuresDetail = "the check still fails, with the same failures as before the change"
+
+	sameFailures = "\n\nmuxon compared this with the check from before your change and found no new failures. If the goal is to fix these failures, keep working. If they have nothing to do with the goal, leave them alone and call finish with preexisting_failures set to true."
+
+	// exitNotVerified tells a script that the check did not pass on the change.
 	exitNotVerified = 3
 )
+
+// newFailuresText answers a claim of preexisting failures that did not hold.
+func newFailuresText(added []string) string {
+	if len(added) == 0 {
+		return "\n\nmuxon can't confirm that these failures were there before your change, so the check has to pass."
+	}
+	return "\n\nThe check from before your change did not have these lines, so not all failures were there before:\n" + strings.Join(added, "\n")
+}
 
 // askVerifyCommand asks the user for a verify command until one can run.
 // The first choice is the model's proposal, if it can run. It returns an empty

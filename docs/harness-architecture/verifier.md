@@ -87,8 +87,17 @@ timeout = "10m"          # stop a check that hangs
 When `baseline = true`, the harness runs the full verify command once **before the first patch** (in parallel with the first model turn, so it costs no wall-clock in the common case). The result is cached by tree hash.
 
 - Baseline passes: normal strict semantics.
-- Baseline fails: the model is told which failures pre-exist (from the parsed bundle). Strict pass still requires exit 0, because that is the only signal every framework provides. Teams with a known-red suite set `pass = "no_new_failures"`, which requires a framework the parser understands (pytest, go test, jest/vitest, cargo); otherwise it falls back to exit 0.
+- Baseline fails: the model is told so. The check still has to pass, unless the failures are the same as before.
 - Where the parser can count tests, a drop in the number of tests run versus baseline is reported as a failure reason (`tests_removed`), even if exit is 0.
+
+### Failures that were there before
+
+A project with a test that always fails must not trap the model. When verify fails and the baseline failed too, the harness compares their output:
+
+- **No new failures:** the model is told. If the goal isn't to fix those failures, it calls `finish` with `preexisting_failures: true`, and the goal ends as `done` with reason `preexisting_failures` and **exit 3**. It never counts as `verified`. Without that flag, the check has to pass, so a goal like "fix the failing test" can't end early.
+- **New failures, or it can't tell:** the check has to pass. If the model set the flag, it is shown the new lines.
+
+The comparison knows no framework. It compares the lines that look like failures, and those around them, without timings, line numbers and totals that don't count failures. It can't tell, and stays strict, when the output has no line that looks like a failure, when fewer tests passed than before, when the exit code is higher, or when the text changes from run to run. A runner that crashes hides the tests after the crash, both before and after the change.
 
 ## Verify gaming
 
@@ -159,7 +168,7 @@ The failure signature (failing test ids, or the first error line when there are 
 
 | Mode | What `done` requires |
 |------|----------------------|
-| **strict** (default) | Full verify command exit 0 (or `no_new_failures` when configured) |
+| **strict** (default) | Full verify command exit 0. Or no new failures compared with the baseline, which ends as `preexisting_failures`, not `verified` |
 | **lint-only** | Lint command exit 0 |
 | **manual** | User types `/verify` or approves the diff |
 | **off** | Nothing. `session.end.verified = false`. Dangerous; CI-only use |
@@ -170,7 +179,7 @@ The failure signature (failing test ids, or the first error line when there are 
 
 - `finish` handler checks: workspace unchanged, or `session.verified == true` for the current tree hash.
 - An edit after a pass clears the verified flag.
-- If agent calls `finish` before a pass, the harness runs verify; `finish` succeeds only if it passes.
+- If agent calls `finish` before a pass, the harness runs verify; `finish` succeeds only if it passes, or if [the failures were there before](#failures-that-were-there-before).
 - In an interactive session, a plain closing message on a changed workspace runs verify too. If verify fails and the model then replies without changing anything, the goal ends as `failed` with `verify_failed`, because running the same check again would not help.
 
 ## Influences

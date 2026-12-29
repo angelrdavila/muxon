@@ -140,7 +140,7 @@ Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so pe
 | `0` | `done` |
 | `1` | `failed` — verify, budget, or cap exhausted |
 | `2` | `failed` — needed a human (`approval_required`) |
-| `3` | Setup error — no provider key, untrusted workspace, bad config — or `done` but `unverified`, because no verify command is known |
+| `3` | Setup error — no provider key, untrusted workspace, bad config — or `done` but `unverified`, because no verify command is known, or `preexisting_failures`, because the check fails as it did before the change |
 | `130` | `cancelled` (SIGINT) |
 
 `session.end` in JSONL always carries `outcome`, `reason`, `verify_attempts`, `escalation_generation`, `tool_rounds`, totals, and `workspace_changed`. That is the same shape `muxon eval` and benchmark runners consume. See [observability.md](./observability.md).

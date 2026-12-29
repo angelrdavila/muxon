@@ -48,6 +48,20 @@ func (b *BaselineCache) TimedOut() bool {
 	return b.result != nil && b.result.TimedOut
 }
 
+// Compare relates a failed check to the baseline. It waits for the baseline to
+// end, and reports nothing the same when there is none.
+func (b *BaselineCache) Compare(res Result) Comparison {
+	if b.done != nil {
+		<-b.done
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.result == nil {
+		return Comparison{}
+	}
+	return Compare(*b.result, res)
+}
+
 // Note returns a one-line baseline message for the first turn.
 func (b *BaselineCache) Note() string {
 	if b.done != nil {

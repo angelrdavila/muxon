@@ -126,8 +126,11 @@ var runCmd = &cobra.Command{
 
 		if out.ExitCode != 0 {
 			msg := fmt.Sprintf("%s: %s", out.State, out.Reason)
-			if out.Reason == "unverified" {
+			switch out.Reason {
+			case "unverified":
 				msg += " (" + director.NoVerifyCommandDetail + ")"
+			case director.ReasonPreexistingFailures:
+				msg += " (" + director.PreexistingFailuresDetail + ")"
 			}
 			return exitError{code: mapExitCode(out), msg: msg}
 		}
