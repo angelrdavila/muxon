@@ -44,6 +44,9 @@ func (writeTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	if err := env.Workspace.CheckFresh(a.Path); err != nil {
 		return tools.Fail(env, "write", err.Error()), nil
 	}
+	if err := env.SaveCheckpoint(a.Path); err != nil {
+		return tools.Fail(env, "write", err.Error()), nil
+	}
 	if err := env.Workspace.WriteFile(a.Path, []byte(a.Content)); err != nil {
 		return tools.Fail(env, "write", err.Error()), nil
 	}

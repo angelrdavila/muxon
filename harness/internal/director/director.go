@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
@@ -145,15 +148,14 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	allowed := func(b *router.Binding) bool {
 		return !workerBind.Provider.MuxonServer || b.ProviderName == workerBind.ProviderName
 	}
-	if eb, err := router.ResolveEscalated(manifest); err == nil && allowed(eb) {
+	eb, noEscalation := router.ResolveEscalated(manifest, workerBind)
+	if noEscalation == nil {
 		escalatedModel = eb.Model
-		if cfg.Provider != nil {
-			escalatedProv = cfg.Provider
-			hasEscalatedRole = true
-		} else if p, err := router.NewProvider(eb); err == nil {
-			escalatedProv = p
-			hasEscalatedRole = true
+		escalatedProv = activeProv
+		if eb.ProviderName != workerBind.ProviderName {
+			escalatedProv, noEscalation = router.NewProvider(eb)
 		}
+		hasEscalatedRole = noEscalation == nil
 	}
 	var routerProv provider.Provider
 	if rb, err := router.ResolveRole(manifest, "router"); err == nil && allowed(rb) {
@@ -202,7 +204,11 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	var lastTurnID int64
 	var userVerifyCommand string
 	appendMsg := func(msg provider.Message) {
-		warnDB(database.AppendMessages(chatID, []db.Message{storedMessage(msg)}))
+		stored := storedMessage(msg)
+		if msg.Role == "user" {
+			stored.Name = harnessName
+		}
+		warnDB(database.AppendMessages(chatID, []db.Message{stored}))
 	}
 
 	notify := func(ev observability.Event) {
@@ -280,8 +286,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		if commandsOffered(cfg) {
 			reg.Register(impl.NewShell())
 		}
-		cp := NewCheckpointStore(ws.Root(), sid)
-		reg.Register(impl.NewCheckpoint(cp.RestoreLatest))
+		reg.Register(impl.NewCheckpoint())
 	}
 	for _, extra := range cfg.replaceTools {
 		reg.Register(extra)
@@ -291,6 +296,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	if approvals == nil {
 		approvals = &tools.CommandApprovals{}
 	}
+	checkpoints := checkpoint.New(ws.Root(), sid)
 	toolEnv := &tools.Env{
 		Workspace:       ws,
 		Trusted:         trusted,
@@ -304,14 +310,18 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		Approvals:       approvals,
 		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,
+		Checkpoints:     checkpoints,
+		CommandTimeout:  eff.VerifyTimeout,
 	}
 	estimator := contextengine.NewEstimator()
 	pol := security.NewPolicy()
 	ign, _ := security.LoadIgnore(ws.Root(), pol)
 	repoMap := contextengine.RepoMap(ws.Root(), cfg.Goal, ign, pol)
-	cpStore := NewCheckpointStore(ws.Root(), sid)
 
 	caps := ResolveCaps(cfg.Interactive, cfg.Caps, cfg.MaxRounds, uc)
+	if cfg.ForceEscalate {
+		caps.MaxEscalations = max(1, caps.MaxEscalations)
+	}
 	budget := NewBudget(caps)
 	callSeq := 0
 	newProvider := func(p provider.Provider, md *config.ModelDef, role string) provider.Provider {
@@ -353,12 +363,27 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	records := newTestRecorder(workerBind, ws.Root(), sid, cfg.MuxonVersion, emit)
 	var baseline verifier.BaselineCache
-	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.Baseline)
+	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout, eff.Baseline)
 
 	askedForProposal := false
 	failedRevision, failedCommands := -1, 0
 	firstTurn := true
 	baselineNote := ""
+	verifyTimeouts := 0
+
+	// servedWindow and outputFloor adjust the model's profile to what its server
+	// turned out to accept. Zero means no adjustment, and a negative outputFloor that
+	// the server refused a higher limit.
+	servedWindow, outputFloor := 0, 0
+	overflowRetries := 0
+	contextWindow := func() int {
+		window := model.Capabilities.ContextWindow
+		if servedWindow > 0 && (window <= 0 || servedWindow < window) {
+			return servedWindow
+		}
+		return window
+	}
+	maxOutputTokens := func() int { return max(outputCap(caps, model), outputFloor) }
 
 	tryEscalate := func(in router.EscalationInput) bool {
 		if cfg.DisableEscalation {
@@ -372,8 +397,28 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		in.VerifyPassed = session.EverVerifyPassed
 		in.HasEscalatedRole = hasEscalatedRole && escalatedProv != nil
 		in.RemainingCostUSD = budget.RemainingCostUSD()
+		if in.HasEscalatedRole && caps.CostBudgetUSD > 0 {
+			rates := router.RatesFromModel(escalatedModel)
+			if !rates.CanEnforce() {
+				in.HasEscalatedRole = false
+			}
+			in.EstimatedNextCostUSD = (float64(estimator.EstimateMessages(history))*rates.InputPerM + float64(outputCap(caps, escalatedModel))*rates.OutputPerM) / 1e6
+		}
 		dec := router.ShouldEscalate(in)
 		if !dec.Escalate {
+			if in.ForceUser {
+				reason := dec.Reason
+				switch {
+				case noEscalation != nil:
+					reason = noEscalation.Error()
+				case reason == "budget_skip":
+					reason = "the stronger model does not fit the remaining cost budget"
+				case reason == "":
+					reason = "the stronger model has no price, so the cost budget can't be kept"
+				}
+				recordChatLog(database, chatID, "warn", "not escalated", "router", reason)
+				emit(observability.EscalateSkippedEvent(reason))
+			}
 			return false
 		}
 		if escalatedProv == nil || escalatedModel == nil {
@@ -389,26 +434,27 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		session.EscalationsUsed++
 		model = escalatedModel
 		activeProv = newProvider(escalatedProv, escalatedModel, "escalated")
+		servedWindow, outputFloor, overflowRetries = 0, 0, 0
 		emit(observability.StateTransitionEvent(StateEscalating, StateActing, "model_swapped"))
 		return true
 	}
 
+	emitCompact := func(before, after int) {
+		_ = tw.Append(observability.CompactEvent(before, after))
+		payload, err := json.Marshal(map[string]int{"tokens_before": before, "tokens_after": after})
+		if err != nil {
+			warnDB(err)
+			return
+		}
+		warnDB(database.RecordEvent(chatID, db.Event{Kind: "compact", Payload: payload}))
+	}
 	compactHistory := func(msgs []provider.Message, budget, window int) []provider.Message {
 		if cfg.DisableCompaction {
 			return msgs
 		}
 		next := contextengine.CompactHistory(msgs, budget, window, estimator)
 		if historyChanged(msgs, next) {
-			_ = tw.Append(observability.CompactEvent(estimator.EstimateMessages(msgs), estimator.EstimateMessages(next)))
-			payload, err := json.Marshal(map[string]int{
-				"tokens_before": estimator.EstimateMessages(msgs),
-				"tokens_after":  estimator.EstimateMessages(next),
-			})
-			if err != nil {
-				warnDB(err)
-			} else {
-				warnDB(database.RecordEvent(chatID, db.Event{Kind: "compact", Payload: payload}))
-			}
+			emitCompact(estimator.EstimateMessages(msgs), estimator.EstimateMessages(next))
 		}
 		return next
 	}
@@ -418,7 +464,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
 		}
 		msgs := append(append([]provider.Message(nil), history...), provider.Message{Role: "user", Content: toolRoundLimitSummary})
-		if maxOutput := outputCap(caps, model); budget.FitsModelCall(estimator.EstimateMessages(msgs), maxOutput) {
+		if maxOutput := maxOutputTokens(); budget.FitsModelCall(estimator.EstimateMessages(msgs), maxOutput) {
 			history = msgs
 			appendMsg(history[len(history)-1])
 			resp, err := activeProv.Complete(ctx, provider.Request{
@@ -469,7 +515,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				baselineNote = baseline.Note()
 				firstTurn = false
 			}
-			window := model.Capabilities.ContextWindow
+			window := contextWindow()
 			history = compactHistory(history, contextengine.TurnInputBudget(window), window)
 			turn := contextengine.BuildTurn(contextengine.TurnInput{
 				Goal:              cfg.Goal,
@@ -481,31 +527,41 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				RepoMap:           repoMap,
 				Trusted:           trusted,
 				Phase:             phase,
-				ContextWindow:     model.Capabilities.ContextWindow,
+				ContextWindow:     window,
 				Estimator:         estimator,
 				ToolRounds:        session.ToolRounds,
 				MaxToolRounds:     caps.MaxToolRounds,
 				Parallel:          model.Capabilities.ParallelToolCalls,
 				DisableCompaction: cfg.DisableCompaction,
 			})
+			sentBaselineNote := baselineNote
 			if baselineNote != "" {
 				turn.Messages[len(turn.Messages)-1].Content = baselineNote + turn.Messages[len(turn.Messages)-1].Content
 				baselineNote = ""
 			}
-			maxOutput := outputCap(caps, model)
+			rates := router.RatesFromModel(model)
+			costOf := func(output int) float64 {
+				return (float64(turn.EstimatedInputTokens)*rates.InputPerM + float64(output)*rates.OutputPerM) / 1e6
+			}
+			affordable := func(output int) bool {
+				return budget.FitsModelCall(turn.EstimatedInputTokens, output) && budget.FitsCost(costOf(output))
+			}
+			if outputFloor > 0 && !affordable(outputFloor) {
+				outputFloor = -1
+			}
+			maxOutput := maxOutputTokens()
 			if !budget.FitsModelCall(turn.EstimatedInputTokens, maxOutput) {
 				if !budget.Compacted {
-					history = compactHistory(history, turn.EstimatedInputTokens/2, model.Capabilities.ContextWindow)
+					history = compactHistory(history, turn.EstimatedInputTokens/2, window)
 					budget.Compacted = true
 					continue
 				}
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("token budget: estimated input %d + max output %d exceeds remaining %d", turn.EstimatedInputTokens, maxOutput, budget.Remaining)), nil
 			}
-			rates := router.RatesFromModel(model)
 			if caps.CostBudgetUSD > 0 && !rates.CanEnforce() {
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, "cost_unknown: no price basis for paid model call"), nil
 			}
-			estUSD := (float64(turn.EstimatedInputTokens)*rates.InputPerM + float64(maxOutput)*rates.OutputPerM) / 1e6
+			estUSD := costOf(maxOutput)
 			if !budget.FitsCost(estUSD) {
 				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("cost budget: estimated %.4f + spent %.4f exceeds cap %.4f", estUSD, budget.CostSpentUSD, caps.CostBudgetUSD)), nil
 			}
@@ -543,6 +599,35 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				warnDB(werr)
 			} else {
 				lastTurnID = id
+			}
+			var apiErr *provider.APIError
+			if errors.As(err, &apiErr) && apiErr.Kind == provider.APIErrorContextLength && !cfg.DisableCompaction && overflowRetries < maxOverflowRetries {
+				overflowRetries++
+				recordChatLog(database, chatID, "warn", "request too long for the model", "provider", err.Error())
+				servedWindow = turn.EstimatedInputTokens
+				fixed := turn.EstimatedInputTokens - estimator.EstimateMessages(history)
+				before := estimator.EstimateMessages(history)
+				history = contextengine.CompactToFit(history, turn.EstimatedInputTokens/2-fixed, estimator)
+				emitCompact(before, estimator.EstimateMessages(history))
+				baselineNote = sentBaselineNote
+				continue
+			}
+			if err == nil || repairableToolErr(err) {
+				overflowRetries = 0
+			}
+			if outputFloor > 0 && errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusUnprocessableEntity) {
+				recordChatLog(database, chatID, "warn", "raised output limit refused", "provider", err.Error())
+				outputFloor = -1
+				baselineNote = sentBaselineNote
+				continue
+			}
+			if outputFloor == 0 && cutOff(resp, err) {
+				if raised := min(maxOutput*4, window/2); raised > maxOutput && affordable(raised) {
+					outputFloor = raised
+					recordChatLog(database, chatID, "warn", "reply hit the output limit", "provider", fmt.Sprintf("raised from %d to %d tokens", maxOutput, outputFloor))
+					baselineNote = sentBaselineNote
+					continue
+				}
 			}
 			if err != nil && cfg.Interactive && errors.Is(err, toolcall.ErrNoToolCalls) {
 				if text := visibleAssistantText(out.Text); text != "" {
@@ -668,6 +753,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				state = StateActing
 			}
 
+			checkpoints.Begin()
 			for i, call := range out.Calls {
 				noteCall(call)
 				if i >= toolcall.MaxBatchCalls {
@@ -690,6 +776,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				toolStarted := time.Now()
 				res, err := tool.Run(ctx, toolEnv, call.Arguments)
 				took := time.Since(toolStarted)
+				if err := checkpoints.Seal(); err != nil {
+					recordChatLog(database, chatID, "warn", "checkpoint not completed", call.Name, err.Error())
+				}
 				if err != nil {
 					noteTool(call, tools.Fail(toolEnv, call.Name, err.Error()), took)
 					for _, later := range out.Calls[i+1:] {
@@ -702,15 +791,6 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 					return finish(Outcome{State: StateFailed, Reason: "tool_error", ExitCode: 1}, err.Error()), err
 				}
 				noteTool(call, res, took)
-				if call.Name == "patch" && res.OK {
-					var pa struct {
-						Path string `json:"path"`
-					}
-					_ = json.Unmarshal(call.Arguments, &pa)
-					if pa.Path != "" {
-						_ = cpStore.Save(pa.Path)
-					}
-				}
 				if call.Name == "finish" && res.OK && session.FinishSummary != "" && cfg.OnAssistant != nil {
 					cfg.OnAssistant(session.FinishSummary)
 				}
@@ -772,7 +852,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				return finish(Outcome{State: StateFailed, Reason: "verify_exhausted", ExitCode: 1}, fmt.Sprintf("attempts %d max %d", session.VerifyAttempts, caps.MaxVerifyAttempts)), nil
 			}
 			tested, started := records.identify(ctx), time.Now()
-			vres, err := verifier.Run(ctx, ws.Root(), verifyArgv)
+			vres, err := verifier.Run(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout)
 			if err != nil {
 				return finish(Outcome{State: StateFailed, Reason: "verify_error", ExitCode: 1}, err.Error()), err
 			}
@@ -782,6 +862,11 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			emit(verifyEvent)
 			records.send(ctx, tested, started, vres)
+			if vres.TimedOut {
+				verifyTimeouts++
+			} else {
+				verifyTimeouts = 0
+			}
 			if vres.Passed {
 				session.PendingVerify = false
 				session.ConsecutiveVerifyFails = 0
@@ -796,6 +881,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				if !cfg.DisableVerificationFeedback {
 					history = appendVerifyFailure(history, failure)
 					appendMsg(history[len(history)-1])
+				}
+				if verifyTimeouts > 1 || vres.TimedOut && baseline.TimedOut() {
+					return finish(Outcome{State: StateFailed, Reason: "verify_timeout", ExitCode: 1}, failure), nil
 				}
 				if tryEscalate(router.EscalationInput{ConsecutiveVerifyFails: session.ConsecutiveVerifyFails}) {
 					state = StateActing
@@ -820,6 +908,21 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		return finish(Outcome{State: StateFailed, Reason: "tool_rounds_exhausted", ExitCode: 1}, fmt.Sprintf("rounds %d max %d", session.ToolRounds, caps.MaxToolRounds)), nil
 	}
 	return pauseForRoundLimit()
+}
+
+// maxOverflowRetries is how often in a row a request that the server refused as
+// too long is shortened and sent again.
+const maxOverflowRetries = 2
+
+// cutOff reports whether the reply hit the output limit before it held a usable
+// tool call.
+func cutOff(resp provider.Response, err error) bool {
+	if resp.FinishReason != "length" {
+		return false
+	}
+	return repairableToolErr(err) || slices.ContainsFunc(resp.ToolCalls, func(call provider.ToolCall) bool {
+		return !json.Valid(call.Arguments)
+	})
 }
 
 func openHistory(path string) (*db.DB, error) {

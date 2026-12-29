@@ -88,7 +88,7 @@ escalate_after_verify_fails = 2 # consecutive, same model (router trigger N)
 
 Order of operations when things go wrong:
 
-1. **Verify failure.** Return the failure bundle and go back to `acting`. After `escalate_after_verify_fails` consecutive failures on the same model, escalate if `max_escalations` allows. When `max_verify_attempts` is reached, or the escalated model also fails N times in a row with no escalations left, end as `failed` (`verify_exhausted`), attaching the last failure bundle.
+1. **Verify failure.** Return the failure bundle and go back to `acting`. After `escalate_after_verify_fails` consecutive failures on the same model, escalate if `max_escalations` allows. When `max_verify_attempts` is reached, or the escalated model also fails N times in a row with no escalations left, end as `failed` (`verify_exhausted`), attaching the last failure bundle. A check that hits its timeout is a failure too; a second timeout in a row, or one that already happened in the baseline, ends the goal as `failed` (`verify_timeout`).
 2. **Tool rounds.** Each turn's tail shows `Tool rounds: N/M`. From the earlier of 80% of `max_tool_rounds` and the last five rounds, the tail tells the model to finish the current change and call `finish`. At 60% of `max_tool_rounds` with no verify progress, the router treats it as an escalation trigger. At `max_tool_rounds`, a headless run ends as `failed` (`tool_rounds_exhausted`). An interactive run makes one tool-free summary call, then ends as `paused` (`tool_rounds_exhausted`). `/continue` starts another goal with the same history and a fresh round budget. Interactive sessions default to 100 rounds when neither `[session] max_tool_rounds` nor `--max-tool-rounds` is set. Headless runs keep 40.
 3. **Malformed tool calls.** Several native calls in one reply are not malformed ([tools/README.md](./tools/README.md)). Salvage first ([tools/README.md](./tools/README.md#salvage-before-repair)); a salvaged call is not a failure. Otherwise one repair turn. A second consecutive failure escalates. If the escalated model also produces two consecutive malformed calls, end as `failed` (`tool_parse_exhausted`).
 4. **Loops.** See [Loop detection](#loop-detection). Nudge once, then escalate, then end as `failed` (`loop_detected`).
@@ -180,11 +180,10 @@ Influences: Plandex (plan-first), Keen Code (saved design docs), Cline plan mode
 
 ## Checkpoints & resume
 
-- After each **successful verifier run**, before each escalation, and every N turns, persist a checkpoint:
-  - Session state, compaction snapshot id, shadow git ref (see [checkpoint](./tools/checkpoint.md)).
-- Resume reloads checkpoint + tail of JSONL trace. A trace or checkpoint with a newer major `schema_version` is refused with a clear message; older minor versions load.
-- A `failed` goal keeps its changes and a checkpoint, so the user can inspect, resume with guidance, or restore the base.
-- **Undo:** revert the last applied patch batch — inspired by Codewhale `/undo`.
+- Before each tool changes a file, it is saved to the checkpoint of the current tool round (see [checkpoint](./tools/checkpoint.md)).
+- Resume loads the conversation from `muxon.sqlite`, since the last `/clear`. A tool call that muxon was stopped in gets a result that says so. A trace with a newer major `schema_version` is refused with a clear message; older minor versions load.
+- A `failed` goal keeps its changes and checkpoints, so the user can inspect, resume with guidance, or undo.
+- **Undo:** `/undo` reverts the newest tool round that changed files, and can be repeated. The model is told. It is refused while a goal runs, or when somebody else changed the files since.
 
 ## Turn contract (internal API)
 

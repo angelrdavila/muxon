@@ -39,7 +39,7 @@ func TestDirectorScriptedFixture(t *testing.T) {
 	if !ok {
 		t.Fatal("no verify cmd")
 	}
-	vres, err := verifier.Run(context.Background(), dir, cmd)
+	vres, err := verifier.Run(context.Background(), dir, cmd, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package verifier
 import (
 	"context"
 	"sync"
+	"time"
 )
 
 // BaselineCache runs verify once before the first model turn.
@@ -13,14 +14,14 @@ type BaselineCache struct {
 }
 
 // StartBaseline kicks off baseline verify when enabled.
-func (b *BaselineCache) StartBaseline(ctx context.Context, root string, argv []string, enabled bool) {
+func (b *BaselineCache) StartBaseline(ctx context.Context, root string, argv []string, timeout time.Duration, enabled bool) {
 	if !enabled || len(argv) == 0 {
 		b.done = closedChan()
 		return
 	}
 	b.done = make(chan struct{})
 	go func() {
-		res, err := Run(ctx, root, argv)
+		res, err := Run(ctx, root, argv, timeout)
 		if err == nil {
 			b.mu.Lock()
 			b.result = &res
@@ -36,6 +37,17 @@ func closedChan() chan struct{} {
 	return ch
 }
 
+// TimedOut reports whether the check already hung before any edit. It waits for
+// the baseline to end.
+func (b *BaselineCache) TimedOut() bool {
+	if b.done != nil {
+		<-b.done
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.result != nil && b.result.TimedOut
+}
+
 // Note returns a one-line baseline message for the first turn.
 func (b *BaselineCache) Note() string {
 	if b.done != nil {
@@ -49,6 +61,9 @@ func (b *BaselineCache) Note() string {
 	}
 	if res.Passed {
 		return ""
+	}
+	if res.TimedOut {
+		return "Baseline verify did not finish in time before edits; the check itself may hang.\n"
 	}
 	return "Baseline verify failed before edits; fix without adding new failures.\n"
 }

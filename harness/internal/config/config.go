@@ -1,9 +1,11 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -19,6 +21,8 @@ type EffectiveConfig struct {
 	TestFiles   []string
 	AllowCommit bool
 	Baseline    bool
+	// VerifyTimeout is how long one run of the check may take. Zero means the default.
+	VerifyTimeout time.Duration
 }
 
 // LoadEffective merges config layers for a workspace.
@@ -47,6 +51,7 @@ type fileConfig struct {
 		FilterCommand string   `toml:"filter_command"`
 		TestFiles     []string `toml:"test_files"`
 		Baseline      *bool    `toml:"baseline"`
+		Timeout       string   `toml:"timeout"`
 	} `toml:"verify"`
 	Git struct {
 		AllowCommit bool `toml:"allow_commit"`
@@ -77,6 +82,13 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 		out.FilterCommand = fc.Verify.FilterCommand
 	}
 	out.TestFiles = append(out.TestFiles, fc.Verify.TestFiles...)
+	if v := fc.Verify.Timeout; v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			out.VerifyTimeout = d
+		} else {
+			slog.Warn(`ignoring [verify] timeout; write it like "90s" or "15m"`, "file", path, "value", v)
+		}
+	}
 	if fc.Git.AllowCommit {
 		out.AllowCommit = true
 	}

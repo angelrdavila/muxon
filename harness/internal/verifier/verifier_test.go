@@ -10,7 +10,7 @@ import (
 )
 
 func TestRunRejectsStartFailure(t *testing.T) {
-	res, err := Run(context.Background(), t.TempDir(), []string{"muxon-command-that-does-not-exist"})
+	res, err := Run(context.Background(), t.TempDir(), []string{"muxon-command-that-does-not-exist"}, 0)
 	if err == nil {
 		t.Fatalf("Run(missing command) = %+v, nil error; want start failure", res)
 	}
@@ -26,7 +26,7 @@ func TestVerifierOnFixture(t *testing.T) {
 	if !ok {
 		t.Fatal("expected go test command")
 	}
-	res, err := Run(ctx, dir, cmd)
+	res, err := Run(ctx, dir, cmd, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func Sum(a, b int) int {
 	if err := os.WriteFile(bug, fixed, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Run(ctx, dir, cmd)
+	res, err = Run(ctx, dir, cmd, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

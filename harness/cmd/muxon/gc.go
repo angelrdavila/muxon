@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
 
@@ -19,6 +20,9 @@ var gcCmd = &cobra.Command{
 		}
 		n, err := session.GC(dir, time.Now())
 		if err != nil {
+			return err
+		}
+		if err := checkpoint.Prune(cmd.Context(), dir); err != nil {
 			return err
 		}
 		fmt.Printf("removed %d\n", n)

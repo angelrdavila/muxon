@@ -121,7 +121,7 @@ Results stay shaped and capped: a hit list, a diff stat, an exit code and the la
 | [subagent](./subagent.md) | Spawn a read-only or writing child agent and take back its result |
 | [mcp](./mcp.md) | Call a tool from an attached MCP server |
 | [hooks](./hooks.md) | Run project code before or after a tool |
-| [checkpoint](./checkpoint.md) | Save or restore the workspace |
+| [checkpoint](./checkpoint.md) | Undo the latest file changes |
 | [finish](./finish.md) | End the task; requires a verifier pass if files changed |
 
 Streamed reply text is never written to disk. File changes go through `patch`, `write`, `delete`, and `git`.

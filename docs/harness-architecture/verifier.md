@@ -54,7 +54,7 @@ Verify is its own subprocess policy, not a special case of `shell`.
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `timeout` | 10 min | Per run. Override per project. |
+| `timeout` | 10 min | Per run, also for the baseline and the `test` and `git` tools. `[verify] timeout = "20m"` overrides it. |
 | `lint_timeout` | 2 min | For `[verify] lint`. |
 | Environment | `CI=1`, `TERM=dumb`, no TTY, stdin closed | Stops watch modes and interactive prompts (jest/vitest watch, pagers). Provider API keys are scrubbed from the env. |
 | Kill | Whole process group; SIGTERM, SIGKILL after 5s | On timeout or interrupt. |
@@ -74,6 +74,7 @@ filter_command = "pytest -q {filter}"   # enables the `test` tool
 test_edits = "flag"      # allow | flag | approve | deny
 test_files = ["qa/", "!src/test_mode.py"]   # adds to, or with "!" takes away from, what counts as a test
 baseline = true
+timeout = "10m"          # stop a check that hangs
 ```
 
 - `on = "finish"` (default): full verify runs when the agent calls `finish` on a changed workspace.

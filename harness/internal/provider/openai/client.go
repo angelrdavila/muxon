@@ -31,6 +31,7 @@ type Client struct {
 	// ResponsesURL replaces BaseURL + "/responses".
 	ResponsesURL string
 	retryBackoff time.Duration
+	limits       outputLimits
 }
 
 // NewClient returns a client with sane defaults.
@@ -52,6 +53,9 @@ type chatRequest struct {
 	StreamOptions  *streamOptionsWire  `json:"stream_options,omitempty"`
 	Tools          []toolWire          `json:"tools,omitempty"`
 	ResponseFormat *responseFormatWire `json:"response_format,omitempty"`
+	// Servers know one of these names for the output limit. See [outputLimits].
+	MaxTokens           int `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int `json:"max_completion_tokens,omitempty"`
 }
 
 type streamOptionsWire struct {
@@ -152,7 +156,13 @@ func (c *Client) Complete(ctx context.Context, req provider.Request) (provider.R
 }
 
 func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *callSession) (provider.Response, error) {
-	body, err := c.encodeRequest(req, false)
+	return c.withOutputLimit(req, func(field limitField) (provider.Response, error) {
+		return c.sendChat(ctx, req, field, calls)
+	})
+}
+
+func (c *Client) sendChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
+	body, err := c.encodeRequest(req, field, false)
 	if err != nil {
 		return provider.Response{}, err
 	}
@@ -181,7 +191,7 @@ func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *
 			if json.Unmarshal(b, &cr) == nil {
 				out = decodeResponse(cr)
 			}
-			return attempt.end(out, classifyHTTPError(resp.StatusCode, string(b)))
+			return attempt.end(out, classifyHTTPError(resp, string(b)))
 		}
 		var cr chatResponse
 		decodeErr := json.NewDecoder(resp.Body).Decode(&cr)
@@ -208,7 +218,7 @@ func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Str
 		}
 		return &singleResponse{resp: resp}, nil
 	}
-	body, err := c.encodeRequest(req, true)
+	body, err := c.encodeRequest(req, c.limits.field(req.ModelID), true)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +265,7 @@ func (c *Client) authorize(req *http.Request) {
 	}
 }
 
-func (c *Client) encodeRequest(req provider.Request, stream bool) ([]byte, error) {
+func (c *Client) encodeRequest(req provider.Request, field limitField, stream bool) ([]byte, error) {
 	msgs := make([]chatMessage, 0, len(req.Messages))
 	for _, m := range req.Messages {
 		cm := chatMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name}
@@ -288,6 +298,12 @@ func (c *Client) encodeRequest(req provider.Request, stream bool) ([]byte, error
 		Stream:   stream,
 		Tools:    tools,
 	}
+	switch field {
+	case limitMaxTokens:
+		wire.MaxTokens = req.MaxOutputTokens
+	case limitMaxCompletionTokens:
+		wire.MaxCompletionTokens = req.MaxOutputTokens
+	}
 	if stream {
 		wire.StreamOptions = &streamOptionsWire{IncludeUsage: true}
 	}
@@ -307,7 +323,8 @@ func (c *Client) encodeRequest(req provider.Request, stream bool) ([]byte, error
 	return json.Marshal(wire)
 }
 
-func classifyHTTPError(code int, body string) error {
+func classifyHTTPError(resp *http.Response, body string) error {
+	code := resp.StatusCode
 	if message, ok := serverRefusal(code, body); ok {
 		return &provider.APIError{Kind: provider.APIErrorRefused, StatusCode: code, Message: message}
 	}
@@ -315,7 +332,15 @@ func classifyHTTPError(code int, body string) error {
 	if code == 400 && (strings.Contains(low, "response_format") || strings.Contains(low, "json_schema")) {
 		return &provider.APIError{Kind: provider.APIErrorConstraintRejected, StatusCode: code, Message: body}
 	}
-	return &provider.APIError{StatusCode: code, Message: fmt.Sprintf("openai chat: %d: %s", code, body)}
+	out := &provider.APIError{
+		StatusCode: code,
+		Message:    fmt.Sprintf("openai chat: %d: %s", code, body),
+		RetryAfter: provider.RetryAfter(resp.Header, time.Now()),
+	}
+	if provider.IsContextLength(code, body) {
+		out.Kind = provider.APIErrorContextLength
+	}
+	return out
 }
 
 // serverRefusal returns the message of a muxon-server that refuses a request

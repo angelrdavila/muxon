@@ -141,6 +141,8 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 
 **Provider:** Without `MUXON_SCRIPTED_PROVIDER_FILE`, `muxon run` uses the **worker** role from merged `models.yaml` + `~/.muxon/catalog.json` (BYOK). Set the provider’s `api_key_env` in your environment.
 
+**Stronger model:** when the worker is stuck, muxon switches once per goal to a stronger model, which costs more. Set `"escalated": "<model id>"` in `~/.muxon/catalog.json` to choose it, or `max_escalations = 0` under `[session]` in `~/.muxon/config.toml` to never switch.
+
 ### Scripted M0 demo (fix the sample fixture)
 
 1. Copy the fixture somewhere safe (the harness mutates the tree):

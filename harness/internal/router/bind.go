@@ -1,6 +1,7 @@
 package router
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
@@ -59,10 +60,27 @@ func ResolveWorker(m *config.Manifest, modelIDOverride string) (*Binding, error)
 	return ResolveRole(m, "worker")
 }
 
-// ResolveEscalated returns the escalated role binding when configured.
-func ResolveEscalated(m *config.Manifest) (*Binding, error) {
-	if m.Roles == nil || m.Roles["escalated"].ModelID == "" {
-		return nil, fmt.Errorf("no escalated role")
+// ResolveEscalated returns the stronger model that takes over from worker: the
+// escalated role, else the one its provider names. The error tells the user why
+// there is none.
+func ResolveEscalated(m *config.Manifest, worker *Binding) (*Binding, error) {
+	id := m.Roles["escalated"].ModelID
+	if id == "" {
+		id = worker.Provider.EscalatedModel
 	}
-	return ResolveRole(m, "escalated")
+	if id == "" {
+		return nil, fmt.Errorf(`no stronger model is set for %s; set "escalated" to a model id in catalog.json`, worker.ProviderName)
+	}
+	b, err := ResolveWorker(m, id)
+	if err != nil {
+		return nil, fmt.Errorf("escalated model: %w", err)
+	}
+	b.Role = "escalated"
+	if worker.Provider.MuxonServer && b.ProviderName != worker.ProviderName {
+		return nil, errors.New("the company's muxon-server chooses the model, so muxon does not switch to another provider")
+	}
+	if b.ProviderName == worker.ProviderName && b.Model.Model == worker.Model.Model {
+		return nil, fmt.Errorf("%s is already the escalated model", worker.Model.Model)
+	}
+	return b, nil
 }

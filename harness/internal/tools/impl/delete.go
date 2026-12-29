@@ -46,6 +46,11 @@ func (deleteTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 		if err != nil {
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
+		if env.Checkpoints != nil {
+			if err := env.Checkpoints.SaveMove(a.Path, a.Dest); err != nil {
+				return tools.Fail(env, "delete", err.Error()), nil
+			}
+		}
 		if err := os.Rename(source.AbsPath, destination.AbsPath); err != nil {
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
@@ -65,11 +70,17 @@ func (deleteTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 		if len(entries) > 0 {
 			return tools.Fail(env, "delete", "directory not empty"), nil
 		}
+		if err := env.SaveCheckpoint(a.Path); err != nil {
+			return tools.Fail(env, "delete", err.Error()), nil
+		}
 		if err := os.Remove(source.AbsPath); err != nil {
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
 		source.Record(env.Session)
 		return deleted(env, "removed directory "+a.Path), nil
+	}
+	if err := env.SaveCheckpoint(a.Path); err != nil {
+		return tools.Fail(env, "delete", err.Error()), nil
 	}
 	if err := os.Remove(source.AbsPath); err != nil {
 		return tools.Fail(env, "delete", err.Error()), nil

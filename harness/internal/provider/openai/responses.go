@@ -77,7 +77,7 @@ func (c *Client) completeResponses(ctx context.Context, req provider.Request, ca
 			if json.Unmarshal(b, &wire) == nil {
 				out = responseMetadata(wire)
 			}
-			return attempt.end(out, classifyHTTPError(resp.StatusCode, string(b)))
+			return attempt.end(out, classifyHTTPError(resp, string(b)))
 		}
 		decoded, decodeErr := decodeResponses(b)
 		out = decoded
@@ -175,6 +175,9 @@ type responsesBody struct {
 	Error  *struct {
 		Message string `json:"message"`
 	} `json:"error"`
+	IncompleteDetails *struct {
+		Reason string `json:"reason"`
+	} `json:"incomplete_details"`
 	Usage *responsesUsageWire `json:"usage"`
 }
 
@@ -251,6 +254,9 @@ func decodeResponses(body []byte) (provider.Response, error) {
 		out.FinishReason = "tool_calls"
 	} else if out.Text != "" {
 		out.FinishReason = "stop"
+	}
+	if wire.IncompleteDetails != nil && wire.IncompleteDetails.Reason == "max_output_tokens" {
+		out.FinishReason = "length"
 	}
 	if len(wire.Output) > 0 {
 		out.Replay = json.RawMessage(appendJSONArray(wire.Output))

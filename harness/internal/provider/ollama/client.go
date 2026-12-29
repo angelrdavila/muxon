@@ -180,7 +180,7 @@ func httpError(code int, data []byte) error {
 	}
 	kind := provider.APIErrorKind("")
 	switch {
-	case strings.Contains(detail, "context size"), strings.Contains(detail, "context length"):
+	case provider.IsContextLength(code, detail):
 		kind = provider.APIErrorContextLength
 	case strings.Contains(detail, "does not support tools"):
 		kind = provider.APIErrorToolsRejected

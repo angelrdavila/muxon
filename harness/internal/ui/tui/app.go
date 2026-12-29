@@ -39,6 +39,8 @@ type Options struct {
 	Permission  string
 	SetupHint   string
 	AutoConnect string
+	// Resumed is the conversation to continue. Nil starts a new session.
+	Resumed *director.PastSession
 }
 
 // Model is the Bubble Tea session UI.
@@ -82,7 +84,6 @@ type Model struct {
 	forceEscalate       bool
 	verifyCommand       string
 	approvals           *tools.CommandApprovals
-	lastPatch           string
 	lastOutcome         director.Outcome
 	lastInterrupt       time.Time
 	notice              string
@@ -185,6 +186,9 @@ func NewModel(opt Options) Model {
 		run:         &runCtrl{},
 	}
 	m.layout()
+	if opt.Resumed != nil {
+		m.resume(*opt.Resumed)
+	}
 	if opt.Provider == nil && opt.AutoConnect != "" {
 		m.startCmd = m.autoConnect(opt.AutoConnect)
 	}
@@ -420,7 +424,12 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.appendLine(HelpText())
 		case "clear":
 			m.transcript = nil
-			m.history = nil
+			if m.events == nil && len(m.history) > 0 {
+				m.history = nil
+				if err := director.ClearSession(m.opt.Workspace, m.opt.SessionID); err != nil {
+					m.appendLine("[error] cleared, but muxon resume will bring the chat back: " + shortError(err))
+				}
+			}
 			m.syncViewport()
 		case "providers":
 			cmd := m.providersCommand(slash.Rest)
@@ -437,18 +446,9 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.cancelRun()
 			return m, func() tea.Msg { return tea.Quit() }
 		case "undo":
-			if m.lastPatch == "" {
-				m.appendLine("nothing to undo")
-				break
-			}
-			if err := director.RestoreNewest(m.opt.Workspace, m.opt.SessionID, m.lastPatch); err != nil {
-				m.appendLine("undo failed")
-			} else {
-				m.appendLine("undid " + m.lastPatch)
-			}
+			m.undo()
 		case "escalate":
-			m.forceEscalate = true
-			m.appendLine("escalate on next goal")
+			m.escalate()
 		case "continue":
 			if m.lastOutcome.State != director.StatePaused && m.lastOutcome.State != director.StateFailed {
 				m.appendLine("nothing to continue")
@@ -579,9 +579,6 @@ func (m *Model) applyEvent(ev observability.Event) {
 		}
 	case "tool.call":
 		m.rounds++
-		if ev.Name == "patch" {
-			m.lastPatch = "sum.go"
-		}
 	case "verify.run":
 		m.verifies++
 	case "model.response":

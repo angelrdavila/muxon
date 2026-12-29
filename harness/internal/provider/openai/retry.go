@@ -27,14 +27,18 @@ func withRetry(ctx context.Context, backoff time.Duration, fn func() error) erro
 		if errors.As(err, &recordErr) {
 			return err
 		}
+		wait := backoff
 		var apiErr *provider.APIError
-		if errors.As(err, &apiErr) && apiErr.Kind == provider.APIErrorRefused {
-			return err
+		if errors.As(err, &apiErr) {
+			if apiErr.Kind != "" || !provider.RetryableStatus(apiErr.StatusCode) {
+				return err
+			}
+			wait = max(wait, apiErr.RetryAfter)
 		}
 		if attempt == maxAttempts-1 {
 			break
 		}
-		timer := time.NewTimer(backoff)
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			timer.Stop()

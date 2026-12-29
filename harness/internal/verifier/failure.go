@@ -1,6 +1,7 @@
 package verifier
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -44,6 +45,9 @@ func highlights(lines []string) []string {
 func FormatVerifyFailure(res Result) string {
 	var b strings.Builder
 	b.WriteString("verify failed: " + strings.Join(res.Command, " ") + "\n")
+	if res.TimedOut {
+		fmt.Fprintf(&b, "It did not finish within %s and was stopped. Something hangs, such as an endless loop or a program that waits for input.\n", res.Timeout)
+	}
 	if len(res.Highlights) > 0 {
 		b.WriteString("from the earlier output, which was cut:\n" + strings.Join(res.Highlights, "\n") + "\n")
 	}

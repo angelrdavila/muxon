@@ -16,7 +16,8 @@ type UserConfig struct {
 		MaxToolRounds            int     `toml:"max_tool_rounds"`
 		CostBudgetUSD            float64 `toml:"cost_budget_usd"`
 		EscalateAfterVerifyFails int     `toml:"escalate_after_verify_fails"`
-		MaxEscalations           int     `toml:"max_escalations"`
+		// MaxEscalations is nil when unset. Zero turns escalation off.
+		MaxEscalations *int `toml:"max_escalations"`
 	} `toml:"session"`
 }
 

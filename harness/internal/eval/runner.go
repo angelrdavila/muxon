@@ -473,6 +473,9 @@ func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work st
 		WorkerModelOverride: opt.ModelID,
 		EvalCellID:          opt.CellID,
 		BenchmarkPolicy:     benchmarkPolicyFor(task),
+		// The score belongs to the arm's own model, so nothing takes over from it
+		// unless the arm asks for that.
+		DisableEscalation: true,
 	}
 	if len(task.VerifyCmd) > 0 {
 		cfg.VerifyArgv = append([]string(nil), task.VerifyCmd...)
@@ -482,7 +485,7 @@ func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work st
 		cfg.DisableCompaction = !opt.Features.Compaction
 		cfg.DisableLoopDetection = !opt.Features.LoopDetection
 		cfg.DisableVerificationFeedback = !opt.Features.VerificationFeedback
-		cfg.DisableEscalation = !opt.Features.Escalation
+		cfg.DisableEscalation = !opt.Features.Escalation || !opt.Features.Explicit("escalation")
 	}
 	return cfg
 }

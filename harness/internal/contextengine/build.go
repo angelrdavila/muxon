@@ -142,13 +142,13 @@ func BuildTurn(in TurnInput) TurnOutput {
 }
 
 // TurnInputBudget is the prompt budget for a model window: the window minus a
-// 10% margin and reserved output tokens.
+// 10% margin and reserved output tokens, and at least half of a tiny window.
 func TurnInputBudget(contextWindow int) int {
 	if contextWindow <= 0 {
 		contextWindow = 32768
 	}
 	margin := int(float64(contextWindow) * 0.1)
-	return contextWindow - margin - 4096
+	return max(contextWindow-margin-4096, contextWindow/2)
 }
 
 func hashPrefixSections(s1, s2, s3, s4, s5 string) string {

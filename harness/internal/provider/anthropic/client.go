@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,7 +21,6 @@ const (
 	defaultMaxTokens = 16000
 	maxAttempts      = 3
 	initialBackoff   = time.Second
-	maxRetryAfter    = time.Minute
 	maxBodyBytes     = 8 << 20
 	requestTimeout   = 10 * time.Minute
 )
@@ -137,24 +135,12 @@ func (c *Client) send(ctx context.Context, body []byte, record *provider.CallRec
 	}
 	if resp.StatusCode >= http.StatusBadRequest {
 		return attemptResult{
-			retry:      retryableStatus(resp.StatusCode),
-			retryAfter: retryAfter(resp.Header),
+			retry:      provider.RetryableStatus(resp.StatusCode),
+			retryAfter: provider.RetryAfter(resp.Header, time.Now()),
 		}, httpError(resp.StatusCode, data)
 	}
 	out, err := decodeResponse(data)
 	return attemptResult{resp: out}, err
-}
-
-func retryableStatus(code int) bool {
-	return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
-}
-
-func retryAfter(header http.Header) time.Duration {
-	seconds, err := strconv.Atoi(header.Get("Retry-After"))
-	if err != nil || seconds <= 0 {
-		return 0
-	}
-	return min(time.Duration(seconds)*time.Second, maxRetryAfter)
 }
 
 func httpError(code int, data []byte) error {
@@ -169,7 +155,7 @@ func httpError(code int, data []byte) error {
 		detail = wire.Error.Type + ": " + wire.Error.Message
 	}
 	kind := provider.APIErrorKind("")
-	if code == http.StatusRequestEntityTooLarge {
+	if provider.IsContextLength(code, detail) {
 		kind = provider.APIErrorContextLength
 	}
 	return &provider.APIError{

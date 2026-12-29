@@ -16,6 +16,8 @@ type Catalog struct {
 	Models    []ModelDef             `json:"models"`
 	// Worker is the model id that replaces the shipped default worker.
 	Worker string `json:"worker,omitempty"`
+	// Escalated is the model id that takes over when the worker is stuck.
+	Escalated string `json:"escalated,omitempty"`
 }
 
 // CatalogPath returns the catalog file path from user config or MUXON_HOME default.
@@ -99,6 +101,7 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 		existing.Title = cmp.Or(p.Title, existing.Title)
 		existing.Order = cmp.Or(p.Order, existing.Order)
 		existing.DefaultModel = cmp.Or(p.DefaultModel, existing.DefaultModel)
+		existing.EscalatedModel = cmp.Or(p.EscalatedModel, existing.EscalatedModel)
 		existing.SessionHeader = cmp.Or(p.SessionHeader, existing.SessionHeader)
 		existing.ResponsesURL = cmp.Or(p.ResponsesURL, existing.ResponsesURL)
 		existing.ResponsesModels = slices.Concat(existing.ResponsesModels, p.ResponsesModels)
@@ -119,12 +122,15 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 			out.Models = append(out.Models, cm)
 		}
 	}
+	out.Roles = maps.Clone(base.Roles)
+	if out.Roles == nil {
+		out.Roles = map[string]RoleDef{}
+	}
 	if _, err := out.ResolveModel(cat.Worker); err == nil {
-		out.Roles = maps.Clone(base.Roles)
-		if out.Roles == nil {
-			out.Roles = map[string]RoleDef{}
-		}
 		out.Roles["worker"] = RoleDef{ModelID: cat.Worker}
+	}
+	if cat.Escalated != "" {
+		out.Roles["escalated"] = RoleDef{ModelID: cat.Escalated}
 	}
 	return &out
 }

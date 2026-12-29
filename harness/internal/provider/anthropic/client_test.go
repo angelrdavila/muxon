@@ -367,21 +367,3 @@ func TestStreamDeliversOneResponse(t *testing.T) {
 		t.Fatal("expected the stream to be closed")
 	}
 }
-
-func TestRetryAfter(t *testing.T) {
-	tests := []struct {
-		header string
-		want   time.Duration
-	}{
-		{"", 0},
-		{"soon", 0},
-		{"-1", 0},
-		{"7", 7 * time.Second},
-		{"86400", maxRetryAfter},
-	}
-	for _, tt := range tests {
-		if got := retryAfter(http.Header{"Retry-After": {tt.header}}); got != tt.want {
-			t.Errorf("retryAfter(%q) = %v, want %v", tt.header, got, tt.want)
-		}
-	}
-}

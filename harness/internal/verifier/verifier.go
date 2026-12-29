@@ -2,12 +2,16 @@ package verifier
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
+
+// DefaultTimeout is how long one check may run when the config sets no timeout.
+const DefaultTimeout = 10 * time.Minute
 
 const (
 	excerptLines = 50
@@ -16,9 +20,12 @@ const (
 
 // Result is a verify run outcome.
 type Result struct {
-	Command    []string
-	ExitCode   int
-	Passed     bool
+	Command  []string
+	ExitCode int
+	Passed   bool
+	// TimedOut means that the check was stopped after Timeout, before it finished.
+	TimedOut   bool
+	Timeout    time.Duration
 	DurationMS int64
 	// Excerpt is the end of the output.
 	Excerpt string
@@ -26,14 +33,32 @@ type Result struct {
 	Highlights []string
 }
 
-// Run executes argv directly (no shell).
-func Run(ctx context.Context, workspaceRoot string, argv []string) (Result, error) {
+// Run executes argv directly (no shell). A check that is still running after
+// timeout is stopped and has not passed. A timeout of zero means [DefaultTimeout].
+func Run(ctx context.Context, workspaceRoot string, argv []string, timeout time.Duration) (Result, error) {
 	if len(argv) == 0 {
 		return Result{}, errEmptyVerify
 	}
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	start := time.Now()
-	out, exitCode, err := subproc.Run(ctx, workspaceRoot, argv, nil)
+	out, exitCode, err := subproc.Run(runCtx, workspaceRoot, argv, nil)
 	dur := time.Since(start).Milliseconds()
+	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+		excerpt, cut := excerptOutput(string(out), excerptLines)
+		return Result{
+			Command:    argv,
+			ExitCode:   -1,
+			TimedOut:   true,
+			Timeout:    timeout,
+			DurationMS: dur,
+			Excerpt:    excerpt,
+			Highlights: highlights(cut),
+		}, nil
+	}
 	if err != nil {
 		return Result{}, err
 	}

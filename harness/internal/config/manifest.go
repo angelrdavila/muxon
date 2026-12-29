@@ -34,6 +34,9 @@ type ProviderDef struct {
 	Order int `yaml:"order" json:"order,omitempty"`
 	// DefaultModel is the id of the model that a new connection starts with.
 	DefaultModel string `yaml:"default_model" json:"default_model,omitempty"`
+	// EscalatedModel is the id of the stronger model that takes over when the
+	// worker is stuck, unless the escalated role names one.
+	EscalatedModel string `yaml:"escalated_model" json:"escalated_model,omitempty"`
 	// SessionHeader is an HTTP header in which the provider wants a session id.
 	SessionHeader string `yaml:"session_header" json:"session_header,omitempty"`
 	// ResponsesModels are the provider's names of models that speak the OpenAI

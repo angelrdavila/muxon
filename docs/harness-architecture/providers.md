@@ -57,6 +57,7 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 | `api` | `openai_chat` (default), `openai_responses`, `anthropic_messages` or `ollama_chat` |
 | `title`, `order` | Display name, and position in lists (lowest first) |
 | `default_model` | Model id a new connection starts with. Without any known model, muxon asks the provider for its list |
+| `escalated_model` | Model id that takes over when the worker is stuck. `"escalated"` at the top level of the file sets one for all providers, and may belong to another provider |
 | `responses_models` | Models that speak the Responses API although `api` is `openai_chat`. `*` matches part of a name, as in `gpt-6-*`. Adds to the shipped list |
 | `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses` |
 | `session_header` | HTTP header in which the provider wants a session id |
@@ -207,8 +208,10 @@ Request `stream_options.include_usage` when streaming on `openai_chat`. Cost for
 | Error | Action |
 |-------|--------|
 | 429 `engine_overloaded` + fail_fast | Retry on backup provider |
-| 429 rate limit | Backoff + user message |
-| Context length 400 | Trigger context engine compaction, retry once; lower `served_context` for the session to the size that failed |
+| 408, 409, 425, 429, 5xx, network error | Retry with backoff. Wait as long as `Retry-After` asks, up to a minute |
+| Other 4xx, such as a wrong key | Fail at once |
+| Context length (413, or a 400, 422 or 500 that says so in any wording) | Shorten the history to about half, retry up to twice; use the size that failed as the context window for the rest of the run |
+| Provider rejects `max_tokens` | Send `max_completion_tokens`, else no limit, and remember it for the model |
 | Tool parse error | Salvage, then return error to model; do not crash session (rules in [tools/README.md](./tools/README.md#salvage-before-repair)) |
 | Provider rejects `tools` | Mark the model `tool_protocol: two_step` for the session and retry once |
 | Provider rejects `response_format` or grammar | Downgrade `structured_output` one step for the session and retry once |

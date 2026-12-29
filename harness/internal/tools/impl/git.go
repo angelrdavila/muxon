@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -65,7 +64,7 @@ func (gitTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (t
 			return tools.Fail(env, "git", "commit requires paths"), nil
 		}
 		add := append([]string{"git", "add", "--"}, a.Paths...)
-		if _, _, err := subproc.Run(ctx, env.Workspace.Root(), add, nil); err != nil {
+		if _, _, err := runProjectCommand(ctx, env, add); err != nil {
 			return tools.Fail(env, "git", err.Error()), nil
 		}
 		argv = append(argv, "--")
@@ -77,9 +76,9 @@ func (gitTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (t
 }
 
 func gitRun(ctx context.Context, env *tools.Env, argv []string) (tools.Result, error) {
-	out, code, err := subproc.Run(ctx, env.Workspace.Root(), argv, nil)
+	out, code, err := runProjectCommand(ctx, env, argv)
 	text := strings.TrimSpace(string(out))
-	if err != nil && code == 0 {
+	if err != nil {
 		return tools.Fail(env, "git", err.Error()), nil
 	}
 	if code != 0 {
