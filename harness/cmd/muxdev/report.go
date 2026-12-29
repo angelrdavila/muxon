@@ -88,6 +88,42 @@ that only one run has, or that were edited in between, are left out.`,
 	return cmd
 }
 
+func newEvalsTableCmd() *cobra.Command {
+	var outDir string
+	cmd := &cobra.Command{
+		Use:   "table [run...]",
+		Short: "Rebuild the results table in the README, and add saved runs to it",
+		Long: `Rebuild the results table in the README from evals/results.jsonl. It calls no model.
+
+Every run of "evals check", "run" and "rerun" is added on its own. Name runs to
+add ones that are missing, such as runs from "muxon eval basket" or from another
+worktree. A run is "latest", a run id, or a path to a directory that holds one
+or more runs. Use it without runs after a merge or a change to a check.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			board, err := eval.OpenScoreboard()
+			if err != nil {
+				return err
+			}
+			var runs []eval.RunRecord
+			if len(args) > 0 {
+				if len(args) == 1 && args[0] == "latest" {
+					args = nil
+				}
+				if runs, err = eval.LoadRuns(outDir, args); err != nil {
+					return err
+				}
+			}
+			if err := board.Record(runs); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated %s\n", board.Readme)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&outDir, "out", defaultOutDir, "Directory for run results")
+	return cmd
+}
+
 func newEvalsShowCmd() *cobra.Command {
 	var outDir string
 	var opt eval.ShowOptions

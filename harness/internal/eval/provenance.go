@@ -91,13 +91,17 @@ func MatrixContentHash(models []ModelSpec) string {
 	return hashContent(data)
 }
 
+// harnessPaths are the git paths whose edits make a different muxon. A recorded
+// run writes the left out files, which must not mark the next run as edited.
+var harnessPaths = []string{":/", ":(top,exclude)README.md", ":(top,exclude)evals/results.jsonl"}
+
 // HarnessDirtyHash hashes the uncommitted harness diff, complementing the
 // commit SHA with the exact working-tree state.
 func HarnessDirtyHash(dir string) string {
 	if dir == "" {
 		dir, _ = os.Getwd()
 	}
-	out, err := exec.Command("git", "-C", dir, "diff", "HEAD", "--binary").Output() //nolint:gosec // G204: fixed git arguments on the harness directory
+	out, err := exec.Command("git", append([]string{"-C", dir, "diff", "HEAD", "--binary", "--"}, harnessPaths...)...).Output() //nolint:gosec // G204: fixed git arguments on the harness directory
 	if err != nil {
 		return ""
 	}

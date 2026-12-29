@@ -133,3 +133,44 @@ func TestEvalsCheckList(t *testing.T) {
 		t.Fatalf("list = %q, err %v", out, err)
 	}
 }
+
+func TestEvalsTableAddsSavedRuns(t *testing.T) {
+	isolate(t)
+	source, err := filepath.Abs(filepath.Join("..", "..", "..", "evals"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	for _, dir := range []string{"small", "tasks", "checks"} {
+		if err := os.CopyFS(filepath.Join(repo, "evals", dir), os.DirFS(filepath.Join(source, dir))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readme := filepath.Join(repo, "README.md")
+	if err := os.WriteFile(readme, []byte("<!-- eval-results:start -->\n<!-- eval-results:end -->\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	script := filepath.Join(t.TempDir(), "script.json")
+	writeJSON(t, script, []provider.Response{{
+		ToolCalls: []provider.ToolCall{{ID: "1", Name: "finish", Arguments: json.RawMessage(`{"summary":"Port 4173."}`)}},
+	}})
+	t.Setenv("MUXON_SCRIPTED_PROVIDER_FILE", script)
+	outDir := t.TempDir()
+	if out, err := execute("evals", "check", "--provider", "deepinfra", "--model", "qwen4-35b", "--check", "history/one-fact", "--trials", "2", "--out", outDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join("evals", "results.jsonl")); !os.IsNotExist(err) {
+		t.Fatalf("a scripted run was recorded on its own: %v", err)
+	}
+	if out, err := execute("evals", "table", "latest", "--out", outDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	data, err := os.ReadFile(readme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `| qwen4-35b | deepinfra | 100% (2/2)\* |`) {
+		t.Errorf("README has no score:\n%s", data)
+	}
+}

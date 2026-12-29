@@ -170,6 +170,26 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 
 ---
 
+## Eval results
+
+What each model scores with muxon. Every `muxdev evals` run updates these tables from [`evals/results.jsonl`](evals/results.jsonl), so don't edit them by hand.
+
+<!-- eval-results:start -->
+
+**Small checks, by section**
+
+No runs yet.
+
+**Full tasks, by area**
+
+No runs yet.
+
+<!-- eval-results:end -->
+
+Each score is the share of trials that passed, from the newest run of each check or task. `*` means that some of them haven't run yet, and `–` that none have. With few trials, a gap between two models can be luck. The date and muxon version are those of the newest run in the row. [How evals work](evals/README.md).
+
+---
+
 ## Development
 
 From the repo root:
