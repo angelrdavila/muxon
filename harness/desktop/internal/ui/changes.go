@@ -208,6 +208,7 @@ func (v *changesView) undo() {
 				did = append(did, problem)
 			}
 			if err == nil && len(res.Restored) > 0 {
+				v.c.chat.Undone()
 				v.c.note(sentence(did[0]), false)
 			}
 			for i := range did {

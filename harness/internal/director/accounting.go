@@ -16,6 +16,9 @@ type callAccounting struct {
 	served map[string]router.Rates
 	budget *Budget
 	totals *observability.UsageTotals
+	// window is the context window of the model that does the work. It is nil for
+	// calls that do not carry the conversation.
+	window func() int
 	write  func(observability.Event) error
 	notify func(observability.Event)
 }
@@ -33,6 +36,10 @@ func (a *callAccounting) record(record provider.CallRecord) error {
 	event := observability.CallRecordEvent(record)
 	if enforcementKnown {
 		event.CostUSD = enforcementCost
+	}
+	event.CostKnown = enforcementKnown && (rates.Free || record.Usage.Present)
+	if a.window != nil {
+		event.ContextWindow = a.window()
 	}
 	if err := a.write(event); err != nil {
 		return err

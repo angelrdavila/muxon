@@ -22,6 +22,7 @@ const (
 	Goal    Kind = "goal"
 	Reply   Kind = "reply"
 	Tools   Kind = "tools"
+	Check   Kind = "check"
 	Request Kind = "request"
 	Note    Kind = "note"
 	End     Kind = "end"
@@ -35,14 +36,16 @@ type Row struct {
 	// Rev goes up with every change of the row.
 	Rev int
 
-	// Text is the goal, reply, note or result.
+	// Text is the goal, reply, check, note or result.
 	Text string
 	// Thinking is the reasoning of a reply that is not finished.
 	Thinking string
 	// Live is set while the model writes the reply.
 	Live bool
-	// Failed marks a note or an end that reports a problem.
-	Failed bool
+	// Tone is how good a check, note or end is.
+	Tone Tone
+	// Output is what a check printed.
+	Output string
 	// Calls are tool calls that are shown as one.
 	Calls []app.ToolCall
 
@@ -102,7 +105,11 @@ func (c *Chat) Rows() []*Row { return c.rows }
 func (c *Chat) Tasks() []Task { return c.tasks }
 
 // Status returns what the session is doing.
-func (c *Chat) Status() Status { return c.status }
+func (c *Chat) Status() Status {
+	status := c.status
+	status.Waiting = status.Running && c.Open() != nil
+	return status
+}
 
 // Open returns the request that waits for the user, or nil.
 func (c *Chat) Open() *Row {
@@ -141,6 +148,12 @@ func (c *Chat) Apply(ev app.Event) {
 		if text, failed := describe(ev.Event); text != "" {
 			c.Note(text, failed)
 		}
+	case app.CheckFinished:
+		tone := Good
+		if !ev.Passed {
+			tone = Bad
+		}
+		c.add(Row{Kind: Check, Text: describeCheck(ev.Result), Output: checkOutput(ev.Result), Tone: tone})
 	case app.QuestionAsked:
 		c.requests[ev.ID] = c.add(Row{ID: "request-" + ev.ID, Kind: Request, Question: &ev, Open: true})
 	case app.CommandAsked:
@@ -158,7 +171,19 @@ func (c *Chat) Apply(ev app.Event) {
 // Note adds a line from muxon itself.
 func (c *Chat) Note(text string, failed bool) {
 	c.dropReply()
-	c.add(Row{Kind: Note, Text: text, Failed: failed})
+	tone := Plain
+	if failed {
+		tone = Bad
+	}
+	c.add(Row{Kind: Note, Text: text, Tone: tone})
+}
+
+// Undone records that files changed after the last goal, so that its result no longer
+// describes them.
+func (c *Chat) Undone() {
+	if !c.status.Running {
+		c.status.State, c.status.Reason = "", ""
+	}
 }
 
 // Answered records what the user replied to a request.
@@ -229,15 +254,11 @@ func (c *Chat) finish(ev app.GoalFinished) {
 			c.touch(row)
 		}
 	}
-	if ev.Outcome.State == director.StateCancelled {
-		c.add(Row{Kind: Note, Text: "Stopped"})
-		return
-	}
-	text := Words(ev.Outcome.Reason)
+	text, tone := ending(ev.Outcome)
 	if ev.Error != "" {
 		text = strings.TrimSpace(text + "\n" + ev.Error)
 	}
-	c.add(Row{Kind: End, Text: text, Failed: ev.Outcome.State != director.StateDone})
+	c.add(Row{Kind: End, Text: text, Tone: tone})
 }
 
 func (c *Chat) last() *Row {

@@ -12,6 +12,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
 func tool(id, name, args string, done, ok bool) app.Event {
@@ -71,7 +72,12 @@ func TestChat(t *testing.T) {
 		{"questions and the end of a goal have their own rows", []app.Event{tool("1", "ask_user", `{}`, false, false), ask, app.RequestClosed{ID: "1"}}, "request: Really? open=false"},
 		{"the end closes requests", []app.Event{ask, app.GoalFinished{Outcome: director.Outcome{State: director.StateFailed, Reason: "model_error"}, Error: "no network"}}, "request: Really? open=false\nend: Model error\nno network"},
 		{"a tool that no list mentions", []app.Event{tool("1", "zorp-frobnicate", `{"x":"y"}`, true, true)}, "tools: [Zorp frobnicate y true]"},
-		{"checks", []app.Event{engine(observability.Event{Type: "verify.run", Command: []string{"zz", "check"}, ExitCode: 3, DurationMS: 1234})}, "note: Checks failed with exit code 3 · zz check · 1.2s"},
+		{"checks", []app.Event{
+			engine(observability.Event{Type: "verify.run"}),
+			app.CheckFinished{Result: verifier.Result{Command: []string{"zz", "check"}, ExitCode: 3, DurationMS: 1234}},
+			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, TimedOut: true}},
+		}, "check: Checks failed with exit code 3 · zz check · 1.2s\ncheck: Checks did not finish in time · zz · 0s"},
+		{"a cancelled goal", []app.Event{app.GoalFinished{Outcome: director.Outcome{State: director.StateCancelled, Reason: "user_cancel"}}}, "end: Stopped"},
 		{"events that say nothing to the user", []app.Event{engine(observability.Event{Type: "zorp"}), app.RequestClosed{ID: "9"}}, ""},
 	}
 	for _, tt := range tests {
@@ -112,31 +118,65 @@ func TestChangesRaiseTheRevision(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	chat := NewChat(app.Snapshot{})
+	headline := func(want string, wantTone Tone) {
+		t.Helper()
+		if got, tone := chat.Status().Headline(); got != want || tone != wantTone {
+			t.Errorf("Headline() = %q %d, want %q %d", got, tone, want, wantTone)
+		}
+	}
+	headline("Ready", Plain)
 	chat.Apply(app.GoalStarted{Text: "x"})
+	headline("Working", Plain)
 	chat.Apply(piece("", "hm"))
-	if got := chat.Status(); !got.Running || got.Doing != "thinking" {
-		t.Errorf("while thinking: %+v", got)
+	headline("Thinking", Plain)
+	chat.Apply(engine(observability.Event{Type: "model.call", InputTokens: 10, OutputTokens: 2, CostUSD: 0.5, CostKnown: true, ContextWindow: 100, ModelID: "zz"}))
+	want := app.Usage{InputTokens: 10, OutputTokens: 2, CostUSD: 0.5, Model: "zz", ContextTokens: 12, ContextWindow: 100}
+	if got := chat.Status().Usage; got != want {
+		t.Errorf("Usage = %+v, want %+v", got, want)
 	}
-	for _, ev := range []app.Event{
-		engine(observability.Event{Type: "tool.call"}),
-		engine(observability.Event{Type: "model.response", InputTokens: 10, CachedTokens: 4, OutputTokens: 2, CostUSD: 0.5}),
-		engine(observability.Event{Type: "model.response", InputTokens: 5, CostUSD: 0.25}),
-		engine(observability.Event{Type: "verify.run", Passed: true}),
-		engine(observability.Event{Type: "state.transition", To: director.StateVerifying}),
-	} {
-		chat.Apply(ev)
-	}
-	want := Status{Running: true, State: director.StateVerifying, Rounds: 1, Checks: 1, LastCheck: "Checks passed ·  · 0s", CheckOK: true, InputTokens: 15, CachedTokens: 4, OutputTokens: 2, CostUSD: 0.75}
-	if got := chat.Status(); got != want {
-		t.Errorf("Status() = %+v\nwant %+v", got, want)
-	}
+	chat.Apply(engine(observability.Event{Type: "state.transition", To: director.StateVerifying}))
+	headline("Checking the work", Plain)
+	chat.Apply(ask)
+	headline("Waiting for you", Warning)
+	chat.Undone()
+	headline("Waiting for you", Warning)
+	chat.Apply(app.RequestClosed{ID: "1"})
+	headline("Checking the work", Plain)
 	chat.Apply(done)
-	if got := chat.Status(); got.Running || got.State != director.StateDone {
-		t.Errorf("after the end: %+v", got)
-	}
+	headline("Verified", Good)
+	chat.Undone()
+	headline("Ready", Plain)
 	resumed := NewChat(app.Snapshot{Events: []app.Event{app.GoalStarted{Text: "x"}}})
 	if got := resumed.Status(); got.Running || got.State != "" {
 		t.Errorf("resumed: %+v", got)
+	}
+}
+
+func TestOnlyPassedChecksLookGood(t *testing.T) {
+	for _, tt := range []struct {
+		state, reason, want string
+		tone                Tone
+	}{
+		{director.StateDone, "verified", "Verified", Good},
+		{director.StateDone, "unverified", "Not verified", Warning},
+		{director.StateDone, "answered", "Answered", Plain},
+		{director.StateDone, "zorp_done", "Zorp done", Plain},
+		{director.StateDone, "", "Done", Plain},
+		{director.StateFailed, "verify_failed", "Verify failed", Bad},
+		{director.StateFailed, "verified", "Verified", Bad},
+		{director.StatePaused, "tool_rounds_exhausted", "Paused: tool rounds exhausted", Warning},
+		{"zorp", "", "Zorp", Bad},
+	} {
+		if got, tone := ending(director.Outcome{State: tt.state, Reason: tt.reason}); got != tt.want || tone != tt.tone {
+			t.Errorf("ending(%s, %s) = %q %d, want %q %d", tt.state, tt.reason, got, tone, tt.want, tt.tone)
+		}
+	}
+	chat := NewChat(app.Snapshot{})
+	chat.Apply(app.CheckFinished{Result: verifier.Result{Highlights: []string{"FAIL a"}, Excerpt: "end"}})
+	chat.Apply(app.CheckFinished{Result: verifier.Result{Passed: true, Excerpt: "ok"}})
+	failed, passed := chat.Rows()[0], chat.Rows()[1]
+	if failed.Tone != Bad || failed.Output != "FAIL a\n⋯\nend" || passed.Tone != Good || passed.Output != "ok" {
+		t.Errorf("checks: %+v and %+v", failed, passed)
 	}
 }
 
@@ -165,7 +205,7 @@ func TestEventsInAnyOrder(t *testing.T) {
 		app.GoalStarted{Text: "a"}, app.GoalStarted{Text: "b"}, piece("x", ""), piece("", "y"), reset, reset, app.AssistantText{Text: "z"},
 		tool("1", "read", `{}`, false, false), tool("1", "read", `{}`, true, true), tool("2", "read", `[]`, true, false), tool("3", "todo", `7`, true, true),
 		ask, app.CommandAsked{ID: "2"}, app.RequestClosed{ID: "1"}, app.RequestClosed{ID: "2"}, app.RequestClosed{ID: "3"},
-		engine(observability.Event{Type: "verify.run"}), engine(observability.Event{Type: "loop.detected"}), done, done,
+		app.CheckFinished{}, engine(observability.Event{Type: "loop.detected"}), done, done,
 	}
 	random := rand.New(rand.NewPCG(1, 2))
 	for range 2000 {

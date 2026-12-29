@@ -78,6 +78,9 @@ type Config struct {
 	// reply has Reset set, and OnAssistant with the complete text may follow.
 	OnDelta func(provider.Delta)
 	OnTool  func(ToolActivity)
+	// OnCheck receives each check of the work with its output, which the trace and
+	// OnEvent leave out.
+	OnCheck func(verifier.Result)
 	// AskUser and AskCommand block until the user answers. Leave them nil when no
 	// user is present.
 	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
@@ -350,12 +353,23 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	budget := NewBudget(caps)
 	callSeq := 0
-	newProvider := func(p provider.Provider, md *config.ModelDef, role string) provider.Provider {
+	// servedWindow and outputFloor adjust the model's profile to what its server
+	// turned out to accept. Zero means no adjustment, and a negative outputFloor that
+	// the server refused a higher limit.
+	servedWindow, outputFloor := 0, 0
+	contextWindow := func() int {
+		window := model.Capabilities.ContextWindow
+		if servedWindow > 0 && (window <= 0 || servedWindow < window) {
+			return servedWindow
+		}
+		return window
+	}
+	newProvider := func(p provider.Provider, md *config.ModelDef, role string, window func() int) provider.Provider {
 		return &accountingProvider{
 			base: p,
 			accounting: &callAccounting{
 				rates: router.RatesFromModel(md), served: servedRates(manifest, md.Provider), budget: &budget, totals: &totals,
-				write: tw.Append, notify: notify,
+				window: window, write: tw.Append, notify: notify,
 			},
 			identity: provider.CallIdentity{
 				RequestID: sid, CellID: cfg.EvalCellID, Role: role,
@@ -363,10 +377,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			sequence: &callSeq,
 		}
 	}
-	activeProv = newProvider(activeProv, model, "worker")
+	activeProv = newProvider(activeProv, model, "worker", contextWindow)
 	if routerProv != nil {
 		if routerModel, err := manifest.ResolveRole("router"); err == nil {
-			routerProv = newProvider(routerProv, routerModel, "router")
+			routerProv = newProvider(routerProv, routerModel, "router", nil)
 		}
 	}
 	class := router.ClassifyGoal(ctx, cfg.Goal, manifest, routerProv)
@@ -397,18 +411,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	baselineNote := ""
 	verifyTimeouts := 0
 
-	// servedWindow and outputFloor adjust the model's profile to what its server
-	// turned out to accept. Zero means no adjustment, and a negative outputFloor that
-	// the server refused a higher limit.
-	servedWindow, outputFloor := 0, 0
 	overflowRetries := 0
-	contextWindow := func() int {
-		window := model.Capabilities.ContextWindow
-		if servedWindow > 0 && (window <= 0 || servedWindow < window) {
-			return servedWindow
-		}
-		return window
-	}
 	maxOutputTokens := func() int { return max(outputCap(caps, model), outputFloor) }
 
 	tryEscalate := func(in router.EscalationInput) bool {
@@ -459,7 +462,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		emit(observability.StateTransitionEvent(state, StateEscalating, dec.Reason))
 		session.EscalationsUsed++
 		model = escalatedModel
-		activeProv = newProvider(escalatedProv, escalatedModel, "escalated")
+		activeProv = newProvider(escalatedProv, escalatedModel, "escalated", contextWindow)
 		servedWindow, outputFloor, overflowRetries = 0, 0, 0
 		emit(observability.StateTransitionEvent(StateEscalating, StateActing, "model_swapped"))
 		return true
@@ -891,6 +894,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				verifyEvent.Output = traceText(vres.Excerpt)
 			}
 			emit(verifyEvent)
+			if cfg.OnCheck != nil {
+				cfg.OnCheck(vres)
+			}
 			records.send(ctx, tested, started, vres)
 			if vres.TimedOut {
 				verifyTimeouts++

@@ -135,6 +135,8 @@ func (w *Window) load(folder string) {
 			w.chat.note(start.Hint, true)
 		}
 		if start.Reconnect != "" {
+			w.chat.connecting = start.Reconnect
+			w.chat.status.draw()
 			go w.reconnect(session, start.Reconnect)
 		}
 		if !session.Trusted() {
@@ -147,14 +149,20 @@ func (w *Window) load(folder string) {
 }
 
 func (w *Window) reconnect(session *app.Session, provider string) {
-	if err := session.Reconnect(context.Background(), provider); err != nil {
+	err := session.Reconnect(context.Background(), provider)
+	if err != nil {
 		slog.Error("connect", "provider", provider, "err", err)
-		w.ui.Post(func() {
-			if w.chat != nil && w.chat.session == session {
-				w.chat.note("Could not connect to "+provider+": "+err.Error(), true)
-			}
-		})
 	}
+	w.ui.Post(func() {
+		if w.chat == nil || w.chat.session != session {
+			return
+		}
+		w.chat.connecting = ""
+		w.chat.status.draw()
+		if err != nil {
+			w.chat.note("Could not connect to "+provider+": "+err.Error(), true)
+		}
+	})
 }
 
 // askTrust asks whether muxon may work in the workspace of session, and calls then,

@@ -30,6 +30,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 | `state.transition` | from, to, reason |
 | `model.request` | role, provider_id, api, model_id, tool_protocol, structured_output, prompt_variant, served_context, estimated_input_tokens, prefix_hash (no body in strict ZDR export) |
 | `model.response` | usage (input, cached, cache_write, output, reasoning), usage_estimated, truncated_by_server, finish_reason, cost_usd, provider_cost_usd, latency_ms |
+| `model.call` | one attempt of a model call: role, call_id, attempt, model_id, served_model, outcome, error, usage, cost_usd, cost_known, context_window (only for calls that carry the conversation) |
 | `tool.call` | name, round, arguments (evals only), args_hash, phase, parse_ok, constrained, salvaged, salvage_step, repair_attempt |
 | `profile.downgrade` | field (`tool_protocol`, `structured_output`, `reasoning_history`, `served_context`), from, to, cause |
 | `loop.detected` | pattern, count, response (`nudge`, `escalate`, `fail`) |

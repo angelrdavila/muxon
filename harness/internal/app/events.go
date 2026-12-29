@@ -7,11 +7,12 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
 // Event is one change in a session: a [GoalStarted], [AssistantDelta],
-// [AssistantText], [ToolActivity], [EngineEvent], [QuestionAsked], [CommandAsked], [RequestClosed]
-// or [GoalFinished]. Events are plain data and are not changed after they are sent.
+// [AssistantText], [ToolActivity], [EngineEvent], [CheckFinished], [QuestionAsked],
+// [CommandAsked], [RequestClosed] or [GoalFinished]. Events are plain data and are not changed after they are sent.
 type Event interface{ sessionEvent() }
 
 // GoalStarted is sent when a goal begins to run.
@@ -32,6 +33,10 @@ type ToolActivity struct{ director.ToolActivity }
 // EngineEvent is a step of the engine, such as a check or a model call.
 type EngineEvent struct{ observability.Event }
 
+// CheckFinished is a check of the work, with its output. The [EngineEvent] of the same
+// check comes before it.
+type CheckFinished struct{ verifier.Result }
+
 // GoalFinished is the last event of a goal.
 type GoalFinished struct {
 	Outcome director.Outcome
@@ -44,6 +49,7 @@ func (AssistantText) sessionEvent()  {}
 func (AssistantDelta) sessionEvent() {}
 func (ToolActivity) sessionEvent()   {}
 func (EngineEvent) sessionEvent()    {}
+func (CheckFinished) sessionEvent()  {}
 func (GoalFinished) sessionEvent()   {}
 
 // Snapshot is the state of a session when a subscriber joined.

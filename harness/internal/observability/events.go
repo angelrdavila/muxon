@@ -73,8 +73,13 @@ type Event struct {
 	CacheWriteTokens int     `json:"cache_write_tokens,omitempty"`
 	ReasoningTokens  int     `json:"reasoning_tokens,omitempty"`
 	CostUSD          float64 `json:"cost_usd,omitempty"`
-	ProviderCostUSD  float64 `json:"provider_cost_usd,omitempty"`
-	TotalCostUSD     float64 `json:"total_cost_usd,omitempty"`
+	// CostKnown is set on a call when CostUSD is what it cost, also when that is zero.
+	CostKnown bool `json:"cost_known,omitempty"`
+	// ContextWindow is what the model of a call can take. It is set for the calls that
+	// carry the conversation.
+	ContextWindow   int     `json:"context_window,omitempty"`
+	ProviderCostUSD float64 `json:"provider_cost_usd,omitempty"`
+	TotalCostUSD    float64 `json:"total_cost_usd,omitempty"`
 
 	UsagePresent            bool    `json:"usage_present,omitempty"`
 	UsageComplete           bool    `json:"usage_complete,omitempty"`
@@ -277,10 +282,6 @@ func TestRecordEvent(err error) Event {
 		ev.Error = err.Error()
 	}
 	return ev
-}
-
-func ModelResponseEvent(costUSD float64, u provider.Usage) Event {
-	return eventWithUsage(Event{Type: "model.response", CostUSD: costUSD}, u)
 }
 
 // CallRecordEvent converts one terminal provider attempt into a trace event.

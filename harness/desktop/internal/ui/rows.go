@@ -33,6 +33,8 @@ func (c *chatView) newRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 		return c.commandRow(row)
 	case row.Question != nil:
 		return c.questionRow(row)
+	case row.Kind == state.Check:
+		return c.checkRow(row)
 	default:
 		return c.noteRow(row)
 	}
@@ -160,16 +162,18 @@ func argumentsText(args json.RawMessage) string {
 	return strings.Join(lines, "\n")
 }
 
-func (c *chatView) noteRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
-	tone := fluidui.ToneMuted
-	switch {
-	case row.Failed:
-		tone = fluidui.ToneDestructive
-	case row.Kind == state.End:
-		tone = fluidui.ToneSuccess
+// checkRow shows a check of the work. Its output opens on a click.
+func (c *chatView) checkRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	status := fluidui.ToolCallFailed
+	if row.Tone == state.Good {
+		status = fluidui.ToolCallSucceeded
 	}
+	return fluidui.NewToolCall(fluidui.ToolCallProps{Name: row.Text, Status: status, Output: row.Output, Quiet: true}).ID(row.ID), func(*state.Row) {}
+}
+
+func (c *chatView) noteRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 	text := fluidui.NewProperty(row.Text)
-	return fluidui.Text("").BindText(text).ID(row.ID).FontSize(13).Tone(tone), func(row *state.Row) { text.Set(row.Text) }
+	return fluidui.Text("").BindText(text).ID(row.ID).FontSize(13).Fluid().Tone(tones[row.Tone]), func(row *state.Row) { text.Set(row.Text) }
 }
 
 // webLink returns the address if the app may open it, or "". Links come from the

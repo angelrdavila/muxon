@@ -45,10 +45,13 @@ type chatView struct {
 	planned  *fluidui.Property[bool]
 	prompt   *fluidui.PromptInput
 	changes  *changesView
+	status   *statusLine
 	// inChat and inChanges say which view is shown.
 	inChat, inChanges *fluidui.Property[bool]
 	// auto is whether commands run without asking.
 	auto *fluidui.Property[bool]
+	// connecting is the provider that is being connected, or empty.
+	connecting string
 	// loading is set while earlier messages are about to be added.
 	loading bool
 }
@@ -58,7 +61,7 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c := &chatView{w: w, session: session, views: map[string]*fluidui.MarkdownView{}}
 	c.feed = state.NewFeed(func() { c.post(c.draw) })
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	c.changes = newChangesView(c)
+	c.changes, c.status = newChangesView(c), newStatusLine(c)
 	c.inChat, c.inChanges = fluidui.NewProperty(true), fluidui.NewProperty(false)
 	var past app.Snapshot
 	past, c.stop = session.Subscribe(c.feed.Add)
@@ -75,8 +78,9 @@ func (c *chatView) element() fluidui.Element {
 			fluidui.NewTabs(fluidui.TabsProps{
 				Items: []fluidui.TabItem{{Value: chatTab, Text: "Chat"}, {Value: changesTab, Text: "Changes"}},
 				Value: chatTab, OnChange: c.turnTo,
-			}).ID("tabs").Width(fluidui.Px(220)).NoShrink(),
-		).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 16, 0, 16),
+			}).ID("tabs").Width(fluidui.Px(220)).Height(fluidui.Px(32)).NoShrink(),
+			c.status.element(),
+		).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 16, 8, 16),
 		c.conversation().BindVisible(c.inChat),
 		c.changes.element().BindVisible(c.inChanges),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
@@ -91,6 +95,16 @@ func (c *chatView) turnTo(tab string) {
 		return
 	}
 	c.w.report("Focus", c.prompt.Focus())
+}
+
+// showRequest goes to the question or command that waits for the user.
+func (c *chatView) showRequest() {
+	row := c.chat.Open()
+	if row == nil {
+		return
+	}
+	c.w.report("Show the chat", c.w.ui.SetTabsValue("tabs", chatTab))
+	c.w.report("Show the question", c.scroller.ScrollToMessage(row.ID))
 }
 
 // background runs work that [chatView.close] waits for. It must end when c.ctx does.
@@ -166,6 +180,7 @@ func (c *chatView) draw() {
 
 // sync makes the screen match the chat.
 func (c *chatView) sync() {
+	c.status.draw()
 	running := c.chat.Status().Running
 	c.prompt.SetBusy(running)
 	c.tasks.SetActive(running)
