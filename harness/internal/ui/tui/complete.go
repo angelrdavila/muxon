@@ -5,6 +5,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
 const maxSuggestionRows = 7
@@ -65,13 +67,13 @@ func argumentSuggestions(token, rest string) []suggestion {
 	}
 	arg := strings.ToLower(rest)
 	var out []suggestion
-	for _, c := range ProviderChoices() {
+	for _, c := range app.ProviderChoices() {
 		if arg != "" && !strings.HasPrefix(c.ID, arg) && !strings.HasPrefix(strings.ToLower(c.Title), arg) {
 			continue
 		}
 		out = append(out, suggestion{
 			label:  c.ID,
-			desc:   c.Title + " · " + c.modelLabel(),
+			desc:   c.Title + " · " + modelLabel(c),
 			insert: "/providers " + c.ID,
 		})
 	}

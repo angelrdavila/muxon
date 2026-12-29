@@ -6,9 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/ui/tui"
 )
@@ -45,11 +44,7 @@ func startChat(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	worker := ""
-	if md, err := manifest.ResolveRole("worker"); err == nil {
-		worker = md.Model
-	}
-	prov, providerID, hint, err := loadInteractiveProvider(manifest)
+	start, err := startConnection(manifest)
 	if err != nil {
 		return exitError{code: 3, msg: err.Error()}
 	}
@@ -58,51 +53,30 @@ func startChat(cmd *cobra.Command, args []string) error {
 	if err := tui.Run(tui.Options{
 		Workspace:     dir,
 		Trusted:       trusted,
-		Provider:      prov,
-		ProviderID:    providerID,
-		Manifest:      manifest,
+		Connection:    start.Connection,
 		Version:       version,
-		WorkerModel:   worker,
 		Permission:    eff.Permission,
 		MaxPermission: eff.MaxPermission,
-		SetupHint:     hint,
-		AutoConnect:   autoConnectID(prov),
+		SetupHint:     start.Hint,
+		AutoConnect:   start.Reconnect,
 	}); err != nil {
 		return fmt.Errorf("chat: %w", err)
 	}
 	return nil
 }
 
-func autoConnectID(prov provider.Provider) string {
-	if prov != nil || os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") != "" {
-		return ""
+// startConnection is [app.StartConnection], or the scripted provider in tests.
+func startConnection(manifest *config.Manifest) (app.Start, error) {
+	if os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") == "" {
+		return app.StartConnection(manifest)
 	}
-	return config.LastProvider()
-}
-
-// loadInteractiveProvider opens the TUI even when the worker key is missing.
-// The second result is the provider id. The third is a setup hint when the key is absent.
-func loadInteractiveProvider(manifest *config.Manifest) (provider.Provider, string, string, error) {
-	if os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") != "" {
-		p, _, err := loadRunProvider(manifest, "")
-		return p, "", "", err
-	}
-	if config.LastProvider() == router.OllamaProvider {
-		// The user chose to stay local, so don't fall back to a cloud provider.
-		return nil, router.OllamaProvider, "", nil
-	}
-	bind, err := router.ResolveWorker(manifest, "")
+	p, _, err := loadRunProvider(manifest, "")
 	if err != nil {
-		return nil, "", "", err
+		return app.Start{}, err
 	}
-	p, err := router.NewProvider(bind)
-	if err != nil {
-		envName := bind.Provider.APIKeyEnv
-		if envName == "" {
-			envName = "the provider API key"
-		}
-		hint := "No provider key yet. Set " + envName + ", or run: muxon auth login " + bind.ProviderName
-		return nil, bind.ProviderName, hint, nil
+	conn := app.Connection{Provider: p, Manifest: manifest}
+	if worker, err := manifest.ResolveRole("worker"); err == nil {
+		conn.Model = worker.Model
 	}
-	return p, bind.ProviderName, "", nil
+	return app.Start{Connection: conn}, nil
 }

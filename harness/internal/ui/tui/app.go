@@ -15,7 +15,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -26,15 +25,13 @@ import (
 
 // Options configures an interactive session.
 type Options struct {
-	Workspace   string
-	SessionID   string
-	Trusted     bool
-	Provider    provider.Provider
-	ProviderID  string
-	Manifest    *config.Manifest
-	Version     string
-	WorkerModel string
-	Permission  string
+	Workspace string
+	SessionID string
+	Trusted   bool
+	// Connection is what the session starts with. Its Provider may be nil.
+	Connection app.Connection
+	Version    string
+	Permission string
 	// MaxPermission is the highest tier the user may switch to. Empty means full.
 	MaxPermission string
 	SetupHint     string
@@ -61,7 +58,7 @@ type Model struct {
 	expandTools         bool
 	completeIndex       int
 	completeDismissed   bool
-	choice              ProviderChoice
+	conn                app.Connection
 	modelChoices        []string
 	modelsLoading       bool
 	modelsAuthoritative bool
@@ -161,9 +158,9 @@ func NewModel(opt Options) Model {
 	if opt.MaxPermission == "" {
 		opt.MaxPermission = permissionFull
 	}
-	knownProvider := opt.ProviderID != ""
-	if !knownProvider {
-		opt.ProviderID = workerProvider(opt.Manifest)
+	conn := opt.Connection
+	if conn.ProviderID == "" {
+		conn.ProviderID = app.WorkerProvider(conn.Manifest)
 	}
 	ti := textarea.New()
 	ti.Placeholder = "Ask muxon to change something  (/help for commands)"
@@ -189,6 +186,7 @@ func NewModel(opt Options) Model {
 	keyIn.EchoCharacter = '•'
 	m := Model{
 		opt:         opt,
+		conn:        conn,
 		approvals:   newApprovals(opt),
 		input:       ti,
 		keyInput:    keyIn,
@@ -204,11 +202,8 @@ func NewModel(opt Options) Model {
 	if opt.Resumed != nil {
 		m.resume(*opt.Resumed)
 	}
-	if opt.Provider == nil && opt.AutoConnect != "" {
+	if conn.Provider == nil && opt.AutoConnect != "" {
 		m.startCmd = m.autoConnect(opt.AutoConnect)
-	}
-	if opt.Provider != nil && knownProvider {
-		m.restoreModel(opt.ProviderID)
 	}
 	if !m.opt.Trusted && security.IsTrustedRoot(opt.Workspace) {
 		m.opt.Trusted = true
@@ -243,7 +238,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case providerConnected:
 		m.finishConnect(msg)
-		if msg.err == nil && msg.chooseModel {
+		if msg.err == nil && msg.conn.ModelGuessed {
 			cmd := m.openModelPicker()
 			return m, cmd
 		}
@@ -370,7 +365,7 @@ func (m Model) updateKeyPrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.String() == "enter" {
 		secret := strings.TrimSpace(m.keyInput.Value())
-		choice, ok := choiceByArg(m.awaitingKey)
+		choice, ok := app.FindProvider(m.awaitingKey)
 		m.keyInput.SetValue("")
 		m.awaitingKey = ""
 		if !ok {
@@ -474,7 +469,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 				m.appendLine("nothing to continue")
 				break
 			}
-			if m.opt.Provider == nil {
+			if m.conn.Provider == nil {
 				m.appendLine("No provider connected · run /providers")
 				break
 			}
@@ -498,7 +493,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		m.answerQuestion(line)
 		return m, nil
 	}
-	if m.opt.Provider == nil {
+	if m.conn.Provider == nil {
 		m.appendLine("> " + line)
 		if m.connecting != "" {
 			m.appendLine("Still connecting to " + m.connecting + " · try again in a moment")
@@ -536,8 +531,8 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 	err := m.session.Send(app.Goal{
 		Text:              goal,
 		Trusted:           m.trusted(),
-		Provider:          m.opt.Provider,
-		Manifest:          m.opt.Manifest,
+		Provider:          m.conn.Provider,
+		Manifest:          m.conn.Manifest,
 		Permission:        m.permission(),
 		Approvals:         m.approvals,
 		VerifyCommand:     m.verifyCommand,
@@ -777,7 +772,7 @@ func (m Model) welcomeView() string {
 	switch {
 	case m.connecting != "":
 		parts = append(parts, "", accentStyle.Render("Connecting to "+m.connecting+"…"))
-	case m.opt.Provider == nil:
+	case m.conn.Provider == nil:
 		parts = append(parts, "", warnStyle.Render("No provider connected · run /providers"))
 	}
 	view := lipgloss.JoinVertical(lipgloss.Center, parts...)
@@ -843,7 +838,7 @@ func (m Model) inputView(width int) string {
 		Width(width - 2)
 	if m.awaitingKey != "" {
 		title := m.awaitingKey
-		if c, ok := choiceByArg(m.awaitingKey); ok {
+		if c, ok := app.FindProvider(m.awaitingKey); ok {
 			title = c.Title
 		}
 		label := accentStyle.Render("API key · "+title) + mutedStyle.Render("   enter save · esc cancel")
@@ -854,7 +849,7 @@ func (m Model) inputView(width int) string {
 
 func (m Model) footerView(width int) string {
 	brand := accentStyle.Bold(true).Render("muxon") + " " + mutedStyle.Render(displayVersion(m.opt.Version)) + "  "
-	model := m.opt.WorkerModel
+	model := m.conn.Model
 	if model == "" {
 		model = "no model"
 	}
@@ -862,8 +857,8 @@ func (m Model) footerView(width int) string {
 		model = "next goal: " + m.escalateTo
 	}
 	right := textStyle.Render(model)
-	if m.opt.Provider != nil && m.opt.ProviderID != "" {
-		right += mutedStyle.Render(" · " + m.opt.ProviderID)
+	if m.conn.Provider != nil && m.conn.ProviderID != "" {
+		right += mutedStyle.Render(" · " + m.conn.ProviderID)
 	}
 	right += mutedStyle.Render(" · ")
 	if m.approvals.Auto() {
