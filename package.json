@@ -1,6 +1,6 @@
 {
   "name": "muxon",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Release tooling for the muxon CLI (changesets). The Go module lives in harness/.",
   "packageManager": "pnpm@10.15.1",
