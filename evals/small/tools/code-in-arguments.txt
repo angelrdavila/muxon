@@ -1,7 +1,7 @@
 {
   "id": "code-in-arguments",
   "section": "tools",
-  "prompt": "Create the file demo.go in package demo with one function, Sample() string. It returns exactly this text, which has quotes, braces and a backslash:\n\n{\"path\": \"C:\\\\temp\", \"note\": \"say \\\"hi\\\" to {name}\"}",
+  "prompt": "Create the file demo.go in package demo with one function, Sample() string. It returns exactly the text below, character for character. Every quote, brace and backslash is part of the text:\n\n{\"path\": \"C:\\\\temp\", \"note\": \"say \\\"hi\\\" to {name}\"}",
   "turns": 2,
   "good": [
     {"tool": "write", "args": {"path": "demo.go", "content": "@good.go"}}

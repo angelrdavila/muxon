@@ -1,7 +1,7 @@
 {
   "id": "javascript-callback",
   "section": "edit",
-  "prompt": "In queue.js, retry must wait twice as long after every failed try. Change only what is needed.",
+  "prompt": "In queue.js, the wait in retry must double each time: wait after the first failed try, as now, then 2 * wait after the second, 4 * wait after the third, and so on. Change only what is needed.",
   "turns": 4,
   "verify_cmd": ["node", "--test"],
   "check_cmd": ["node", "--test"],
@@ -101,7 +101,11 @@ module.exports = { drain, retry };
 -- data/wrong.js --
 const drain = (jobs, run) => {
   for (const job of jobs) {
-    run(job, () => {});
+    run(job, (err) => {
+      if (err) {
+        throw err;
+      }
+    });
   }
 };
 
@@ -116,7 +120,8 @@ const retry = (run, tries, wait, sleep) => {
     if (!failed) {
       return true;
     }
-    sleep(wait * 2 * i);
+    wait *= 2;
+    sleep(wait);
   }
   return false;
 };

@@ -183,7 +183,7 @@ What each model scores with muxon. Every `muxdev evals` run updates these tables
 
 | Model | Provider | All | edit | search | tools | react | finish | compact | history | Cost per trial | Last run | muxon |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qwen4-35b | deepinfra | 98% (91/93) | 95% (20/21) | 100% (15/15) | 100% (15/15) | 93% (14/15) | 100% (9/9) | 100% (6/6) | 100% (12/12) | $0.0003 | 2026-12-29 | 5bd70e4 |
+| qwen4-35b | deepinfra | 99% (92/93) | 100% (21/21) | 100% (15/15) | 100% (15/15) | 93% (14/15) | 100% (9/9) | 100% (6/6) | 100% (12/12) | $0.0002 | 2026-12-29 | 8b193ad+edits |
 
 **Full tasks, by area**
 
