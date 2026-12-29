@@ -119,7 +119,7 @@ func (v *settingsView) leave() {
 	v.hide()
 	v.w.ui.Post(func() {
 		if v.w.chat != nil {
-			v.w.report("Focus", v.w.chat.prompt.Focus())
+			v.w.showPrompt()
 		}
 	})
 }

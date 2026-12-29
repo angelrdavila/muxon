@@ -200,9 +200,23 @@ func TestPanelInANarrowWindow(t *testing.T) {
 	w.layout()
 	w.layout()
 	w.expect("another session", space, 0)
+	for what, leave := range map[string]func(){
+		"the open project":   func() { w.openProject(w.chat.session.Workspace()) },
+		"after the settings": func() { w.settings.show(); w.layout(); w.click("settings-close") },
+	} {
+		w.click("panel-toggle")
+		w.layout()
+		w.expect("instead of the chat again", 0, space)
+		leave()
+		w.layout()
+		w.layout()
+		w.expect(what, space, 0)
+		if focus := w.ui.Focused(); focus != "prompt::input" {
+			t.Errorf("%s: the focus is on %q", what, focus)
+		}
+	}
 	w.click("panel-toggle")
 	w.layout()
-	w.expect("instead of the chat again", 0, space)
 
 	w.resize(1280)
 	w.expect("wide again", 1040-divider-panelWish, panelWish)
@@ -212,6 +226,23 @@ func TestPanelInANarrowWindow(t *testing.T) {
 	w.expect("the user never closed it", 1040-divider-panelWish, panelWish)
 	if len(w.problems()) > 0 {
 		t.Errorf("errors: %v", w.problems())
+	}
+}
+
+func TestSessionBeforeTheFirstFrame(t *testing.T) {
+	w := &testWindow{Window: NewWindow(Options{}), t: t, clipboard: &memoryClipboard{}, screen: screen}
+	ui := fluidui.NewUI()
+	ui.OnActionError = w.failed
+	if err := ui.AddTree(w.content()); err != nil {
+		t.Fatal(err)
+	}
+	w.attach(ui)
+	t.Cleanup(w.close)
+	w.show(newSession(t, nil))
+	w.layout()
+	w.layout()
+	if focus := w.ui.Focused(); focus != "prompt::input" || len(w.problems()) > 0 {
+		t.Errorf("the focus is on %q, errors: %v", focus, w.problems())
 	}
 }
 

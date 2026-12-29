@@ -78,7 +78,6 @@ func newPanel(w *Window, tabs []panelTab) *panel {
 	if p.width == 0 {
 		p.width = panelWish
 	}
-	w.settings.open.Watch(func(bool) { w.ui.Post(p.tell) })
 	return p
 }
 
@@ -91,6 +90,7 @@ func (p *panel) button() fluidui.Element {
 
 // beside returns the chat with the panel beside it.
 func (p *panel) beside(chat fluidui.Element) fluidui.Element {
+	p.w.settings.open.Watch(func(bool) { p.w.ui.Post(p.tell) })
 	var items []fluidui.TabItem
 	for _, tab := range p.tabs {
 		name, icon := tab.label()
@@ -124,10 +124,11 @@ func (p *panel) divide(space float64) (chat, side float64) {
 // tooNarrow reports whether the chat and the panel do not fit beside each other.
 func tooNarrow(space float64) bool { return space < minChat+divider+minPanel }
 
-// arrange divides the present width of the window. It runs before every layout, and must
-// leave the split alone when nothing changed, because the user may be dragging its line.
+// arrange divides the present width of the window, which is 0 before the first frame. It
+// runs before every layout, and must leave the split alone when nothing changed, because
+// the user may be dragging its line.
 func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
-	space := ui.Viewport.W - sidebarWidth
+	space := max(ui.Viewport.W, minWindow) - sidebarWidth
 	if tooNarrow(space) && !tooNarrow(p.space) {
 		p.covering = false
 	}
@@ -136,18 +137,22 @@ func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
 		return
 	}
 	p.space, p.chat, p.side = space, chat, side
+	share := func(width float64) float64 { return 100 * width / (chat + side) }
+	shares := map[string]float64{}
 	for id, width := range map[string]float64{"main": chat, "panel": side} {
 		if widget, ok := ui.Lookup(id); ok {
 			widget.Hidden = width == 0
 		}
+		if width > 0 {
+			shares[id] = share(width)
+		}
 	}
 	split.Resizable.Panels = nil
-	if chat > 0 && side > 0 {
-		share := func(width float64) float64 { return 100 * width / (space - divider) }
+	if len(shares) == 2 {
 		split.Resizable.Panels = map[string]fluidui.ResizablePanelOptions{"main": {MinSize: share(minChat)}, "panel": {MinSize: share(minPanel)}}
-		if err := ui.SetResizableLayout("split", map[string]float64{"main": share(chat), "panel": share(side)}); err != nil {
-			ui.Post(func() { p.w.report("Show the panel", err) })
-		}
+	}
+	if err := ui.SetResizableLayout("split", shares); err != nil {
+		ui.Post(func() { p.w.report("Show the panel", err) })
 	}
 	ui.Post(p.tell)
 }

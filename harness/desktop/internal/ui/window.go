@@ -161,8 +161,14 @@ func (w *Window) show(session *app.Session) {
 	w.report("Show the chat", w.ui.AddChildTree("main", w.chat.element()))
 	w.report("Show the status", w.ui.AddChildTree("status-holder", w.chat.status.element()))
 	w.chat.status.draw()
-	w.panel.uncover()
 	w.panel.follow(w.chat)
+	w.showPrompt()
+}
+
+// showPrompt goes to the prompt box of the open session. If the panel is in its place,
+// the panel goes.
+func (w *Window) showPrompt() {
+	w.panel.uncover()
 	w.report("Focus", w.chat.prompt.Focus())
 }
 

@@ -98,7 +98,7 @@ func (w *Window) openSaved(folder, id string) {
 func (w *Window) showChat() {
 	w.settings.hide()
 	w.projects.expandOpen()
-	w.report("Focus", w.chat.prompt.Focus())
+	w.showPrompt()
 }
 
 // shownSession is the session that the window shows, if there is one.
