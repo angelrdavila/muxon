@@ -52,7 +52,7 @@ var commandDocs = []commandDoc{
 	{"/cost", "session cost and tokens"},
 	{"/escalate", "use the stronger model on the next goal"},
 	{"/continue", "resume after the tool round limit"},
-	{"/undo", "revert the last patch"},
+	{"/undo", "undo the latest file changes; repeat to go further back"},
 	{"/abort", "cancel the running goal"},
 	{"/exit", "quit muxon"},
 }

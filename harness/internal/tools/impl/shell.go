@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -66,6 +68,9 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 		timeout = min(time.Duration(a.TimeoutSeconds)*time.Second, shellMaxTimeout)
 	}
 
+	if env.Checkpoints != nil {
+		env.Checkpoints.BeforeCommand(ctx)
+	}
 	changes := watchFiles(env)
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -74,7 +79,7 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	if err != nil && code == 0 {
 		return tools.Fail(env, "shell", startError(a.Argv, err)), nil
 	}
-	changes.record()
+	changes.record(ctx)
 
 	text := commandOutput(output.String())
 	switch {
@@ -187,16 +192,20 @@ func watchFiles(env *tools.Env) *fileChanges {
 
 // record compares the workspace with the last look and notes the difference. A
 // workspace that can't be read counts as changed.
-func (c *fileChanges) record() {
+func (c *fileChanges) record(ctx context.Context) {
 	after, err := c.env.Workspace.Files()
 	if err != nil || c.err != nil {
 		c.env.Workspace.NoteMutation()
+		c.saveCheckpoint(ctx, nil, nil, errors.Join(c.err, err))
 		c.before, c.err = after, err
 		return
 	}
-	var changed []string
+	var created, changed []string
 	for name, stamp := range after {
-		if c.before[name] != stamp {
+		switch old, existed := c.before[name]; {
+		case !existed:
+			created = append(created, name)
+		case old != stamp:
 			changed = append(changed, name)
 		}
 	}
@@ -205,6 +214,14 @@ func (c *fileChanges) record() {
 			changed = append(changed, name)
 		}
 	}
+	all := slices.Concat(changed, created)
+	if slices.ContainsFunc(all, security.IsIgnoreFile) {
+		// Files that only stopped being ignored look created. Undo must not delete them.
+		c.saveCheckpoint(ctx, nil, all, nil)
+	} else {
+		c.saveCheckpoint(ctx, created, changed, nil)
+	}
+	changed = all
 	if len(changed) > 0 {
 		c.env.Workspace.NoteMutation()
 	}
@@ -223,4 +240,15 @@ func (c *fileChanges) record() {
 		}
 	}
 	c.before = after
+}
+
+// saveCheckpoint makes the command's changes undoable. The command already ran,
+// so a failure is only logged.
+func (c *fileChanges) saveCheckpoint(ctx context.Context, created, changed []string, listErr error) {
+	if c.env.Checkpoints == nil {
+		return
+	}
+	if err := c.env.Checkpoints.AfterCommand(ctx, created, changed, listErr); err != nil {
+		slog.Warn("could not save a command's changes for undo", "err", err)
+	}
 }

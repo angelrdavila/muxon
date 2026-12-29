@@ -29,6 +29,10 @@ func TestHelperProcess(t *testing.T) {
 		os.Exit(3)
 	case "env":
 		fmt.Printf("key=%q\n", os.Getenv("CUSTOM_MODEL_KEY"))
+	case "unignore":
+		if err := os.WriteFile(".gitignore", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	case "edit":
 		for _, name := range []string{"app.test.js", "package.json"} {
 			if err := os.WriteFile(name, []byte("changed by the command"), 0o600); err != nil {

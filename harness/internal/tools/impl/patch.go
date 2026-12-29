@@ -136,6 +136,9 @@ func (p patchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage
 	if err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
 	}
+	if err := env.SaveCheckpoint(a.Path); err != nil {
+		return tools.Fail(env, "patch", err.Error()), nil
+	}
 	if err := env.Workspace.WriteFile(a.Path, newContent); err != nil {
 		return tools.Fail(env, "patch", err.Error()), nil
 	}

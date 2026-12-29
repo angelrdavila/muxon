@@ -580,7 +580,7 @@ Build: dirty tree → `refs/muxon/sessions/<id>/base` without touching user inde
 ### Step 5.10 — Checkpoints + undo
 
 Depends on: 5.9, 1.13  
-Files: `internal/director/checkpoint.go`, `internal/tools/impl/checkpoint.go` (minimal)  
+Files: `internal/checkpoint/`, `internal/tools/impl/checkpoint.go`  
 Tests: restore after bad patch.
 
 ### Step 5.11 — Loop detection

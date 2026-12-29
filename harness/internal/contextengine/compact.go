@@ -52,6 +52,28 @@ func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, es
 	return out
 }
 
+// CompactToFit shortens msgs until they are at most limit tokens, after a server
+// refused them as too long. Unlike [CompactHistory] it also cuts recent tool
+// results, oldest first. It returns the shortest it can when nothing more helps.
+func CompactToFit(msgs []provider.Message, limit int, est *Estimator) []provider.Message {
+	if est == nil {
+		est = NewEstimator()
+	}
+	limit = max(limit, 1)
+	out := append([]provider.Message(nil), CompactHistory(msgs, limit, limit, est)...)
+	for _, keep := range []int{2000, 200} {
+		for i := range out {
+			if est.EstimateMessages(out) <= limit {
+				return out
+			}
+			if out[i].Role == "tool" && len(out[i].Content) > keep {
+				out[i].Content = strings.ToValidUTF8(out[i].Content[:keep], "") + "\n...[truncated]"
+			}
+		}
+	}
+	return out
+}
+
 func recentToolRounds(contextWindow int) int {
 	if contextWindow <= 0 {
 		contextWindow = 32768

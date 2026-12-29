@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
@@ -30,6 +31,26 @@ type WorkspaceOps interface {
 	Files() (map[string]string, error)
 }
 
+// Checkpoints saves files before tools change them. See package checkpoint.
+type Checkpoints interface {
+	Save(paths ...string) error
+	SaveMove(from, to string) error
+	BeforeCommand(ctx context.Context)
+	AfterCommand(ctx context.Context, created, changed []string, listErr error) error
+	Latest() ([]string, error)
+	Undo() (UndoResult, error)
+}
+
+// UndoResult is what an undo did.
+type UndoResult struct {
+	Restored []string
+	// Unsaved are changed files that there is no earlier copy of.
+	Unsaved []string
+	// Kept is the folder with the versions that were undone. It is empty when
+	// there are none.
+	Kept string
+}
+
 // Env is per-run tool execution context.
 type Env struct {
 	Workspace       WorkspaceOps
@@ -49,6 +70,11 @@ type Env struct {
 	Approvals *CommandApprovals
 	// ScrubKeys names environment variables that hold provider keys.
 	ScrubKeys []string
+	// Checkpoints makes changes undoable. Nil when the caller doesn't need that.
+	Checkpoints Checkpoints
+	// CommandTimeout bounds the project's own commands. Zero means
+	// [verifier.DefaultTimeout].
+	CommandTimeout time.Duration
 	// AskUser blocks until the interactive user answers. Nil when no user is present.
 	AskUser func(ctx context.Context, question string, choices []string) (string, error)
 }
@@ -68,6 +94,22 @@ func (e *Env) EnsureSecurity() error {
 	return nil
 }
 
+// SaveCheckpoint copies paths so that the change that follows can be undone.
+func (e *Env) SaveCheckpoint(paths ...string) error {
+	if e.Checkpoints == nil {
+		return nil
+	}
+	return e.Checkpoints.Save(paths...)
+}
+
+// ProjectCommandTimeout is how long one of the project's own commands may run.
+func (e *Env) ProjectCommandTimeout() time.Duration {
+	if e.CommandTimeout > 0 {
+		return e.CommandTimeout
+	}
+	return verifier.DefaultTimeout
+}
+
 // SessionState holds cross-tool session flags.
 type SessionState struct {
 	PendingVerify          bool
@@ -83,7 +125,6 @@ type SessionState struct {
 	EscalationsUsed        int
 	ConsecutiveVerifyFails int
 	EverVerifyPassed       bool
-	Checkpoints            []string
 	// CommandsRun counts model commands that started, whether or not they changed files.
 	CommandsRun int
 	// Tainted is set once web content enters the goal. Commands then always need approval.

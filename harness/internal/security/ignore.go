@@ -10,7 +10,11 @@ import (
 	ignore "github.com/sabhiram/go-gitignore"
 )
 
-const gitDir = ".git"
+const (
+	gitDir        = ".git"
+	gitIgnoreFile = ".gitignore"
+	ownIgnoreFile = ".muxonignore"
+)
 
 // dependencyDirs hold other people's code, so search and the repo map skip them
 // even when they are committed.
@@ -37,16 +41,22 @@ type IgnoreRules struct {
 // .gitignore files of subdirectories are read when a path below them is checked.
 func LoadIgnore(root string, policy *Policy) (*IgnoreRules, error) {
 	lines := append([]string(nil), dependencyDirs...)
-	project, ok := readLines(filepath.Join(root, ".gitignore"))
+	project, ok := readLines(filepath.Join(root, gitIgnoreFile))
 	if !ok {
 		lines = append(lines, outputDirs...)
 	}
-	own, _ := readLines(filepath.Join(root, ".muxonignore"))
+	own, _ := readLines(filepath.Join(root, ownIgnoreFile))
 	lines = append(append(lines, project...), own...)
 	return &IgnoreRules{
 		rules: ignore.CompileIgnoreLines(lines...), root: root, policy: policy,
 		nested: map[string]*ignore.GitIgnore{},
 	}, nil
+}
+
+// IsIgnoreFile reports whether a workspace path holds ignore rules.
+func IsIgnoreFile(path string) bool {
+	name := filepath.Base(path)
+	return name == gitIgnoreFile || name == ownIgnoreFile
 }
 
 func readLines(path string) ([]string, bool) {
@@ -107,7 +117,7 @@ func (r *IgnoreRules) rulesIn(dir string) *ignore.GitIgnore {
 	defer r.mu.Unlock()
 	rules, seen := r.nested[dir]
 	if !seen {
-		if lines, ok := readLines(filepath.Join(r.root, filepath.FromSlash(dir), ".gitignore")); ok {
+		if lines, ok := readLines(filepath.Join(r.root, filepath.FromSlash(dir), gitIgnoreFile)); ok {
 			rules = ignore.CompileIgnoreLines(lines...)
 		}
 		r.nested[dir] = rules

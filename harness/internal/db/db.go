@@ -270,7 +270,7 @@ func (d *DB) StartChat(c Chat) (string, error) {
 		if _, err := tx.Exec(`
 			INSERT INTO chats (id, session_id, workspace, model, provider, started_at)
 			VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT(workspace, session_id) DO NOTHING`,
+			ON CONFLICT(workspace, session_id) DO UPDATE SET outcome = NULL`,
 			rand.Text(), c.SessionID, workspace, c.Model, c.Provider, now()); err != nil {
 			return err
 		}
@@ -278,6 +278,21 @@ func (d *DB) StartChat(c Chat) (string, error) {
 			workspace, c.SessionID).Scan(&id)
 	})
 	return id, err
+}
+
+// AppendToSession adds rows to the transcript of a session outside of a run. A
+// session that was never stored stays that way.
+func (d *DB) AppendToSession(workspace, sessionID string, msgs []Message) error {
+	var id string
+	err := d.sql.QueryRow(`SELECT id FROM chats WHERE workspace = ? AND session_id = ?`,
+		canonicalPath(workspace), sessionID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find chat: %w", err)
+	}
+	return d.AppendMessages(id, msgs)
 }
 
 // canonicalPath resolves links, so that one folder reached by two paths is one
@@ -288,6 +303,54 @@ func canonicalPath(path string) string {
 		return path
 	}
 	return resolved
+}
+
+// ClearedRole marks the place in a transcript where the user cleared the chat.
+const ClearedRole = "cleared"
+
+// Transcript is what a session said, since the user last cleared it.
+type Transcript struct {
+	Messages []Message
+	// Outcome is how the last run ended. It is empty after a crash.
+	Outcome string
+}
+
+// Transcript returns the stored conversation of a session. A session that was
+// never stored has no messages.
+func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
+	var out Transcript
+	var chatID string
+	var outcome sql.NullString
+	err := d.sql.QueryRow(`SELECT id, outcome FROM chats WHERE workspace = ? AND session_id = ?`,
+		canonicalPath(workspace), sessionID).Scan(&chatID, &outcome)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("find chat: %w", err)
+	}
+	out.Outcome = outcome.String
+	rows, err := d.sql.Query(`
+		SELECT role, content, COALESCE(tool_call_id, ''), COALESCE(name, ''), COALESCE(tool_calls_json, '')
+		FROM messages
+		WHERE chat_id = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = ? AND role = ?)
+		ORDER BY seq`, chatID, chatID, ClearedRole)
+	if err != nil {
+		return out, fmt.Errorf("read messages: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var msg Message
+		var calls string
+		if err := rows.Scan(&msg.Role, &msg.Content, &msg.ToolCallID, &msg.Name, &calls); err != nil {
+			return out, fmt.Errorf("read message: %w", err)
+		}
+		if calls != "" {
+			msg.ToolCalls = json.RawMessage(calls)
+		}
+		out.Messages = append(out.Messages, msg)
+	}
+	return out, rows.Err()
 }
 
 // AppendMessages adds transcript rows in order.

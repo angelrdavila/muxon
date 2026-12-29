@@ -1,0 +1,132 @@
+package director
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
+	"github.com/PLACEHOLDER/muxon/harness/internal/db"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+)
+
+// harnessName marks stored user messages that muxon wrote, such as a failed check.
+const harnessName = "muxon"
+
+// PastMessage is one message of a saved conversation.
+type PastMessage struct {
+	provider.Message
+	// FromHarness is set for a user message that muxon wrote.
+	FromHarness bool
+}
+
+// PastSession is a saved conversation.
+type PastSession struct {
+	Messages []PastMessage
+	// State is how the last run ended. It is empty when muxon was stopped.
+	State string
+}
+
+// LoadSession reads the conversation of an earlier session, ready to continue.
+func LoadSession(workspace, sessionID string) (PastSession, error) {
+	database, err := openHistory("")
+	if err != nil {
+		return PastSession{}, err
+	}
+	defer database.Close()
+	saved, err := database.Transcript(workspace, sessionID)
+	if err != nil {
+		return PastSession{}, fmt.Errorf("load session %s: %w", sessionID, err)
+	}
+	past := PastSession{State: saved.Outcome}
+	for _, row := range saved.Messages {
+		msg := PastMessage{Message: provider.Message{Role: row.Role, Content: row.Content, ToolCallID: row.ToolCallID, Name: row.Name}}
+		if row.Role == "user" {
+			msg.FromHarness = row.Name == harnessName
+			msg.Name = ""
+		}
+		if len(row.ToolCalls) > 0 {
+			if err := json.Unmarshal(row.ToolCalls, &msg.ToolCalls); err != nil {
+				return PastSession{}, fmt.Errorf("load session %s: tool calls: %w", sessionID, err)
+			}
+			for i := range msg.ToolCalls {
+				msg.ToolCalls[i].Arguments = originalArgs(msg.ToolCalls[i].Arguments)
+			}
+		}
+		past.Messages = append(past.Messages, msg)
+	}
+	past.Messages = answerOpenCalls(past.Messages)
+	return past, nil
+}
+
+// originalArgs reverses storableArgs for the arguments that models send, which are
+// objects or broken JSON.
+func originalArgs(args json.RawMessage) json.RawMessage {
+	var text string
+	if json.Unmarshal(args, &text) == nil && !json.Valid([]byte(text)) {
+		return json.RawMessage(text)
+	}
+	return args
+}
+
+// answerOpenCalls adds a result for every tool call that muxon was stopped in.
+// Providers refuse a conversation in which a call has none.
+func answerOpenCalls(msgs []PastMessage) []PastMessage {
+	var out []PastMessage
+	for i := 0; i < len(msgs); i++ {
+		out = append(out, msgs[i])
+		calls := msgs[i].ToolCalls
+		answered := 0
+		for answered < len(calls) && i+1 < len(msgs) && msgs[i+1].Role == "tool" {
+			i++
+			answered++
+			out = append(out, msgs[i])
+		}
+		for _, call := range calls[answered:] {
+			out = append(out, PastMessage{Message: provider.Message{
+				Role: "tool", ToolCallID: call.ID, Name: call.Name,
+				Content: "no result: muxon was stopped during this call",
+			}})
+		}
+	}
+	return out
+}
+
+// ClearSession makes a later resume start after this point.
+func ClearSession(workspace, sessionID string) error {
+	return appendToSession(workspace, sessionID, db.Message{Role: db.ClearedRole})
+}
+
+// UndoResult is what [Undo] did.
+type UndoResult struct {
+	tools.UndoResult
+	// Note tells the model about it. The caller adds it to the conversation.
+	Note provider.Message
+}
+
+// Undo reverts the newest batch of file changes of a session.
+func Undo(workspace, sessionID string) (UndoResult, error) {
+	undone, err := checkpoint.New(workspace, sessionID).Undo()
+	if err != nil {
+		return UndoResult{}, err
+	}
+	res := UndoResult{UndoResult: undone}
+	if len(res.Restored) == 0 {
+		return res, nil
+	}
+	res.Note = provider.Message{Role: "user", Content: "I undid your latest file changes. These files are as they were before: " + strings.Join(res.Restored, ", ")}
+	stored := storedMessage(res.Note)
+	stored.Name = harnessName
+	warnDB(appendToSession(workspace, sessionID, stored))
+	return res, nil
+}
+
+func appendToSession(workspace, sessionID string, msg db.Message) error {
+	database, err := openHistory("")
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	return database.AppendToSession(workspace, sessionID, []db.Message{msg})
+}

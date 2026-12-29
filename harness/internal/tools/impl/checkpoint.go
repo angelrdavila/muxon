@@ -3,76 +3,70 @@ package impl
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
-type checkpointTool struct {
-	store interface {
-		RestoreLatest(string) error
-	}
-}
+type checkpointTool struct{}
 
-// NewCheckpoint creates the checkpoint tool with an optional restore backend.
-func NewCheckpoint(restore func(string) error) tools.Tool {
-	if restore == nil {
-		return &checkpointTool{}
-	}
-	return &checkpointTool{store: restoreBackend{restore}}
-}
-
-type restoreBackend struct {
-	fn func(string) error
-}
-
-func (r restoreBackend) RestoreLatest(path string) error {
-	if r.fn == nil {
-		return nil
-	}
-	return r.fn(path)
-}
+// NewCheckpoint creates the tool that undoes the session's latest changes.
+func NewCheckpoint() tools.Tool { return checkpointTool{} }
 
 func (checkpointTool) Name() string { return "checkpoint" }
 
 func (checkpointTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:        "checkpoint",
-		Description: "List or restore workspace checkpoints",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{"action":{"type":"string"},"path":{"type":"string"}},"required":["action"]}`),
+		Description: "Undo your latest batch of file changes. list shows the files, restore puts them back; repeat restore to go further back",
+		Parameters:  json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["list","restore"]}},"required":["action"]}`),
 	}
 }
 
 type checkpointArgs struct {
 	Action string `json:"action"`
-	Path   string `json:"path"`
 }
 
-func (c checkpointTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
+func (checkpointTool) Run(_ context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
 	var a checkpointArgs
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "checkpoint", "invalid args"), nil
 	}
-	switch a.Action {
-	case "list":
-		return tools.OK(env, "checkpoint", "checkpoints stored per session", 0, 0), nil
-	case "restore":
-		if env.BenchmarkPolicy.Enabled() {
-			return tools.Fail(env, "checkpoint", "checkpoint restore disabled in benchmark mode"), nil
-		}
-		if c.store == nil || a.Path == "" {
-			return tools.Fail(env, "checkpoint", "restore unavailable"), nil
-		}
-		approval, err := env.ApproveMutation(a.Path)
+	if a.Action != "list" && a.Action != "restore" {
+		return tools.Fail(env, "checkpoint", "unknown action; use list or restore"), nil
+	}
+	if a.Action == "restore" && env.BenchmarkPolicy.Enabled() {
+		return tools.Fail(env, "checkpoint", "checkpoint restore disabled in benchmark mode"), nil
+	}
+	if env.Checkpoints == nil {
+		return tools.Fail(env, "checkpoint", "checkpoints are unavailable"), nil
+	}
+	files, err := env.Checkpoints.Latest()
+	if err != nil {
+		return tools.Fail(env, "checkpoint", err.Error()), nil
+	}
+	if a.Action == "list" {
+		return tools.OK(env, "checkpoint", "restore would put back:\n"+strings.Join(files, "\n"), 0, 0), nil
+	}
+	approvals := make([]tools.MutationApproval, 0, len(files))
+	for _, name := range files {
+		approval, err := env.ApproveMutation(name)
 		if err != nil {
 			return tools.Fail(env, "checkpoint", err.Error()), nil
 		}
-		if err := c.store.RestoreLatest(a.Path); err != nil {
-			return tools.Fail(env, "checkpoint", err.Error()), nil
-		}
-		approval.Record(env.Session)
-		env.Workspace.NoteMutation()
-		return tools.OK(env, "checkpoint", "restored "+a.Path, 0, 0), nil
-	default:
-		return tools.Fail(env, "checkpoint", "unknown action"), nil
+		approvals = append(approvals, approval)
 	}
+	res, err := env.Checkpoints.Undo()
+	if err != nil {
+		return tools.Fail(env, "checkpoint", err.Error()), nil
+	}
+	for _, approval := range approvals {
+		approval.Record(env.Session)
+	}
+	env.Workspace.NoteMutation()
+	text := "restored:\n" + strings.Join(res.Restored, "\n")
+	if len(res.Unsaved) > 0 {
+		text += "\nnot restored, because there is no earlier copy:\n" + strings.Join(res.Unsaved, "\n")
+	}
+	return tools.OK(env, "checkpoint", text, 0, 0), nil
 }

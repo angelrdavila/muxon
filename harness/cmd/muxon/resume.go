@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 	"github.com/PLACEHOLDER/muxon/harness/internal/ui/tui"
@@ -53,6 +54,10 @@ var resumeCmd = &cobra.Command{
 			worker = md.Model
 		}
 		eff, _ := config.LoadEffective(dir)
+		past, err := director.LoadSession(dir, id)
+		if err != nil {
+			return err
+		}
 		return tui.Run(tui.Options{
 			Workspace:   dir,
 			SessionID:   id,
@@ -65,6 +70,7 @@ var resumeCmd = &cobra.Command{
 			Permission:  eff.Permission,
 			SetupHint:   hint,
 			AutoConnect: autoConnectID(prov),
+			Resumed:     &past,
 		})
 	},
 }

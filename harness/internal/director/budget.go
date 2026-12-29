@@ -53,10 +53,10 @@ func ResolveCaps(interactive bool, cfgCaps SessionCaps, maxRounds int, uc config
 	if uc.Session.CostBudgetUSD > 0 && caps.CostBudgetUSD == 0 {
 		caps.CostBudgetUSD = uc.Session.CostBudgetUSD
 	}
-	if uc.Session.MaxEscalations > 0 && caps.MaxEscalations == 0 {
-		caps.MaxEscalations = uc.Session.MaxEscalations
+	if uc.Session.MaxEscalations != nil {
+		caps.MaxEscalations = max(0, *uc.Session.MaxEscalations)
 	}
-	if uc.Session.EscalateAfterVerifyFails > 0 && caps.EscalateAfterVerifyFails == 0 {
+	if uc.Session.EscalateAfterVerifyFails > 0 {
 		caps.EscalateAfterVerifyFails = uc.Session.EscalateAfterVerifyFails
 	}
 	if maxRounds > 0 {

@@ -95,9 +95,10 @@ func TestToolParseFailureIsLogged(t *testing.T) {
 			{Text: "I will describe the fix instead of calling a tool."},
 			{Text: "still no tool call"},
 		}),
-		Manifest:  manifest,
-		TracePath: filepath.Join(t.TempDir(), "t.jsonl"),
-		MaxRounds: 10,
+		Manifest:          manifest,
+		DisableEscalation: true,
+		TracePath:         filepath.Join(t.TempDir(), "t.jsonl"),
+		MaxRounds:         10,
 	})
 	if out.Reason != "tool_parse_exhausted" {
 		t.Fatalf("Run() outcome = %+v, err = %v, want tool_parse_exhausted", out, err)

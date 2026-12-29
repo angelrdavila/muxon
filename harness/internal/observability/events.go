@@ -334,6 +334,12 @@ func EscalateEvent(fromModel, toModel, reason string, generation int) Event {
 	}
 }
 
+// EscalateSkippedEvent records why the stronger model that the user asked for did
+// not take over.
+func EscalateSkippedEvent(reason string) Event {
+	return Event{Type: "escalate.skipped", Reason: reason}
+}
+
 // CompactEvent records that old messages were shortened, with the estimated
 // size of the history before and after.
 func CompactEvent(tokensBefore, tokensAfter int) Event {

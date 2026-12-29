@@ -171,6 +171,8 @@ type APIError struct {
 	Kind       APIErrorKind
 	StatusCode int
 	Message    string
+	// RetryAfter is how long the provider asked to wait. Zero means it didn't say.
+	RetryAfter time.Duration
 }
 
 func (e *APIError) Error() string {
