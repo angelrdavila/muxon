@@ -165,7 +165,7 @@ Measured on one fast Windows 11 PC. Slower computers are not tested.
 
 What the real app has to do because of this:
 
-- **Leak:** FluidUI never frees a removed widget, because its `reuseOwn` drawing cache is never cleared. 24 rebuilds of a 500-message chat left 779 MB in use. A small fix to FluidUI held it at 90 MB. Wails' main branch still had the leak on December 29. Get the fix into Wails, or carry a patched copy until it is.
+- **Leak:** FluidUI never frees a removed widget, because its `reuseOwn` drawing cache is never cleared. 24 rebuilds of a 500-message chat left 779 MB in use. A small fix to FluidUI held it at 90 MB. Wails' main branch still had the leak on December 29. The app clears that cache itself until Wails does.
 - **Unloading messages:** Rebuild the list. Removing 460 messages one at a time froze the window for 4 seconds.
 - **Terminal on Windows:** Keep the pending line break when the console erases to the end of a row, drop device control replies, and add copy and paste. The trial has working code for all three.
 - **Leaving the terminal:** Add a shortcut that moves focus out.
@@ -302,9 +302,9 @@ The current upgrade code assumes any older database lacks a column that version 
 ### Step 3.1 — App shell
 **Depends on:** 0.2, 1.1
 
-**Files:** `desktop/{main.go,go.mod,go.work,wails.yaml,build/}`, `desktop/internal/ui/`, `.github/workflows/`
+**Files:** `desktop/{main.go,go.mod,go.work}`, `desktop/internal/{ui,platform}/`, `Taskfile.yml`, `.github/workflows/`. The icon and the installer files come in 5.1.
 
-**Build:** Window, sidebar, light and dark themes, and an error screen for a machine that cannot draw the interface. A Windows CI job builds it, runs its tests and reruns the engine's tests with the desktop module's library versions.
+**Build:** Window, sidebar, light and dark themes, and an error message for a machine that cannot draw the interface. Logs and crashes go to `~/.muxon/desktop.log`. `ui/leak.go` clears the FluidUI map that leaks (see 0.1), through reflection, so no patched copy of Wails is needed. Its test fails when a new version changes that map. A Windows CI job builds it, runs its tests and reruns the engine's tests with the desktop module's library versions.
 
 ### Step 3.2 — Screen state
 **Depends on:** 3.1, 1.5
@@ -439,7 +439,7 @@ Install guide, feature list, known limits and how to report a problem with local
 |---|---|
 | FluidUI changes or is abandoned | Pinned version, one package that uses it, React as the fallback |
 | Long chats are slow | Tested in 0.1: smooth with 40 to 80 messages loaded, so only part of the chat is loaded. |
-| FluidUI leaks memory when widgets are removed | Found in 0.1, with a small fix that works. Offer it to Wails, or carry a patched copy. |
+| FluidUI leaks memory when widgets are removed | Found in 0.1, with a small fix that works. The app clears the leaking map itself. Offer the fix to Wails. |
 | Moving TUI logic breaks the CLI | Part 1 only moves code, in five small steps, with the current tests |
 | Live text breaks tool calls on some servers | Recorded streams per adapter, and a logged fallback to full replies |
 | Some computers or virtual machines have no usable GPU | Software drawing on Windows and Linux. macOS has none in FluidUI. |

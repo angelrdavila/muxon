@@ -48,6 +48,29 @@ jobs:
           working-directory: harness
           only-new-issues: true
 
+  # the desktop app is a module of its own, whose newer libraries the engine must also work with
+  desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: harness/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: harness/desktop/go.mod
+          cache-dependency-path: harness/desktop/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -tags production -ldflags "-H=windowsgui" -o muxon-desktop.exe .
+      - run: go test github.com/PLACEHOLDER/muxon/harness/...
+      - uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.15.0
+          working-directory: harness/desktop
+          only-new-issues: true
+
   # every task's check must reject the untouched fixture and the wrong solution, and accept the reference
   eval-tasks:
     runs-on: ubuntu-latest
