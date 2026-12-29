@@ -112,6 +112,9 @@ func (t *webSearchTool) Run(ctx context.Context, env *tools.Env, args json.RawMe
 	}
 
 	results := parseWebSearchResults(string(body), limit)
+	if env.Session != nil {
+		env.Session.Tainted = true
+	}
 	return tools.OK(env, "web_search", formatWebSearchResults(results), 8_000, 0), nil
 }
 

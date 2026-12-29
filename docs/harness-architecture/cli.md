@@ -133,19 +133,18 @@ Bubble Tea TUI ([tech-stack.md](./tech-stack.md#cli--terminal-ui)). Not a pixel 
 
 Tool lines use a fixed icon (`▸`) and never dump full file bodies — details live in trace + optional `muxon trace export`.
 
-### Approval modal (`blocked`)
+### Command approval (`blocked`)
 
 ```text
 ┌─ Approval required ───────────────────────────────────────────────────────────────┐
-│ Tool: shell (full tier)                                                           │
-│ argv: ["npm", "run", "build"]                                                     │
-│ Reason: not allowed in edit tier; user requested build                            │
+│ Run this command?                                                                 │
+│   npm run build                                                                   │
 │                                                                                   │
-│   [y] allow once   [a] allow for session   [n] deny   [q] cancel goal             │
+│   1. Allow once   2. Allow this command for the session   3. Don't run it         │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Trust-first-run uses the same modal pattern with a checklist (hooks, verify command, policy deltas).
+The question appears in the transcript and the user types a number. Any other text declines the command and goes to the model. Trust-first-run uses a modal with a checklist (hooks, verify command, policy deltas).
 
 ### Planning (`planning` / `blocked`)
 

@@ -127,7 +127,7 @@ Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so pe
 
 | Situation | Headless outcome |
 |-----------|------------------|
-| Tool needs approval (e.g. shell in `edit` tier) | Tool denied; model told it is unavailable. Not terminal. |
+| Tool needs approval (e.g. shell in `edit` tier) | Tool not offered to the model. Not terminal. |
 | Plan approval required by policy | `failed` (`approval_required`) |
 | `ask_user` | Tool result tells the model no user is present: pick the safest assumption and state it in the `finish` summary. Not terminal. |
 | Workspace untrusted and a verify command is needed | `failed` before the first model call (`workspace_untrusted`) |

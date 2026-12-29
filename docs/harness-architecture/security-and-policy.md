@@ -49,11 +49,11 @@ Security keys are the exception: the user's `max_permission`, `deny` patterns, a
 |------|----------------|
 | `read-only` | search, list, read, repo-map, lsp, git read, memory read/search, ask_user, read-only subagent |
 | `edit` | + patch, write, delete, git write, checkpoint, project memory write, test, writing subagent |
-| `full` | + shell, process, browser, networked MCP |
+| `full` | + shell without asking, process, browser, networked MCP |
 
 Full list and per-tool notes: [tool-runtime.md](./tool-runtime.md#permissions).
 
-Interactive prompts on first `shell` or destructive patch in `edit` mode (Smelt/Codex-inspired).
+In the `edit` tier, an interactive session asks before each `shell` command. The user can allow the same command for the rest of the session.
 
 ## Prompt injection
 
@@ -66,7 +66,7 @@ Untrusted content enters context through `read`, `search`, `browser`, MCP, subpr
 
 **Taint gating:**
 
-Once `browser`, networked `mcp`, or any fetched URL content has entered the session, the session is **tainted** until the next user message. While tainted:
+Once `web_search`, `browser`, networked `mcp`, or any fetched URL content has entered the session, the session is **tainted** until the next user message. While tainted:
 
 | Action | Interactive | Headless |
 |--------|-------------|----------|
