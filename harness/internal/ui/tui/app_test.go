@@ -583,7 +583,7 @@ func TestOverlappingCallsToOneToolKeepTheirResults(t *testing.T) {
 	}
 	m.applyTool(director.ToolActivity{ID: "1", Name: "zorp", Done: true, OK: true, Output: "first"})
 	first, second := m.transcript[len(m.transcript)-2].tool, m.transcript[len(m.transcript)-1].tool
-	if !first.done || first.output != "first" || second.done {
+	if !first.Done || first.Text != "first" || second.Done {
 		t.Errorf("first call %+v, second %+v, want only the first to be done", *first, *second)
 	}
 }

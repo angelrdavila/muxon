@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
 var (
@@ -119,7 +121,7 @@ func shortPath(p string) string {
 
 type entry struct {
 	line string
-	tool *toolCall
+	tool *app.ToolCall
 }
 
 func renderTranscript(entries []entry, width int, expandTools bool) string {
@@ -130,10 +132,10 @@ func renderTranscript(entries []entry, width int, expandTools bool) string {
 	prevTool := false
 	for i := 0; i < len(entries); i++ {
 		if tc := entries[i].tool; tc != nil {
-			group := []*toolCall{tc}
-			for i+1 < len(entries) && entries[i+1].tool != nil && groupable(tc, entries[i+1].tool) {
+			group := []app.ToolCall{*tc}
+			for i+1 < len(entries) && entries[i+1].tool != nil && app.SameGroup(*tc, *entries[i+1].tool) {
 				i++
-				group = append(group, entries[i].tool)
+				group = append(group, *entries[i].tool)
 			}
 			if len(blocks) > 0 && !prevTool {
 				blocks = append(blocks, "")

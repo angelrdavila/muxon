@@ -588,23 +588,20 @@ func (m *Model) appendLine(line string) {
 }
 
 func (m *Model) applyTool(act director.ToolActivity) {
-	if hiddenTools[act.Name] {
+	call, ok := app.DescribeTool(act)
+	if !ok {
 		return
 	}
 	if act.Done {
 		for i := len(m.transcript) - 1; i >= 0; i-- {
-			if tc := m.transcript[i].tool; tc != nil && tc.id == act.ID && !tc.done {
-				tc.finish(act)
+			if tc := m.transcript[i].tool; tc != nil && tc.ID == act.ID && !tc.Done {
+				m.transcript[i].tool = &call
 				m.syncViewport()
 				return
 			}
 		}
 	}
-	tc := newToolCall(act)
-	if act.Done {
-		tc.finish(act)
-	}
-	m.transcript = append(m.transcript, entry{tool: tc})
+	m.transcript = append(m.transcript, entry{tool: &call})
 	m.syncViewport()
 }
 
@@ -613,7 +610,7 @@ func (m Model) transcriptText() string {
 	for i, e := range m.transcript {
 		lines[i] = e.line
 		if e.tool != nil {
-			lines[i] = e.tool.title()
+			lines[i] = e.tool.Title
 		}
 	}
 	return strings.Join(lines, "\n")

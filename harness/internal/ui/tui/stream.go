@@ -2,10 +2,8 @@ package tui
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
 // FormatEvent returns one transcript line for verify and harness events.
@@ -37,30 +35,4 @@ func FormatEvent(ev observability.Event) (string, bool) {
 	default:
 		return "", false
 	}
-}
-
-// CollectText reads assistant text from a provider stream.
-func CollectText(s provider.Stream) (string, error) {
-	if s == nil {
-		return "", nil
-	}
-	defer s.Close()
-	var b strings.Builder
-	for {
-		resp, err := s.Next()
-		if err != nil {
-			if err.Error() == "stream closed" || err.Error() == "EOF" {
-				break
-			}
-			if b.Len() > 0 && (resp.Text == "") {
-				break
-			}
-			return b.String(), err
-		}
-		b.WriteString(resp.Text)
-		if resp.FinishReason != "" {
-			break
-		}
-	}
-	return b.String(), nil
 }
