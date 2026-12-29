@@ -18,13 +18,17 @@ var failureLine = regexp.MustCompile(`(?i)\b(fail(ed|ure|ures|ing)?|errors?|pani
 // noFailures matches summaries such as "0 failed" or "no errors".
 var noFailures = regexp.MustCompile(`(?i)\b(0|no|without) (fail|error|exception)\w*`)
 
+func looksFailed(line string) bool {
+	return failureLine.MatchString(noFailures.ReplaceAllString(line, ""))
+}
+
 // highlights returns the first distinct lines that look like failures.
 func highlights(lines []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
-		if line == "" || seen[line] || !failureLine.MatchString(noFailures.ReplaceAllString(line, "")) {
+		if line == "" || seen[line] || !looksFailed(line) {
 			continue
 		}
 		seen[line] = true

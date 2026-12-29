@@ -138,7 +138,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `--no-plan` | Skip planning (v1 records only; no planning state) |
 | `--eval` | Append a row to `.muxon/eval/results.jsonl` after the run |
 
-**Exit codes:** `0` done · `1` failed (verify/budget/caps) · `2` approval required · `3` setup · `130` cancelled (SIGINT).
+**Exit codes:** `0` done · `1` failed (verify/budget/caps) · `2` approval required · `3` setup, or done but not verified · `130` cancelled (SIGINT).
 
 **Provider:** Without `MUXON_SCRIPTED_PROVIDER_FILE`, `muxon run` uses the **worker** role from merged `models.yaml` + `~/.muxon/catalog.json` (BYOK). Set the provider’s `api_key_env` in your environment.
 
@@ -189,9 +189,17 @@ What each model scores with muxon. Every `muxdev evals` run updates these tables
 
 No runs yet.
 
+**Public benchmarks**
+
+| Model | Provider | Benchmark | Passed | Tasks run | Cost per trial | Last run | muxon |
+|---|---|---|---|---|---|---|---|
+| qwen4-35b | deepinfra | swebench_multilingual@1.0 | 70% (7/10) | 10 of 300 | $0.0276 | 2026-12-29 | 67ff6a1 |
+
 <!-- eval-results:end -->
 
 Each score is the share of trials that passed, from the newest run of each check or task. `*` means that some of them haven't run yet, and `–` that none have. With few trials, a gap between two models can be luck. The date and muxon version are those of the newest run in the row. [How evals work](evals/README.md).
+
+Public benchmarks are graded by hidden tests that others wrote, and muxon can't use the web in them. A score from a few of the tasks is only a rough guide. [How to run them](evals/harbor/README.md).
 
 ---
 

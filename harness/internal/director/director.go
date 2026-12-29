@@ -879,6 +879,17 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 				session.ConsecutiveVerifyFails++
 				failedRevision, failedCommands = ws.Revision(), session.CommandsRun
 				failure := verifier.FormatVerifyFailure(vres)
+				compared := baseline.Compare(vres)
+				if compared.Same && session.PreexistingFailures {
+					emit(observability.StateTransitionEvent(state, StateDone, ReasonPreexistingFailures))
+					return finish(Outcome{State: StateDone, Reason: ReasonPreexistingFailures, ExitCode: exitNotVerified}, failure), nil
+				}
+				if compared.Same {
+					failure += sameFailures
+				} else if session.PreexistingFailures {
+					failure += newFailuresText(compared.New)
+				}
+				session.PreexistingFailures = false
 				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))
 				if !cfg.DisableVerificationFeedback {
 					history = appendVerifyFailure(history, failure)

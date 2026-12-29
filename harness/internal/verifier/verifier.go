@@ -31,6 +31,7 @@ type Result struct {
 	Excerpt string
 	// Highlights are lines that look like failures from the output before Excerpt.
 	Highlights []string
+	output     string
 }
 
 // Run executes argv directly (no shell). A check that is still running after
@@ -57,6 +58,7 @@ func Run(ctx context.Context, workspaceRoot string, argv []string, timeout time.
 			DurationMS: dur,
 			Excerpt:    excerpt,
 			Highlights: highlights(cut),
+			output:     string(out),
 		}, nil
 	}
 	if err != nil {
@@ -73,6 +75,7 @@ func Run(ctx context.Context, workspaceRoot string, argv []string, timeout time.
 		DurationMS: dur,
 		Excerpt:    excerpt,
 		Highlights: highlights(cut),
+		output:     string(out),
 	}, nil
 }
 

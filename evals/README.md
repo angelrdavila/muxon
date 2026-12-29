@@ -110,6 +110,8 @@ Runs are saved in `~/.muxon/eval/runs/<run-id>/`, for every checkout and worktre
 - A cell uses the newest run of each check, so running one section updates only that section.
 - Left out of the tables: trials that the provider or the grader broke, scores of a check that was edited since, and reruns of only the failed checks, because some of those pass by luck.
 
+`evals harbor <job folder>` adds a [public benchmark](harbor/README.md#add-a-run-to-the-results-table) to its own table.
+
 `evals table` rebuilds the tables, which you need after a merge conflict in the README or a change to a check. `evals table <run>` also adds a saved run that is missing, such as one from `muxon eval basket`, a `make eval` that ended with an error, CI or another worktree.
 
 # Full tasks

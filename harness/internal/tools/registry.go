@@ -115,6 +115,7 @@ type SessionState struct {
 	PendingVerify          bool
 	FinishSummary          string
 	VerifyProposal         string
+	PreexistingFailures    bool
 	OpenTodos              []string
 	AskUserUsed            int
 	ProtectedTestEdit      bool
