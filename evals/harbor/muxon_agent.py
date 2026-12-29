@@ -1,5 +1,6 @@
 """Harbor adapter for muxon. See README.md in this directory."""
 
+import functools
 import json
 import os
 import shlex
@@ -44,6 +45,17 @@ def _git(*args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(_HARNESS), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
+
+
+@functools.cache
+def _version() -> str:
+    """The commit that muxon is built from. Later edits don't change a running job."""
+    sha = _git("rev-parse", "--short", "HEAD")
+    return f"{sha}-dirty" if _git("status", "--porcelain", "--", ".") else sha
+
+
+class MuxonCrashed(NonZeroAgentExitCodeError):
+    """muxon ended without a result. That is a failed task, not a broken run."""
 
 
 def _build(goarch: str) -> Path:
@@ -128,8 +140,7 @@ class Muxon(BaseInstalledAgent):
 
     @override
     def version(self) -> str | None:
-        sha = _git("rev-parse", "--short", "HEAD")
-        return f"{sha}-dirty" if _git("status", "--porcelain", "--", ".") else sha
+        return _version()
 
     @override
     async def install(self, environment: BaseEnvironment) -> None:
@@ -221,9 +232,12 @@ class Muxon(BaseInstalledAgent):
             f"tail -n 1 {_REMOTE_LOGS}/muxon.jsonl; tail -c 2000 {_REMOTE_LOGS}/muxon.stderr >&2"
         )
         end = _last_event(tail.stdout or "", "session.end")
-        if end is None or end.get("reason") in _BROKEN_REASONS:
-            reason = end.get("reason") if end else "it ended without a result"
-            raise NonZeroAgentExitCodeError(f"muxon broke: {reason}\n{tail.stderr or ''}")
+        if end is None:
+            raise MuxonCrashed(f"muxon ended without a result\n{tail.stderr or ''}")
+        if end.get("reason") in _BROKEN_REASONS:
+            raise NonZeroAgentExitCodeError(
+                f"muxon broke: {end['reason']}\n{tail.stderr or ''}"
+            )
 
     @override
     def populate_context_post_run(self, context: AgentContext) -> None:
