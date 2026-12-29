@@ -54,3 +54,20 @@ For a provider that Harbor doesn't know, pass its key with `--ae NAME=value`.
 The hidden tests decide the score, not muxon. A task where muxon gives up, or can't verify its own work, is still graded. A task where muxon broke, for example because the provider failed, is listed as an exception. Harbor still grades what was left behind, so check the exceptions before you quote a score.
 
 Each task's `agent/` folder has `muxon.jsonl`, `muxon.stderr` and the session trace.
+
+## Add a run to the results table
+
+From the repo root, once the job has finished:
+
+```powershell
+go run ./harness/cmd/muxdev evals harbor .muxon/harbor/<job> --benchmark-tasks 300
+```
+
+This adds the scores to [`results.jsonl`](../results.jsonl) and to the public benchmarks in the [main README](../../README.md#eval-results). Commit both files to keep the result.
+
+- `--benchmark-tasks` is the size of the whole benchmark. The table shows it next to the number of tasks that ran.
+- The table uses the newest run of each task, so you can run a benchmark in parts. Pick the tasks at random, not by how likely they are to pass, and don't repeat only the failed ones.
+- Only a full reward counts as passed. A timeout and a crash of muxon count as failed.
+- Trials that broke for another reason, such as a provider error, are left out and listed.
+- A job without `allow_hosts` is refused, because muxon may have found the published fixes.
+- Changed options, such as `max_tool_rounds`, get a row of their own. `cost_budget_usd` doesn't, so keep it the same.

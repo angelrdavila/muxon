@@ -44,7 +44,7 @@ func newEvalsCmd() *cobra.Command {
 			return runMenu(cmd)
 		},
 	}
-	cmd.AddCommand(newEvalsCheckCmd(), newEvalsRunCmd(), newEvalsRerunCmd(), newEvalsReportCmd(), newEvalsShowCmd(), newEvalsCompareCmd(), newEvalsTableCmd(), newEvalsModelsCmd())
+	cmd.AddCommand(newEvalsCheckCmd(), newEvalsRunCmd(), newEvalsRerunCmd(), newEvalsReportCmd(), newEvalsShowCmd(), newEvalsCompareCmd(), newEvalsTableCmd(), newEvalsHarborCmd(), newEvalsModelsCmd())
 	return cmd
 }
 

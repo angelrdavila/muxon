@@ -193,6 +193,8 @@ No runs yet.
 
 Each score is the share of trials that passed, from the newest run of each check or task. `*` means that some of them haven't run yet, and `–` that none have. With few trials, a gap between two models can be luck. The date and muxon version are those of the newest run in the row. [How evals work](evals/README.md).
 
+Public benchmarks are graded by hidden tests that others wrote, and muxon can't use the web in them. A score from a few of the tasks is only a rough guide. [How to run them](evals/harbor/README.md).
+
 ---
 
 ## Development

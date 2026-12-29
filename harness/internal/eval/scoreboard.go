@@ -42,6 +42,10 @@ type ScoreEntry struct {
 	Overrides map[string]string `json:"overrides,omitempty"`
 	Features  map[string]bool   `json:"features,omitempty"`
 	Muxon     string            `json:"muxon"`
+	// Benchmark is set for a public benchmark, which has a table of its own.
+	Benchmark string `json:"benchmark,omitempty"`
+	// BenchmarkTasks is how many tasks the whole benchmark has, if known.
+	BenchmarkTasks int `json:"benchmark_tasks,omitempty"`
 	// FailedOnly marks a rerun of failed tasks. Some of those pass by luck, so
 	// the table leaves these runs out.
 	FailedOnly bool         `json:"failed_only,omitempty"`
@@ -87,6 +91,15 @@ func isPath(path string) bool {
 // Record adds runs to the log, skipping those it already has, and rebuilds the
 // table. Without runs it only rebuilds the table.
 func (s Scoreboard) Record(runs []RunRecord) error {
+	var entries []ScoreEntry
+	for _, run := range runs {
+		entries = append(entries, scoreEntries(run)...)
+	}
+	return s.RecordEntries(entries)
+}
+
+// RecordEntries is Record for scores that don't come from muxon's own runner.
+func (s Scoreboard) RecordEntries(newEntries []ScoreEntry) error {
 	entries, err := s.load()
 	if err != nil {
 		return err
@@ -96,20 +109,18 @@ func (s Scoreboard) Record(runs []RunRecord) error {
 		seen[entry.RunID+"\x00"+entry.ArmID] = true
 	}
 	var added bytes.Buffer
-	for _, run := range runs {
-		for _, entry := range scoreEntries(run) {
-			key := entry.RunID + "\x00" + entry.ArmID
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			line, err := json.Marshal(entry)
-			if err != nil {
-				return err
-			}
-			added.Write(append(line, '\n'))
-			entries = append(entries, entry)
+	for _, entry := range newEntries {
+		key := entry.RunID + "\x00" + entry.ArmID
+		if seen[key] {
+			continue
 		}
+		seen[key] = true
+		line, err := json.Marshal(entry)
+		if err != nil {
+			return err
+		}
+		added.Write(append(line, '\n'))
+		entries = append(entries, entry)
 	}
 	readme, err := os.ReadFile(s.Readme)
 	if err != nil {
@@ -247,6 +258,7 @@ func (s Scoreboard) table(entries []ScoreEntry) string {
 	var b strings.Builder
 	writeScores(&b, "Small checks, by section", checks, scoreRows(entries, s.Checks))
 	writeScores(&b, "Full tasks, by area", tasks, scoreRows(entries, s.Tasks))
+	writeBenchmarks(&b, benchmarkRows(entries))
 	return b.String() + "\n"
 }
 
@@ -263,21 +275,50 @@ func scoreRows(entries []ScoreEntry, current []PreparedTask) []scoreRow {
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].StartedAt.Before(entries[j].StartedAt) })
 	rows := map[string]*scoreRow{}
 	for _, entry := range entries {
-		if entry.FailedOnly {
+		if entry.FailedOnly || entry.Benchmark != "" {
 			continue
 		}
-		name := scoreName(entry)
 		for _, task := range entry.Tasks {
-			if !sameVersion(versions[task.TaskID], TaskIdentity{TaskHash: task.TaskHash, GraderHash: task.GraderHash}) {
-				continue
+			if sameVersion(versions[task.TaskID], TaskIdentity{TaskHash: task.TaskHash, GraderHash: task.GraderHash}) {
+				addScore(rows, scoreName(entry), entry, task.TaskTally)
 			}
-			if rows[name] == nil {
-				rows[name] = &scoreRow{name: name, tasks: map[string]TaskTally{}}
-			}
-			rows[name].latest = entry
-			rows[name].tasks[task.TaskID] = task.TaskTally
 		}
 	}
+	return sortedRows(rows)
+}
+
+// benchmarkRows keeps the newest score of each task of a public benchmark.
+func benchmarkRows(entries []ScoreEntry) []scoreRow {
+	entries = slices.Clone(entries)
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].StartedAt.Before(entries[j].StartedAt) })
+	rows := map[string]*scoreRow{}
+	sizes := map[string]int{}
+	for _, entry := range entries {
+		if entry.Benchmark == "" {
+			continue
+		}
+		if entry.BenchmarkTasks > 0 {
+			sizes[entry.Benchmark] = entry.BenchmarkTasks
+		}
+		for _, task := range entry.Tasks {
+			addScore(rows, scoreName(entry)+" | "+tableCell(entry.Benchmark), entry, task.TaskTally)
+		}
+	}
+	for _, row := range rows {
+		row.latest.BenchmarkTasks = sizes[row.latest.Benchmark]
+	}
+	return sortedRows(rows)
+}
+
+func addScore(rows map[string]*scoreRow, name string, entry ScoreEntry, tally TaskTally) {
+	if rows[name] == nil {
+		rows[name] = &scoreRow{name: name, tasks: map[string]TaskTally{}}
+	}
+	rows[name].latest = entry
+	rows[name].tasks[tally.TaskID] = tally
+}
+
+func sortedRows(rows map[string]*scoreRow) []scoreRow {
 	sorted := make([]scoreRow, 0, len(rows))
 	for _, row := range rows {
 		sorted = append(sorted, *row)
@@ -331,6 +372,28 @@ func writeScores(b *strings.Builder, title string, columns []scoreColumn, rows [
 		total := row.total(columns[0].ids)
 		fmt.Fprintf(b, " %s | %s | %s |\n", FormatUSD(total.CostUSD/float64(total.Trials)),
 			row.latest.StartedAt.Format(time.DateOnly), row.latest.Muxon)
+	}
+}
+
+func writeBenchmarks(b *strings.Builder, rows []scoreRow) {
+	b.WriteString("\n**Public benchmarks**\n\n")
+	if len(rows) == 0 {
+		b.WriteString("No runs yet.\n")
+		return
+	}
+	b.WriteString("| Model | Provider | Benchmark | Passed | Tasks run | Cost per trial | Last run | muxon |\n" + strings.Repeat("|---", 8) + "|\n")
+	for _, row := range rows {
+		ids := make([]string, 0, len(row.tasks))
+		for id := range row.tasks {
+			ids = append(ids, id)
+		}
+		run := fmt.Sprint(len(ids))
+		if row.latest.BenchmarkTasks > 0 {
+			run += fmt.Sprintf(" of %d", row.latest.BenchmarkTasks)
+		}
+		total := row.total(ids)
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s |\n", row.name, row.score(ids), run,
+			FormatUSD(total.CostUSD/float64(total.Trials)), row.latest.StartedAt.Format(time.DateOnly), row.latest.Muxon)
 	}
 }
 

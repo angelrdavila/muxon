@@ -124,6 +124,52 @@ or more runs. Use it without runs after a merge or a change to a check.`,
 	return cmd
 }
 
+func newEvalsHarborCmd() *cobra.Command {
+	var size int
+	cmd := &cobra.Command{
+		Use:   "harbor <job folder>",
+		Short: "Add a public benchmark run by Harbor to the results table in the README",
+		Long: `Add a finished Harbor job to evals/results.jsonl and to the table in the README.
+It calls no model. See evals/harbor/README.md for how to run a benchmark.
+
+The table uses the newest run of each task, so a benchmark can be run in parts.`,
+		Example: `  muxdev evals harbor .muxon/harbor/<job> --benchmark-tasks 300`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if size < 0 {
+				return errors.New("--benchmark-tasks can't be negative")
+			}
+			board, err := eval.OpenScoreboard()
+			if err != nil {
+				return err
+			}
+			job, err := eval.LoadHarborJob(args[0])
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			for _, reason := range job.LeftOut {
+				if _, err := fmt.Fprintf(out, "left out %s\n", reason); err != nil {
+					return err
+				}
+			}
+			if len(job.Entries) == 0 {
+				return errors.New("no trial in this job counts")
+			}
+			for i := range job.Entries {
+				job.Entries[i].BenchmarkTasks = size
+			}
+			if err := board.RecordEntries(job.Entries); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(out, "updated %s\n", board.Readme)
+			return err
+		},
+	}
+	cmd.Flags().IntVar(&size, "benchmark-tasks", 0, "How many tasks the whole benchmark has, to show next to the score")
+	return cmd
+}
+
 func newEvalsShowCmd() *cobra.Command {
 	var outDir string
 	var opt eval.ShowOptions
