@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+)
 
 // Modal is an approval or trust prompt.
 type Modal struct {
@@ -68,7 +72,7 @@ func (m *Modal) View() string {
 	if m.Kind == "trust" {
 		return box.Render(textStyle.Bold(true).Render("Trust this workspace?") + "\n\n" +
 			accentStyle.Render(shortPath(m.Workspace)) + "\n\n" +
-			mutedStyle.Render("muxon will read and edit files here and run its verify\ncommand and tools as you. Only trust code you know.") + "\n\n" +
+			mutedStyle.Width(56).Render(app.TrustNotice) + "\n\n" +
 			key("t", "trust") + "   " + key("o", "this session only") + "   " + key("d", "don't trust"))
 	}
 	return box.Render(textStyle.Bold(true).Render("Approval required") + "\n\n" +

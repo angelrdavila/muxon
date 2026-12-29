@@ -68,3 +68,6 @@ func (s *Session) Trust() error {
 	store.AddRootWithConfigHash(s.opt.Workspace, security.HashMuxonToml(s.opt.Workspace))
 	return security.SaveTrust(store)
 }
+
+// TrustNotice is what a user must know before trusting a workspace.
+const TrustNotice = "muxon will read and edit files here and run its verify command and tools as you. Only trust code you know."

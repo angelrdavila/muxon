@@ -2,7 +2,6 @@
 package ui
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 
@@ -25,9 +24,13 @@ type Window struct {
 	opt  Options
 	ui   *fluidui.UI
 	chat *chatView
+	// asking is the number of the question on the screen, or 0. questions counts them.
+	asking, questions int
 
 	// openURL shows an address in the browser of the user.
 	openURL func(string) error
+	// pickFolder asks for a folder. It returns "" when the user picks none.
+	pickFolder func() (string, error)
 	// openSession is [app.Open], except in tests.
 	openSession func(folder, version string) (*app.Session, app.Start, error)
 }
@@ -47,8 +50,9 @@ func Run(opt Options) error {
 		OnShutdown: w.close,
 	})
 	w.openURL = desktop.Browser.OpenURL
+	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
 	desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
-		Title: "muxon", Width: 1280, Height: 820, MinWidth: 760, MinHeight: 480,
+		Title: "muxon", Width: 1280, Height: 820, MinWidth: 760, MinHeight: 480, EnableFileDrop: true,
 		Content: window.Content(w.content, window.WithView(func(v *window.View) { w.attach(v.UI) })),
 	})
 	return desktop.Run()
@@ -59,7 +63,7 @@ func (w *Window) attach(ui *fluidui.UI) {
 	w.ui = ui
 	ui.OnKey = w.key
 	if w.opt.Folder != "" {
-		ui.Post(func() { w.openFolder(w.opt.Folder) })
+		ui.Post(func() { w.openProject(w.opt.Folder) })
 	}
 }
 
@@ -73,7 +77,7 @@ func (w *Window) content() fluidui.Element {
 	return fluidui.FlexRow(
 		w.sidebar(),
 		fluidui.FlexColumn(w.welcome()).ID("main").Grow(1).Basis(fluidui.Px(0)),
-	)
+	).OnFileDrop(w.dropped)
 }
 
 func (w *Window) sidebar() fluidui.Element {
@@ -82,18 +86,21 @@ func (w *Window) sidebar() fluidui.Element {
 			fluidui.Text("muxon").FontSize(16).Weight(700),
 			fluidui.Text(w.opt.Version).FontSize(12).Muted(),
 		).Gap(8).Align(fluidui.AlignCenter),
+		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
+		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projectList()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 	).ID("sidebar").Width(fluidui.Px(240)).NoShrink().Gap(12).Padding(16).
 		Background(fluidui.Paint{Theme: fluidui.ColorSidebar})
 }
 
 func (w *Window) welcome() fluidui.Element {
 	return fluidui.FlexColumn(
-		fluidui.NewEmpty("Open a project", fluidui.EmptyProps{Description: "muxon reads and changes the files in one folder.", Icon: "folder-open"}),
+		fluidui.NewEmpty("Open a project", fluidui.EmptyProps{Description: "Choose a folder, or drop one here. muxon reads and changes the files in it.", Icon: "folder-open"}),
 	).ID("welcome").Fluid().Grow(1).Center()
 }
 
 // show replaces the main area with the chat of session.
 func (w *Window) show(session *app.Session) {
+	w.closeQuestion()
 	old := "welcome"
 	if w.chat != nil {
 		old = "chat"
@@ -104,18 +111,6 @@ func (w *Window) show(session *app.Session) {
 	w.chat = newChatView(w, session)
 	w.report("Show the chat", w.ui.AddChildTree("main", w.chat.element()))
 	w.report("Focus", w.chat.prompt.Focus())
-}
-
-func (w *Window) openFolder(folder string) {
-	session, start, err := w.openSession(folder, w.opt.Version)
-	if err != nil {
-		w.report("Open "+folder, err)
-		return
-	}
-	w.show(session)
-	if start.Reconnect != "" {
-		go func() { w.report("Connect", session.Reconnect(context.Background(), start.Reconnect)) }()
-	}
 }
 
 func (w *Window) key(key fluidui.Key, mods fluidui.Modifiers) bool {

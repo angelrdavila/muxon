@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/platform"
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/ui"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
 var version = "dev"
@@ -30,6 +33,7 @@ func main() {
 			folder = abs
 		}
 	}
+	adoptLoginPath()
 	if err := ui.Run(ui.Options{Version: version, Folder: folder}); err != nil {
 		slog.Error("the window did not open", "err", err)
 		platform.Alert("muxon can't open its window", err.Error()+"\n\nThe muxon command still works in a terminal.")
@@ -57,4 +61,13 @@ func openLog() error {
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(file, nil)))
 	return debug.SetCrashOutput(file, debug.CrashOptions{})
+}
+
+// adoptLoginPath lets muxon find the programs that the user has in a terminal.
+func adoptLoginPath() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := subproc.AdoptLoginPath(ctx); err != nil {
+		slog.Warn("use the PATH of the login shell", "err", err)
+	}
 }

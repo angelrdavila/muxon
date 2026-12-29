@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -176,12 +177,26 @@ func (c *chatView) scrolled(at fluidui.MessageScrollerState) {
 }
 
 func (c *chatView) send(text string) {
-	if err := c.session.Send(text); err != nil {
-		c.prompt.SetValue(text)
-		c.w.report("Send", err)
+	err := c.session.Send(text)
+	if err == nil {
+		c.scroller.JumpToLatest()
 		return
 	}
-	c.scroller.JumpToLatest()
+	c.prompt.SetValue(text)
+	if errors.Is(err, app.ErrUntrusted) {
+		c.w.askTrust(c.session, func() {
+			c.prompt.SetValue("")
+			c.send(text)
+		})
+		return
+	}
+	c.w.report("Send", err)
+}
+
+// note adds a line of the app itself to the chat.
+func (c *chatView) note(text string, failed bool) {
+	c.chat.Note(text, failed)
+	c.sync()
 }
 
 // copySelection copies a selection that includes a table. FluidUI moves the focus to
