@@ -113,6 +113,7 @@ func (w *Window) show(session *app.Session) {
 	forgetRemoved(w.ui)
 	w.chat = newChatView(w, session)
 	w.report("Show the chat", w.ui.AddChildTree("main", w.chat.element()))
+	w.chat.status.draw()
 	w.report("Focus", w.chat.prompt.Focus())
 }
 

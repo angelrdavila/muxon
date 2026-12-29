@@ -1,71 +1,119 @@
 package state
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
+)
+
+// Tone says how good a message is.
+type Tone int
+
+// The tones.
+const (
+	Plain Tone = iota
+	Good
+	Warning
+	Bad
 )
 
 // Status is what a session is doing and what it has used.
 type Status struct {
 	Running bool
+	// Waiting is set while the goal waits for an answer of the user.
+	Waiting bool
 	// State is the state of the engine, such as [director.StateVerifying].
 	State string
+	// Reason says why the last goal ended as it did.
+	Reason string
 	// Doing says what the model does in an unfinished reply, or is empty.
 	Doing string
 
-	Rounds, Checks int
-	// LastCheck describes the last check of the work. It is empty before the first.
-	LastCheck string
-	CheckOK   bool
+	Usage app.Usage
+}
 
-	InputTokens, CachedTokens, OutputTokens int
-	CostUSD                                 float64
+// Headline says in a few words what the session does, or how its last goal ended.
+func (s Status) Headline() (string, Tone) {
+	switch {
+	case s.Waiting:
+		return "Waiting for you", Warning
+	case s.Running && s.State == director.StateVerifying:
+		return "Checking the work", Plain
+	case s.Running && s.Doing != "":
+		return Words(s.Doing), Plain
+	case s.Running:
+		return "Working", Plain
+	case s.State == "":
+		return "Ready", Plain
+	default:
+		return ending(director.Outcome{State: s.State, Reason: s.Reason})
+	}
+}
+
+// ending says how a goal ended. Only work that passed its checks is [Good].
+func ending(out director.Outcome) (string, Tone) {
+	switch {
+	case out.State == director.StateCancelled:
+		return "Stopped", Plain
+	case out.State == director.StatePaused:
+		return "Paused: " + strings.ToLower(Words(out.Reason)), Warning
+	case out.State != director.StateDone:
+		return Words(cmp.Or(out.Reason, out.State)), Bad
+	case out.Reason == "verified":
+		return "Verified", Good
+	case out.Reason == "unverified":
+		return "Not verified", Warning
+	default:
+		return Words(cmp.Or(out.Reason, out.State)), Plain
+	}
 }
 
 func (s *Status) start() {
-	s.Running, s.State = true, director.StateActing
-	s.LastCheck, s.CheckOK = "", false
+	s.Running, s.State, s.Reason = true, director.StateActing, ""
 }
 
 func (s *Status) finish(out director.Outcome) {
-	s.Running, s.State = false, out.State
+	s.Running, s.State, s.Reason = false, out.State, out.Reason
 }
 
 func (s *Status) apply(ev observability.Event) {
-	switch ev.Type {
-	case "state.transition":
-		if ev.To != "" {
-			s.State = ev.To
-		}
-	case "tool.call":
-		s.Rounds++
-	case "verify.run":
-		s.Checks++
-		s.LastCheck, _ = describe(ev)
-		s.CheckOK = ev.Passed
-	case "model.response":
-		s.InputTokens += ev.InputTokens
-		s.OutputTokens += ev.OutputTokens
-		s.CachedTokens += ev.CachedTokens
-		s.CostUSD += ev.CostUSD
+	s.Usage.Add(ev)
+	if ev.Type == "state.transition" && ev.To != "" {
+		s.State = ev.To
 	}
+}
+
+// describeCheck puts a check in words.
+func describeCheck(res verifier.Result) string {
+	result := "Checks passed"
+	switch {
+	case res.TimedOut:
+		result = "Checks did not finish in time"
+	case !res.Passed:
+		result = fmt.Sprintf("Checks failed with exit code %d", res.ExitCode)
+	}
+	took := time.Duration(res.DurationMS) * time.Millisecond
+	return fmt.Sprintf("%s · %s · %s", result, strings.Join(res.Command, " "), took.Round(100*time.Millisecond))
+}
+
+// checkOutput is what a check printed, as far as the engine kept it.
+func checkOutput(res verifier.Result) string {
+	if len(res.Highlights) == 0 {
+		return res.Excerpt
+	}
+	return strings.Join(res.Highlights, "\n") + "\n⋯\n" + res.Excerpt
 }
 
 // describe puts the events that a conversation shows in words. The others are "".
 func describe(ev observability.Event) (text string, failed bool) {
 	switch ev.Type {
-	case "verify.run":
-		result := "Checks passed"
-		if !ev.Passed {
-			result = fmt.Sprintf("Checks failed with exit code %d", ev.ExitCode)
-		}
-		took := time.Duration(ev.DurationMS) * time.Millisecond
-		return fmt.Sprintf("%s · %s · %s", result, strings.Join(ev.Command, " "), took.Round(100*time.Millisecond)), !ev.Passed
 	case "escalate":
 		return fmt.Sprintf("Switched to the stronger model %s: %s", ev.ToModel, strings.ToLower(Words(ev.Reason))), false
 	case "escalate.skipped":
