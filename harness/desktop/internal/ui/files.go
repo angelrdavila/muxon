@@ -112,7 +112,7 @@ func (v *filesTab) element() fluidui.Element {
 		fluidui.NewResizable(fluidui.ResizableProps{
 			Options:  fluidui.ResizableOptions{Vertical: true, WithHandle: true, Panels: map[string]fluidui.ResizablePanelOptions{"files-list": least, "files-file": least}},
 			OnCommit: v.resized,
-		}, pane("files-list", tree), file).ID("files-split").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).BindVisible(v.hasProject),
+		}, pane("files-list", tree).Padding(2), file).ID("files-split").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).BindVisible(v.hasProject),
 	).ID("files").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).Gap(8)
 }
 
@@ -468,6 +468,17 @@ func (v *filesTab) divide() {
 	v.w.report("Show the file", v.w.ui.SetResizableLayout("files-split", shares))
 	if !open && inside {
 		v.w.ui.FocusWidget("files-tree")
+	}
+	if open {
+		v.w.ui.Post(v.keepInView)
+	}
+}
+
+// keepInView scrolls to the selected row, which an opened file can cover. It runs after the
+// layout that gave the tree its new height.
+func (v *filesTab) keepInView() {
+	if selected := v.tree.State().Selected; selected != "" {
+		v.w.report("Show the file", v.tree.Select(selected))
 	}
 }
 

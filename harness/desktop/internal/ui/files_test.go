@@ -483,6 +483,36 @@ func TestDivideFilesTab(t *testing.T) {
 	w.noProblems()
 }
 
+func TestOpenedRowStaysInView(t *testing.T) {
+	content := map[string]string{}
+	for i := range 40 {
+		content[fmt.Sprintf("file%d", i)] = "zorp"
+	}
+	w, _ := filesOf(t, content)
+	w.wait("tree", func() bool { return len(w.rows()) > 0 })
+	inView := func(name string) bool {
+		row, there := w.filesTab().tree.RowBounds(nodeID(name))
+		list, _ := w.ui.Bounds("files-list")
+		return there && row.Y >= list.Y && row.Y+row.H <= list.Y+list.H
+	}
+	low := ""
+	for i := range 40 {
+		if name := fmt.Sprintf("file%d", i); inView(name) {
+			low = name
+		}
+	}
+	w.pressRow(low)
+	w.wait("file", func() bool { return !w.widget("files-file").Hidden })
+	w.wait("row of "+low, func() bool { return inView(low) })
+	w.click("files-close")
+	if err := w.ui.SetTabsValue("panel-tabs", "Changes"); err != nil {
+		t.Fatal(err)
+	}
+	w.openInFiles("file39")
+	w.wait("row of file39", func() bool { return !w.widget("files-file").Hidden && inView("file39") })
+	w.noProblems()
+}
+
 func TestTreeRows(t *testing.T) {
 	v := newFilesTab(nil)
 	v.opened["bad\xff"] = true
