@@ -1,167 +1,326 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
+	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/syntax"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
+	"github.com/PLACEHOLDER/muxon/harness/internal/git"
 )
 
-// changesView shows what the session changed in the project, and undoes it.
-type changesView struct {
-	c     *chatView
-	found checkpoint.Changes
-	// path is the file that is shown, and part the last difference jumped to.
-	path string
-	part int
-	// loading is set while the project is compared, and again when that has to be
-	// repeated afterwards.
-	loading, again bool
+// The two ways to look at the changes.
+const (
+	uncommittedView = "Uncommitted"
+	sessionView     = "This session"
+)
+
+// rowHeight is the height of a file in the list.
+const rowHeight = 44
+
+// changesTab shows what changed in the project since the last commit or since the session
+// started, and undoes what the session did.
+type changesTab struct {
+	w *Window
+	// c is the open session, or nil. unfollow ends the events from it.
+	c        *chatView
+	unfollow func()
+	onScreen bool
+
+	// wanted is the view that the user picked, and found what is on the screen.
+	wanted string
+	found  comparison
+	// at is the file that is open. drawn and patch are the difference on the screen, and
+	// part is the last change jumped to.
+	at, drawn fileKey
+	patch     string
+	part      int
+	// comparing and opening are the work for the list and for the file.
+	comparing, opening latest
 
 	list *fluidui.VirtualList
 	diff *fluidui.DiffView
 
-	summary, title, notice, said           *fluidui.Property[string]
-	hasFile, hasDiff, hasNotice, hasSpoken *fluidui.Property[bool]
+	about, summary, title, notice, said                    *fluidui.Property[string]
+	hasViews, hasUndo, hasAbout, needsTrust, hasFiles      *fluidui.Property[bool]
+	hasFile, hasDiff, hasNotice, hasSpoken, hasShownFolder *fluidui.Property[bool]
 }
 
-func newChangesView(c *chatView) *changesView {
-	return &changesView{
-		c:       c,
-		summary: fluidui.NewProperty(""), title: fluidui.NewProperty(""), notice: fluidui.NewProperty(""), said: fluidui.NewProperty(""),
-		hasFile: fluidui.NewProperty(false), hasDiff: fluidui.NewProperty(false), hasNotice: fluidui.NewProperty(false), hasSpoken: fluidui.NewProperty(false),
+// comparison is the project compared with an earlier state.
+type comparison struct {
+	view  string
+	files []checkpoint.Change
+	patch func(context.Context, checkpoint.Change) (string, error)
+	// about says what the user must know about this comparison.
+	about string
+	// incomplete says why files may be missing.
+	incomplete string
+	// alone is set when the other view has nothing to compare with.
+	alone bool
+	err   error
+}
+
+// fileKey tells the files of a comparison apart. A path can be there twice, see
+// [git.Changes].
+type fileKey struct {
+	path string
+	kind checkpoint.ChangeKind
+}
+
+func newChangesTab(w *Window) *changesTab {
+	text, flag := func() *fluidui.Property[string] { return fluidui.NewProperty("") }, func() *fluidui.Property[bool] { return fluidui.NewProperty(false) }
+	return &changesTab{
+		w: w, unfollow: func() {}, wanted: uncommittedView,
+		about: fluidui.NewProperty("Open a project to see what changed in it."), hasAbout: fluidui.NewProperty(true),
+		summary: text(), title: text(), notice: text(), said: text(),
+		hasViews: flag(), hasUndo: flag(), needsTrust: flag(), hasFiles: flag(),
+		hasFile: flag(), hasDiff: flag(), hasNotice: flag(), hasSpoken: flag(), hasShownFolder: flag(),
 	}
 }
 
-func (v *changesView) element() fluidui.Element {
-	button := func(id, label, icon string, do func()) fluidui.Element {
-		return fluidui.Button(label).Icon(icon).ID(id).Variant(fluidui.Outline).Small().NoShrink().OnClick(do)
+func (v *changesTab) label() (string, lucide.Icon) { return "Changes", lucide.FileDiff }
+
+func (v *changesTab) element() fluidui.Element {
+	icon := func(id, name, icon string, do func()) fluidui.Element {
+		return fluidui.Button("").Icon(icon).ID(id).AccessibleName(name).WithTooltip(name).Variant(fluidui.Ghost).Small().NoShrink().OnClick(do)
+	}
+	line := func(id string, text *fluidui.Property[string], shown *fluidui.Property[bool]) fluidui.Element {
+		return fluidui.Text("").BindText(text).ID(id).FontSize(13).Muted().Fluid().NoShrink().BindVisible(shown)
 	}
 	fill := &fluidui.FlexStyle{Width: fluidui.Percent(100), Grow: 1, Basis: fluidui.Px(0), MinHeight: fluidui.Px(0)}
 	return fluidui.FlexColumn(
+		fluidui.NewTabs(fluidui.TabsProps{
+			Items: []fluidui.TabItem{{Value: uncommittedView, Text: uncommittedView}, {Value: sessionView, Text: sessionView}}, OnChange: v.pick,
+		}).ID("changes-view").AccessibleName("Compare with").Fluid().Height(fluidui.Px(32)).NoShrink().BindVisible(v.hasViews),
+		line("changes-about", v.about, v.hasAbout),
+		fluidui.Button("Trust this folder").ID("changes-trust").Variant(fluidui.Outline).Small().AlignSelf(fluidui.AlignStart).NoShrink().
+			OnClick(func() { v.w.askTrust(v.c.session, nil) }).BindVisible(v.needsTrust),
 		fluidui.FlexRow(
-			fluidui.Text("").BindText(v.summary).ID("changes-summary").FontSize(13).Muted().Grow(1),
-			button("changes-refresh", "Refresh", "refresh-cw", v.refresh),
-			button("changes-undo", "Undo last change", "undo-2", v.undo),
+			fluidui.Text("").BindText(v.summary).ID("changes-summary").FontSize(13).Muted().Grow(1).Basis(fluidui.Px(0)),
+			icon("changes-refresh", "Refresh", "refresh-cw", v.refresh),
 		).Gap(8).Align(fluidui.AlignCenter).NoShrink(),
+		fluidui.Button("Undo last change").Icon("undo-2").ID("changes-undo").Variant(fluidui.Outline).Small().AlignSelf(fluidui.AlignStart).NoShrink().
+			OnClick(v.undo).BindVisible(v.hasUndo),
 		fluidui.Text("").BindText(v.said).ID("changes-said").FontSize(13).Fluid().NoShrink().BindVisible(v.hasSpoken),
+		fluidui.FlexColumn(fluidui.NewVirtualList(fluidui.VirtualListOptions{
+			Flex: fill, RowHeight: rowHeight, Paint: v.paintFile, AccessibleLabel: v.describeFile, OnSelect: v.open,
+		}).ID("changes-files").Into(&v.list)).ID("changes-list").Fluid().MaxHeight(fluidui.Percent(40)).NoShrink().BindVisible(v.hasFiles),
 		fluidui.FlexRow(
-			fluidui.FlexColumn(fluidui.NewVirtualList(fluidui.VirtualListOptions{
-				Flex: fill, RowHeight: 44, Paint: v.paintFile, AccessibleLabel: v.describeFile, OnSelect: v.open,
-			}).ID("changes-files").Into(&v.list)).Width(fluidui.Px(260)).NoShrink(),
-			fluidui.FlexColumn(
-				fluidui.FlexRow(
-					fluidui.Text("").BindText(v.title).ID("changes-title").FontSize(13).Weight(600).Truncate().Grow(1).Basis(fluidui.Px(0)),
-					button("changes-previous", "Previous", "arrow-up", func() { v.jump(-1) }).BindVisible(v.hasDiff),
-					button("changes-next", "Next", "arrow-down", func() { v.jump(1) }).BindVisible(v.hasDiff),
-					button("changes-reveal", "Show in folder", "folder-open", v.reveal).BindVisible(v.hasFile),
-				).Gap(8).Align(fluidui.AlignCenter).NoShrink(),
-				fluidui.Text("").BindText(v.notice).ID("changes-notice").FontSize(13).Muted().Fluid().NoShrink().BindVisible(v.hasNotice),
-				fluidui.NewDiffView(fluidui.DiffViewOptions{Flex: fill}).ID("changes-diff").Into(&v.diff).BindVisible(v.hasDiff),
-			).Grow(1).Basis(fluidui.Px(0)).Gap(8),
-		).Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).Gap(12).Align(fluidui.AlignStretch),
-	).ID("changes").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).Gap(10).Padding(12, 16, 16, 16)
+			fluidui.Text("").BindText(v.title).ID("changes-title").FontSize(13).Weight(600).Truncate().Grow(1).Basis(fluidui.Px(0)),
+			icon("changes-previous", "Previous change", "arrow-up", func() { v.jump(-1) }).BindVisible(v.hasDiff),
+			icon("changes-next", "Next change", "arrow-down", func() { v.jump(1) }).BindVisible(v.hasDiff),
+			icon("changes-reveal", "Show in folder", "folder-open", v.reveal).BindVisible(v.hasShownFolder),
+		).Gap(4).Align(fluidui.AlignCenter).NoShrink().BindVisible(v.hasFile),
+		line("changes-notice", v.notice, v.hasNotice),
+		fluidui.NewDiffView(fluidui.DiffViewOptions{Flex: fill}).ID("changes-diff").Into(&v.diff).BindVisible(v.hasDiff),
+	).ID("changes").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).Gap(8)
 }
 
-// refresh compares the project with its state at the start of the session.
-func (v *changesView) refresh() {
-	if v.loading {
-		v.again = true
-		return
+func (v *changesTab) shown() {
+	v.onScreen = true
+	v.refresh()
+}
+
+func (v *changesTab) hidden() { v.onScreen = false }
+
+func (v *changesTab) close() { v.unfollow() }
+
+func (v *changesTab) follow(c *chatView) {
+	v.unfollow()
+	v.unfollow = func() {}
+	if v.c != c {
+		v.c, v.wanted = c, uncommittedView
+		v.comparing.stop()
+		v.say("")
+		v.show(comparison{view: v.wanted, alone: true})
+		v.w.report("Show the changes", v.w.ui.SetTabsValue("changes-view", v.wanted))
 	}
-	v.loading = true
-	v.c.background(func() {
-		found, err := v.c.session.Changes(v.c.ctx)
-		v.c.post(func() {
-			v.loading = false
-			if err != nil {
-				v.c.w.report("Compare the project", err)
-			} else {
-				v.show(found)
-			}
-			if v.again {
-				v.again = false
-				v.refresh()
+	if c != nil {
+		_, v.unfollow = c.session.Subscribe(func(ev app.Event) {
+			if _, finished := ev.(app.GoalFinished); finished {
+				c.post(v.refresh)
 			}
 		})
+	}
+	v.refresh()
+}
+
+// pick turns to a view.
+func (v *changesTab) pick(view string) {
+	if v.wanted == view {
+		return
+	}
+	v.wanted = view
+	v.say("")
+	v.refresh()
+}
+
+// refresh compares the project again. A hidden tab waits until it is shown.
+func (v *changesTab) refresh() {
+	c, view := v.c, v.wanted
+	if c == nil || !v.onScreen {
+		return
+	}
+	v.comparing.run(c, func(ctx context.Context) func() {
+		found := compare(ctx, c.session, view)
+		return func() { v.show(found) }
 	})
 }
 
-func (v *changesView) show(found checkpoint.Changes) {
+// compare looks for the changes of a view. Without git only those of the session are left.
+func compare(ctx context.Context, session *app.Session, view string) comparison {
+	alone := ""
+	if view == uncommittedView {
+		found, err := session.Uncommitted(ctx)
+		switch {
+		case errors.Is(err, git.ErrNoRepository):
+			alone = "This folder is not in a git repository, so muxon can only show what changed in this session."
+		case errors.Is(err, git.ErrNotInstalled):
+			alone = "muxon did not find the git program, so it can only show what changed in this session."
+		default:
+			return comparison{
+				view: view, files: found.Files, incomplete: found.Incomplete, about: aboutRepository(session.Workspace(), found), err: err,
+				patch: func(ctx context.Context, file checkpoint.Change) (string, error) {
+					return session.UncommittedPatch(ctx, found, file)
+				},
+			}
+		}
+	}
+	found, err := session.Changes(ctx)
+	return comparison{
+		view: sessionView, files: found.Files, incomplete: found.Incomplete, about: alone, alone: alone != "", patch: session.Patch, err: err,
+	}
+}
+
+// aboutRepository says what is special about the repository of a project.
+func aboutRepository(folder string, found git.Changes) string {
+	var lines []string
+	if found.Part {
+		lines = append(lines, fmt.Sprintf("Only changes in %s are here. It is a part of the repository %s, which may have others.", filepath.Base(folder), found.Repository))
+	}
+	if found.NoCommits {
+		lines = append(lines, "The repository has no commit yet, so every file is new.")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// show puts a comparison on the screen, and keeps the file that is open if it still
+// changed.
+func (v *changesTab) show(found comparison) {
+	v.opening.stop()
 	v.found = found
-	added, removed := 0, 0
-	for _, file := range found.Files {
-		added += file.Added
-		removed += file.Removed
+	v.needsTrust.Set(errors.Is(found.err, app.ErrUntrusted))
+	about := found.about
+	switch {
+	case v.c == nil:
+		about = "Open a project to see what changed in it."
+	case v.needsTrust.Get():
+		about = "A repository can make git run programs, so muxon uses git only in a folder that you trust."
+	case found.err != nil:
+		about = "The project could not be compared: " + found.err.Error()
 	}
-	summary := "Nothing changed since this session started"
-	switch len(found.Files) {
-	case 0:
-	case 1:
-		summary = fmt.Sprintf("1 file changed  +%d −%d", added, removed)
-	default:
-		summary = fmt.Sprintf("%d files changed  +%d −%d", len(found.Files), added, removed)
+	v.about.Set(about)
+	v.hasAbout.Set(about != "")
+	v.hasViews.Set(!found.alone)
+	v.hasUndo.Set(found.view == sessionView)
+	v.summary.Set(found.summary())
+	v.hasFiles.Set(len(found.files) > 0)
+	v.list.SetCount(len(found.files))
+	if holder, ok := v.w.ui.Lookup("changes-list"); ok {
+		holder.Flex.Height = fluidui.Px(rowHeight * float64(len(found.files)))
 	}
-	if found.Incomplete != "" {
-		summary += " · Maybe not all: " + found.Incomplete
-	}
-	v.summary.Set(summary)
-	v.list.SetCount(len(found.Files))
-	selected := max(0, slices.IndexFunc(found.Files, func(file checkpoint.Change) bool { return file.Path == v.path }))
-	if len(found.Files) == 0 {
-		v.path = ""
-		v.present("", "", fluidui.TextDiff{})
+	if len(found.files) == 0 {
+		v.at = fileKey{}
+		v.present("", checkpoint.Change{}, nil)
 		return
 	}
+	selected := max(0, slices.IndexFunc(found.files, func(file checkpoint.Change) bool { return keyOf(file) == v.at }))
 	v.list.Select(selected)
 	v.open(selected)
 }
 
+func keyOf(file checkpoint.Change) fileKey { return fileKey{path: file.Path, kind: file.Kind} }
+
+// summary counts what changed. It is empty when nothing was compared.
+func (f comparison) summary() string {
+	if f.err != nil || f.patch == nil {
+		return ""
+	}
+	added, removed := 0, 0
+	for _, file := range f.files {
+		added += file.Added
+		removed += file.Removed
+	}
+	summary := fmt.Sprintf("%d files changed  +%d −%d", len(f.files), added, removed)
+	switch {
+	case len(f.files) == 1:
+		summary = fmt.Sprintf("1 file changed  +%d −%d", added, removed)
+	case len(f.files) == 0 && f.view == sessionView:
+		summary = "Nothing changed since this session started"
+	case len(f.files) == 0:
+		summary = "Nothing changed since the last commit"
+	}
+	if f.incomplete != "" {
+		summary += " · Maybe not all: " + f.incomplete
+	}
+	return summary
+}
+
 // open shows the difference of a file.
-func (v *changesView) open(index int) {
-	if index < 0 || index >= len(v.found.Files) {
+func (v *changesTab) open(index int) {
+	if index < 0 || index >= len(v.found.files) {
 		return
 	}
-	file := v.found.Files[index]
-	v.path = file.Path
-	v.c.background(func() {
-		patch, err := v.c.session.Patch(v.c.ctx, file)
-		diff := parsePatch(patch)
-		v.c.post(func() {
-			if v.path != file.Path {
-				return
-			}
-			title := file.Path
-			if file.From != "" {
-				title = file.From + " → " + file.Path
-			}
-			v.present(title, patchNotice(file, patch, err), diff)
-		})
+	file, read := v.found.files[index], v.found.patch
+	v.at = keyOf(file)
+	v.opening.run(v.c, func(ctx context.Context) func() {
+		patch, err := read(ctx, file)
+		return func() { v.present(patch, file, err) }
 	})
 }
 
-func (v *changesView) present(title, notice string, diff fluidui.TextDiff) {
+// present shows a patch. The same patch as before stays where the user scrolled it.
+func (v *changesTab) present(patch string, file checkpoint.Change, err error) {
+	title := shownName(file.Path)
+	if file.From != "" {
+		title = shownName(file.From) + " → " + title
+	}
+	notice := ""
+	if file.Path != "" {
+		notice = patchNotice(file, patch, err)
+	}
 	v.title.Set(title)
 	v.notice.Set(notice)
 	v.hasFile.Set(title != "")
+	v.hasShownFolder.Set(title != "" && file.Kind != checkpoint.Deleted)
 	v.hasNotice.Set(notice != "")
+	if keyOf(file) == v.drawn && patch == v.patch {
+		return
+	}
+	diff := parsePatch(patch)
 	v.hasDiff.Set(len(diff.Lines) > 0)
-	v.part = -1
-	v.c.w.report("Show the difference", v.diff.SetLanguage(syntax.ForFilename(path.Base(v.path))))
-	v.c.w.report("Show the difference", v.diff.SetDiff(diff))
+	v.drawn, v.patch, v.part = keyOf(file), patch, -1
+	v.w.report("Show the difference", v.diff.SetLanguage(syntax.ForFilename(path.Base(file.Path))))
+	v.w.report("Show the difference", v.diff.SetDiff(diff))
 }
 
 // patchNotice says why there is no difference to show.
 func patchNotice(file checkpoint.Change, patch string, err error) string {
 	switch {
+	case errors.Is(err, checkpoint.ErrRepository):
+		return "This folder is a git repository of its own, so its files are not compared here."
 	case errors.Is(err, checkpoint.ErrBinary):
 		return "This file is not text, so there is nothing to compare."
 	case errors.Is(err, checkpoint.ErrTooLarge):
@@ -172,6 +331,8 @@ func patchNotice(file checkpoint.Change, patch string, err error) string {
 		return ""
 	case file.Kind == checkpoint.Renamed:
 		return "Only the name changed."
+	case file.Kind == checkpoint.Conflicted:
+		return "This file has a merge conflict. Its text is that of the last commit."
 	case file.Kind == checkpoint.Modified:
 		return "Only the permissions of the file changed."
 	default:
@@ -179,37 +340,38 @@ func patchNotice(file checkpoint.Change, patch string, err error) string {
 	}
 }
 
-func (v *changesView) jump(by int) {
+func (v *changesTab) jump(by int) {
 	count := v.diff.ChangeCount()
 	if count == 0 {
 		return
 	}
 	v.part = min(max(v.part+by, 0), count-1)
-	v.c.w.report("Go to the change", v.diff.ScrollToChange(v.part))
+	v.w.report("Go to the change", v.diff.ScrollToChange(v.part))
 }
 
-func (v *changesView) reveal() {
-	file := filepath.Join(v.c.session.Workspace(), filepath.FromSlash(v.path))
-	go func() { v.c.w.report("Show the file", v.c.w.showFile(file)) }()
+func (v *changesTab) reveal() {
+	file := filepath.Join(v.c.session.Workspace(), filepath.FromSlash(v.at.path))
+	go func() { v.w.report("Show the file", v.w.showFile(file)) }()
 }
 
 // undo takes back the last batch of changes of muxon.
-func (v *changesView) undo() {
-	v.c.background(func() {
-		res, err := v.c.session.Undo()
-		v.c.post(func() {
+func (v *changesTab) undo() {
+	c := v.c
+	c.background(func() {
+		res, err := c.session.Undo()
+		c.post(func() {
 			if errors.Is(err, app.ErrBusy) {
 				v.say("Stop the goal before you undo its changes.")
 				return
 			}
 			did, problem := app.DescribeUndo(res, err)
 			if problem != "" {
-				v.c.note(sentence(problem), true)
+				c.note(sentence(problem), true)
 				did = append(did, problem)
 			}
 			if err == nil && len(res.Restored) > 0 {
-				v.c.chat.Undone()
-				v.c.note(sentence(did[0]), false)
+				c.chat.Undone()
+				c.note(sentence(did[0]), false)
 			}
 			for i := range did {
 				did[i] = sentence(did[i])
@@ -220,7 +382,7 @@ func (v *changesView) undo() {
 	})
 }
 
-func (v *changesView) say(text string) {
+func (v *changesTab) say(text string) {
 	v.said.Set(text)
 	v.hasSpoken.Set(text != "")
 }
@@ -233,26 +395,65 @@ func sentence(text string) string {
 // details are the counts, the kind and the folder of a file.
 func details(file checkpoint.Change) string {
 	parts := []string{fmt.Sprintf("+%d −%d", file.Added, file.Removed)}
-	if file.Binary {
+	switch {
+	case file.Repository:
+		parts[0] = "git repository"
+	case file.Binary:
 		parts[0] = "not text"
+	case file.Large:
+		parts[0] = "too large to compare"
 	}
 	if file.Kind != checkpoint.Modified {
 		parts = append(parts, string(file.Kind))
 	}
 	if folder := path.Dir(file.Path); folder != "." {
-		parts = append(parts, folder)
+		parts = append(parts, shownName(folder))
 	}
 	return strings.Join(parts, " · ")
 }
 
-func (v *changesView) describeFile(index int) string {
-	file := v.found.Files[index]
-	return path.Base(file.Path) + ", " + details(file)
+// shownName is a name that fits on one line. The name of a file can hold line breaks and
+// characters that change the text around them.
+func shownName(name string) string {
+	if utf8.ValidString(name) && !strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return name
+	}
+	return strconv.Quote(name)
 }
 
-func (v *changesView) paintFile(r *fluidui.Renderer, index int, b fluidui.Rect, row fluidui.VirtualRowState) {
-	file := v.found.Files[index]
+func (v *changesTab) describeFile(index int) string {
+	file := v.found.files[index]
+	return shownName(path.Base(file.Path)) + ", " + details(file)
+}
+
+func (v *changesTab) paintFile(r *fluidui.Renderer, index int, b fluidui.Rect, row fluidui.VirtualRowState) {
+	file := v.found.files[index]
 	paintListRow(r, b, row)
-	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 4, W: b.W - 20, H: 18}, path.Base(file.Path), 13, 500, r.Theme.Foreground, false)
+	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 4, W: b.W - 20, H: 18}, shownName(path.Base(file.Path)), 13, 500, r.Theme.Foreground, false)
 	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 23, W: b.W - 20, H: 16}, details(file), 11, 400, r.Theme.MutedForeground, false)
+}
+
+// latest runs work of which only the last result counts.
+type latest struct{ cancel context.CancelFunc }
+
+// run does work away from the UI thread and then what work returns on it, unless a later
+// call or [latest.stop] came first, or c is no longer the open session.
+func (l *latest) run(c *chatView, work func(context.Context) func()) {
+	l.stop()
+	ctx, cancel := context.WithCancel(c.ctx)
+	l.cancel = cancel
+	c.background(func() {
+		show := work(ctx)
+		c.post(func() {
+			if ctx.Err() == nil {
+				show()
+			}
+		})
+	})
+}
+
+func (l *latest) stop() {
+	if l.cancel != nil {
+		l.cancel()
+	}
 }

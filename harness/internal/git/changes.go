@@ -93,9 +93,13 @@ func (c *Changes) locate(ctx context.Context) error {
 // compare lists what git diff finds. When only the time of a file changed, git diff finds
 // that out by itself if it may write the index, so it gets a copy.
 func (c *Changes) compare(ctx context.Context) error {
-	out, _, err := run(ctx, c.folder, "", "rev-parse", "--path-format=absolute", "--git-path", "index")
+	out, _, err := run(ctx, c.folder, "", "rev-parse", "--git-path", "index")
 	if err != nil {
 		return err
+	}
+	original := filepath.FromSlash(strings.TrimSuffix(string(out), "\n"))
+	if !filepath.IsAbs(original) {
+		original = filepath.Join(c.folder, original)
 	}
 	dir, err := os.MkdirTemp("", "muxon-index-")
 	if err != nil {
@@ -103,7 +107,7 @@ func (c *Changes) compare(ctx context.Context) error {
 	}
 	defer os.RemoveAll(dir)
 	index := filepath.Join(dir, "index")
-	if err := checkpoint.CopyIndex(strings.TrimSuffix(string(out), "\n"), index); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := checkpoint.CopyIndex(original, index); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	args := slices.Concat([]string{"-c", "diff.autoRefreshIndex=true", "diff"}, diffOptions, []string{"--raw", "--numstat", "-z", c.base, "--"})

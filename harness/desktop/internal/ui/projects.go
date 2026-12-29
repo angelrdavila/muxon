@@ -343,6 +343,7 @@ func (w *Window) reconnect(session *app.Session, provider string) {
 // which may be nil, when it may.
 func (w *Window) askTrust(session *app.Session, then func()) {
 	trusted := func() {
+		w.panel.follow(w.chat)
 		if then != nil {
 			then()
 		}

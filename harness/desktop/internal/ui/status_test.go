@@ -59,8 +59,8 @@ func TestStatusOfAVerifiedGoal(t *testing.T) {
 		t.Errorf("the chat does not show the check:\n%s", text)
 	}
 
-	w.turnTo("changes")
-	w.wait("changes", func() bool { return len(w.chat.changes.found.Files) > 0 })
+	w.openChanges(sessionView)
+	w.wait("changes", func() bool { return len(w.changes().found.files) > 0 })
 	w.click("changes-undo")
 	w.wait("undone status", func() bool { return w.widget("status").Text == "Ready" })
 }
@@ -72,10 +72,15 @@ func TestWaitingLeadsToTheQuestion(t *testing.T) {
 	w.layout()
 	w.submit("ask me")
 	w.request()
-	w.turnTo("changes")
+	w.resize(minWindow)
+	w.click("panel-toggle")
+	w.layout()
 	w.wait("button", func() bool { return !w.widget("status-waiting").Hidden && w.widget("status").Hidden })
+	if !w.widget("main").Hidden {
+		t.Fatal("the panel does not cover the chat of a narrow window")
+	}
 	w.click("status-waiting")
-	if !w.chat.inChat.Get() || w.chat.inChanges.Get() {
+	if w.widget("main").Hidden || !w.widget("panel").Hidden {
 		t.Error("the button does not lead to the chat")
 	}
 	if text := w.text(); !strings.Contains(text, "Which zorp?") {

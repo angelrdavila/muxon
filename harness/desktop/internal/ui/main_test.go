@@ -10,6 +10,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -30,6 +31,7 @@ type testWindow struct {
 	*Window
 	t         *testing.T
 	clipboard *memoryClipboard
+	screen    fluidui.Rect
 
 	mu     sync.Mutex
 	errors []string
@@ -51,7 +53,12 @@ func (w *testWindow) problems() []string {
 
 func open(t *testing.T, opt Options) *testWindow {
 	t.Helper()
-	w := &testWindow{Window: NewWindow(opt), t: t, clipboard: &memoryClipboard{}}
+	return openWindow(t, NewWindow(opt))
+}
+
+func openWindow(t *testing.T, window *Window) *testWindow {
+	t.Helper()
+	w := &testWindow{Window: window, t: t, clipboard: &memoryClipboard{}, screen: screen}
 	w.openURL = func(string) error { return errors.New("no browser in tests") }
 	ui := fluidui.NewUI()
 	ui.Clipboard = w.clipboard
@@ -61,7 +68,12 @@ func open(t *testing.T, opt Options) *testWindow {
 		t.Fatal(err)
 	}
 	w.attach(ui)
-	t.Cleanup(w.close)
+	t.Cleanup(func() {
+		w.close()
+		if err := recent.SavePanel(recent.Panel{}); err != nil {
+			t.Error(err)
+		}
+	})
 	w.layout()
 	return w
 }
@@ -76,9 +88,17 @@ func (w *testWindow) show(session *app.Session) {
 func (w *testWindow) layout() {
 	w.t.Helper()
 	w.ui.Flush()
-	if err := w.ui.Layout(screen); err != nil {
+	if err := w.ui.Layout(w.screen); err != nil {
 		w.t.Fatal(err)
 	}
+}
+
+// resize gives the window another width.
+func (w *testWindow) resize(width float64) {
+	w.t.Helper()
+	w.screen.W = width
+	w.layout()
+	w.layout()
 }
 
 // wait draws frames until done, and fails after half a minute.

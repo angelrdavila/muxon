@@ -15,6 +15,12 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
+// Widths in logical pixels.
+const (
+	minWindow    = 760
+	sidebarWidth = 240
+)
+
 // Options configures the app.
 type Options struct {
 	Version string
@@ -35,6 +41,8 @@ type Window struct {
 	opening int
 	leaving map[target]<-chan struct{}
 	closing sync.WaitGroup
+	// panel is beside the chat.
+	panel *panel
 	// asking is the number of the question on the screen, or 0. questions counts them.
 	asking, questions int
 
@@ -52,6 +60,7 @@ type Window struct {
 func NewWindow(opt Options) *Window {
 	w := &Window{opt: opt, openSession: app.Open, leaving: map[target]<-chan struct{}{}}
 	w.settings, w.projects = newSettingsView(w), newProjectsView(w)
+	w.panel = newPanel(w, panelTabs(w))
 	return w
 }
 
@@ -69,7 +78,7 @@ func Run(opt Options) error {
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
 	var attached atomic.Pointer[fluidui.UI]
 	shown := desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
-		Title: "muxon", Width: 1280, Height: 820, MinWidth: 760, MinHeight: 480, EnableFileDrop: true,
+		Title: "muxon", Width: 1280, Height: 820, MinWidth: minWindow, MinHeight: 480, EnableFileDrop: true,
 		Content: window.Content(w.content, window.WithView(func(v *window.View) {
 			w.attach(v.UI)
 			attached.Store(v.UI)
@@ -95,6 +104,7 @@ func (w *Window) attach(ui *fluidui.UI) {
 
 func (w *Window) close() {
 	w.settings.close()
+	w.panel.close()
 	if w.chat != nil {
 		w.chat.close()
 	}
@@ -105,7 +115,13 @@ func (w *Window) close() {
 func (w *Window) content() fluidui.Element {
 	return fluidui.FlexRow(
 		w.sidebar(),
-		fluidui.FlexColumn(w.welcome()).ID("main").Grow(1).Basis(fluidui.Px(0)).BindVisible(w.settings.closed),
+		fluidui.FlexColumn(
+			fluidui.FlexRow(
+				fluidui.FlexRow().ID("status-holder").Grow(1).Basis(fluidui.Px(0)),
+				w.panel.button(),
+			).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 12, 8, 16),
+			w.panel.beside(fluidui.FlexColumn(w.welcome())),
+		).ID("work").Grow(1).Basis(fluidui.Px(0)).BindVisible(w.settings.closed),
 		w.settings.element().BindVisible(w.settings.open),
 	).OnFileDrop(w.dropped)
 }
@@ -119,7 +135,7 @@ func (w *Window) sidebar() fluidui.Element {
 		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
 		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projects.element()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show),
-	).ID("sidebar").Width(fluidui.Px(240)).NoShrink().Gap(12).Padding(16).
+	).ID("sidebar").Width(fluidui.Px(sidebarWidth)).NoShrink().Gap(12).Padding(16).
 		Background(fluidui.Paint{Theme: fluidui.ColorSidebar})
 }
 
@@ -137,12 +153,16 @@ func (w *Window) show(session *app.Session) {
 	if w.chat != nil {
 		old = "session"
 		w.leave(w.chat)
+		w.report("Close the last chat", w.ui.RemoveTree("status-line"))
 	}
 	w.report("Close the last chat", w.ui.RemoveTree(old))
 	forgetRemoved(w.ui)
 	w.chat = newChatView(w, session)
 	w.report("Show the chat", w.ui.AddChildTree("main", w.chat.element()))
+	w.report("Show the status", w.ui.AddChildTree("status-holder", w.chat.status.element()))
 	w.chat.status.draw()
+	w.panel.uncover()
+	w.panel.follow(w.chat)
 	w.report("Focus", w.chat.prompt.Focus())
 }
 
@@ -153,11 +173,20 @@ func (w *Window) closeChat() {
 	w.leave(w.chat)
 	w.chat = nil
 	w.report("Close the chat", w.ui.RemoveTree("session"))
+	w.report("Close the chat", w.ui.RemoveTree("status-line"))
 	forgetRemoved(w.ui)
 	w.report("Close the chat", w.ui.AddChildTree("main", w.welcome()))
+	w.panel.uncover()
+	w.panel.follow(nil)
 }
 
 func (w *Window) key(key fluidui.Key, mods fluidui.Modifiers) bool {
+	if key == fluidui.KeyJ && (mods.Control || mods.Meta) && !mods.Alt && !mods.Shift {
+		if w.asking == 0 && !w.settings.open.Get() {
+			w.panel.toggle()
+		}
+		return true
+	}
 	return key == fluidui.KeyC && (mods.Control || mods.Meta) && w.chat != nil && w.chat.copySelection()
 }
 
