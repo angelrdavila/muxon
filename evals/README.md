@@ -81,6 +81,9 @@ Add `small/<section>/<name>.txt`: a JSON header, then the files, each after a `-
 | `turns` | How many turns the model gets |
 | `expect` | Grading without tests: `saw`, `called`, `no_errors`, `ended`, `answer`, `unchanged` |
 | `good`, `wrong` | Replies that must pass and must fail |
+| `verify_cmd`, `check_cmd` | What tests the project, and what runs the hidden files. Checks with Go files default to `go test` |
+
+Write new checks in different languages. Muxon must work in all of them, and checks in one language hide what is broken in the others.
 
 Files under `work/` are the project, `hidden/` holds tests the model never sees, and `data/` holds text for a `"@name"` argument. `go test ./internal/eval -run SmallChecks` proves for free that the good replies pass and the wrong ones fail.
 
@@ -176,7 +179,7 @@ The menu prints the matching command, so you can repeat the run. For scripts, us
 go run ./harness/cmd/muxdev evals models   # providers, models, prices, and which keys are set
 go run ./harness/cmd/muxdev evals run --provider anthropic --model claude-haiku-5-5
 go run ./harness/cmd/muxdev evals run --provider deepinfra --model qwen3-32b --trials 3
-go run ./harness/cmd/muxdev evals run --provider opencode --model opencode-go-kimi --tasks 'evals/tasks/muxon-*.json'
+go run ./harness/cmd/muxdev evals run --provider opencode-go --model opencode-go-kimi --tasks 'evals/tasks/muxon-*.json'
 ```
 
 - Keys come from `.env` or your shell: `ANTHROPIC_API_KEY`, `DEEPINFRA_API_KEY`, `OPENCODE_API_KEY`. A missing key stops the run before the first trial. Local models need none.

@@ -125,7 +125,11 @@ var runCmd = &cobra.Command{
 		}
 
 		if out.ExitCode != 0 {
-			return exitError{code: mapExitCode(out), msg: fmt.Sprintf("%s: %s", out.State, out.Reason)}
+			msg := fmt.Sprintf("%s: %s", out.State, out.Reason)
+			if out.Reason == "unverified" {
+				msg += " (" + director.NoVerifyCommandDetail + ")"
+			}
+			return exitError{code: mapExitCode(out), msg: msg}
 		}
 		return nil
 	},

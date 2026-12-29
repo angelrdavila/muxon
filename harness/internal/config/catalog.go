@@ -1,11 +1,13 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // Catalog is the user-level provider registry (catalog.json).
@@ -94,6 +96,12 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 		if p.MaxConc != 0 {
 			existing.MaxConc = p.MaxConc
 		}
+		existing.Title = cmp.Or(p.Title, existing.Title)
+		existing.Order = cmp.Or(p.Order, existing.Order)
+		existing.DefaultModel = cmp.Or(p.DefaultModel, existing.DefaultModel)
+		existing.SessionHeader = cmp.Or(p.SessionHeader, existing.SessionHeader)
+		existing.ResponsesURL = cmp.Or(p.ResponsesURL, existing.ResponsesURL)
+		existing.ResponsesModels = slices.Concat(existing.ResponsesModels, p.ResponsesModels)
 		existing.MuxonServer = existing.MuxonServer || p.MuxonServer
 		out.Providers[id] = existing
 	}

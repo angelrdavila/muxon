@@ -149,7 +149,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
    cp -R harness/testdata/fixtures/go-failing-test /tmp/go-failing-test
    ```
 
-2. Write the scripted responses (same sequence as [`director.M0ScriptedResponses`](harness/internal/director/director.go)) — or export them once from a small Go snippet / test helper.
+2. Write the scripted responses (same sequence as [`scripted.FixtureFix`](harness/internal/provider/scripted/fixture.go)) — or export them once from a small Go snippet / test helper.
 
 3. Run:
 

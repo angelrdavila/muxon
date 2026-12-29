@@ -209,10 +209,6 @@ func loopEvent(tw *observability.Writer, pattern string) {
 	_ = tw.Append(observability.Event{Type: "loop.detected", Reason: pattern})
 }
 
-func verifySignatureMessage(sig string) string {
-	return "verify failed:\nsignature: " + sig + "\n"
-}
-
 func appendVerifyFailure(history []provider.Message, text string) []provider.Message {
 	return append(history, provider.Message{Role: "user", Content: text})
 }

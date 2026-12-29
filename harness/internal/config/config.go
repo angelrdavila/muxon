@@ -14,8 +14,11 @@ type EffectiveConfig struct {
 	Permission    string
 	VerifyCommand string
 	FilterCommand string
-	AllowCommit   bool
-	Baseline      bool
+	// TestFiles are patterns that add to or, with a leading "!", take away from the
+	// files muxon treats as tests.
+	TestFiles   []string
+	AllowCommit bool
+	Baseline    bool
 }
 
 // LoadEffective merges config layers for a workspace.
@@ -40,9 +43,10 @@ type fileConfig struct {
 		MaxPermission string `toml:"max_permission"`
 	} `toml:"security"`
 	Verify struct {
-		Command       string `toml:"command"`
-		FilterCommand string `toml:"filter_command"`
-		Baseline      *bool  `toml:"baseline"`
+		Command       string   `toml:"command"`
+		FilterCommand string   `toml:"filter_command"`
+		TestFiles     []string `toml:"test_files"`
+		Baseline      *bool    `toml:"baseline"`
 	} `toml:"verify"`
 	Git struct {
 		AllowCommit bool `toml:"allow_commit"`
@@ -72,6 +76,7 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	if fc.Verify.FilterCommand != "" {
 		out.FilterCommand = fc.Verify.FilterCommand
 	}
+	out.TestFiles = append(out.TestFiles, fc.Verify.TestFiles...)
 	if fc.Git.AllowCommit {
 		out.AllowCommit = true
 	}

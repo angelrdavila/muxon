@@ -104,7 +104,7 @@ The harness **does not** put source trees, LSP exports, or full file bodies into
 | **Orient in the prefix** | Repo map = paths + symbol names + lines (budget-capped), not file contents. |
 | **Find with tools** | The model runs `search` / `list` / `repo-map` / `lsp`, then `read` with a line range. |
 | **Inject only what tools returned** | Snippets enter section 8 of the prompt layout after a tool call, capped by [tool-runtime](./tool-runtime.md#results). |
-| **No silent prefetch** | The engine does not read files on the model’s behalf except manifest hints (e.g. root `package.json` one-liner in map build). Optional **goal seed** (v1): router `tags` (e.g. `test-fix`) boost repo-map ranking toward `*_test.*` and paths mentioned in the user goal — still symbols only, not bodies. |
+| **No silent prefetch** | The engine does not read files on the model’s behalf except manifest hints (e.g. root `package.json` one-liner in map build). Optional **goal seed** (v1): router `tags` (e.g. `test-fix`) boost repo-map ranking toward test files and paths mentioned in the user goal — still symbols only, not bodies. |
 | **Embeddings** | Optional later phase; v1 relies on index + grep + ranking. |
 
 Compaction and elision apply to **tool trace**, not a growing paste of the repo.
@@ -114,7 +114,7 @@ Compaction and elision apply to **tool trace**, not a growing paste of the repo.
 1. **Repo map** — symbol map from tree + index. The copy in the prompt is built once per goal and stays fixed until the next one, because a change there makes the provider re-read the whole conversation. Its line numbers can go stale after an edit, and the prompt says so. The `repo-map` tool returns a current map.
 2. **search** — ripgrep, or a built-in search when it is not installed, with path/glob limits; return paths + line hits only. Respects ignore rules.
 3. **read** — bounded line ranges into snippets (max lines/tokens per read).
-4. **Symbol index** — local **SQLite** at `.muxon/index/<workspace-id>.db` (v1), built from tree-sitter or language-specific extractors where available, else ctags/`go list`-style fallbacks; LSP enriches when installed. Used for `repo-map` ranking and `lsp` fallback.
+4. **Symbol index** — built today from line patterns that describe how languages in general introduce a name (`internal/index/symbols.go`), so it needs no parser per language. A text file in which nothing is found is listed by path. It is a guide to where to look, not an exact index. Planned: local **SQLite** at `.muxon/index/<workspace-id>.db`, with LSP or tree-sitter adding detail where available.
 
 **Ranking (v1):** score symbols for the repo-map slice using (a) token overlap between the current goal text and symbol/path strings, (b) router `tags`, (c) recency of paths the model already read this goal, (d) deprioritize generated/vendor paths already ignored by search. Drop lowest scores until the map fits its budget share ([small windows](#small-windows)).
 

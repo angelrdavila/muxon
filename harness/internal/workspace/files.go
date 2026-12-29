@@ -29,13 +29,13 @@ func (w *Workspace) Files() (map[string]string, error) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == ".muxon" || ignored.SkipInSearchList(rel) {
-			if entry.IsDir() {
+		if entry.IsDir() {
+			if rel == ".muxon" || ignored.SkipDir(rel) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if entry.IsDir() {
+		if ignored.SkipInSearchList(rel) {
 			return nil
 		}
 		info, err := entry.Info()

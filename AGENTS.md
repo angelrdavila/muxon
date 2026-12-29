@@ -9,9 +9,10 @@ muxon is a general harness. It must work for any project, language, framework, m
 - A reported failure is one case of a problem. Solve the general problem, never only that case.
 - Do not branch on the name of a framework, library, model, provider or project in harness logic, and do not shape code or prompts around one example, test or eval.
 - Give the model general tools, and let the project (`AGENTS.md`, build files, `muxon.toml`) or the capability profile supply the specifics. Check how other harnesses do it before you design something new.
+- A list of known cases may only be a shortcut. What is not on it must still work, never stop muxon and never fail silently. Test that with a case no list mentions.
 - Do not ship a shortcut for a few popular cases. If the general version is too big, say so and ask first.
 
-Read [`.agents/rules/general-solutions.mdc`](.agents/rules/general-solutions.mdc) before you design a feature or a fix. It lists the exceptions. Use the `general-solution-check` skill to review a diff.
+Read [`.agents/rules/general-solutions.mdc`](.agents/rules/general-solutions.mdc) before you design a feature or a fix. It lists the exceptions. Use the `general-solution-check` skill to review a diff or to audit the whole code base.
 
 ## Go code
 

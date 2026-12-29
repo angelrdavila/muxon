@@ -28,6 +28,15 @@ muxon has to work for any project, language, framework, model and operating syst
 - Shape code or prompts around one test, eval task or fixture so that it passes.
 - Ship a shortcut that covers a few popular cases and call the general version a follow-up. If the general version is too big, say so and ask before building the shortcut.
 
+## The case that is not listed
+
+A list of known tools, names or formats is a shortcut. Whatever is not on it must still work, only with less help:
+
+- Never stop, refuse or skip a step because detection found nothing. Ask the model, the project's config or the user.
+- Never return less without saying so. An empty result that means "not supported here" misleads the model.
+- Let the user correct the list in config, and document how.
+- Test it with a made-up language, tool or provider, next to at least two real and unlike ones.
+
 ## When specifics are allowed
 
 - **Adapters** for a wire protocol or file format, behind an interface.
@@ -39,4 +48,5 @@ muxon has to work for any project, language, framework, model and operating syst
 
 - Would this work for a project in a language nobody mentioned? If not, the design is wrong.
 - Would supporting the next case need a code change? Then it is hard-coded.
+- Is there a test for a case that no list mentions?
 - Did you try it on at least two unlike projects, and not only the one that was reported?

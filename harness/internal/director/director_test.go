@@ -25,7 +25,7 @@ func TestDirectorScriptedFixture(t *testing.T) {
 		Workspace:    dir,
 		Trusted:      true,
 		MuxonVersion: "test",
-		Provider:     scripted.New(M0ScriptedResponses()),
+		Provider:     scripted.New(scripted.FixtureFix()),
 		Manifest:     manifest,
 		TracePath:    trace,
 	})

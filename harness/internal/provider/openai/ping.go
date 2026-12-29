@@ -7,36 +7,61 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"strings"
 )
 
-// Ping sends a one-message chat request to confirm the key and model work.
+const (
+	pingPrompt = "Reply with OK."
+	pingTokens = 16
+)
+
+// Ping sends a one-message request to confirm the key and model work.
 func (c *Client) Ping(ctx context.Context, model string) error {
-	body, err := json.Marshal(map[string]any{
-		"model":      model,
-		"messages":   []map[string]string{{"role": "user", "content": "Reply with OK."}},
-		"max_tokens": 16,
-		"stream":     false,
-	})
-	if err != nil {
+	if c.speaksResponses(model) {
+		_, err := c.Complete(ctx, provider.Request{ModelID: model, Messages: []provider.Message{{Role: "user", Content: pingPrompt}}})
 		return err
+	}
+	status, err := c.pingChat(ctx, model, pingTokens)
+	if status == http.StatusBadRequest {
+		// Some models refuse max_tokens, or a limit this low.
+		_, err = c.pingChat(ctx, model, 0)
+	}
+	return err
+}
+
+// pingChat returns the HTTP status, or 0 without a response. A maxTokens of 0
+// sends no limit.
+func (c *Client) pingChat(ctx context.Context, model string, maxTokens int) (int, error) {
+	request := map[string]any{
+		"model":    model,
+		"messages": []map[string]string{{"role": "user", "content": pingPrompt}},
+		"stream":   false,
+	}
+	if maxTokens > 0 {
+		request["max_tokens"] = maxTokens
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		return 0, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	c.authorize(req)
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("reach %s: %w", c.BaseURL, err)
+		return 0, fmt.Errorf("reach %s: %w", c.BaseURL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 400 {
 		_, _ = io.Copy(io.Discard, resp.Body)
-		return nil
+		return resp.StatusCode, nil
 	}
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	return fmt.Errorf("%s: %s", resp.Status, errorMessage(b))
+	return resp.StatusCode, fmt.Errorf("%s: %s", resp.Status, errorMessage(b))
 }
 
 func errorMessage(body []byte) string {

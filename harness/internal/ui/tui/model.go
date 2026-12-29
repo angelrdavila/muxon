@@ -52,7 +52,7 @@ func (m *Model) loadModels() tea.Cmd {
 	client, ok := m.opt.Provider.(*openai.Client)
 	if !ok {
 		if m.opt.WorkerModel != "" && len(m.modelChoices) == 0 {
-			m.modelChoices = []string{m.opt.WorkerModel}
+			m.modelChoices = orderModels(m.manifestModels(), m.opt.WorkerModel)
 		}
 		return nil
 	}
@@ -64,6 +64,21 @@ func (m *Model) loadModels() tea.Cmd {
 		models, err := client.ListModels(ctx)
 		return modelsLoaded{models: models, err: err, epoch: epoch}
 	}
+}
+
+// manifestModels returns the connected provider's models that muxon knows, for a
+// provider that muxon can't ask.
+func (m *Model) manifestModels() []string {
+	if m.opt.Manifest == nil {
+		return nil
+	}
+	var names []string
+	for _, md := range m.opt.Manifest.Models {
+		if md.Provider == m.opt.ProviderID {
+			names = append(names, md.Model)
+		}
+	}
+	return names
 }
 
 func (m *Model) loadLocalModels() tea.Cmd {
@@ -192,7 +207,7 @@ func (m *Model) applyWorkerModel(name string) error {
 	}
 	providerID := m.opt.ProviderID
 	if providerID == "" {
-		providerID = "deepinfra"
+		providerID = workerProvider(m.opt.Manifest)
 	}
 	if _, ok := m.opt.Manifest.Providers[providerID]; !ok && m.choice.ID == providerID {
 		installChoice(m.opt.Manifest, m.choice)
@@ -200,6 +215,22 @@ func (m *Model) applyWorkerModel(name string) error {
 	installWorkerModel(m.opt.Manifest, providerID, name)
 	m.opt.WorkerModel = name
 	return m.resizeLocalWindow()
+}
+
+// workerProvider returns the provider of the manifest's worker model.
+func workerProvider(manifest *config.Manifest) string {
+	if manifest == nil {
+		embedded, err := config.LoadEmbeddedManifest()
+		if err != nil {
+			return ""
+		}
+		manifest = embedded
+	}
+	worker, err := manifest.ResolveRole("worker")
+	if err != nil {
+		return ""
+	}
+	return worker.Provider
 }
 
 // resizeLocalWindow replaces an Ollama client, which carries the context window

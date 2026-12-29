@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 )
 
@@ -63,7 +62,7 @@ func TestRunTrialRequiresIsolationBeforeInference(t *testing.T) {
 	task := Task{ID: "iso", Prompt: "fix", Fixture: "go-failing-test", Check: Check{Cmd: []string{"go", "test", "."}}}
 	artifactDir := t.TempDir()
 	res, err := RunTrial(context.Background(), task, TrialOptions{
-		Provider: scripted.New(director.M0ScriptedResponses()), Trusted: true,
+		Provider: scripted.New(scripted.FixtureFix()), Trusted: true,
 		Trial: 1, Timeout: time.Minute, ArtifactDir: artifactDir, RequireIsolation: true,
 	})
 	if err == nil || !strings.Contains(err.Error(), "container") {
@@ -85,7 +84,7 @@ func TestRunTrialContainerErrorIsGraderInvalid(t *testing.T) {
 	task := Task{ID: "fix-test-001", Prompt: "fix the failing test", Fixture: "go-failing-test", Check: Check{Cmd: []string{"go", "test", "."}}}
 	executor := &FakeContainerExecutor{Err: context.DeadlineExceeded}
 	res, _ := RunTrial(context.Background(), task, TrialOptions{
-		Provider: scripted.New(director.M0ScriptedResponses()), Trusted: true,
+		Provider: scripted.New(scripted.FixtureFix()), Trusted: true,
 		Trial: 1, Timeout: time.Minute, ArtifactDir: t.TempDir(),
 		GradingExecutor: executor, GradingImage: "img@sha256:abc", GradingDigest: "sha256:abc",
 	})

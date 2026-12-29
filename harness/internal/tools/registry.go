@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
 // Result is returned to the model from a tool.
@@ -40,6 +41,8 @@ type Env struct {
 	Headless        bool
 	AllowGitCommit  bool
 	FilterCommand   string
+	// TestPaths says which files are tests. Nil uses the naming conventions.
+	TestPaths *verifier.TestPaths
 	// AutoApprove runs model commands without asking. See [Env.ApproveCommand].
 	AutoApprove bool
 	// Approvals remembers the commands the user allowed for the session.
@@ -69,6 +72,7 @@ func (e *Env) EnsureSecurity() error {
 type SessionState struct {
 	PendingVerify          bool
 	FinishSummary          string
+	VerifyProposal         string
 	OpenTodos              []string
 	AskUserUsed            int
 	ProtectedTestEdit      bool

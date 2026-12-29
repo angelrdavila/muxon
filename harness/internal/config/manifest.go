@@ -1,7 +1,10 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 
@@ -17,11 +20,27 @@ type Manifest struct {
 }
 
 // ProviderDef names a provider endpoint and credential env var.
+//
+// API is openai_chat (the default), openai_responses, anthropic_messages or
+// ollama_chat.
 type ProviderDef struct {
 	API       string `yaml:"api" json:"api"`
 	BaseURL   string `yaml:"base_url" json:"base_url"`
 	APIKeyEnv string `yaml:"api_key_env" json:"api_key_env"`
 	MaxConc   int    `yaml:"max_concurrency" json:"max_concurrency"`
+	// Title is the display name. The id is shown when it is empty.
+	Title string `yaml:"title" json:"title,omitempty"`
+	// Order sorts provider lists, lowest first.
+	Order int `yaml:"order" json:"order,omitempty"`
+	// DefaultModel is the id of the model that a new connection starts with.
+	DefaultModel string `yaml:"default_model" json:"default_model,omitempty"`
+	// SessionHeader is an HTTP header in which the provider wants a session id.
+	SessionHeader string `yaml:"session_header" json:"session_header,omitempty"`
+	// ResponsesModels are the provider's names of models that speak the OpenAI
+	// Responses API although API is openai_chat. A name may be a path.Match pattern.
+	ResponsesModels []string `yaml:"responses_models" json:"responses_models,omitempty"`
+	// ResponsesURL is the Responses endpoint when it is not BaseURL + "/responses".
+	ResponsesURL string `yaml:"responses_url" json:"responses_url,omitempty"`
 	// MuxonServer marks a company's muxon-server.
 	MuxonServer bool `yaml:"-" json:"muxon_server,omitempty"`
 }
@@ -120,4 +139,28 @@ func (m *Manifest) ProviderForModel(md *ModelDef) (ProviderDef, error) {
 		return ProviderDef{}, fmt.Errorf("unknown provider %q", md.Provider)
 	}
 	return p, nil
+}
+
+// DefaultModelFor returns the model that a new connection to a provider starts
+// with: its default model, else the worker, else the first one listed.
+func (m *Manifest) DefaultModelFor(providerID string) (ModelDef, bool) {
+	if md, err := m.ResolveModel(m.Providers[providerID].DefaultModel); err == nil && md.Provider == providerID {
+		return *md, true
+	}
+	if md, err := m.ResolveRole("worker"); err == nil && md.Provider == providerID {
+		return *md, true
+	}
+	for _, md := range m.Models {
+		if md.Provider == providerID {
+			return md, true
+		}
+	}
+	return ModelDef{}, false
+}
+
+// ProviderIDs returns the provider ids in display order.
+func (m *Manifest) ProviderIDs() []string {
+	return slices.SortedFunc(maps.Keys(m.Providers), func(a, b string) int {
+		return cmp.Or(cmp.Compare(m.Providers[a].Order, m.Providers[b].Order), cmp.Compare(a, b))
+	})
 }

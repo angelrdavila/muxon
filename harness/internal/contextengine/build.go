@@ -43,7 +43,7 @@ type TurnOutput struct {
 	EstimatedInputTokens int
 }
 
-const repoMapHeader = "Symbols when this goal started (path:name:line). Lines move after edits.\n"
+const repoMapHeader = "Symbols when this goal started (path:name:line, or only the path if none were found). Lines move after edits.\n"
 
 // RepoMap renders the workspace symbols for the system prompt, ranked for goal.
 // It is empty when there are none.

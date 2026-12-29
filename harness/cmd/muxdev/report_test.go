@@ -2,12 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
@@ -27,7 +27,7 @@ func writeJSON(t *testing.T, path string, value any) {
 func TestEvalsRerunRepeatsOnlyFailedTasks(t *testing.T) {
 	isolate(t)
 	script := filepath.Join(t.TempDir(), "script.json")
-	writeJSON(t, script, director.M0ScriptedResponses())
+	writeJSON(t, script, scripted.FixtureFix())
 	t.Setenv("MUXON_SCRIPTED_PROVIDER_FILE", script)
 	fixture := testutil.CopyFixture(t, "go-failing-test")
 	taskDir := t.TempDir()

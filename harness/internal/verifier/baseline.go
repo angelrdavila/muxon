@@ -2,15 +2,12 @@ package verifier
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"sync"
 )
 
 // BaselineCache runs verify once before the first model turn.
 type BaselineCache struct {
 	mu     sync.Mutex
-	stamp  string
 	result *Result
 	done   chan struct{}
 }
@@ -21,7 +18,6 @@ func (b *BaselineCache) StartBaseline(ctx context.Context, root string, argv []s
 		b.done = closedChan()
 		return
 	}
-	b.stamp = treeStamp(root)
 	b.done = make(chan struct{})
 	go func() {
 		res, err := Run(ctx, root, argv)
@@ -55,12 +51,4 @@ func (b *BaselineCache) Note() string {
 		return ""
 	}
 	return "Baseline verify failed before edits; fix without adding new failures.\n"
-}
-
-func treeStamp(root string) string {
-	gm := filepath.Join(root, "go.mod")
-	if st, err := os.Stat(gm); err == nil {
-		return gm + ":" + st.ModTime().String()
-	}
-	return root
 }

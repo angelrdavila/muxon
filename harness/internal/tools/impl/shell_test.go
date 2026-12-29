@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
 )
 
@@ -114,6 +115,17 @@ func TestShellRecordsChangedFiles(t *testing.T) {
 	}
 	if got := env.Session.CandidateTestFiles; len(got) != 1 || got[0] != "app.test.js" {
 		t.Errorf("CandidateTestFiles = %v, want app.test.js", got)
+	}
+}
+
+func TestShellUsesTheProjectsTestFiles(t *testing.T) {
+	env, _ := commandEnv(t)
+	env.TestPaths = verifier.NewTestPaths([]string{"package.json", "!app.test.js"})
+	if res := runShell(t, env, map[string]any{"argv": helperArgv(t, "edit")}); !res.OK {
+		t.Fatalf("result = %+v", res)
+	}
+	if got := env.Session.CandidateTestFiles; len(got) != 1 || got[0] != "package.json" {
+		t.Errorf("CandidateTestFiles = %v, want package.json", got)
 	}
 }
 

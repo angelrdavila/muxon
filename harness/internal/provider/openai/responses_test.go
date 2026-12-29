@@ -12,10 +12,34 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
-func TestResponsesEndpointForOpenCodeGo(t *testing.T) {
-	c := NewClient("https://opencode.ai/zen/go/v1", "sk")
-	if got := c.responsesEndpoint(); got != openCodeGoResponsesURL {
-		t.Fatalf("responsesEndpoint() = %q, want %q", got, openCodeGoResponsesURL)
+func TestResponsesEndpoint(t *testing.T) {
+	c := NewClient("https://example.com/v1/", "sk")
+	if got, want := c.responsesEndpoint(), "https://example.com/v1/responses"; got != want {
+		t.Errorf("responsesEndpoint() = %q, want %q", got, want)
+	}
+	c.ResponsesURL = "https://example.com/other"
+	if got := c.responsesEndpoint(); got != c.ResponsesURL {
+		t.Errorf("responsesEndpoint() = %q, want %q", got, c.ResponsesURL)
+	}
+}
+
+func TestSpeaksResponses(t *testing.T) {
+	for _, tt := range []struct {
+		models []string
+		model  string
+		want   bool
+	}{
+		{nil, "gpt-6-luna", false},
+		{[]string{"gpt-6-luna"}, "gpt-6-luna", true},
+		{[]string{"new-*"}, "new-model", true},
+		{[]string{"new-*"}, "old-model", false},
+		{[]string{AllModels}, "org/model", true},
+		{[]string{"[bad"}, "[bad", true},
+	} {
+		c := &Client{ResponsesModels: tt.models}
+		if got := c.speaksResponses(tt.model); got != tt.want {
+			t.Errorf("%q speaks responses with %q = %t, want %t", tt.model, tt.models, got, tt.want)
+		}
 	}
 }
 
@@ -59,6 +83,7 @@ func TestCompleteRoutesLunaToResponses(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := NewClient(srv.URL, "sk-test")
+	c.ResponsesModels = []string{"gpt-6-luna"}
 	resp, err := c.Complete(context.Background(), provider.Request{
 		ModelID: "gpt-6-luna",
 		Messages: []provider.Message{
@@ -131,6 +156,7 @@ func TestResponsesReplaysToolTurn(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := NewClient(srv.URL, "sk")
+	c.ResponsesModels = []string{"gpt-6-luna"}
 	_, err := c.Complete(context.Background(), provider.Request{
 		ModelID: "gpt-6-luna",
 		Messages: []provider.Message{

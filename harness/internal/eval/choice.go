@@ -3,20 +3,14 @@ package eval
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 )
-
-var providerNames = map[string]string{
-	"anthropic":           "anthropic",
-	"deepinfra":           "deepinfra",
-	"opencode":            "opencode-go",
-	router.OllamaProvider: router.OllamaProvider,
-}
 
 // ModelChoice names the provider and model an operator wants to evaluate. The
 // prices are per million tokens and apply only to models without known prices.
@@ -31,14 +25,10 @@ func (c ModelChoice) priced() bool {
 	return c.InputPerM > 0 && c.OutputPerM > 0
 }
 
-// ProviderNames lists the names ModelChoice.Provider accepts.
-func ProviderNames() []string {
-	names := make([]string, 0, len(providerNames))
-	for name := range providerNames {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
+// ProviderNames lists the names ModelChoice.Provider accepts for m. A shorter
+// name is accepted too when only one provider starts with it.
+func ProviderNames(m *config.Manifest) []string {
+	return slices.Sorted(maps.Keys(m.Providers))
 }
 
 // PricedModels returns the models of a named provider that have prices.
@@ -98,14 +88,19 @@ func SelectModel(m *config.Manifest, c ModelChoice) (*config.ModelDef, error) {
 }
 
 func manifestProvider(m *config.Manifest, name string) (string, error) {
-	id, ok := providerNames[name]
-	if !ok {
-		return "", fmt.Errorf("unknown provider %q: use %s", name, strings.Join(ProviderNames(), ", "))
+	if _, ok := m.Providers[name]; ok {
+		return name, nil
 	}
-	if _, ok := m.Providers[id]; !ok {
-		return "", fmt.Errorf("provider %q is missing from the model manifest", id)
+	var matches []string
+	for _, id := range ProviderNames(m) {
+		if name != "" && strings.HasPrefix(id, name) {
+			matches = append(matches, id)
+		}
 	}
-	return id, nil
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	return "", fmt.Errorf("unknown provider %q: use %s", name, strings.Join(ProviderNames(m), ", "))
 }
 
 func findModel(m *config.Manifest, providerID, name string) *config.ModelDef {
@@ -137,12 +132,10 @@ func ProviderChoice(m *config.Manifest, modelID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for name, id := range providerNames {
-		if id == model.Provider {
-			return name, nil
-		}
+	if _, ok := m.Providers[model.Provider]; !ok {
+		return "", fmt.Errorf("model %q uses provider %s, which is missing from the model manifest", modelID, model.Provider)
 	}
-	return "", fmt.Errorf("model %q uses provider %s, which evals can't choose", modelID, model.Provider)
+	return model.Provider, nil
 }
 
 // DefaultTaskGlob finds the task basket from the repository root or harness/.

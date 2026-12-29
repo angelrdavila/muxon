@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"unicode"
 )
 
 // ResolveOptions configures command resolution.
@@ -19,17 +21,19 @@ func ResolveCommand(workspaceRoot string) ([]string, bool) {
 	return Resolve(workspaceRoot, ResolveOptions{})
 }
 
-// Resolve picks verify argv using spec precedence.
+// Resolve picks verify argv using spec precedence. Detection is a shortcut for
+// common project files, not a list of what muxon supports: callers must carry on
+// when nothing is detected.
 func Resolve(workspaceRoot string, opt ResolveOptions) ([]string, bool) {
 	if opt.CLIOverride != "" {
-		return splitCmd(opt.CLIOverride), true
+		return SplitCommand(opt.CLIOverride), true
 	}
 	if opt.ConfigCmd != "" {
-		return splitCmd(opt.ConfigCmd), true
+		return SplitCommand(opt.ConfigCmd), true
 	}
 	pkg, hasPkg := readPackage(workspaceRoot)
 	if hasPkg && pkg.hasTest() {
-		return []string{packageManager(workspaceRoot), "test"}, true
+		return pkg.testCommand(workspaceRoot), true
 	}
 	if cmd := makeTest(workspaceRoot); cmd != nil {
 		return cmd, true
@@ -44,17 +48,48 @@ func Resolve(workspaceRoot string, opt ResolveOptions) ([]string, bool) {
 		return []string{"cargo", "test"}, true
 	}
 	if hasPkg && pkg.Scripts["build"] != "" {
-		return []string{packageManager(workspaceRoot), "run", "build"}, true
+		return []string{pkg.manager(workspaceRoot), "run", "build"}, true
 	}
 	return nil, false
 }
 
-func splitCmd(s string) []string {
-	return strings.Fields(s)
+// SplitCommand splits a command line into arguments. Single or double quotes
+// keep an argument together. A backslash is an ordinary character, because it
+// separates directories on Windows.
+func SplitCommand(s string) []string {
+	var argv []string
+	var cur strings.Builder
+	var quote rune
+	inArg := false
+	for _, r := range s {
+		switch {
+		case quote != 0 && r == quote:
+			quote = 0
+		case quote != 0:
+			cur.WriteRune(r)
+		case r == '"' || r == '\'':
+			quote, inArg = r, true
+		case unicode.IsSpace(r):
+			if inArg {
+				argv = append(argv, cur.String())
+				cur.Reset()
+				inArg = false
+			}
+		default:
+			cur.WriteRune(r)
+			inArg = true
+		}
+	}
+	if inArg {
+		argv = append(argv, cur.String())
+	}
+	return argv
 }
 
 type packageJSON struct {
 	Scripts map[string]string `json:"scripts"`
+	// Manager is the package manager the project pins, such as "pnpm@9.1.0".
+	Manager string `json:"packageManager"`
 	broken  bool
 }
 
@@ -78,35 +113,57 @@ func (p packageJSON) hasTest() bool {
 	return p.broken || (script != "" && !strings.Contains(script, "no test specified"))
 }
 
-func packageManager(root string) string {
-	if _, err := os.Stat(filepath.Join(root, "pnpm-lock.yaml")); err == nil {
-		return "pnpm"
+// testCommand runs the test script. "bun test" would start Bun's own test runner.
+func (p packageJSON) testCommand(root string) []string {
+	manager := p.manager(root)
+	if manager == "bun" {
+		return []string{manager, "run", "test"}
 	}
-	if _, err := os.Stat(filepath.Join(root, "yarn.lock")); err == nil {
-		return "yarn"
+	return []string{manager, "test"}
+}
+
+// manager returns the program that runs the package scripts: the one the project
+// pins, else the one whose lockfile is present, else npm.
+func (p packageJSON) manager(root string) string {
+	if name, _, _ := strings.Cut(p.Manager, "@"); name != "" {
+		return name
+	}
+	for _, lock := range []struct{ file, manager string }{
+		{"pnpm-lock.yaml", "pnpm"}, {"yarn.lock", "yarn"}, {"bun.lock", "bun"}, {"bun.lockb", "bun"},
+	} {
+		if _, err := os.Stat(filepath.Join(root, lock.file)); err == nil {
+			return lock.manager
+		}
 	}
 	return "npm"
 }
 
+var makeTestTarget = regexp.MustCompile(`(?m)^test[ \t]*:([^=]|$)`)
+
 func makeTest(root string) []string {
-	mk := filepath.Join(root, "Makefile")
-	b, err := os.ReadFile(mk)
-	if err != nil {
-		return nil
-	}
-	if strings.Contains(string(b), "test:") || strings.Contains(string(b), "test\n") {
+	if fileMatches(filepath.Join(root, "Makefile"), makeTestTarget) {
 		return []string{"make", "test"}
 	}
 	return nil
 }
 
+var mentionsPytest = regexp.MustCompile(`\bpytest\b`)
+
 func hasPytest(root string) bool {
-	for _, name := range []string{"pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini"} {
-		if _, err := os.Stat(filepath.Join(root, name)); err == nil {
+	if _, err := os.Stat(filepath.Join(root, "pytest.ini")); err == nil {
+		return true
+	}
+	for _, name := range []string{"pyproject.toml", "setup.cfg", "tox.ini"} {
+		if fileMatches(filepath.Join(root, name), mentionsPytest) {
 			return true
 		}
 	}
 	return false
+}
+
+func fileMatches(path string, pattern *regexp.Regexp) bool {
+	b, err := os.ReadFile(path) //nolint:gosec // G304: fixed name in the workspace root
+	return err == nil && pattern.Match(b)
 }
 
 func hasGoMod(root string) bool {

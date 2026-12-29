@@ -8,7 +8,7 @@ Vendored via [skills CLI](https://github.com/vercel-labs/skills). Cursor discove
 
 | Skill | Use |
 |-------|-----|
-| `general-solution-check` | Design or review a change so that it is not hard-coded for one case |
+| `general-solution-check` | Audit the code base, a design or a diff for behavior that is hard-coded for one case |
 
 The refresh commands below don't touch it.
 

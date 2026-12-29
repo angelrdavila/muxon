@@ -14,7 +14,7 @@ func TestUntrustedHeadlessExit3(t *testing.T) {
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, _ := config.LoadEmbeddedManifest()
 	out, err := Run(context.Background(), Config{
-		Goal: "fix", Workspace: dir, Trusted: false, Provider: scripted.New(M0ScriptedResponses()), Manifest: manifest,
+		Goal: "fix", Workspace: dir, Trusted: false, Provider: scripted.New(scripted.FixtureFix()), Manifest: manifest,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
@@ -49,35 +50,53 @@ func TestEmptyWorkspaceAnswersQuestion(t *testing.T) {
 	}
 }
 
-func TestEmptyWorkspaceHeadlessNeedsVerifyCommand(t *testing.T) {
-	out := runEmptyWorkspace(t, false, nil, nil)
-	if out.Reason != "no_verify_command" || out.ExitCode != 3 {
-		t.Fatalf("Run() = %+v, want no_verify_command with exit 3", out)
+func finishCall(id, args string) provider.Response {
+	return provider.Response{ToolCalls: []provider.ToolCall{{ID: id, Name: "finish", Arguments: json.RawMessage(args)}}, FinishReason: "tool_calls"}
+}
+
+func TestHeadlessWorksWithoutVerifyCommand(t *testing.T) {
+	out := runEmptyWorkspace(t, false, []provider.Response{finishCall("1", `{"summary":"nothing to do"}`)}, nil)
+	if out.State != StateDone || out.Reason != "no_changes" || out.ExitCode != 0 {
+		t.Errorf("without a change: %+v, want done no_changes with exit 0", out)
+	}
+	out = runEmptyWorkspace(t, false, writeAndFinish(t, "notes.txt", "hello\n"), nil)
+	if out.State != StateDone || out.Reason != "unverified" || out.ExitCode != 3 {
+		t.Errorf("with a change: %+v, want done unverified with exit 3", out)
 	}
 }
 
 func TestChangedWorkspaceAsksForVerifyCommand(t *testing.T) {
+	const noIdea = `{"summary":"added a file"}`
 	tests := []struct {
 		name        string
+		second      string
 		answers     []string
+		wantChoices []string
 		wantReason  string
 		wantCommand string
 	}{
-		{name: "command", answers: []string{"go version"}, wantReason: "verified", wantCommand: "go version"},
-		{name: "unknown command asks again", answers: []string{"muxon-no-such-program", "go version"}, wantReason: "verified", wantCommand: "go version"},
-		{name: "skip", answers: []string{skipVerifyChoice}, wantReason: "unverified"},
+		{name: "command", second: noIdea, answers: []string{"go version"}, wantChoices: []string{skipVerifyChoice}, wantReason: "verified", wantCommand: "go version"},
+		{name: "unknown command asks again", second: noIdea, answers: []string{"muxon-no-such-program", "go version"}, wantChoices: []string{skipVerifyChoice}, wantReason: "verified", wantCommand: "go version"},
+		{name: "skip", second: noIdea, answers: []string{skipVerifyChoice}, wantChoices: []string{skipVerifyChoice}, wantReason: "unverified"},
+		{name: "model proposes", second: `{"summary":"s","verify_command":"go version"}`, answers: []string{"go version"}, wantChoices: []string{"go version", skipVerifyChoice}, wantReason: "verified", wantCommand: "go version"},
+		{name: "user declines the proposal", second: `{"summary":"s","verify_command":"go version"}`, answers: []string{skipVerifyChoice}, wantChoices: []string{"go version", skipVerifyChoice}, wantReason: "unverified"},
+		{name: "proposal that can't run", second: `{"summary":"s","verify_command":"muxon-no-such-program"}`, answers: []string{skipVerifyChoice}, wantChoices: []string{skipVerifyChoice}, wantReason: "unverified"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			asked := 0
-			out := runEmptyWorkspace(t, true, writeAndFinish(t, "notes.txt", "hello\n"), func(context.Context, string, []string) (string, error) {
+			script := append(writeAndFinish(t, "notes.txt", "hello\n"), finishCall("3", tt.second))
+			out := runEmptyWorkspace(t, true, script, func(_ context.Context, _ string, choices []string) (string, error) {
 				if asked >= len(tt.answers) {
 					t.Fatal("asked more often than expected")
+				}
+				if !slices.Equal(choices, tt.wantChoices) {
+					t.Errorf("choices = %q, want %q", choices, tt.wantChoices)
 				}
 				asked++
 				return tt.answers[asked-1], nil
 			})
-			if out.State != StateDone || out.Reason != tt.wantReason || out.VerifyCommand != tt.wantCommand {
+			if out.State != StateDone || out.Reason != tt.wantReason || out.VerifyCommand != tt.wantCommand || out.ExitCode != 0 {
 				t.Fatalf("Run() = %+v, want done %s with command %q", out, tt.wantReason, tt.wantCommand)
 			}
 			if asked != len(tt.answers) {

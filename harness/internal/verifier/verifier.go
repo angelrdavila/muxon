@@ -20,7 +20,10 @@ type Result struct {
 	ExitCode   int
 	Passed     bool
 	DurationMS int64
-	Excerpt    string
+	// Excerpt is the end of the output.
+	Excerpt string
+	// Highlights are lines that look like failures from the output before Excerpt.
+	Highlights []string
 }
 
 // Run executes argv directly (no shell).
@@ -37,13 +40,14 @@ func Run(ctx context.Context, workspaceRoot string, argv []string) (Result, erro
 	if exitCode < 0 {
 		return Result{}, fmt.Errorf("verify process ended without an exit code")
 	}
-	excerpt := excerptOutput(string(out), excerptLines)
+	excerpt, cut := excerptOutput(string(out), excerptLines)
 	return Result{
 		Command:    argv,
 		ExitCode:   exitCode,
 		Passed:     exitCode == 0,
 		DurationMS: dur,
 		Excerpt:    excerpt,
+		Highlights: highlights(cut),
 	}, nil
 }
 
@@ -53,14 +57,21 @@ type verifyError struct{ msg string }
 
 func (e *verifyError) Error() string { return e.msg }
 
-func excerptOutput(s string, maxLines int) string {
+// excerptOutput returns the end of s and the lines before it.
+func excerptOutput(s string, maxLines int) (string, []string) {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
+	start := max(0, len(lines)-maxLines)
+	size := 0
+	for i := len(lines) - 1; i >= start; i-- {
+		size += len(lines[i]) + 1
+		if size > excerptBytes+1 {
+			start = i + 1
+			break
+		}
 	}
-	out := strings.Join(lines, "\n")
-	if len(out) > excerptBytes {
-		out = strings.ToValidUTF8(out[len(out)-excerptBytes:], "")
+	if start == len(lines) {
+		last := lines[len(lines)-1]
+		return strings.ToValidUTF8(last[len(last)-excerptBytes:], ""), lines[:len(lines)-1]
 	}
-	return out
+	return strings.Join(lines[start:], "\n"), lines[:start]
 }

@@ -169,7 +169,7 @@ Session id: `YYYYMMDDTHHMMSSZ-xxxxxx`. `.muxon/` excluded from tools; append to 
 - **`tools.Registry`:** `Register`, `Active(tier, phase)`, `Check`, `Schema(name, editFormat)`.
 - **`toolcall.Driver`:** `Next(ctx, provider, baseRequest, activeToolNames) (Outcome, …)`; salvage + repair here.
 - **`contextengine.BuildTurn`:** returns `messages`, optional `tools[]` (native only), `prefix_hash`, `estimated_input_tokens`.
-- **`verifier`:** `ResolveCommand`, `Run(ctx, cmd argv)`, `ParseGoTest` (expand in Part 5), baseline cache.
+- **`verifier`:** `ResolveCommand`, `Run(ctx, cmd argv)`, `FormatVerifyFailure` (any tool), baseline cache.
 - **`director.Run`:** returns `Outcome` + `ExitCode` per [session-director § Exit codes](./session-director.md#exit-codes); setup errors → exit 3.
 
 ### Headless exit codes
@@ -179,7 +179,7 @@ Session id: `YYYYMMDDTHHMMSSZ-xxxxxx`. `.muxon/` excluded from tools; append to 
 | 0 | `done` |
 | 1 | `failed` (verify/budget/cap) |
 | 2 | `approval_required` |
-| 3 | setup (`no_verify_command`, `workspace_untrusted`, bad config, missing key) |
+| 3 | setup (`workspace_untrusted`, bad config, missing key), or `done` but `unverified` |
 | 130 | `cancelled` |
 
 ---
@@ -554,7 +554,7 @@ Tests: Go module → `go test ./...`.
 
 Depends on: 5.5  
 Read: [verifier § Failure bundle](./verifier.md#failure-bundle-to-model)  
-Files: `internal/verifier/parse_go.go`  
+Files: `internal/verifier/failure.go`  
 Tests: sample output → `failures[]` + signature for loop detector.
 
 ### Step 5.7 — Baseline parallel to first turn

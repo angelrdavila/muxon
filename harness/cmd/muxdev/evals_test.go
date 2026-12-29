@@ -3,13 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
@@ -68,7 +68,7 @@ func TestEvalsRunFailsBeforeAnyTrial(t *testing.T) {
 
 func TestEvalsRunScoresScriptedModel(t *testing.T) {
 	isolate(t)
-	script, err := json.Marshal(director.M0ScriptedResponses())
+	script, err := json.Marshal(scripted.FixtureFix())
 	if err != nil {
 		t.Fatal(err)
 	}

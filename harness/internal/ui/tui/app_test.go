@@ -157,9 +157,9 @@ func setupOpenCode(t *testing.T, fake *fakeOpenCode, secret string) (home string
 		_, _ = w.Write([]byte(fake.body))
 	}))
 	t.Cleanup(srv.Close)
-	old := openCodeGoBaseURL
-	openCodeGoBaseURL = srv.URL
-	t.Cleanup(func() { openCodeGoBaseURL = old })
+	if err := config.RememberProvider("opencode-go", srv.URL, "OPENCODE_API_KEY"); err != nil {
+		t.Fatal(err)
+	}
 	return home
 }
 
@@ -335,7 +335,7 @@ func untrustedFixture(t *testing.T) Model {
 	m := NewModel(Options{
 		Workspace: dir,
 		SessionID: "trust-session",
-		Provider:  scripted.New(director.M0ScriptedResponses()),
+		Provider:  scripted.New(scripted.FixtureFix()),
 		Manifest:  manifest,
 	})
 	if m.modal == nil || m.modal.Kind != "trust" {
@@ -406,7 +406,7 @@ func TestScriptedFixtureDone(t *testing.T) {
 		Workspace:   dir,
 		SessionID:   "tui-session",
 		Trusted:     true,
-		Provider:    scripted.New(director.M0ScriptedResponses()),
+		Provider:    scripted.New(scripted.FixtureFix()),
 		Manifest:    manifest,
 		Version:     "test",
 		WorkerModel: "m0-worker",

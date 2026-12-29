@@ -23,7 +23,7 @@ func TestTraceToolDetails(t *testing.T) {
 		}
 		script := append([]provider.Response{{
 			ToolCalls: []provider.ToolCall{{ID: "0", Name: "read", Arguments: args}}, FinishReason: "tool_calls",
-		}}, M0ScriptedResponses()...)
+		}}, scripted.FixtureFix()...)
 		tracePath := filepath.Join(t.TempDir(), "trace.jsonl")
 		_, err = Run(context.Background(), Config{
 			Goal: "fix the failing test", Workspace: testutil.CopyFixture(t, "go-failing-test"), Trusted: true,

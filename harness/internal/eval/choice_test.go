@@ -7,7 +7,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 )
 
 func TestSelectModel(t *testing.T) {
@@ -23,7 +22,8 @@ func TestSelectModel(t *testing.T) {
 		{name: "deepinfra by provider name", choice: ModelChoice{Provider: "deepinfra", Model: "Qwen/Qwen3-32B"}, wantID: "qwen3-32b"},
 		{name: "unlisted with prices", choice: ModelChoice{Provider: "deepinfra", Model: "new/model", InputPerM: 0.1, OutputPerM: 0.2}, wantID: "new/model"},
 		{name: "unpriced with prices", choice: ModelChoice{Provider: "deepinfra", Model: "m0-worker", InputPerM: 0.1, OutputPerM: 0.2}, wantID: "m0-worker"},
-		{name: "unknown provider", choice: ModelChoice{Provider: "acme", Model: "x"}, wantErr: "use anthropic, deepinfra, ollama, opencode"},
+		{name: "unknown provider", choice: ModelChoice{Provider: "acme", Model: "x"}, wantErr: "use anthropic, deepinfra, openai, opencode-go"},
+		{name: "ambiguous provider", choice: ModelChoice{Provider: "open", Model: "x"}, wantErr: "unknown provider"},
 		{name: "missing model lists choices", choice: ModelChoice{Provider: "deepinfra"}, wantErr: "qwen3-9b, qwen3-32b"},
 		{name: "unlisted without prices", choice: ModelChoice{Provider: "deepinfra", Model: "new/model"}, wantErr: "unknown deepinfra model"},
 		{name: "one price", choice: ModelChoice{Provider: "deepinfra", Model: "new/model", InputPerM: 0.1}, wantErr: "both be above zero"},
@@ -68,13 +68,10 @@ func TestEveryProviderHasPricedModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]string{"anthropic", "deepinfra", "ollama", "opencode"}, ProviderNames()); diff != "" {
+	if diff := cmp.Diff([]string{"anthropic", "deepinfra", "openai", "opencode-go"}, ProviderNames(manifest)); diff != "" {
 		t.Fatalf("ProviderNames (-want +got):\n%s", diff)
 	}
-	for _, name := range ProviderNames() {
-		if name == router.OllamaProvider {
-			continue
-		}
+	for _, name := range ProviderNames(manifest) {
 		models, err := PricedModels(manifest, name)
 		if err != nil {
 			t.Fatal(err)

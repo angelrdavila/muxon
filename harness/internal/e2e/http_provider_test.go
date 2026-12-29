@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,13 +12,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
 
 func TestRunWithHTTPProvider(t *testing.T) {
-	script := director.M0ScriptedResponses()
+	script := scripted.FixtureFix()
 	var served atomic.Int32
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		i := int(served.Add(1)) - 1

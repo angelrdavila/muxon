@@ -3,6 +3,7 @@ package director
 import (
 	"context"
 	"encoding/json"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func TestCompanyServerSession(t *testing.T) {
 			}))
 			defer outside.Close()
 
-			replies := M0ScriptedResponses()
+			replies := scripted.FixtureFix()
 			var records []company.TestRecord
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Authorization") != "Bearer secret" {

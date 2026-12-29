@@ -217,9 +217,12 @@ func parseCheck(data []byte) (Task, error) {
 	return task, validateCheck(file.ID, task)
 }
 
-// applyCheckDefaults fills in what most checks share: a go.mod, and go test as
-// both the visible and the hidden test.
+// applyCheckDefaults fills in what checks with Go files share: a go.mod, and go
+// test as both the visible and the hidden test. Other checks say what runs them.
 func applyCheckDefaults(file *checkFile, small SmallCheck) {
+	if !hasGoFile(small.Files) {
+		return
+	}
 	goTest := []string{"go", "test", "-count=1", "./..."}
 	if len(file.VerifyCmd) == 0 {
 		file.VerifyCmd = goTest
@@ -230,6 +233,15 @@ func applyCheckDefaults(file *checkFile, small SmallCheck) {
 	if _, ok := small.Files["go.mod"]; !ok {
 		small.Files["go.mod"] = "module example.com/m\n\ngo 1.22\n"
 	}
+}
+
+func hasGoFile(files map[string]string) bool {
+	for name := range files {
+		if strings.HasSuffix(name, ".go") {
+			return true
+		}
+	}
+	return false
 }
 
 const checkTimeoutS = 300
@@ -244,6 +256,10 @@ func validateCheck(id string, task Task) error {
 		return errors.New("needs an id and a prompt")
 	case small.Section.Title() == "":
 		return fmt.Errorf("unknown section %q: use %s", small.Section, SectionNames())
+	case len(task.VerifyCmd) == 0:
+		return errors.New("needs a verify_cmd: only checks with Go files have a default")
+	case len(small.Hidden) > 0 && len(task.Check.Cmd) == 0:
+		return errors.New("needs a check_cmd to run the hidden files")
 	case small.Turns < 1:
 		return errors.New("turns must be at least 1")
 	case len(task.Check.Cmd) == 0 && small.Expect.empty():

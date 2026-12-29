@@ -131,7 +131,7 @@ Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so pe
 | Plan approval required by policy | `failed` (`approval_required`) |
 | `ask_user` | Tool result tells the model no user is present: pick the safest assumption and state it in the `finish` summary. Not terminal. |
 | Workspace untrusted and a verify command is needed | `failed` before the first model call (`workspace_untrusted`) |
-| Strict verify mode and no verify command detected | `failed` before the first model call (`no_verify_command`) |
+| Strict verify mode and no verify command known | The goal runs. If it changed the workspace, it ends as `done` with reason `unverified` and exit 3 |
 
 ### Exit codes
 
@@ -140,7 +140,7 @@ Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so pe
 | `0` | `done` |
 | `1` | `failed` — verify, budget, or cap exhausted |
 | `2` | `failed` — needed a human (`approval_required`) |
-| `3` | Setup error — no provider key, untrusted workspace, no verify command, bad config |
+| `3` | Setup error — no provider key, untrusted workspace, bad config — or `done` but `unverified`, because no verify command is known |
 | `130` | `cancelled` (SIGINT) |
 
 `session.end` in JSONL always carries `outcome`, `reason`, `verify_attempts`, `escalation_generation`, `tool_rounds`, totals, and `workspace_changed`. That is the same shape `muxon eval` and benchmark runners consume. See [observability.md](./observability.md).

@@ -211,7 +211,7 @@ func (c *fileChanges) record() {
 	sort.Strings(changed)
 	for _, name := range changed {
 		_, existed := c.before[name]
-		test := verifier.ProtectedTestPath(name)
+		test := c.env.TestPaths.Match(name)
 		switch {
 		case existed && (test || verifier.ProtectedConfigPath(name)):
 			c.env.Session.NoteProtectedFileChange(name)

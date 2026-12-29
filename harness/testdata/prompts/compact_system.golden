@@ -15,7 +15,7 @@ Protocol: call one tool per turn with valid JSON arguments.
 
 When the user asks you to change code:
 Worked example (two_step):
-1. search pattern=Sum
-2. read path=sum.go start_line=1 end_line=20
-3. patch path=sum.go search_replace fix the bug
+1. search pattern=total
+2. read path=src/cart start_line=1 end_line=20
+3. patch path=src/cart search_replace fix the bug
 4. finish summary=tests pass

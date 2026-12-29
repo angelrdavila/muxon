@@ -4,9 +4,11 @@ Return a map of symbols in the repo: file, name, and line. It is built from the 
 
 | | |
 |--|--|
-| **Args** | optional path or language filter |
+| **Args** | optional path filter |
 | **Limit** | Fits in the context budget. Ranked by relevance to the task, not alphabetical dump. |
 | **Permission** | read-only |
+
+Names are found by pattern in any language, so an unusual style can be missed. A text file without names is listed by path only.
 
 The map skips ignored, bulk, and secret paths, and muxon's own `.muxon/` folder. The tool rebuilds it when a source file changes. The prompt also carries a copy, fixed when the goal starts, so that edits don't clear the provider's prompt cache.
 
