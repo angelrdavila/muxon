@@ -401,13 +401,15 @@ func TestScriptedFixtureDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	replies := scripted.FixtureFix()
+	replies[0].Usage = provider.Usage{InputTokens: 1500, OutputTokens: 20}
 	m := NewModel(Options{
 		Workspace:  dir,
 		SessionID:  "tui-session",
 		Trusted:    true,
 		Version:    "test",
 		Permission: "edit",
-		Connection: app.Connection{Provider: scripted.New(scripted.FixtureFix()), Manifest: manifest, Model: "m0-worker"},
+		Connection: app.Connection{Provider: scripted.New(replies), Manifest: manifest, Model: "m0-worker"},
 	})
 	m.input.SetValue("fix the failing test")
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -420,6 +422,9 @@ func TestScriptedFixtureDone(t *testing.T) {
 	}
 	if view := model.View(); !strings.Contains(view, "Edit sum.go") || !strings.Contains(view, "⎿  passed") {
 		t.Fatalf("view %s", model.View())
+	}
+	if got := model.statusText(); !strings.Contains(got, "1.5k in (0 cached) / 20 out") {
+		t.Errorf("status = %s, want the tokens of the goal", got)
 	}
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "still good"})
 	prov := scripted.New([]provider.Response{

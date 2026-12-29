@@ -73,11 +73,7 @@ type Model struct {
 	taskType            string
 	rounds              int
 	verifies            int
-	inputTokens         int
-	outputTokens        int
-	cachedTokens        int
-	costUSD             float64
-	cost                string
+	usage               app.Usage
 	modal               *Modal
 	lastOutcome         director.Outcome
 	lastInterrupt       time.Time
@@ -190,7 +186,6 @@ func NewModel(opt Options) Model {
 		modelSearch: newModelSearch(),
 		viewport:    viewport.New(76, 16),
 		state:       "idle",
-		cost:        "$0.00",
 		width:       80,
 		height:      24,
 		session:     sess,
@@ -570,14 +565,8 @@ func (m *Model) applyEvent(ev observability.Event) {
 		m.rounds++
 	case "verify.run":
 		m.verifies++
-	case "model.response":
-		m.inputTokens += ev.InputTokens
-		m.outputTokens += ev.OutputTokens
-		m.cachedTokens += ev.CachedTokens
-		m.costUSD += ev.CostUSD
-		if m.costUSD > 0 {
-			m.cost = fmt.Sprintf("$%.2f", m.costUSD)
-		}
+	case "model.call":
+		m.usage.Add(ev)
 	}
 	if line, ok := FormatEvent(ev); ok {
 		m.appendLine(line)
@@ -689,22 +678,14 @@ func (m Model) statusText() string {
 	if task == "" {
 		task = "—"
 	}
-	return fmt.Sprintf("goal %s · state %s · rounds %d · verify %d · %s · %s in (%s cached) / %s out",
-		task, m.state, m.rounds, m.verifies, m.cost,
-		formatTokens(m.inputTokens), formatTokens(m.cachedTokens), formatTokens(m.outputTokens))
+	return fmt.Sprintf("goal %s · state %s · rounds %d · verify %d · %s · %s",
+		task, m.state, m.rounds, m.verifies, m.usage.Cost(), m.usage.Tokens())
 }
 
 func shortError(err error) string { return shortText(err.Error()) }
 
 func shortText(text string) string {
 	return truncateRight(strings.Join(strings.Fields(text), " "), 240)
-}
-
-func formatTokens(n int) string {
-	if n >= 1000 {
-		return fmt.Sprintf("%.1fk", float64(n)/1000)
-	}
-	return fmt.Sprintf("%d", n)
 }
 
 // View implements tea.Model.
@@ -838,7 +819,7 @@ func (m Model) footerView(width int) string {
 	} else {
 		right += mutedStyle.Render(m.session.Permission())
 	}
-	right += mutedStyle.Render(" · " + m.cost)
+	right += mutedStyle.Render(" · " + m.usage.Cost())
 	if !m.session.Trusted() {
 		right += mutedStyle.Render(" · ") + warnStyle.Render("untrusted")
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
 var (
@@ -184,6 +185,7 @@ func (s *Session) sendLocked(text string) error {
 		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
 		OnDelta:           func(d provider.Delta) { s.emit(AssistantDelta{d}) },
 		OnTool:            s.onTool(s.goals),
+		OnCheck:           func(res verifier.Result) { s.emit(CheckFinished{res}) },
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,
 	}
