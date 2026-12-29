@@ -7,33 +7,26 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
-const openCodeGoResponsesURL = "https://opencode.ai/inference/go/v1/responses"
-
-// responsesModels are OpenCode Go models that speak the Responses API.
-var responsesModels = map[string]bool{
-	"gpt-6-luna":                 true,
-	"gpt-5.6-luna":               true,
-	"grok-4.7":                   true,
-	"grok-4.6":                   true,
-	"muse-spark-1.3-contributor": true,
-	"muse-spark-1.2-contributor": true,
-}
-
-func responsesModel(id string) bool {
-	return responsesModels[id]
+// speaksResponses reports whether a model uses the Responses API.
+func (c *Client) speaksResponses(model string) bool {
+	return slices.ContainsFunc(c.ResponsesModels, func(pattern string) bool {
+		matched, err := path.Match(pattern, model)
+		return pattern == AllModels || pattern == model || err == nil && matched
+	})
 }
 
 func (c *Client) responsesEndpoint() string {
-	base := strings.TrimRight(c.BaseURL, "/")
-	if strings.Contains(base, "opencode.ai") && strings.Contains(base, "/go/") {
-		return openCodeGoResponsesURL
+	if c.ResponsesURL != "" {
+		return c.ResponsesURL
 	}
-	return base + "/responses"
+	return strings.TrimRight(c.BaseURL, "/") + "/responses"
 }
 
 type responsesTool struct {

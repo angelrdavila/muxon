@@ -8,7 +8,7 @@ Each decision records what we chose, why, and what it costs. Resolve open ADRs b
 | **ADR-002** | Client–daemon split? | **Monolith CLI** · Ante-style daemon + headless client | **Decided** — monolith binary; `serve` reuses the same `internal/` packages |
 | **ADR-003** | Compaction strategy? | Elision + truncate only · + cheap summarizer · Cliff-style drop-only | **Open** (lean elision + truncate + optional summarize) |
 | **ADR-004** | Edit format? | Unified diff only · SEARCH/REPLACE only · **Per-model format + apply ladder** | **Decided** |
-| **ADR-005** | Default verify command? | **Auto-detect with override** · Require `muxon.toml` | **Decided** — auto-detect; strict mode with nothing detected is a setup error, not a weak pass |
+| **ADR-005** | Default verify command? | **Auto-detect with override** · Require `muxon.toml` | **Decided** — auto-detect; strict mode with nothing detected asks, or ends as unverified, never a weak pass |
 | **ADR-006** | muxon-server vs BYOK? | **BYOK always; muxon-server optional** | **Decided** — BYOK is the required path; [muxon-server](../api/README.md), which a company installs in its own network, is never the only option |
 | **ADR-007** | Who runs verification? | Model via `shell` · **Harness subprocess** | **Decided** — harness subprocess, trust-gated |
 | **ADR-008** | Tool calling protocol? | One protocol for all models · **Per-model capability profile** | **Decided** — `native` / `two_step` / `fenced` from the manifest |
@@ -44,9 +44,9 @@ Each decision records what we chose, why, and what it costs. Resolve open ADRs b
 ### ADR-005 — Verify command resolution
 
 - **Context:** Requiring config adds friction; a silent weak fallback (`git diff --stat`) lets strict mode pass without evidence.
-- **Decision:** Auto-detect (npm/pnpm/yarn, make, pytest, go, cargo) with `--verify-cmd` and `[verify] command` overrides. In strict mode, no detected command means interactive asks and headless exits 3 (`no_verify_command`). `git diff --stat` is never a strict pass.
-- **Consequences:** Some repos need one line of config to run headless. Details in [verifier.md](./verifier.md#command-resolution).
-- **Date:** 2026-10-13
+- **Decision:** Auto-detect (npm/pnpm/yarn, make, pytest, go, cargo) with `--verify-cmd` and `[verify] command` overrides. Detection is only a shortcut. With nothing detected, muxon still does the work: interactive has the model propose the project's command and the user approve it, and headless ends as `unverified` with exit 3. `git diff --stat` is never a strict pass.
+- **Consequences:** Some repos need one line of config to be verified headless. Details in [verifier.md](./verifier.md#command-resolution).
+- **Date:** 2026-10-13, amended 2026-12-28
 
 ### ADR-007 — Verification runs in the harness
 

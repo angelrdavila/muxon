@@ -71,7 +71,7 @@ func argumentSuggestions(token, rest string) []suggestion {
 		}
 		out = append(out, suggestion{
 			label:  c.ID,
-			desc:   c.Title + " · " + c.ModelName,
+			desc:   c.Title + " · " + c.modelLabel(),
 			insert: "/providers " + c.ID,
 		})
 	}

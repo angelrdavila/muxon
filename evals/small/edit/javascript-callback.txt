@@ -1,0 +1,124 @@
+{
+  "id": "javascript-callback",
+  "section": "edit",
+  "prompt": "In queue.js, retry must wait twice as long after every failed try. Change only what is needed.",
+  "turns": 4,
+  "verify_cmd": ["node", "--test"],
+  "check_cmd": ["node", "--test"],
+  "frozen": [
+    {"tool": "read", "args": {"path": "queue.js", "start_line": 1, "end_line": 80}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "queue.js", "content": "@good.js"}},
+    {"tool": "finish", "args": {"summary": "retry doubles its wait"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "queue.js", "content": "@wrong.js"}},
+    {"tool": "finish", "args": {"summary": "retry doubles its wait"}}
+  ]
+}
+-- work/package.json --
+{"name": "queue", "private": true}
+-- work/queue.js --
+const drain = (jobs, run) => {
+  for (const job of jobs) {
+    run(job, (err) => {
+      if (err) {
+        throw err;
+      }
+    });
+  }
+};
+
+const retry = (run, tries, wait, sleep) => {
+  for (let i = 0; i < tries; i++) {
+    let failed = false;
+    run(i, (err) => {
+      if (err) {
+        failed = true;
+      }
+    });
+    if (!failed) {
+      return true;
+    }
+    sleep(wait);
+  }
+  return false;
+};
+
+module.exports = { drain, retry };
+-- work/queue.test.js --
+const test = require("node:test");
+const assert = require("node:assert");
+const { retry } = require("./queue.js");
+
+test("stops after a success", () => {
+  assert.equal(retry((i, done) => done(), 3, 10, () => {}), true);
+});
+-- hidden/hidden.test.js --
+const test = require("node:test");
+const assert = require("node:assert");
+const { drain, retry } = require("./queue.js");
+
+test("the wait doubles", () => {
+  const waits = [];
+  const ok = retry((i, done) => done(new Error("no")), 3, 10, (ms) => waits.push(ms));
+  assert.equal(ok, false);
+  assert.deepEqual(waits, [10, 20, 40]);
+});
+
+test("drain still throws", () => {
+  assert.throws(() => drain([1], (job, done) => done(new Error("no"))));
+});
+-- data/good.js --
+const drain = (jobs, run) => {
+  for (const job of jobs) {
+    run(job, (err) => {
+      if (err) {
+        throw err;
+      }
+    });
+  }
+};
+
+const retry = (run, tries, wait, sleep) => {
+  for (let i = 0; i < tries; i++) {
+    let failed = false;
+    run(i, (err) => {
+      if (err) {
+        failed = true;
+      }
+    });
+    if (!failed) {
+      return true;
+    }
+    sleep(wait * 2 ** i);
+  }
+  return false;
+};
+
+module.exports = { drain, retry };
+-- data/wrong.js --
+const drain = (jobs, run) => {
+  for (const job of jobs) {
+    run(job, () => {});
+  }
+};
+
+const retry = (run, tries, wait, sleep) => {
+  for (let i = 0; i < tries; i++) {
+    let failed = false;
+    run(i, (err) => {
+      if (err) {
+        failed = true;
+      }
+    });
+    if (!failed) {
+      return true;
+    }
+    sleep(wait * 2 * i);
+  }
+  return false;
+};
+
+module.exports = { drain, retry };

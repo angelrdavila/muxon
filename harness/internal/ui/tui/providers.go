@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,72 +19,51 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 )
 
-var openCodeGoBaseURL = "https://opencode.ai/zen/go/v1"
-
 // ProviderChoice is one entry in /providers.
 type ProviderChoice struct {
-	ID        string
-	Title     string
-	BaseURL   string
-	APIKeyEnv string
-	ModelID   string
-	ModelName string
+	ID    string
+	Title string
+	Def   config.ProviderDef
+	// Model is what a new connection starts with. It is empty for a provider with
+	// no known models; muxon then asks the provider.
+	Model config.ModelDef
 	// Local marks a server on the user's own machine. It needs no key, and its
 	// models are known only once it answers.
 	Local bool
 }
 
-// ProviderChoices lists providers the session can connect: the user's
-// muxon-servers, then OpenCode Go and the other built-in ones.
-func ProviderChoices() []ProviderChoice {
-	return append(companyChoices(), builtInChoices()...)
+func (c ProviderChoice) modelLabel() string {
+	if c.Local {
+		return "local models"
+	}
+	return c.Model.Model
 }
 
-func companyChoices() []ProviderChoice {
-	cat, err := config.LoadCatalog()
+// ProviderChoices lists every provider of the manifest and the user's
+// catalog.json, the user's muxon-servers first, and then Ollama.
+func ProviderChoices() []ProviderChoice {
+	manifest, err := config.LoadMergedManifest()
 	if err != nil {
-		return nil
+		if manifest, err = config.LoadEmbeddedManifest(); err != nil {
+			return nil
+		}
 	}
-	var out []ProviderChoice
-	seen := map[string]bool{}
-	for _, md := range cat.Models {
-		def := cat.Providers[md.Provider]
-		if !def.MuxonServer || seen[md.Provider] {
+	var servers, others []ProviderChoice
+	for _, id := range manifest.ProviderIDs() {
+		def := manifest.Providers[id]
+		if id == router.OllamaProvider {
 			continue
 		}
-		seen[md.Provider] = true
-		out = append(out, ProviderChoice{
-			ID: md.Provider, Title: md.Provider, BaseURL: def.BaseURL, ModelID: md.ID, ModelName: md.Model,
-		})
+		choice := ProviderChoice{ID: id, Title: cmp.Or(def.Title, id), Def: def}
+		choice.Model, _ = manifest.DefaultModelFor(id)
+		if def.MuxonServer {
+			servers = append(servers, choice)
+		} else {
+			others = append(others, choice)
+		}
 	}
-	return out
-}
-
-func builtInChoices() []ProviderChoice {
-	return []ProviderChoice{
-		{
-			ID:        "opencode-go",
-			Title:     "OpenCode Go",
-			BaseURL:   openCodeGoBaseURL,
-			APIKeyEnv: "OPENCODE_API_KEY",
-			ModelID:   "opencode-go-kimi",
-			ModelName: "kimi-k2.7-code",
-		},
-		{
-			ID:        "deepinfra",
-			Title:     "DeepInfra",
-			BaseURL:   "https://api.deepinfra.com/v1/openai",
-			APIKeyEnv: "DEEPINFRA_API_KEY",
-			ModelID:   "qwen4-35b",
-			ModelName: "Qwen/Qwen4-35B-A3B",
-		},
-		{
-			ID:        router.OllamaProvider,
-			Title:     "Ollama",
-			ModelName: "local models",
-			Local:     true,
-		},
-	}
+	local := ProviderChoice{ID: router.OllamaProvider, Title: "Ollama", Local: true}
+	return append(append(servers, others...), local)
 }
 
 type providerConnected struct {
@@ -110,12 +90,12 @@ func choiceByArg(arg string) (ProviderChoice, bool) {
 }
 
 func knownProviderKey(c ProviderChoice) string {
-	if c.APIKeyEnv != "" {
-		if v := os.Getenv(c.APIKeyEnv); v != "" {
+	if c.Def.APIKeyEnv != "" {
+		if v := os.Getenv(c.Def.APIKeyEnv); v != "" {
 			return v
 		}
 	}
-	if v, err := config.ResolveProviderKey(c.APIKeyEnv, c.ID); err == nil && v != "" {
+	if v, err := config.ResolveProviderKey(c.Def.APIKeyEnv, c.ID); err == nil && v != "" {
 		return v
 	}
 	if v, err := config.OpenCodeAuthKey(c.ID); err == nil && v != "" {
@@ -192,7 +172,7 @@ func (m Model) pickerView() string {
 		case knownProviderKey(c) != "":
 			status = successStyle.Render("key found")
 		}
-		rows = append(rows, fmt.Sprintf("%s%s  %s  %s", cursor, padRight(title, 14), mutedStyle.Render(padRight(c.ModelName, 16)), status))
+		rows = append(rows, fmt.Sprintf("%s%s  %s  %s", cursor, padRight(title, 14), mutedStyle.Render(padRight(c.modelLabel(), 16)), status))
 	}
 	rows = append(rows, "", mutedStyle.Render("↑↓ select · enter connect · esc close"))
 	return lipgloss.NewStyle().
@@ -214,7 +194,7 @@ func (m *Model) beginConnect(c ProviderChoice, secret string) tea.Cmd {
 		m.appendLine("[error] save key: " + err.Error())
 		return nil
 	}
-	if err := config.RememberProvider(c.ID, c.BaseURL, c.APIKeyEnv); err != nil {
+	if err := config.RememberProvider(c.ID, c.Def.BaseURL, c.Def.APIKeyEnv); err != nil {
 		m.appendLine("[error] save provider: " + err.Error())
 		return nil
 	}
@@ -224,12 +204,7 @@ func (m *Model) beginConnect(c ProviderChoice, secret string) tea.Cmd {
 		return nil
 	}
 	installChoice(manifest, c)
-	bind, err := router.ResolveWorker(manifest, "")
-	if err != nil {
-		m.appendLine("[error] " + err.Error())
-		return nil
-	}
-	p, err := router.NewProvider(bind)
+	p, err := router.NewProvider(&router.Binding{ProviderName: c.ID, Provider: c.Def, Model: &c.Model})
 	if err != nil {
 		m.appendLine("[error] " + err.Error())
 		return nil
@@ -240,18 +215,49 @@ func (m *Model) beginConnect(c ProviderChoice, secret string) tea.Cmd {
 			client.Headers = map[string]string{}
 		}
 		client.Headers["User-Agent"] = "muxon/" + displayVersion(m.opt.Version)
-		client.Headers["x-opencode-session"] = m.opt.SessionID
+		if header := c.Def.SessionHeader; header != "" {
+			client.Headers[header] = m.opt.SessionID
+		}
 	}
 	m.connecting = c.Title
 	return func() tea.Msg {
-		if !isOpenAI {
-			return providerConnected{choice: c, provider: p, manifest: manifest}
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-		err := client.Ping(ctx, c.ModelName)
-		return providerConnected{choice: c, provider: p, manifest: manifest, err: err}
+		if !isOpenAI {
+			if c.Model.Model == "" {
+				return providerConnected{choice: c, err: errors.New("no model is known for it; add one to catalog.json")}
+			}
+			_, err := p.Complete(ctx, provider.Request{
+				ModelID: c.Model.Model, Messages: []provider.Message{{Role: "user", Content: "Reply with OK."}}, MaxOutputTokens: 16,
+			})
+			return providerConnected{choice: c, provider: p, manifest: manifest, err: err}
+		}
+		if c.Model.Model != "" {
+			err := client.Ping(ctx, c.Model.Model)
+			return providerConnected{choice: c, provider: p, manifest: manifest, err: err}
+		}
+		model, err := firstChatModel(ctx, client)
+		if err != nil {
+			return providerConnected{choice: c, err: err}
+		}
+		c.Model = config.ModelDef{ID: c.ID + "/" + model, Provider: c.ID, Model: model}
+		config.ApplyDefaults(&c.Model.Capabilities)
+		installChoice(manifest, c)
+		return providerConnected{choice: c, provider: p, manifest: manifest, chooseModel: true}
 	}
+}
+
+func firstChatModel(ctx context.Context, client *openai.Client) (string, error) {
+	models, err := client.ListModels(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, model := range models {
+		if !model.NonChat() {
+			return model.ID, nil
+		}
+	}
+	return "", errors.New("the provider lists no chat models; add one to catalog.json")
 }
 
 // connectLocal asks Ollama for its models and connects the one used last, or the
@@ -283,7 +289,7 @@ func (m *Model) connectLocal(c ProviderChoice) tea.Cmd {
 			return providerConnected{choice: c, err: err}
 		}
 		p, err := router.NewProvider(bind)
-		c.ModelID, c.ModelName = model.ID, model.Model
+		c.Model = model
 		return providerConnected{choice: c, provider: p, manifest: manifest, err: err, chooseModel: !remembered && len(models) > 1}
 	}
 }
@@ -336,7 +342,7 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.modelsNonChat = nil
 	m.modelsUnknownKind = 0
 	m.modelPicker = false
-	model := msg.choice.ModelName
+	model := msg.choice.Model.Model
 	if !msg.choice.Local && config.LastProvider() == msg.choice.ID {
 		if saved := config.LastModel(); saved != "" {
 			model = saved
@@ -381,36 +387,23 @@ func cloneManifest(src *config.Manifest) *config.Manifest {
 	return &out
 }
 
+// installChoice adds a provider to the manifest and makes its model the worker.
 func installChoice(manifest *config.Manifest, c ProviderChoice) {
-	manifest.Providers[c.ID] = config.ProviderDef{
-		API:         "openai_chat",
-		BaseURL:     c.BaseURL,
-		APIKeyEnv:   c.APIKeyEnv,
-		MuxonServer: manifest.Providers[c.ID].MuxonServer,
+	manifest.Providers[c.ID] = c.Def
+	if c.Model.ID == "" {
+		return
 	}
 	found := false
 	for i := range manifest.Models {
-		if manifest.Models[i].ID == c.ModelID {
+		if manifest.Models[i].ID == c.Model.ID {
 			manifest.Models[i].Provider = c.ID
-			manifest.Models[i].Model = c.ModelName
+			manifest.Models[i].Model = c.Model.Model
 			found = true
 			break
 		}
 	}
 	if !found {
-		manifest.Models = append(manifest.Models, config.ModelDef{
-			ID:       c.ModelID,
-			Provider: c.ID,
-			Model:    c.ModelName,
-			Capabilities: config.Capabilities{
-				ContextWindow:     131072,
-				ToolProtocol:      "native",
-				EditFormat:        "search_replace",
-				PromptVariant:     "compact",
-				ParallelToolCalls: true,
-			},
-		})
-		config.ApplyDefaults(&manifest.Models[len(manifest.Models)-1].Capabilities)
+		manifest.Models = append(manifest.Models, c.Model)
 	}
-	manifest.Roles["worker"] = config.RoleDef{ModelID: c.ModelID}
+	manifest.Roles["worker"] = config.RoleDef{ModelID: c.Model.ID}
 }

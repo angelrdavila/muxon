@@ -99,7 +99,9 @@ Backends: macOS `sandbox-exec` profile; Linux bubblewrap, falling back to Landlo
 
 Prevention, not just redaction:
 
-- `search`, `list`, and `repo-map` respect `.gitignore`, `.muxonignore` (gitignore syntax), and skip bulk directories (`node_modules`, `vendor`, `dist`, `build`, `target`, `.git`, `.venv`).
+- `search`, `list`, and `repo-map` respect `.gitignore` (also in subdirectories) and `.muxonignore` (gitignore syntax). They always skip `.git`, and by default dependencies (`node_modules`, `vendor`, `.venv`).
+- `dist`, `build` and `target` can hold source code, so they are skipped by name only in a project without a root `.gitignore`. Otherwise the project's own rules decide.
+- `.muxonignore` has the last word: `!vendor/` shows a directory again.
 - **Secret deny list** — contents never returned by `read`/`search`, writes need approval:
 
 ```text

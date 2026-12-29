@@ -286,6 +286,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		Headless:        !cfg.Interactive,
 		AllowGitCommit:  eff.AllowCommit,
 		FilterCommand:   eff.FilterCommand,
+		TestPaths:       verifier.NewTestPaths(eff.TestFiles),
 		AskUser:         cfg.AskUser,
 	}
 	estimator := contextengine.NewEstimator()
@@ -334,14 +335,11 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 		verifyArgv = append([]string(nil), cfg.VerifyArgv...)
 		verifyOK = true
 	}
-	if !verifyOK && !cfg.Interactive {
-		return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, "no verify command for workspace"), nil
-	}
-
 	records := newTestRecorder(workerBind, ws.Root(), sid, cfg.MuxonVersion, emit)
 	var baseline verifier.BaselineCache
 	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.Baseline)
 
+	askedForProposal := false
 	failedRevision := -1
 	firstTurn := true
 	baselineNote := ""
@@ -727,9 +725,19 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			if !verifyOK {
 				if cfg.AskUser == nil {
-					return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, "no verify command for workspace"), nil
+					emit(observability.StateTransitionEvent(state, StateDone, "unverified"))
+					return finish(Outcome{State: StateDone, Reason: "unverified", ExitCode: exitNotVerified}, NoVerifyCommandDetail), nil
 				}
-				command, err := askVerifyCommand(ctx, cfg.AskUser)
+				if session.VerifyProposal == "" && !askedForProposal && round+1 < caps.MaxToolRounds {
+					askedForProposal = true
+					msg := provider.Message{Role: "user", Content: proposeVerifyCommand}
+					history = append(history, msg)
+					appendMsg(msg)
+					emit(observability.StateTransitionEvent(state, StateActing, "no_verify_command"))
+					state = StateActing
+					continue
+				}
+				command, err := askVerifyCommand(ctx, cfg.AskUser, session.VerifyProposal)
 				if err != nil {
 					if ctx.Err() != nil {
 						return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
@@ -767,8 +775,7 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 			} else {
 				session.ConsecutiveVerifyFails++
 				failedRevision = ws.Revision()
-				bundle := verifier.ParseGoTest(vres.Excerpt)
-				failure := verifier.FormatVerifyFailure(vres, bundle)
+				failure := verifier.FormatVerifyFailure(vres)
 				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))
 				if !cfg.DisableVerificationFeedback {
 					history = appendVerifyFailure(history, failure)
@@ -807,25 +814,6 @@ func openHistory(path string) (*db.DB, error) {
 }
 
 const toolRoundLimitSummary = "Tool round limit reached. Briefly summarize what you changed, what is left, and the next step."
-
-// M0ScriptedResponses builds the default fixture-fix script.
-func M0ScriptedResponses() []provider.Response {
-	readArgs, _ := json.Marshal(map[string]interface{}{
-		"path": "sum.go", "start_line": 1, "end_line": 10,
-	})
-	patchArgs, _ := json.Marshal(map[string]interface{}{
-		"path": "sum.go", "format": "search_replace",
-		"replacements": []map[string]string{
-			{"search": "return a - b", "replace": "return a + b"},
-		},
-	})
-	finishArgs, _ := json.Marshal(map[string]string{"summary": "fixed sum"})
-	return []provider.Response{
-		{ToolCalls: []provider.ToolCall{{ID: "1", Name: "read", Arguments: readArgs}}, FinishReason: "tool_calls"},
-		{ToolCalls: []provider.ToolCall{{ID: "2", Name: "patch", Arguments: patchArgs}}, FinishReason: "tool_calls"},
-		{ToolCalls: []provider.ToolCall{{ID: "3", Name: "finish", Arguments: finishArgs}}, FinishReason: "tool_calls"},
-	}
-}
 
 func visibleAssistantText(text string) string {
 	text = strings.TrimSpace(text)

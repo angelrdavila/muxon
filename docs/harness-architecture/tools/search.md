@@ -10,7 +10,7 @@ Find matching lines in the workspace. Returns file, line number, and a short pre
 
 Implementation wraps `rg` when it is on `PATH`. Without it, a built-in search takes the same arguments and returns hits in the same form. The built-in search uses Go regular expressions, reads ignore files only at the workspace root, and skips binary files and files over 5 MB.
 
-Both respect `.gitignore` and `.muxonignore`, skip bulk directories (`node_modules`, `vendor`, `dist`, …), and never return lines from paths on the secret deny list ([security-and-policy.md](../security-and-policy.md#ignore-rules-and-secret-paths)).
+Both respect `.gitignore` and `.muxonignore`, skip dependency directories (`node_modules`, `vendor`, …), and never return lines from paths on the secret deny list ([security-and-policy.md](../security-and-policy.md#ignore-rules-and-secret-paths)).
 
 ## Comparison
 

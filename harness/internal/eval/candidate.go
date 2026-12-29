@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
@@ -69,11 +70,11 @@ func (c *candidateWorkspace) Close() {
 }
 
 func (c *candidateWorkspace) Build(work string) error {
-	baseFiles, err := hashEvalFiles(c.baseDir)
+	baseFiles, err := hashEvalFiles(c.baseDir, nil)
 	if err != nil {
 		return err
 	}
-	workFiles, err := hashEvalFiles(work)
+	workFiles, err := hashEvalFiles(work, baseFiles)
 	if err != nil {
 		return err
 	}
@@ -96,7 +97,9 @@ type evalFile struct {
 	mode os.FileMode
 }
 
-func hashEvalFiles(root string) (map[string]evalFile, error) {
+// hashEvalFiles hashes the files under root. With base, the files of the pristine
+// fixture, it skips build output that the fixture does not have.
+func hashEvalFiles(root string, base map[string]evalFile) (map[string]evalFile, error) {
 	files := map[string]evalFile{}
 	err := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
@@ -111,7 +114,7 @@ func hashEvalFiles(root string) (map[string]evalFile, error) {
 			return nil
 		}
 		if info.IsDir() {
-			if skipEvalDir(rel, info.Name()) {
+			if skipEvalDir(rel, info.Name()) || base != nil && security.IsBulkDir(info.Name()) && !hasFileUnder(base, rel) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -134,8 +137,17 @@ func skipEvalDir(rel, base string) bool {
 		return true
 	}
 	switch base {
-	case "node_modules", "vendor", "dist", "build", ".venv", "__pycache__", ".pytest_cache":
+	case "node_modules", ".venv", "__pycache__", ".pytest_cache":
 		return true
+	}
+	return false
+}
+
+func hasFileUnder(files map[string]evalFile, dir string) bool {
+	for name := range files {
+		if strings.HasPrefix(name, dir+"/") {
+			return true
+		}
 	}
 	return false
 }

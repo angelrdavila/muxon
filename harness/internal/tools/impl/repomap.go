@@ -17,7 +17,7 @@ func (repoMapTool) Name() string { return "repo-map" }
 func (repoMapTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:        "repo-map",
-		Description: "Ranked symbol map for the repo",
+		Description: "Functions and types in the repo, found by pattern in any language, as path:name:line",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}
 }

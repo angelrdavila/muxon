@@ -3,119 +3,116 @@ package security
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 
 	ignore "github.com/sabhiram/go-gitignore"
 )
 
-var bulkDirNames = map[string]bool{
-	"node_modules": true,
-	"vendor":       true,
-	"dist":         true,
-	"build":        true,
-	"target":       true,
-	".git":         true,
-	".venv":        true,
-}
+const gitDir = ".git"
 
-// IgnoreRules applies gitignore-style rules and bulk-dir skipping.
+// dependencyDirs hold other people's code, so search and the repo map skip them
+// even when they are committed.
+var dependencyDirs = []string{"node_modules", "vendor", ".venv"}
+
+// outputDirs usually hold generated files. The names are also used for source
+// code, so they are skipped only in a project without a .gitignore, which would
+// say what is generated.
+var outputDirs = []string{"dist", "build", "target"}
+
+// IgnoreRules decides which paths search, list and the repo map leave out. Later
+// rules win, as in a .gitignore: muxon's defaults, .gitignore, .muxonignore. A
+// line such as "!vendor/" in .muxonignore shows a directory again.
 type IgnoreRules struct {
-	git    *ignore.GitIgnore
-	muxon  *ignore.GitIgnore
+	rules  *ignore.GitIgnore
 	root   string
 	policy *Policy
+
+	mu     sync.Mutex
+	nested map[string]*ignore.GitIgnore
 }
 
-// LoadIgnore loads .gitignore and .muxonignore from the workspace root.
+// LoadIgnore loads .gitignore and .muxonignore from the workspace root. The
+// .gitignore files of subdirectories are read when a path below them is checked.
 func LoadIgnore(root string, policy *Policy) (*IgnoreRules, error) {
-	r := &IgnoreRules{root: root, policy: policy}
-	r.git = compileIgnoreFile(filepath.Join(root, ".gitignore"))
-	r.muxon = compileIgnoreFile(filepath.Join(root, ".muxonignore"))
-	return r, nil
-}
-
-func compileIgnoreFile(path string) *ignore.GitIgnore {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ignore.CompileIgnoreLines()
+	lines := append([]string(nil), dependencyDirs...)
+	project, ok := readLines(filepath.Join(root, ".gitignore"))
+	if !ok {
+		lines = append(lines, outputDirs...)
 	}
-	lines := strings.Split(string(b), "\n")
-	return ignore.CompileIgnoreLines(lines...)
+	own, _ := readLines(filepath.Join(root, ".muxonignore"))
+	lines = append(append(lines, project...), own...)
+	return &IgnoreRules{
+		rules: ignore.CompileIgnoreLines(lines...), root: root, policy: policy,
+		nested: map[string]*ignore.GitIgnore{},
+	}, nil
 }
 
-// IsBulkDir reports a directory name that should be collapsed or skipped.
+func readLines(path string) ([]string, bool) {
+	b, err := os.ReadFile(path) //nolint:gosec // G304: an ignore file inside the workspace
+	if err != nil {
+		return nil, false
+	}
+	return strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n"), true
+}
+
+// IsBulkDir reports a directory name that a listing shows as one row with a
+// count when the directory is skipped.
 func IsBulkDir(name string) bool {
-	return bulkDirNames[name]
+	return name == gitDir || slices.Contains(dependencyDirs, name) || slices.Contains(outputDirs, name)
 }
 
-// SkipInSearchList returns true when search/list should not traverse or return the path.
+// SkipInSearchList reports whether search and list leave out the file rel.
 func (r *IgnoreRules) SkipInSearchList(rel string) bool {
+	return r.skip(filepath.ToSlash(filepath.Clean(rel)))
+}
+
+// SkipDir reports whether search and list leave out everything in the directory rel.
+func (r *IgnoreRules) SkipDir(rel string) bool {
 	rel = filepath.ToSlash(filepath.Clean(rel))
+	return rel != "." && r.skip(rel+"/")
+}
+
+func (r *IgnoreRules) skip(rel string) bool {
 	if rel == "." {
 		return false
 	}
-	parts := strings.Split(rel, "/")
-	for _, p := range parts {
-		if IsBulkDir(p) {
+	if slices.Contains(strings.Split(rel, "/"), gitDir) {
+		return true
+	}
+	if r == nil {
+		return false
+	}
+	if r.policy != nil && r.policy.DenyRead(strings.TrimSuffix(rel, "/")) {
+		return true
+	}
+	return r.rules.MatchesPath(rel) || r.nestedMatch(rel)
+}
+
+func (r *IgnoreRules) nestedMatch(rel string) bool {
+	for i, c := range rel {
+		if c != '/' || i == len(rel)-1 {
+			continue
+		}
+		if rules := r.rulesIn(rel[:i]); rules != nil && rules.MatchesPath(rel[i+1:]) {
 			return true
 		}
 	}
-	if r.policy != nil && r.policy.DenyRead(rel) {
-		return true
-	}
-	if r.matchesIgnore(rel) {
-		return true
-	}
 	return false
 }
 
-func (r *IgnoreRules) matchesIgnore(rel string) bool {
-	if r.git != nil && r.git.MatchesPath(rel) {
-		return true
-	}
-	if r.muxon != nil && r.muxon.MatchesPath(rel) {
-		return true
-	}
-	return false
-}
-
-// ListEntry is one row for the list tool.
-type ListEntry struct {
-	Name      string
-	Collapsed bool
-	Count     int
-}
-
-// CollapseBulkEntries replaces bulk directories with a single collapsed row.
-func CollapseBulkEntries(entries []ListEntry) []ListEntry {
-	out := make([]ListEntry, 0, len(entries))
-	for _, e := range entries {
-		if e.Collapsed {
-			out = append(out, e)
-			continue
+func (r *IgnoreRules) rulesIn(dir string) *ignore.GitIgnore {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rules, seen := r.nested[dir]
+	if !seen {
+		if lines, ok := readLines(filepath.Join(r.root, filepath.FromSlash(dir), ".gitignore")); ok {
+			rules = ignore.CompileIgnoreLines(lines...)
 		}
-		base := filepath.Base(strings.TrimSuffix(e.Name, "/"))
-		if IsBulkDir(base) {
-			out = append(out, ListEntry{Name: e.Name + " (" + itoa(e.Count) + " items)", Collapsed: true, Count: e.Count})
-			continue
-		}
-		out = append(out, e)
+		r.nested[dir] = rules
 	}
-	return out
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
+	return rules
 }
 
 // CountDirEntries counts files under a directory (for collapse label).

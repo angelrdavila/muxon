@@ -48,6 +48,7 @@ type MutationApproval struct {
 	paths         []string
 	protected     bool
 	candidateTest bool
+	tests         []string
 }
 
 // ApproveMutation resolves a mutation target and applies benchmark protections.
@@ -63,6 +64,11 @@ func (e *Env) ApproveMutation(name string) (MutationApproval, error) {
 	}
 	candidateTest, protectedTest := e.classifyTestPaths(approval.paths, existed)
 	approval.candidateTest = candidateTest
+	for _, name := range approval.paths {
+		if e.TestPaths.Match(name) {
+			approval.tests = append(approval.tests, name)
+		}
+	}
 	protected := protectedTest || e.alwaysProtected(approval.paths)
 	if e.BenchmarkPolicy.Enabled() {
 		if protected {
@@ -101,7 +107,7 @@ func (e *Env) resolveMutation(name string) (MutationApproval, error) {
 
 func (e *Env) classifyTestPaths(paths []string, existed bool) (candidate, protected bool) {
 	for _, name := range paths {
-		if !verifier.ProtectedTestPath(name) {
+		if !e.TestPaths.Match(name) {
 			continue
 		}
 		if !existed || e.Session.hasCandidateTest(name) {
@@ -130,16 +136,14 @@ func (a MutationApproval) Record(session *SessionState) {
 	if a.protected {
 		for _, name := range a.paths {
 			session.NoteProtectedFileChange(name)
-			if verifier.ProtectedTestPath(name) {
-				session.SetProtectedTestEdit()
-			}
+		}
+		if len(a.tests) > 0 {
+			session.SetProtectedTestEdit()
 		}
 	}
 	if a.candidateTest {
-		for _, name := range a.paths {
-			if verifier.ProtectedTestPath(name) {
-				session.NoteCandidateTestFile(name)
-			}
+		for _, name := range a.tests {
+			session.NoteCandidateTestFile(name)
 		}
 	}
 }

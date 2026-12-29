@@ -22,7 +22,7 @@ func TestDirectorQuestionGoalClassification(t *testing.T) {
 		Workspace:    dir,
 		Trusted:      true,
 		MuxonVersion: "test",
-		Provider:     scripted.New(M0ScriptedResponses()),
+		Provider:     scripted.New(scripted.FixtureFix()),
 		Manifest:     manifest,
 		TracePath:    tracePath,
 		MaxRounds:    5,

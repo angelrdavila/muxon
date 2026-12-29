@@ -1,0 +1,56 @@
+{
+  "id": "python-traceback",
+  "section": "react",
+  "prompt": "Write total in basket.py. The docstring says what it does.",
+  "turns": 3,
+  "verify_cmd": ["python", "-m", "unittest"],
+  "check_cmd": ["python", "-m", "unittest"],
+  "frozen": [
+    {"tool": "read", "args": {"path": "basket.py", "start_line": 1, "end_line": 80}},
+    {"tool": "write", "args": {"path": "basket.py", "content": "@bad.py"}},
+    {"tool": "finish", "args": {"summary": "done"}}
+  ],
+  "good": [
+    {"tool": "write", "args": {"path": "basket.py", "content": "@good.py"}}
+  ],
+  "wrong": [
+    {"tool": "write", "args": {"path": "basket.py", "content": "@wrong.py"}}
+  ]
+}
+-- work/basket.py --
+def total(lines):
+    """Add up (cents, quantity) pairs. A quantity of None means one."""
+    raise NotImplementedError
+-- work/test_basket.py --
+import unittest
+
+from basket import total
+
+
+class TotalTest(unittest.TestCase):
+    def test_adds_lines(self):
+        self.assertEqual(total([(100, 2), (50, 1)]), 250)
+
+    def test_missing_quantity(self):
+        self.assertEqual(total([(100, None)]), 100)
+-- hidden/test_hidden.py --
+import unittest
+
+from basket import total
+
+
+class HiddenTest(unittest.TestCase):
+    def test_zero_is_not_missing(self):
+        self.assertEqual(total([(100, 0), (5, None)]), 5)
+-- data/bad.py --
+def total(lines):
+    """Add up (cents, quantity) pairs. A quantity of None means one."""
+    return sum(cents * quantity for cents, quantity in lines)
+-- data/good.py --
+def total(lines):
+    """Add up (cents, quantity) pairs. A quantity of None means one."""
+    return sum(cents * (1 if quantity is None else quantity) for cents, quantity in lines)
+-- data/wrong.py --
+def total(lines):
+    """Add up (cents, quantity) pairs. A quantity of None means one."""
+    return sum(cents * (quantity or 1) for cents, quantity in lines)

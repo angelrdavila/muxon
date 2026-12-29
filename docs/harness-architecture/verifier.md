@@ -25,20 +25,25 @@ See [security-and-policy.md](./security-and-policy.md#workspace-trust).
 
 ## Command resolution
 
-Project detection order (ADR-005):
+Detection is a shortcut for a few common project files. It is not a list of what muxon supports: every other project works through steps 1 and 2, or through the question below. Don't add more project types to it.
+
+Order (ADR-005):
 
 1. CLI `--verify-cmd`
 2. User or project `muxon.toml` → `[verify] command = "..."`
-3. `package.json` with a `test` script → `npm test` / `pnpm test` / `yarn test` (by lockfile). The placeholder script from `npm init` doesn't count.
+3. `package.json` with a `test` script → `npm test`, or the package manager that the project pins in `packageManager` or has a lockfile of. The placeholder script from `npm init` doesn't count.
 4. `Makefile` → `make test` if target exists
-5. Python → `pytest -q` if pytest config present
+5. Python → `pytest -q` if a config file mentions pytest
 6. Go → `go test ./...`
 7. Rust → `cargo test`
-8. `package.json` with a `build` script → `npm run build` / `pnpm run build` / `yarn run build`. A build is weaker than tests, so it comes last.
+8. `package.json` with a `build` script → `npm run build`, with the same choice of package manager. A build is weaker than tests, so it comes last.
 
 If nothing resolves:
 
-- **strict** mode: interactive starts the goal, so questions work in any folder. When `finish` is called on a changed workspace, the harness detects again, then asks the user for a command. The answer is kept for the session. The user can also finish without verifying, which ends the goal as `unverified`. Headless is a setup error (`no_verify_command`, exit 3).
+- **strict** mode: the goal starts anyway, so questions work in any folder. When `finish` is called on a changed workspace, the harness detects again.
+  - **Interactive:** it asks the model, once, to find the command in the project's own docs, CI config and build files and to pass it to `finish` as `verify_command`. The user sees the proposal and can run it, type another command, or finish without verifying (`unverified`, exit 0). The answer is kept for the session.
+  - **Headless:** the goal ends as `done` with reason `unverified` and **exit 3**, so a script never takes unchecked work for checked work. A command that only the model proposed never runs without a user.
+- A command is split into arguments without a shell. Quotes keep an argument together.
 - `git diff --stat` is **not** a pass under strict. It is only an informational check under `manual` or `off`.
 
 Always optional: `[verify] lint = "..."` (eslint, ruff, etc.).
@@ -67,6 +72,7 @@ lint = "ruff check ."
 on = "finish"            # finish | patch
 filter_command = "pytest -q {filter}"   # enables the `test` tool
 test_edits = "flag"      # allow | flag | approve | deny
+test_files = ["qa/", "!src/test_mode.py"]   # adds to, or with "!" takes away from, what counts as a test
 baseline = true
 ```
 
@@ -85,12 +91,10 @@ When `baseline = true`, the harness runs the full verify command once **before t
 
 ## Verify gaming
 
-Strict verify invites passing by editing or deleting tests. Protected paths default to:
+Strict verify invites passing by editing or deleting tests. A path counts as a test in any language when a directory or file name starts or ends with the word `test` or `tests`, or ends with `spec`: `foo_test.exs`, `FooTest.java`, `Foo.Tests/`, `user_spec.rb`. Go files need `_test.go`, as the Go tool does. `[verify] test_files` corrects this for a project. These are protected too:
 
 ```text
-**/test/** **/tests/** **/__tests__/** **/spec/**
-*_test.go *.test.* *.spec.* test_*.py *_test.py conftest.py
-jest.config.* vitest.config.* pytest.ini tox.ini .github/workflows/**
+conftest.py jest.config.* vitest.config.* pytest.ini tox.ini .github/workflows/**
 muxon.toml (the [verify] table)
 ```
 
@@ -144,7 +148,7 @@ verify_result {
 | `model_max_lines` | 50 |
 | `model_max_bytes` | 4 KiB |
 
-Extraction uses **framework-specific parsers** (pytest, go test, jest/vitest, cargo) when the command is recognized; they fill `failures[]` precisely. Anything else falls back to a **heuristic**: lines matching `FAIL`, `Error`, `assert`, `panic`, `Traceback`, and `path:line` patterns, with surrounding context, then the last lines. The model can `read` the log path for more.
+**Built today:** the end of the output, plus up to 10 lines from the part that was cut that look like failures (`fail`, `error`, `panic`, `exception`, `assert`, `✕`, …). This is the same for every tool. A parser for one framework may add detail later, but nothing may depend on it.
 
 The failure signature (failing test ids, or the first error line when there are none) is recorded so the director can detect a verify stall ([session-director.md](./session-director.md#loop-detection)).
 

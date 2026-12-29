@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
 
@@ -18,7 +18,7 @@ func TestM0RunE2E(t *testing.T) {
 	t.Setenv("MUXON_HOME", home)
 	fixtureDir := testutil.CopyFixture(t, "go-failing-test")
 	scriptPath := filepath.Join(home, "script.json")
-	b, err := json.Marshal(director.M0ScriptedResponses())
+	b, err := json.Marshal(scripted.FixtureFix())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package impl
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,27 +64,22 @@ func (listTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 	if err != nil {
 		return tools.Fail(env, "list", err.Error()), nil
 	}
-	var rows []security.ListEntry
+	var names []string
 	for _, e := range entries {
-		name := e.Name()
-		rel := filepath.ToSlash(filepath.Join(a.Path, name))
-		if env.Ignore != nil && env.Ignore.SkipInSearchList(rel) && !security.IsBulkDir(name) {
-			continue
+		rel := filepath.ToSlash(filepath.Join(a.Path, e.Name()))
+		skipped := env.Ignore.SkipInSearchList(rel)
+		if e.IsDir() {
+			skipped = env.Ignore.SkipDir(rel)
 		}
-		if security.IsBulkDir(name) {
-			count := security.CountDirEntries(filepath.Join(abs, name))
-			rows = append(rows, security.ListEntry{Name: rel + "/", Count: count})
-			continue
+		switch {
+		case !skipped:
+			names = append(names, rel)
+		case e.IsDir() && security.IsBulkDir(e.Name()):
+			names = append(names, fmt.Sprintf("%s/ (%d items)", rel, security.CountDirEntries(filepath.Join(abs, e.Name()))))
 		}
-		rows = append(rows, security.ListEntry{Name: rel})
-		if len(rows) >= maxListEntries {
+		if len(names) >= maxListEntries {
 			break
 		}
-	}
-	rows = security.CollapseBulkEntries(rows)
-	var names []string
-	for _, r := range rows {
-		names = append(names, r.Name)
 	}
 	body := strings.Join(names, "\n")
 	return tools.OK(env, "list", body, 0, maxListEntries), nil

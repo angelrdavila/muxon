@@ -16,12 +16,20 @@ import (
 // servedModelHeader is how a muxon-server names the model that it chose.
 const servedModelHeader = "X-Muxon-Model"
 
-// Client is an OpenAI-compatible chat completions client.
+// AllModels in Client.ResponsesModels stands for every model.
+const AllModels = "*"
+
+// Client is an OpenAI-compatible client. It uses the chat completions API, and
+// the Responses API for the models in ResponsesModels.
 type Client struct {
-	BaseURL      string
-	APIKey       string
-	HTTPClient   *http.Client
-	Headers      map[string]string
+	BaseURL    string
+	APIKey     string
+	HTTPClient *http.Client
+	Headers    map[string]string
+	// ResponsesModels are model names or path.Match patterns.
+	ResponsesModels []string
+	// ResponsesURL replaces BaseURL + "/responses".
+	ResponsesURL string
 	retryBackoff time.Duration
 }
 
@@ -121,14 +129,14 @@ type usageWire struct {
 // Complete implements provider.Provider.
 func (c *Client) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
 	api := "openai_chat"
-	if responsesModel(req.ModelID) {
+	if c.speaksResponses(req.ModelID) {
 		api = "openai_responses"
 	}
 	calls, err := newCallSession(req, api)
 	if err != nil {
 		return provider.Response{}, err
 	}
-	if responsesModel(req.ModelID) {
+	if c.speaksResponses(req.ModelID) {
 		return c.completeResponses(ctx, req, calls)
 	}
 	out, err := c.completeOnce(ctx, req, calls)
@@ -186,14 +194,14 @@ func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *
 // Stream implements provider.Provider.
 func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Stream, error) {
 	api := "openai_chat"
-	if responsesModel(req.ModelID) {
+	if c.speaksResponses(req.ModelID) {
 		api = "openai_responses"
 	}
 	calls, err := newCallSession(req, api)
 	if err != nil {
 		return nil, err
 	}
-	if responsesModel(req.ModelID) {
+	if c.speaksResponses(req.ModelID) {
 		resp, err := c.completeResponses(ctx, req, calls)
 		if err != nil {
 			return nil, err

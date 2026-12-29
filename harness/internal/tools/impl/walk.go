@@ -41,7 +41,11 @@ func walkFiles(ctx context.Context, env *tools.Env, start string, visit func(abs
 		}
 		rel = filepath.ToSlash(rel)
 		hidden := path != start && strings.HasPrefix(d.Name(), ".")
-		if hidden || env.Policy.DenyRead(rel) || env.Ignore.SkipInSearchList(rel) {
+		ignored := env.Ignore.SkipInSearchList(rel)
+		if d.IsDir() {
+			ignored = env.Ignore.SkipDir(rel)
+		}
+		if hidden || env.Policy.DenyRead(rel) || ignored {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

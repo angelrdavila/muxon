@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 )
 
@@ -66,7 +65,7 @@ func TestRunTrialRetainsEvidence(t *testing.T) {
 	}
 	artifactDir := filepath.Join(base, "artifacts", "cell")
 	res, err := RunTrial(context.Background(), task, TrialOptions{
-		Provider:    scripted.New(director.M0ScriptedResponses()),
+		Provider:    scripted.New(scripted.FixtureFix()),
 		Trusted:     true,
 		TaskDir:     base,
 		Trial:       1,

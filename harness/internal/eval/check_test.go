@@ -11,6 +11,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
 var checkGlob = filepath.Join("..", "..", "..", "evals", "small", "*", "*.txt")
@@ -68,6 +69,10 @@ func TestSmallChecksGradeCorrectly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, check := range checks {
+		if program := check.Task.VerifyCmd[0]; !verifier.CommandExists([]string{program}) {
+			t.Run(check.Task.ID, func(t *testing.T) { t.Skipf("%s is not installed", program) })
+			continue
+		}
 		for _, protocol := range []string{"native", "two_step"} {
 			t.Run(check.Task.ID+"/"+protocol, func(t *testing.T) {
 				t.Parallel()
@@ -107,6 +112,24 @@ func compacted(t *testing.T, dir string) bool {
 	return false
 }
 
+// TestChecksCoverOtherLanguages keeps the checks from drifting back to Go only,
+// which would hide that muxon works worse elsewhere.
+func TestChecksCoverOtherLanguages(t *testing.T) {
+	checks, err := LoadChecks(checkGlob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands := map[string]bool{}
+	for _, check := range checks {
+		if !hasGoFile(check.Task.Small.Files) {
+			commands[check.Task.VerifyCmd[0]] = true
+		}
+	}
+	if len(commands) < 3 {
+		t.Errorf("checks without Go use only %d different programs, want at least 3", len(commands))
+	}
+}
+
 func TestEverySectionHasChecks(t *testing.T) {
 	checks, err := LoadChecks(checkGlob)
 	if err != nil {
@@ -123,13 +146,15 @@ func TestEverySectionHasChecks(t *testing.T) {
 }
 
 func TestParseCheckRejectsBadFiles(t *testing.T) {
-	const ok = `{"id":"a","section":"edit","prompt":"p","turns":1,"expect":{"saw":"x"},"good":[{"text":"x"}],"wrong":[{"text":"y"}]}`
+	const ok = `{"id":"a","section":"edit","prompt":"p","turns":1,"verify_cmd":["git","--version"],"expect":{"saw":"x"},"good":[{"text":"x"}],"wrong":[{"text":"y"}]}`
 	if _, err := parseCheck([]byte(ok)); err != nil {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{
 		"unknown field":   strings.Replace(ok, `"turns"`, `"extra":1,"turns"`, 1),
 		"unknown section": strings.Replace(ok, `"edit"`, `"other"`, 1),
+		"no verify_cmd":   strings.Replace(ok, `"verify_cmd":["git","--version"],`, ``, 1),
+		"no check_cmd":    ok + "\n-- hidden/a_test.py --\nx\n",
 		"no grading":      strings.Replace(ok, `{"saw":"x"}`, `{}`, 1),
 		"no wrong reply":  strings.Replace(ok, `[{"text":"y"}]`, `[]`, 1),
 		"missing data":    strings.Replace(ok, `[{"text":"x"}]`, `[{"tool":"write","args":{"path":"a","content":"@b"}}]`, 1),

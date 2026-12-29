@@ -1,38 +1,47 @@
+// Package index builds the repo map: the names a project defines and where.
 package index
 
 import (
+	"bytes"
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
-// Symbol is one indexed name in a file.
+const (
+	stateDir = ".muxon"
+
+	// mapVersion changes when the same files would give a different map.
+	mapVersion = 2
+
+	maxFileBytes = 1 << 20
+	sniffBytes   = 8000
+)
+
+// Symbol is one name defined in a file. A text file in which no names were found
+// has one Symbol without Name and Line.
 type Symbol struct {
 	Path string `json:"path"`
-	Name string `json:"name"`
-	Line int    `json:"line"`
+	Name string `json:"name,omitempty"`
+	Line int    `json:"line,omitempty"`
 }
 
 // RepoMap is a ranked symbol list on disk.
 type RepoMap struct {
+	Version     int       `json:"version"`
 	GeneratedAt time.Time `json:"generated_at"`
 	Symbols     []Symbol  `json:"symbols"`
-}
-
-const stateDir = ".muxon"
-
-// skipDir reports a directory whose files never belong in the repo map. That
-// includes muxon's own state, which holds a copy of every file it edits.
-func skipDir(name string) bool {
-	return name == stateDir || security.IsBulkDir(name)
 }
 
 // CachePath returns the workspace cache file path.
@@ -43,61 +52,125 @@ func CachePath(workspaceRoot string) string {
 // LoadOrBuild returns ranked symbols, using JSON cache when fresh enough.
 func LoadOrBuild(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) ([]Symbol, error) {
 	cache := CachePath(workspaceRoot)
-	if syms, ok := loadCache(cache, workspaceRoot); ok {
-		rankSymbols(syms, goal)
-		return syms, nil
-	}
-	syms, err := BuildGoRepoMap(workspaceRoot, goal, ign, pol)
+	files, err := listFiles(workspaceRoot, ign, pol)
 	if err != nil {
 		return nil, err
 	}
-	_ = saveCache(cache, syms)
+	syms, ok := loadCache(cache, files)
+	if !ok {
+		syms = extractAll(files)
+		_ = saveCache(cache, syms)
+	}
+	rankSymbols(syms, goal)
 	return syms, nil
 }
 
-func loadCache(cache, root string) ([]Symbol, bool) {
-	b, err := os.ReadFile(cache)
+// Build returns the symbols of every text file in the workspace, ranked for goal.
+func Build(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) ([]Symbol, error) {
+	files, err := listFiles(workspaceRoot, ign, pol)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
-	var m RepoMap
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, false
-	}
-	// Older versions indexed muxon's own snapshots.
-	for _, s := range m.Symbols {
-		if strings.HasPrefix(s.Path, stateDir+"/") {
-			return nil, false
+	syms := extractAll(files)
+	rankSymbols(syms, goal)
+	return syms, nil
+}
+
+type sourceFile struct {
+	abs, rel string
+	modified time.Time
+}
+
+// listFiles returns the files that search would look at. Hidden ones are left
+// out, and with them muxon's own state, which holds a copy of every file it edits.
+func listFiles(root string, ign *security.IgnoreRules, pol *security.Policy) ([]sourceFile, error) {
+	var files []sourceFile
+	err := filepath.WalkDir(root, func(abs string, d os.DirEntry, err error) error {
+		if err != nil || abs == root {
+			return nil
 		}
-	}
-	st, err := os.Stat(cache)
-	if err != nil {
-		return nil, false
-	}
-	// Rebuild if any .go file is newer than cache.
-	newer := false
-	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		rel, err := filepath.Rel(root, abs)
 		if err != nil {
 			return nil
 		}
+		rel = filepath.ToSlash(rel)
+		hidden := strings.HasPrefix(d.Name(), ".")
 		if d.IsDir() {
-			if path != root && skipDir(d.Name()) {
+			if hidden || ign.SkipDir(rel) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") {
+		if hidden || !d.Type().IsRegular() || ign.SkipInSearchList(rel) || pol != nil && pol.DenyRead(rel) {
 			return nil
 		}
-		fi, err := os.Stat(path)
-		if err == nil && fi.ModTime().After(st.ModTime()) {
-			newer = true
-			return filepath.SkipAll
+		info, err := d.Info()
+		if err != nil || info.Size() > maxFileBytes {
+			return nil
 		}
+		files = append(files, sourceFile{abs: abs, rel: rel, modified: info.ModTime()})
 		return nil
 	})
-	if newer {
+	return files, err
+}
+
+// extractAll reads the files on every processor and keeps their order.
+func extractAll(files []sourceFile) []Symbol {
+	perFile := make([][]Symbol, len(files))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(files)) {
+		wg.Go(func() {
+			for i := range next {
+				perFile[i] = extractFile(files[i])
+			}
+		})
+	}
+	for i := range files {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	return slices.Concat(perFile...)
+}
+
+func extractFile(f sourceFile) []Symbol {
+	b, err := os.ReadFile(f.abs)
+	if err != nil || bytes.IndexByte(b[:min(len(b), sniffBytes)], 0) >= 0 {
+		return nil
+	}
+	if found := extractSymbols(f.rel, string(b)); len(found) > 0 {
+		return found
+	}
+	return []Symbol{{Path: f.rel}}
+}
+
+// loadCache returns the cached symbols unless one of files is newer, or a file
+// of the map is gone.
+func loadCache(cache string, files []sourceFile) ([]Symbol, bool) {
+	info, err := os.Stat(cache)
+	if err != nil {
 		return nil, false
+	}
+	b, err := os.ReadFile(cache) //nolint:gosec // G304: muxon's own cache file in the workspace
+	if err != nil {
+		return nil, false
+	}
+	var m RepoMap
+	if err := json.Unmarshal(b, &m); err != nil || m.Version != mapVersion {
+		return nil, false
+	}
+	present := make(map[string]bool, len(files))
+	for _, f := range files {
+		if f.modified.After(info.ModTime()) {
+			return nil, false
+		}
+		present[f.rel] = true
+	}
+	for _, s := range m.Symbols {
+		if !present[s.Path] {
+			return nil, false
+		}
 	}
 	return m.Symbols, true
 }
@@ -106,118 +179,68 @@ func saveCache(cache string, syms []Symbol) error {
 	if err := os.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
 		return err
 	}
-	m := RepoMap{GeneratedAt: time.Now().UTC(), Symbols: syms}
-	b, err := json.Marshal(m)
+	b, err := json.Marshal(RepoMap{Version: mapVersion, GeneratedAt: time.Now().UTC(), Symbols: syms})
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(cache, b, 0o644)
 }
 
-// BuildGoRepoMap walks Go sources and ranks symbols for the goal.
-func BuildGoRepoMap(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) ([]Symbol, error) {
-	var syms []Symbol
-	err := filepath.WalkDir(workspaceRoot, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if path != workspaceRoot && skipDir(d.Name()) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
-		}
-		rel, err := filepath.Rel(workspaceRoot, path)
-		if err != nil {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		if pol != nil && pol.DenyRead(rel) {
-			return nil
-		}
-		if ign != nil && ign.SkipInSearchList(rel) {
-			return nil
-		}
-		fileSyms, err := parseGoSymbols(path, rel)
-		if err != nil {
-			return nil
-		}
-		syms = append(syms, fileSyms...)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	rankSymbols(syms, goal)
-	return syms, nil
-}
-
-func parseGoSymbols(absPath, rel string) ([]Symbol, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, absPath, nil, parser.ParseComments)
-	if err != nil {
-		return nil, err
-	}
-	var out []Symbol
-	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Name != nil {
-			pos := fset.Position(fn.Pos())
-			out = append(out, Symbol{Path: rel, Name: fn.Name.Name, Line: pos.Line})
-		}
-	}
-	return out, nil
-}
-
+// rankSymbols puts names that match the goal first and files without names last.
 func rankSymbols(syms []Symbol, goal string) {
-	goal = strings.ToLower(goal)
+	words := goalWords(goal)
+	scores := make(map[Symbol]int, len(syms))
+	for _, s := range syms {
+		scores[s] = scoreSymbol(s, words)
+	}
 	sort.SliceStable(syms, func(i, j int) bool {
-		return scoreSymbol(syms[i], goal) > scoreSymbol(syms[j], goal)
+		if a, b := scores[syms[i]], scores[syms[j]]; a != b {
+			return a > b
+		}
+		return syms[i].Name != "" && syms[j].Name == ""
 	})
 }
 
-func scoreSymbol(s Symbol, goal string) int {
+func goalWords(goal string) []string {
+	var words []string
+	for _, w := range strings.Fields(strings.ToLower(goal)) {
+		if len(w) >= 3 {
+			words = append(words, w)
+		}
+	}
+	return words
+}
+
+func scoreSymbol(s Symbol, goal []string) int {
 	score := 0
 	low := strings.ToLower(s.Path + " " + s.Name)
-	for _, tok := range strings.Fields(goal) {
-		if len(tok) < 3 {
-			continue
-		}
-		if strings.Contains(low, strings.ToLower(tok)) {
+	aboutTests := false
+	for _, w := range goal {
+		if strings.Contains(low, w) {
 			score += 10
 		}
+		aboutTests = aboutTests || strings.Contains(w, "test")
 	}
-	if strings.HasSuffix(s.Path, "_test.go") && strings.Contains(goal, "test") {
+	if aboutTests && verifier.ProtectedTestPath(s.Path) {
 		score += 5
 	}
 	return score
 }
 
-// FormatSymbols renders symbols for the prompt (paths and names only).
+// FormatSymbols renders one path:name:line per symbol, and only the path of a
+// file without symbols.
 func FormatSymbols(syms []Symbol, maxBytes int) string {
 	var b strings.Builder
 	for _, s := range syms {
-		line := s.Path + ":" + s.Name + ":" + itoa(s.Line) + "\n"
+		line := path.Clean(s.Path)
+		if s.Name != "" {
+			line += ":" + s.Name + ":" + strconv.Itoa(s.Line)
+		}
+		line += "\n"
 		if maxBytes > 0 && b.Len()+len(line) > maxBytes {
 			break
 		}
 		b.WriteString(line)
 	}
 	return b.String()
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var d [12]byte
-	i := len(d)
-	for n > 0 {
-		i--
-		d[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(d[i:])
 }

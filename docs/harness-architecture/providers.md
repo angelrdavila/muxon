@@ -50,6 +50,17 @@ Ante-style file (default `~/.muxon/catalog.json` or path in `muxon.toml`) for pr
 
 Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline overrides).
 
+`/providers` offers every provider of the manifest and of this file. Nothing about a provider is decided by its name or address in code; these optional fields say what is special about it:
+
+| Field | Meaning |
+|-------|---------|
+| `api` | `openai_chat` (default), `openai_responses`, `anthropic_messages` or `ollama_chat` |
+| `title`, `order` | Display name, and position in lists (lowest first) |
+| `default_model` | Model id a new connection starts with. Without any known model, muxon asks the provider for its list |
+| `responses_models` | Models that speak the Responses API although `api` is `openai_chat`. `*` matches part of a name, as in `gpt-6-*`. Adds to the shipped list |
+| `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses` |
+| `session_header` | HTTP header in which the provider wants a session id |
+
 Project `muxon.toml` cannot register providers or redirect base URLs; that would let a repo route your code to its own endpoint. Provider config is user-level only ([security-and-policy.md](./security-and-policy.md#workspace-trust)).
 
 ### muxon-server as a provider

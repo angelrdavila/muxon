@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
@@ -53,11 +54,11 @@ func TestWorkerProviderSendsBoundModelID(t *testing.T) {
 	}
 }
 
-func TestOpenCodeProviderSetsSessionHeader(t *testing.T) {
+func TestProviderSetsSessionHeader(t *testing.T) {
 	t.Setenv("TEST_API_KEY", "secret-not-logged")
 	m := &config.Manifest{
 		Providers: map[string]config.ProviderDef{
-			"opencode-go": {BaseURL: "https://opencode.ai/zen/go/v1", APIKeyEnv: "TEST_API_KEY"},
+			"opencode-go": {BaseURL: "https://example.com/v1", APIKeyEnv: "TEST_API_KEY", SessionHeader: "x-opencode-session"},
 		},
 		Roles: map[string]config.RoleDef{
 			"worker": {ModelID: "kimi"},
@@ -95,5 +96,27 @@ func TestAnthropicModelUsesMessagesAPI(t *testing.T) {
 	}
 	if client.BaseURL != "https://api.anthropic.com" || b.Model.Model != "claude-haiku-5-5" {
 		t.Fatalf("base url %q, model %q", client.BaseURL, b.Model.Model)
+	}
+}
+
+func TestResponsesAPIComesFromTheManifest(t *testing.T) {
+	t.Setenv("TEST_API_KEY", "k")
+	for _, tt := range []struct {
+		name string
+		def  config.ProviderDef
+		want []string
+	}{
+		{name: "chat", def: config.ProviderDef{API: "openai_chat"}},
+		{name: "some models", def: config.ProviderDef{ResponsesModels: []string{"new-*"}}, want: []string{"new-*"}},
+		{name: "every model", def: config.ProviderDef{API: "openai_responses"}, want: []string{openai.AllModels}},
+	} {
+		tt.def.APIKeyEnv = "TEST_API_KEY"
+		p, err := NewProvider(&Binding{ProviderName: "mine", Provider: tt.def, Model: &config.ModelDef{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := p.(*openai.Client).ResponsesModels; !slices.Equal(got, tt.want) {
+			t.Errorf("%s: ResponsesModels = %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }

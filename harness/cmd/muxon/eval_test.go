@@ -51,7 +51,7 @@ func TestEvalRunWritesReward(t *testing.T) {
 		Check:   eval.Check{Cmd: []string{"go", "test", "."}},
 	}
 	res, err := eval.RunTrial(context.Background(), task, eval.TrialOptions{
-		Provider:    scripted.New(director.M0ScriptedResponses()),
+		Provider:    scripted.New(scripted.FixtureFix()),
 		Trusted:     true,
 		ResultsPath: results,
 		Timeout:     0,

@@ -73,10 +73,7 @@ func loadManifest(ctx context.Context) (manifest *config.Manifest, localErr, err
 func menuProviders(manifest *config.Manifest) ([]devmenu.Provider, error) {
 	scripted := os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") != ""
 	var providers []devmenu.Provider
-	for _, name := range eval.ProviderNames() {
-		if _, ok := manifest.Providers[name]; name == router.OllamaProvider && !ok {
-			continue
-		}
+	for _, name := range eval.ProviderNames(manifest) {
 		models, err := eval.PricedModels(manifest, name)
 		if err != nil {
 			return nil, err

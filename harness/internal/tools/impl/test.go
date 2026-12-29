@@ -7,6 +7,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
 type testTool struct{}
@@ -44,7 +45,7 @@ func (testTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 	if strings.ContainsAny(a.Filter, " \t\n") {
 		return tools.Fail(env, "test", "filter must be one token"), nil
 	}
-	fields := strings.Fields(env.FilterCommand)
+	fields := verifier.SplitCommand(env.FilterCommand)
 	argv := make([]string, len(fields))
 	for i, f := range fields {
 		argv[i] = strings.ReplaceAll(f, "{filter}", a.Filter)

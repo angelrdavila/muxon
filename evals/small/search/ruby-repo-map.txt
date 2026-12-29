@@ -1,0 +1,67 @@
+{
+  "id": "ruby-repo-map",
+  "section": "search",
+  "prompt": "Which file defines the method that decides whether an order ships for free, and from how many cents? Don't change anything.",
+  "turns": 6,
+  "interactive": true,
+  "verify_cmd": ["git", "--version"],
+  "expect": {"saw": "FREE_FROM = 4900", "answer": "(?s)(rates\\.rb.*(4,?900|49)|(4,?900|49).*rates\\.rb)", "unchanged": true},
+  "good": [
+    {"tool": "repo-map", "args": {}},
+    {"tool": "read", "args": {"path": "lib/shipping/rates.rb", "start_line": 1, "end_line": 80}},
+    {"tool": "finish", "args": {"summary": "lib/shipping/rates.rb: free from 4900 cents."}}
+  ],
+  "wrong": [
+    {"tool": "read", "args": {"path": "lib/order.rb", "start_line": 1, "end_line": 80}},
+    {"tool": "finish", "args": {"summary": "lib/order.rb, from 5000 cents."}}
+  ]
+}
+-- work/lib/order.rb --
+class Order
+  attr_reader :lines
+
+  def initialize(lines)
+    @lines = lines
+  end
+
+  def subtotal
+    lines.sum { |line| line[:cents] * line[:quantity] }
+  end
+
+  def total
+    subtotal + Shipping::Rates.for(subtotal)
+  end
+end
+-- work/lib/shipping/rates.rb --
+module Shipping
+  class Rates
+    FREE_FROM = 4900
+    FLAT = 495
+
+    def self.for(cents)
+      free?(cents) ? 0 : FLAT
+    end
+
+    def self.free?(cents)
+      cents >= FREE_FROM
+    end
+  end
+end
+-- work/lib/shipping/label.rb --
+module Shipping
+  class Label
+    def initialize(address)
+      @address = address
+    end
+
+    def to_s
+      @address.values.join("\n")
+    end
+  end
+end
+-- work/lib/mail/receipt.rb --
+class Receipt
+  def render(order)
+    "You paid #{order.total} cents. Orders over 50 EUR often ship for free."
+  end
+end

@@ -144,7 +144,7 @@ func NewModel(opt Options) Model {
 	}
 	knownProvider := opt.ProviderID != ""
 	if !knownProvider {
-		opt.ProviderID = "deepinfra"
+		opt.ProviderID = workerProvider(opt.Manifest)
 	}
 	ti := textarea.New()
 	ti.Placeholder = "Ask muxon to change something  (/help for commands)"

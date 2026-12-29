@@ -30,7 +30,7 @@ func TestHiddenCheckOverridesDirectorDone(t *testing.T) {
 		Check:   Check{Cmd: []string{"go", "test", "."}, Files: "checks/hidden"},
 	}
 	res, err := RunTrial(context.Background(), task, TrialOptions{
-		Provider: scripted.New(director.M0ScriptedResponses()),
+		Provider: scripted.New(scripted.FixtureFix()),
 		Trusted:  true,
 		TaskDir:  base,
 		Trial:    1,
@@ -50,13 +50,13 @@ func TestHiddenCheckOverridesDirectorDone(t *testing.T) {
 func TestTrialsUseSeparateWorkspaces(t *testing.T) {
 	task := Task{ID: "fix-test-001", Prompt: "fix the failing test", Fixture: "go-failing-test"}
 	opt := TrialOptions{Trusted: true, KeepWorkspace: true, Timeout: time.Minute}
-	opt.Provider = scripted.New(director.M0ScriptedResponses())
+	opt.Provider = scripted.New(scripted.FixtureFix())
 	first, err := RunTrial(context.Background(), task, opt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(first.Workspace) })
-	opt.Provider = scripted.New(director.M0ScriptedResponses())
+	opt.Provider = scripted.New(scripted.FixtureFix())
 	second, err := RunTrial(context.Background(), task, opt)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestBasketStopsAtBudget(t *testing.T) {
 		ID: "fix-test-001", Prompt: "fix the failing test", Fixture: "go-failing-test",
 	}}
 	script := func(string) (provider.Provider, error) {
-		rs := director.M0ScriptedResponses()
+		rs := scripted.FixtureFix()
 		for i := range rs {
 			rs[i].Usage.InputTokens = 100000
 			rs[i].Usage.OutputTokens = 1000

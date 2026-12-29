@@ -2,7 +2,6 @@ package router
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
@@ -19,14 +18,18 @@ const companyTimeout = 10 * time.Minute
 // NewProvider builds a provider client for a binding.
 func NewProvider(b *Binding) (provider.Provider, error) {
 	switch b.Provider.API {
-	case "openai_chat", "":
+	case "openai_chat", "openai_responses", "":
 		key, err := config.ResolveProviderKey(b.Provider.APIKeyEnv, b.ProviderName)
 		if err != nil {
 			return nil, err
 		}
 		client := openai.NewClient(b.Provider.BaseURL, key)
-		if strings.Contains(b.Provider.BaseURL, "opencode.ai") {
-			client.Headers = map[string]string{"x-opencode-session": session.NewID()}
+		client.ResponsesModels, client.ResponsesURL = b.Provider.ResponsesModels, b.Provider.ResponsesURL
+		if b.Provider.API == "openai_responses" {
+			client.ResponsesModels = []string{openai.AllModels}
+		}
+		if b.Provider.SessionHeader != "" {
+			client.Headers = map[string]string{b.Provider.SessionHeader: session.NewID()}
 		}
 		if b.Provider.MuxonServer {
 			client.HTTPClient.Timeout = companyTimeout

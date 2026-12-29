@@ -31,7 +31,7 @@ The user's `max_permission` in `~/.muxon/config.toml` caps every session. Projec
 ## Files
 
 - **Workspace root only.** Paths are resolved and symlinks followed before the check; anything outside the root is rejected.
-- **Ignore rules.** `search`, `list`, and `repo-map` skip `.gitignore` and `.muxonignore` matches and bulk directories (`node_modules`, `vendor`, `dist`, `build`, `.git`). `read` of an ignored-but-not-secret path is allowed when named explicitly.
+- **Ignore rules.** `search`, `list`, and `repo-map` skip `.gitignore` and `.muxonignore` matches and dependency directories ([security-and-policy.md](./security-and-policy.md#ignore-rules-and-secret-paths)). `read` of an ignored-but-not-secret path is allowed when named explicitly.
 - **Secret paths.** `read`, `search`, and `list` never return the contents of the secret deny list (`.env*` except `.env.example`, keys, credentials). Writes to those paths need approval. List in [security-and-policy.md](./security-and-policy.md#ignore-rules-and-secret-paths).
 - **Stale reads.** The runtime records a file's content when the model reads or writes it, so a second edit needs no re-read. `patch` and `write` on a file whose current hash differs from the last one the model saw (the user edited it meanwhile) are rejected with "file changed since you read it; re-read lines X–Y." This turns silent patch failures into one clear repair step.
 - **Atomic writes.** Every write goes to a temp file in the same directory and is renamed into place.
