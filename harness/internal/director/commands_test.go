@@ -1,0 +1,100 @@
+package director
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+)
+
+func TestCommandsOffered(t *testing.T) {
+	ask := func(context.Context, string, []string) (string, error) { return "", nil }
+	tests := []struct {
+		name string
+		cfg  Config
+		want bool
+	}{
+		{"interactive edit asks", Config{Interactive: true, AskUser: ask}, true},
+		{"interactive read-only", Config{Interactive: true, AskUser: ask, Permission: "read-only"}, false},
+		{"interactive full", Config{Interactive: true, Permission: "full"}, true},
+		{"headless edit", Config{Permission: "edit", AutoApprove: true}, false},
+		{"headless full", Config{Permission: "full"}, false},
+		{"headless yolo", Config{Permission: "full", AutoApprove: true}, true},
+		{"benchmark", Config{Permission: "full", AutoApprove: true, BenchmarkPolicy: &tools.BenchmarkPolicy{}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := commandsOffered(tt.cfg); got != tt.want {
+				t.Errorf("commandsOffered() = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+func shellCall(t *testing.T, id string, argv ...string) provider.Response {
+	t.Helper()
+	args, err := json.Marshal(map[string]any{"argv": argv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return provider.Response{ToolCalls: []provider.ToolCall{{ID: id, Name: "shell", Arguments: args}}, FinishReason: "tool_calls"}
+}
+
+func allowCommands(t *testing.T) func(context.Context, string, []string) (string, error) {
+	return func(_ context.Context, question string, choices []string) (string, error) {
+		if len(choices) == 0 || choices[0] != tools.AllowOnce {
+			t.Errorf("unexpected question %q", question)
+		}
+		return tools.AllowOnce, nil
+	}
+}
+
+func TestCommandThatChangesFilesIsVerified(t *testing.T) {
+	out := runEmptyWorkspace(t, true, []provider.Response{
+		shellCall(t, "1", "go", "mod", "init", "example.com/m"),
+		writeCall(t, "2", "main.go", "package main\n\nfunc main() {}\n"),
+		{Text: "Done."},
+	}, allowCommands(t))
+	if out.State != StateDone || out.Reason != "verified" {
+		t.Fatalf("Run() = %+v, want done verified", out)
+	}
+}
+
+func TestCommandAloneCountsAsChange(t *testing.T) {
+	out := runEmptyWorkspace(t, true, []provider.Response{
+		shellCall(t, "1", "go", "mod", "init", "example.com/m"),
+		{Text: "Done."},
+		{Text: "There is nothing to test."},
+	}, allowCommands(t))
+	if out.Reason == "answered" {
+		t.Fatalf("Run() = %+v, want the new go.mod to be checked", out)
+	}
+}
+
+func TestReadOnlyCommandNeedsNoVerify(t *testing.T) {
+	out := runEmptyWorkspace(t, true, []provider.Response{
+		shellCall(t, "1", "go", "version"),
+		{Text: "You have Go."},
+	}, allowCommands(t))
+	if out.State != StateDone || out.Reason != "answered" {
+		t.Fatalf("Run() = %+v, want done answered", out)
+	}
+}
+
+func TestCommandAfterFailedVerifyIsCheckedAgain(t *testing.T) {
+	broken := writeCall(t, "2", "main_test.go", "package main\n\nfunc broken( {}\n")
+	mod := writeCall(t, "1", "go.mod", "module example.com/m\n\ngo 1.21\n")
+	done := provider.Response{Text: "All done."}
+	verifies := 0
+	out := runEmptyWorkspace(t, true, []provider.Response{mod, broken, done, shellCall(t, "3", "go", "version"), done, done}, allowCommands(t))
+	for _, msg := range out.History {
+		if len(msg.Content) > 14 && msg.Content[:14] == "verify failed:" {
+			verifies++
+		}
+	}
+	if out.Reason != "verify_failed" || verifies != 2 {
+		t.Fatalf("Run() = %s after %d failed checks, want verify_failed after 2", out.Reason, verifies)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 // Options configures an interactive session.
@@ -79,6 +80,7 @@ type Model struct {
 	modal               *Modal
 	forceEscalate       bool
 	verifyCommand       string
+	approvals           *tools.CommandApprovals
 	lastPatch           string
 	lastOutcome         director.Outcome
 	lastInterrupt       time.Time
@@ -170,6 +172,7 @@ func NewModel(opt Options) Model {
 	keyIn.EchoCharacter = '•'
 	m := Model{
 		opt:         opt,
+		approvals:   &tools.CommandApprovals{},
 		input:       ti,
 		keyInput:    keyIn,
 		modelSearch: newModelSearch(),
@@ -489,6 +492,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 	opt := m.opt
 	verifyCommand := m.verifyCommand
+	approvals := m.approvals
 	trusted := m.trusted()
 	prior := append([]provider.Message(nil), m.history...)
 	events := make(chan tea.Msg, 32)
@@ -510,6 +514,8 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 			SessionID:        opt.SessionID,
 			ForceEscalate:    force,
 			VerifyCmd:        verifyCommand,
+			Permission:       opt.Permission,
+			Approvals:        approvals,
 			Interactive:      true,
 			RegisterAllTools: true,
 			History:          prior,

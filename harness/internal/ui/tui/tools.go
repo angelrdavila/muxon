@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 type toolCall struct {
@@ -31,6 +32,7 @@ type toolArgs struct {
 	StartLine int      `json:"start_line"`
 	EndLine   int      `json:"end_line"`
 	Paths     []string `json:"paths"`
+	Argv      []string `json:"argv"`
 }
 
 type toolMsg struct {
@@ -86,6 +88,8 @@ func (tc *toolCall) title() string {
 		return "Edit " + a.Path
 	case "delete":
 		return "Delete " + a.Path
+	case "shell":
+		return "Run " + tools.FormatCommand(a.Argv)
 	case "test":
 		return strings.TrimSpace("Test " + a.Filter)
 	case "git":
