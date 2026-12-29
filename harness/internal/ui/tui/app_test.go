@@ -572,3 +572,15 @@ func drainGoal(t *testing.T, model Model, cmd tea.Cmd) Model {
 	t.Fatal("goal did not finish")
 	return Model{}
 }
+
+func TestOverlappingCallsToOneToolKeepTheirResults(t *testing.T) {
+	m := sessionModel(t.TempDir())
+	for _, id := range []string{"1", "2"} {
+		m.applyTool(director.ToolActivity{ID: id, Name: "zorp"})
+	}
+	m.applyTool(director.ToolActivity{ID: "1", Name: "zorp", Done: true, OK: true, Output: "first"})
+	first, second := m.transcript[len(m.transcript)-2].tool, m.transcript[len(m.transcript)-1].tool
+	if !first.done || first.output != "first" || second.done {
+		t.Errorf("first call %+v, second %+v, want only the first to be done", *first, *second)
+	}
+}

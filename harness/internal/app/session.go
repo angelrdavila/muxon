@@ -5,7 +5,7 @@ package app
 import (
 	"context"
 	"errors"
-	"strconv"
+	"fmt"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
@@ -21,8 +21,6 @@ var (
 	ErrBusy = errors.New("a goal is still running")
 	// ErrClosed is returned by [Session.Send] after [Session.Close].
 	ErrClosed = errors.New("the session is closed")
-	// ErrNoQuestion is returned by [Session.Answer] when nothing waits for that answer.
-	ErrNoQuestion = errors.New("this question is no longer open")
 )
 
 // SessionOptions says where a session works.
@@ -53,14 +51,16 @@ type Goal struct {
 type Session struct {
 	opt SessionOptions
 
-	mu             sync.Mutex
-	closed         bool
-	events         []Event
-	subscribers    map[*subscriber]struct{}
-	cancel         context.CancelFunc
-	finished       chan struct{}
-	questions      map[string]chan string
-	questionsAsked int
+	mu          sync.Mutex
+	closed      bool
+	events      []Event
+	subscribers map[*subscriber]struct{}
+	goals       int
+	cancel      context.CancelFunc
+	finished    chan struct{}
+	requests    int
+	questions   map[string]chan string
+	commands    map[string]chan tools.CommandAnswer
 }
 
 // NewSession returns a session that has not run anything yet.
@@ -68,7 +68,12 @@ func NewSession(opt SessionOptions) *Session {
 	if opt.ID == "" {
 		opt.ID = session.NewID()
 	}
-	return &Session{opt: opt, subscribers: map[*subscriber]struct{}{}, questions: map[string]chan string{}}
+	return &Session{
+		opt:         opt,
+		subscribers: map[*subscriber]struct{}{},
+		questions:   map[string]chan string{},
+		commands:    map[string]chan tools.CommandAnswer{},
+	}
 }
 
 // ID identifies the session on disk and in the history.
@@ -119,12 +124,13 @@ func (s *Session) Send(goal Goal) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.finished = make(chan struct{})
+	s.goals++
 	s.emitLocked(GoalStarted{Text: goal.Text})
-	go s.run(ctx, goal, s.finished)
+	go s.run(ctx, goal, s.goals, s.finished)
 	return nil
 }
 
-func (s *Session) run(ctx context.Context, goal Goal, finished chan<- struct{}) {
+func (s *Session) run(ctx context.Context, goal Goal, number int, finished chan<- struct{}) {
 	defer close(finished)
 	out, err := director.Run(ctx, director.Config{
 		Goal:              goal.Text,
@@ -144,8 +150,12 @@ func (s *Session) run(ctx context.Context, goal Goal, finished chan<- struct{}) 
 		History:           append([]provider.Message(nil), goal.History...),
 		OnEvent:           func(ev observability.Event) { s.emit(EngineEvent{ev}) },
 		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
-		OnTool:            func(act director.ToolActivity) { s.emit(ToolActivity{act}) },
-		AskUser:           s.ask,
+		OnTool: func(act director.ToolActivity) {
+			act.ID = fmt.Sprintf("%d.%s", number, act.ID)
+			s.emit(ToolActivity{act})
+		},
+		AskUser:    s.askUser,
+		AskCommand: s.askCommand,
 	})
 	done := GoalFinished{Outcome: out}
 	if err != nil {
@@ -156,42 +166,6 @@ func (s *Session) run(ctx context.Context, goal Goal, finished chan<- struct{}) 
 	s.cancel()
 	s.cancel = nil
 	s.emitLocked(done)
-}
-
-func (s *Session) ask(ctx context.Context, text string, choices []string) (string, error) {
-	reply := make(chan string, 1)
-	s.mu.Lock()
-	s.questionsAsked++
-	id := strconv.Itoa(s.questionsAsked)
-	s.questions[id] = reply
-	s.emitLocked(QuestionAsked{ID: id, Text: text, Choices: append([]string(nil), choices...)})
-	s.mu.Unlock()
-	select {
-	case answer := <-reply:
-		return answer, nil
-	case <-ctx.Done():
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if _, open := s.questions[id]; open {
-			delete(s.questions, id)
-			s.emitLocked(QuestionClosed{ID: id})
-		}
-		return "", ctx.Err()
-	}
-}
-
-// Answer replies to the open question with that ID.
-func (s *Session) Answer(id, answer string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	reply, open := s.questions[id]
-	if !open {
-		return ErrNoQuestion
-	}
-	delete(s.questions, id)
-	reply <- answer
-	s.emitLocked(QuestionClosed{ID: id})
-	return nil
 }
 
 // Cancel stops the running goal, if there is one. The goal has ended when

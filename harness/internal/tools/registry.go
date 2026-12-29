@@ -77,6 +77,9 @@ type Env struct {
 	CommandTimeout time.Duration
 	// AskUser blocks until the interactive user answers. Nil when no user is present.
 	AskUser func(ctx context.Context, question string, choices []string) (string, error)
+	// AskCommand blocks until the user decides about a command. Nil when no user is
+	// present.
+	AskCommand func(context.Context, CommandRequest) (CommandAnswer, error)
 }
 
 // EnsureSecurity fills default policy/ignore when unset.

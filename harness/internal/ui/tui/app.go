@@ -106,6 +106,9 @@ type askUserMsg struct {
 	id       string
 	question string
 	choices  []string
+	// decisions holds the decision behind each choice when the question is about a
+	// command.
+	decisions []tools.Decision
 }
 
 func formatQuestion(question string, choices []string) string {
@@ -118,17 +121,29 @@ func formatQuestion(question string, choices []string) string {
 }
 
 func (m *Model) answerQuestion(line string) {
-	answer := line
-	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(m.asking.choices) {
-		answer = m.asking.choices[n-1]
-	}
 	m.appendLine("> " + line)
-	if err := m.session.Answer(m.asking.id, answer); err != nil {
+	if err := m.sendAnswer(line); err != nil {
 		m.appendLine("[error] " + shortError(err))
 	}
 	m.asking = nil
 	m.state = director.StateActing
 	m.input.Blur()
+}
+
+func (m *Model) sendAnswer(line string) error {
+	if m.asking.decisions != nil {
+		return m.session.Decide(m.asking.id, m.asking.commandAnswer(line))
+	}
+	if n, ok := chosen(line, len(m.asking.choices)); ok {
+		line = m.asking.choices[n]
+	}
+	return m.session.Answer(m.asking.id, line)
+}
+
+// chosen returns the index of the choice that line picks by its number.
+func chosen(line string, choices int) (int, bool) {
+	n, err := strconv.Atoi(line)
+	return n - 1, err == nil && n >= 1 && n <= choices
 }
 
 type goalDone struct {
@@ -553,6 +568,8 @@ func eventMsg(ev app.Event) tea.Msg {
 		return toolMsg{act: ev.ToolActivity}
 	case app.QuestionAsked:
 		return askUserMsg{id: ev.ID, question: ev.Text, choices: ev.Choices}
+	case app.CommandAsked:
+		return askCommand(ev)
 	case app.GoalFinished:
 		return goalDone{out: ev.Outcome, err: ev.Error}
 	default:
@@ -632,7 +649,7 @@ func (m *Model) applyTool(act director.ToolActivity) {
 	}
 	if act.Done {
 		for i := len(m.transcript) - 1; i >= 0; i-- {
-			if tc := m.transcript[i].tool; tc != nil && tc.name == act.Name && !tc.done {
+			if tc := m.transcript[i].tool; tc != nil && tc.id == act.ID && !tc.done {
 				tc.finish(act)
 				m.syncViewport()
 				return

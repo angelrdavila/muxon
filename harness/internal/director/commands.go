@@ -18,7 +18,7 @@ func commandsOffered(cfg Config) bool {
 	}
 	switch cfg.Permission {
 	case "", permissionEdit:
-		return cfg.Interactive && cfg.AskUser != nil
+		return cfg.Interactive && cfg.AskCommand != nil
 	case permissionFull:
 		return cfg.Interactive || cfg.AutoApprove
 	default:

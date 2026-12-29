@@ -8,8 +8,8 @@ import (
 )
 
 // Event is one change in a session: a [GoalStarted], [AssistantText],
-// [ToolActivity], [EngineEvent], [QuestionAsked], [QuestionClosed] or
-// [GoalFinished]. Events are plain data and are not changed after they are sent.
+// [ToolActivity], [EngineEvent], [QuestionAsked], [CommandAsked], [RequestClosed]
+// or [GoalFinished]. Events are plain data and are not changed after they are sent.
 type Event interface{ sessionEvent() }
 
 // GoalStarted is sent when a goal begins to run.
@@ -18,22 +18,12 @@ type GoalStarted struct{ Text string }
 // AssistantText is one complete text from the model.
 type AssistantText struct{ Text string }
 
-// ToolActivity is sent before a tool runs and again, with Done set, after it.
+// ToolActivity is sent before a tool runs and again, with the same ID and Done set,
+// after it. The ID is unique in the session.
 type ToolActivity struct{ director.ToolActivity }
 
 // EngineEvent is a step of the engine, such as a check or a model call.
 type EngineEvent struct{ observability.Event }
-
-// QuestionAsked is sent when the goal waits for the user. [Session.Answer] with
-// the same ID continues it.
-type QuestionAsked struct {
-	ID      string
-	Text    string
-	Choices []string
-}
-
-// QuestionClosed is sent when a question was answered or its goal was cancelled.
-type QuestionClosed struct{ ID string }
 
 // GoalFinished is the last event of a goal.
 type GoalFinished struct {
@@ -42,13 +32,11 @@ type GoalFinished struct {
 	Error string
 }
 
-func (GoalStarted) sessionEvent()    {}
-func (AssistantText) sessionEvent()  {}
-func (ToolActivity) sessionEvent()   {}
-func (EngineEvent) sessionEvent()    {}
-func (QuestionAsked) sessionEvent()  {}
-func (QuestionClosed) sessionEvent() {}
-func (GoalFinished) sessionEvent()   {}
+func (GoalStarted) sessionEvent()   {}
+func (AssistantText) sessionEvent() {}
+func (ToolActivity) sessionEvent()  {}
+func (EngineEvent) sessionEvent()   {}
+func (GoalFinished) sessionEvent()  {}
 
 // Snapshot is the state of a session when a subscriber joined.
 type Snapshot struct {

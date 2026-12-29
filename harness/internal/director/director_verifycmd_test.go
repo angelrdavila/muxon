@@ -14,17 +14,27 @@ import (
 
 func runEmptyWorkspace(t *testing.T, interactive bool, script []provider.Response, ask func(context.Context, string, []string) (string, error)) Outcome {
 	t.Helper()
+	return runIn(t, t.TempDir(), script, func(cfg *Config) {
+		cfg.Interactive, cfg.AskUser = interactive, ask
+	})
+}
+
+// runIn runs a scripted goal in dir with every tool. edit completes the config.
+func runIn(t *testing.T, dir string, script []provider.Response, edit func(*Config)) Outcome {
+	t.Helper()
 	t.Setenv("MUXON_HOME", t.TempDir())
 	t.Setenv("MUXON_VERIFY_CMD", "")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := Run(context.Background(), Config{
-		Goal: "hey", Workspace: t.TempDir(), Trusted: true, Interactive: interactive, RegisterAllTools: true,
+	cfg := Config{
+		Goal: "hey", Workspace: dir, Trusted: true, RegisterAllTools: true,
 		MuxonVersion: "t", Provider: scripted.New(script), Manifest: manifest,
-		TracePath: filepath.Join(t.TempDir(), "t.jsonl"), MaxRounds: 10, AskUser: ask,
-	})
+		TracePath: filepath.Join(t.TempDir(), "t.jsonl"), MaxRounds: 10,
+	}
+	edit(&cfg)
+	out, err := Run(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

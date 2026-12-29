@@ -14,6 +14,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 func testSession(t *testing.T) *Session {
@@ -151,14 +152,14 @@ func TestQuestionWaitsForItsAnswer(t *testing.T) {
 	if question.Text != "Which file?" || !reflect.DeepEqual(question.Choices, []string{"a", "b"}) {
 		t.Errorf("question = %+v", question)
 	}
-	if err := s.Answer("not a question", "a"); !errors.Is(err, ErrNoQuestion) {
-		t.Errorf("Answer() to an unknown question = %v, want ErrNoQuestion", err)
+	if err := s.Answer("not a question", "a"); !errors.Is(err, ErrRequestClosed) {
+		t.Errorf("Answer() to an unknown question = %v, want ErrRequestClosed", err)
 	}
 	if err := s.Answer(question.ID, "b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Answer(question.ID, "a"); !errors.Is(err, ErrNoQuestion) {
-		t.Errorf("second Answer() = %v, want ErrNoQuestion", err)
+	if err := s.Answer(question.ID, "a"); !errors.Is(err, ErrRequestClosed) {
+		t.Errorf("second Answer() = %v, want ErrRequestClosed", err)
 	}
 	if done := finished(t, events); done.Outcome.State != director.StateDone {
 		t.Errorf("outcome = %+v", done.Outcome)
@@ -175,10 +176,10 @@ func TestCancelClosesTheQuestion(t *testing.T) {
 	seen := until(t, events, isKind[QuestionAsked])
 	question := seen[len(seen)-1].(QuestionAsked)
 	s.Cancel()
-	until(t, events, func(ev Event) bool { return ev == Event(QuestionClosed{ID: question.ID}) })
+	until(t, events, func(ev Event) bool { return ev == Event(RequestClosed{ID: question.ID}) })
 	finished(t, events)
-	if err := s.Answer(question.ID, "yes"); !errors.Is(err, ErrNoQuestion) {
-		t.Errorf("Answer() after cancel = %v, want ErrNoQuestion", err)
+	if err := s.Answer(question.ID, "yes"); !errors.Is(err, ErrRequestClosed) {
+		t.Errorf("Answer() after cancel = %v, want ErrRequestClosed", err)
 	}
 }
 
@@ -256,5 +257,64 @@ func TestCloseEndsTheGoalAndTheSubscription(t *testing.T) {
 	}
 	if err := s.Send(goal(t, "more", stuck)); !errors.Is(err, ErrClosed) {
 		t.Errorf("Send() after Close = %v, want ErrClosed", err)
+	}
+}
+
+func TestCommandWaitsForADecision(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		answer tools.CommandAnswer
+		ran    bool
+	}{
+		{"allowed", tools.CommandAnswer{Decision: tools.AllowOnce}, true},
+		{"denied", tools.CommandAnswer{Comment: "not now"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := testSession(t)
+			events := watch(t, s)
+			run := toolCall(t, "shell", map[string]any{"argv": []string{"go", "version"}})
+			if err := s.Send(goal(t, "which go?", scripted.New([]provider.Response{run, {Text: "Go."}}))); err != nil {
+				t.Fatal(err)
+			}
+			seen := until(t, events, isKind[CommandAsked])
+			req := seen[len(seen)-1].(CommandAsked)
+			if !reflect.DeepEqual(req.Argv, []string{"go", "version"}) || req.Dir != "." || req.WebContent {
+				t.Errorf("request = %+v", req)
+			}
+			if err := s.Answer(req.ID, "yes"); !errors.Is(err, ErrRequestClosed) {
+				t.Errorf("a text answer to a command = %v, want ErrRequestClosed", err)
+			}
+			if err := s.Decide(req.ID, tt.answer); err != nil {
+				t.Fatal(err)
+			}
+			for _, ev := range until(t, events, isKind[GoalFinished]) {
+				if act, ok := ev.(ToolActivity); ok && act.Done && act.OK != tt.ran {
+					t.Errorf("command ok = %t, want %t: %s", act.OK, tt.ran, act.Output)
+				}
+			}
+		})
+	}
+}
+
+func TestToolIDsAreUniqueAcrossGoals(t *testing.T) {
+	s := testSession(t)
+	events := watch(t, s)
+	started := map[string]bool{}
+	for range 2 {
+		read := toolCall(t, "read", map[string]any{"path": "sum.go"})
+		if err := s.Send(goal(t, "look", scripted.New([]provider.Response{read, {Text: "Seen."}}))); err != nil {
+			t.Fatal(err)
+		}
+		for _, ev := range until(t, events, isKind[GoalFinished]) {
+			if act, ok := ev.(ToolActivity); ok && !act.Done {
+				if started[act.ID] {
+					t.Errorf("ID %q is used twice", act.ID)
+				}
+				started[act.ID] = true
+			}
+		}
+	}
+	if len(started) != 2 {
+		t.Errorf("%d calls started, want 2", len(started))
 	}
 }
