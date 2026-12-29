@@ -22,13 +22,17 @@ type shownRow struct {
 
 // newRow returns the element that shows row, and how to update it.
 func (c *chatView) newRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
-	switch row.Kind {
-	case state.Goal:
+	switch {
+	case row.Kind == state.Goal:
 		return c.goalRow(row)
-	case state.Reply:
+	case row.Kind == state.Reply:
 		return c.replyRow(row)
-	case state.Tools:
+	case row.Kind == state.Tools:
 		return c.toolsRow(row)
+	case row.Command != nil:
+		return c.commandRow(row)
+	case row.Question != nil:
+		return c.questionRow(row)
 	default:
 		return c.noteRow(row)
 	}

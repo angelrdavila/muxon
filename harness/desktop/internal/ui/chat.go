@@ -32,6 +32,8 @@ type chatView struct {
 	tasks    *fluidui.TaskList
 	planned  *fluidui.Property[bool]
 	prompt   *fluidui.PromptInput
+	// auto is whether commands run without asking.
+	auto *fluidui.Property[bool]
 	// loading is set while earlier messages are about to be added.
 	loading bool
 }
@@ -45,6 +47,7 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c.chat = state.NewChat(past)
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
+	c.auto = fluidui.NewProperty(session.Auto())
 	return c
 }
 
@@ -58,6 +61,7 @@ func (c *chatView) element() fluidui.Element {
 				Busy:        c.chat.Status().Running,
 				OnSubmit:    c.send,
 				OnStop:      c.session.Cancel,
+				Footer:      []fluidui.Element{c.autoSwitch()},
 			}).ID("prompt").Into(&c.prompt),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 20, 24),
 	).ID("chat").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
@@ -111,6 +115,7 @@ func (c *chatView) sync() {
 	c.tasks.SetActive(running)
 	c.w.report("Show the tasks", c.tasks.SetTasks(c.plan()))
 	c.planned.Set(len(c.chat.Tasks()) > 0)
+	c.auto.Set(c.session.Auto())
 	if c.scroller.State().AtLatest && c.loaded.Trim() {
 		c.rebuild()
 		return

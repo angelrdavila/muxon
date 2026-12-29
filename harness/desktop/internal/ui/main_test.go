@@ -75,12 +75,12 @@ func (w *testWindow) layout() {
 	}
 }
 
-// wait draws frames until done, and fails after a minute.
+// wait draws frames until done, and fails after half a minute.
 func (w *testWindow) wait(what string, done func() bool) {
 	w.t.Helper()
-	for end := time.Now().Add(time.Minute); !done(); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
-			w.t.Fatalf("no %s after a minute; the window shows:\n%s", what, w.text())
+			w.t.Fatalf("no %s after half a minute; the window shows:\n%s", what, w.text())
 		}
 		w.layout()
 	}
