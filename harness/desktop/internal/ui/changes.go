@@ -252,12 +252,7 @@ func (v *changesView) describeFile(index int) string {
 
 func (v *changesView) paintFile(r *fluidui.Renderer, index int, b fluidui.Rect, row fluidui.VirtualRowState) {
 	file := v.found.Files[index]
-	switch {
-	case row.Selected:
-		r.Fill(b, 6, r.Theme.Accent)
-	case row.Hovered:
-		r.Fill(b, 6, r.Theme.Muted)
-	}
+	paintListRow(r, b, row)
 	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 4, W: b.W - 20, H: 18}, path.Base(file.Path), 13, 500, r.Theme.Foreground, false)
 	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 23, W: b.W - 20, H: 16}, details(file), 11, 400, r.Theme.MutedForeground, false)
 }

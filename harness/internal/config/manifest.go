@@ -19,10 +19,11 @@ type Manifest struct {
 	Models    []ModelDef             `yaml:"models"`
 }
 
-// ProviderDef names a provider endpoint and credential env var.
-//
-// API is openai_chat (the default), openai_responses, anthropic_messages or
-// ollama_chat.
+// ProviderAPIs are the values of [ProviderDef].API, the default first.
+var ProviderAPIs = []string{"openai_chat", "openai_responses", "anthropic_messages", "ollama_chat"}
+
+// ProviderDef names a provider endpoint and credential env var. API is one of
+// [ProviderAPIs].
 type ProviderDef struct {
 	API       string `yaml:"api" json:"api"`
 	BaseURL   string `yaml:"base_url" json:"base_url"`

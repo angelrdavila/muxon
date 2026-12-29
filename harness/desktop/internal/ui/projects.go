@@ -99,6 +99,7 @@ func (w *Window) openProject(folder string) {
 	current := w.chat.session
 	switch {
 	case recent.Same(folder, current.Workspace()):
+		w.settings.hide()
 		w.report("Focus", w.chat.prompt.Focus())
 	case current.Running():
 		w.ask("Stop the running goal?", "muxon still works in "+current.Workspace()+". Files that it changed stay as they are.",
@@ -132,7 +133,7 @@ func (w *Window) load(folder string) {
 		w.show(session)
 		w.refreshProjects()
 		if start.Hint != "" {
-			w.chat.note(start.Hint, true)
+			w.chat.note("No provider has a key yet. Open the settings to connect one.", true)
 		}
 		if start.Reconnect != "" {
 			w.chat.connecting = start.Reconnect

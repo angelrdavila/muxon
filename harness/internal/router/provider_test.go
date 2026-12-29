@@ -120,3 +120,13 @@ func TestResponsesAPIComesFromTheManifest(t *testing.T) {
 		}
 	}
 }
+
+func TestNewProviderSpeaksEveryAPI(t *testing.T) {
+	t.Setenv("ZORP_KEY", "key")
+	for _, api := range config.ProviderAPIs {
+		def := config.ProviderDef{API: api, BaseURL: "http://localhost:1", APIKeyEnv: "ZORP_KEY"}
+		if _, err := NewProvider(&Binding{ProviderName: "zorp", Provider: def, Model: &config.ModelDef{}}); err != nil {
+			t.Errorf("NewProvider(%s) = %v", api, err)
+		}
+	}
+}

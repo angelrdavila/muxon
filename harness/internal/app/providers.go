@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +40,10 @@ func ProviderChoices() []ProviderChoice {
 			return nil
 		}
 	}
+	return providerChoices(manifest)
+}
+
+func providerChoices(manifest *config.Manifest) []ProviderChoice {
 	var servers, others []ProviderChoice
 	for _, id := range manifest.ProviderIDs() {
 		def := manifest.Providers[id]
@@ -59,36 +62,34 @@ func ProviderChoices() []ProviderChoice {
 	return append(append(servers, others...), local)
 }
 
-// FindProvider returns the choice with that id, title or number in
-// [ProviderChoices].
+// FindProvider returns the choice with that id, number in [ProviderChoices] or title.
 func FindProvider(arg string) (ProviderChoice, bool) {
 	arg = strings.TrimSpace(arg)
 	choices := ProviderChoices()
+	for _, c := range choices {
+		if c.ID == arg {
+			return c, true
+		}
+	}
 	if n, err := strconv.Atoi(arg); err == nil && n >= 1 && n <= len(choices) {
 		return choices[n-1], true
 	}
 	for _, c := range choices {
-		if c.ID == arg || strings.EqualFold(c.Title, arg) {
+		if strings.EqualFold(c.Title, arg) {
 			return c, true
 		}
 	}
 	return ProviderChoice{}, false
 }
 
-// Key returns the API key muxon already has for the provider, or "".
+// Key returns the API key muxon already has for the provider, or "". [LoadSettings]
+// also tells why a key can't be read.
 func (c ProviderChoice) Key() string {
-	if c.Def.APIKeyEnv != "" {
-		if v := os.Getenv(c.Def.APIKeyEnv); v != "" {
-			return v
-		}
+	key, _, err := config.FindProviderKey(c.Def.APIKeyEnv, c.ID)
+	if err != nil {
+		return ""
 	}
-	if v, err := config.ResolveProviderKey(c.Def.APIKeyEnv, c.ID); err == nil && v != "" {
-		return v
-	}
-	if v, err := config.OpenCodeAuthKey(c.ID); err == nil && v != "" {
-		return v
-	}
-	return ""
+	return key
 }
 
 // Ready reports whether the provider can be connected without asking for a key.
@@ -134,7 +135,7 @@ func Connect(ctx context.Context, c ProviderChoice, key string, opt ConnectOptio
 		err = conn.connectKey(ctx, c, key, opt)
 	}
 	if err != nil {
-		return Connection{}, err
+		return Connection{}, withoutKey(err, key)
 	}
 	conn.Remember()
 	return conn, nil

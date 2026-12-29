@@ -5,17 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/url"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/company"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 )
-
-const defaultCompany = "company"
 
 var connectCmd = &cobra.Command{
 	Use:   "connect [address]",
@@ -28,45 +25,20 @@ address, it reads the models again from the server you already use.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name, _ := cmd.Flags().GetString("name")
 		out := cmd.OutOrStdout()
-		var base, key string
+		var (
+			base   string
+			models []config.ModelDef
+			err    error
+		)
 		if len(args) == 1 {
-			var err error
-			if base, err = company.BaseURL(args[0]); err != nil {
-				return err
-			}
-			if sentInClear(base) {
-				fmt.Fprintln(cmd.ErrOrStderr(), "warning: this address uses plain http, so others on the network can read your key and code")
-			}
-			if key, err = readKey(cmd.InOrStdin(), cmd.ErrOrStderr()); err != nil {
-				return err
-			}
+			base, models, err = logIn(cmd, name, args[0])
 		} else {
-			cat, err := config.LoadCatalog()
-			if err != nil {
-				return err
-			}
-			if !cat.Providers[name].MuxonServer {
-				return errors.New("not connected yet: run muxon connect <address>")
-			}
-			base = cat.Providers[name].BaseURL
-			if key, err = config.ResolveProviderKey("", name); err != nil {
-				return err
+			base, models, err = app.RefreshServer(cmd.Context(), name)
+			if errors.Is(err, app.ErrNoServer) {
+				err = errors.New("not connected yet: run muxon connect <address>")
 			}
 		}
-		models, err := company.NewClient(base, key).Models(cmd.Context(), name)
 		if err != nil {
-			return fmt.Errorf("connect: %w", err)
-		}
-		if err := config.SaveCompany(name, base, models); err != nil {
-			return err
-		}
-		if err := config.StoreProviderKey(name, key); err != nil {
-			return fmt.Errorf("save key: %w", err)
-		}
-		if err := config.SaveLastProvider(name); err != nil {
-			return err
-		}
-		if err := config.SaveLastModel(models[0].Model); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "connected to %s\n", base)
@@ -87,20 +59,28 @@ var disconnectCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		name, _ := cmd.Flags().GetString("name")
-		if err := config.RemoveCompany(name); err != nil {
+		if err := app.DisconnectServer(name); err != nil {
 			return err
-		}
-		if err := config.DeleteProviderKey(name); err != nil {
-			return fmt.Errorf("delete key: %w", err)
-		}
-		if config.LastProvider() == name {
-			if err := config.SaveLastProvider(""); err != nil {
-				return err
-			}
 		}
 		fmt.Fprintln(cmd.OutOrStdout(), "disconnected from "+name)
 		return nil
 	},
+}
+
+func logIn(cmd *cobra.Command, name, address string) (string, []config.ModelDef, error) {
+	base, err := company.BaseURL(address)
+	if err != nil {
+		return "", nil, err
+	}
+	if company.SentInClear(base) {
+		fmt.Fprintln(cmd.ErrOrStderr(), "warning: this address uses plain http, so others on the network can read your key and code")
+	}
+	key, err := readKey(cmd.InOrStdin(), cmd.ErrOrStderr())
+	if err != nil {
+		return "", nil, err
+	}
+	models, err := app.ConnectServer(cmd.Context(), name, base, key)
+	return base, models, err
 }
 
 func readKey(in io.Reader, prompt io.Writer) (string, error) {
@@ -115,18 +95,9 @@ func readKey(in io.Reader, prompt io.Writer) (string, error) {
 	return "", errors.New("a key is required")
 }
 
-func sentInClear(base string) bool {
-	u, err := url.Parse(base)
-	if err != nil || u.Scheme != "http" {
-		return false
-	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback())
-}
-
 func init() {
 	for _, c := range []*cobra.Command{connectCmd, disconnectCmd} {
-		c.Flags().String("name", defaultCompany, "Name for the server, if you use more than one")
+		c.Flags().String("name", app.DefaultServer, "Name for the server, if you use more than one")
 		rootCmd.AddCommand(c)
 	}
 }

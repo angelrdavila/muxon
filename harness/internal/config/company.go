@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 )
 
 // SaveCompany records a muxon-server and its models in the user catalog, and
@@ -42,20 +43,32 @@ func RemoveCompany(id string) error {
 		if !cat.Providers[id].MuxonServer {
 			return fmt.Errorf("not connected to a muxon-server named %q", id)
 		}
-		delete(cat.Providers, id)
-		if slices.ContainsFunc(cat.Models, func(m ModelDef) bool { return m.Provider == id && m.ID == cat.Worker }) {
-			cat.Worker = ""
-		}
-		cat.Models = withoutProvider(cat.Models, id)
+		cat.forget(id)
 		return nil
 	})
+}
+
+// forget removes a provider, its models and the roles that name one of them.
+func (c *Catalog) forget(id string) {
+	delete(c.Providers, id)
+	for _, role := range []*string{&c.Worker, &c.Escalated} {
+		if slices.ContainsFunc(c.Models, func(m ModelDef) bool { return m.Provider == id && m.ID == *role }) {
+			*role = ""
+		}
+	}
+	c.Models = withoutProvider(c.Models, id)
 }
 
 func withoutProvider(models []ModelDef, id string) []ModelDef {
 	return slices.DeleteFunc(models, func(m ModelDef) bool { return m.Provider == id })
 }
 
+// catalogEdits keeps two edits in this process from losing each other's changes.
+var catalogEdits sync.Mutex
+
 func editCatalog(edit func(*Catalog) error) error {
+	catalogEdits.Lock()
+	defer catalogEdits.Unlock()
 	path, err := CatalogPath()
 	if err != nil {
 		return err

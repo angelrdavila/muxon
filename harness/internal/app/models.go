@@ -177,6 +177,18 @@ func (c *Connection) SetModel(name string) error {
 	return nil
 }
 
+// ModelDef describes a model of the provider as [Connection.SetModel] would use it.
+func (c Connection) ModelDef(name string) (config.ModelDef, error) {
+	if err := c.SetModel(name); err != nil {
+		return config.ModelDef{}, err
+	}
+	def, err := c.Manifest.ResolveRole("worker")
+	if err != nil {
+		return config.ModelDef{}, err
+	}
+	return *def, nil
+}
+
 // WorkerProvider returns the provider of the manifest's worker model, or "". A nil
 // manifest means the built-in one.
 func WorkerProvider(manifest *config.Manifest) string {

@@ -55,7 +55,7 @@ func (m *memoryKeyring) Get(service, user string) (string, error) {
 	defer m.mu.Unlock()
 	v, ok := m.m[service+"\x00"+user]
 	if !ok || v == "" {
-		return "", fmt.Errorf("secret not found")
+		return "", keyring.ErrNotFound
 	}
 	return v, nil
 }
@@ -96,27 +96,63 @@ func DeleteProviderKey(providerID string) error {
 	return secrets.Delete(keyringService, providerID)
 }
 
-// ResolveProviderKey reads the env var, then the keyring for providerID.
-func ResolveProviderKey(envName, providerID string) (string, error) {
+// KeySource says where muxon found the key of a provider.
+type KeySource string
+
+// The places of a key, in the order in which muxon looks.
+const (
+	KeyNotFound   KeySource = ""
+	KeyInEnv      KeySource = "environment"
+	KeyInKeyring  KeySource = "keyring"
+	KeyInOpenCode KeySource = "opencode"
+)
+
+// SavedProviderKey returns the key that the keyring has for a provider, or "".
+func SavedProviderKey(providerID string) (string, error) {
+	if providerID == "" {
+		return "", nil
+	}
+	key, err := secrets.Get(keyringService, providerID)
+	if errors.Is(err, keyring.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the keyring: %w", err)
+	}
+	return key, nil
+}
+
+// FindProviderKey returns the key of a provider and its place. An error says that a
+// place could not be read, and comes only without a key.
+func FindProviderKey(envName, providerID string) (string, KeySource, error) {
 	if envName != "" {
-		if v := os.Getenv(envName); v != "" {
-			return v, nil
+		if key := os.Getenv(envName); key != "" {
+			return key, KeyInEnv, nil
 		}
 	}
-	if providerID != "" {
-		if v, err := secrets.Get(keyringService, providerID); err == nil && v != "" {
-			return v, nil
-		}
-		v, err := OpenCodeAuthKey(providerID)
-		if err != nil {
-			return "", err
-		}
-		if v != "" {
-			return v, nil
-		}
+	key, keyringErr := SavedProviderKey(providerID)
+	if key != "" {
+		return key, KeyInKeyring, nil
 	}
-	if envName == "" {
-		return "", fmt.Errorf("missing API key")
+	key, err := OpenCodeAuthKey(providerID)
+	if key != "" {
+		return key, KeyInOpenCode, nil
 	}
-	return "", fmt.Errorf("missing API key: set %s", envName)
+	return "", KeyNotFound, errors.Join(keyringErr, err)
+}
+
+// ResolveProviderKey is [FindProviderKey] for callers that need a key.
+func ResolveProviderKey(envName, providerID string) (string, error) {
+	key, _, err := FindProviderKey(envName, providerID)
+	if key != "" {
+		return key, nil
+	}
+	missing := "missing API key"
+	if envName != "" {
+		missing += ": set " + envName
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", missing, err)
+	}
+	return "", errors.New(missing)
 }

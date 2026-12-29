@@ -85,3 +85,14 @@ func TestSendTest(t *testing.T) {
 		t.Errorf("sent %+v, want %+v", got, want)
 	}
 }
+
+func TestSentInClear(t *testing.T) {
+	for base, want := range map[string]bool{
+		"https://muxon.acme.dev/v1": false, "http://muxon.acme.dev/v1": true, "http://10.0.0.5/v1": true,
+		"http://localhost:8080/v1": false, "http://127.0.0.1:8080/v1": false, "http://[::1]/v1": false,
+	} {
+		if got := SentInClear(base); got != want {
+			t.Errorf("SentInClear(%q) = %t, want %t", base, got, want)
+		}
+	}
+}
