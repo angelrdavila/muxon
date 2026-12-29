@@ -75,6 +75,29 @@ func (m *Model) undo() {
 	}
 }
 
+// escalateCommand arms or cancels the stronger model for the next goal, or
+// switches automatic escalation on or off for the session.
+func (m *Model) escalateCommand(arg string) {
+	switch strings.ToLower(strings.TrimSpace(arg)) {
+	case "":
+		if m.escalateTo != "" {
+			m.escalateTo = ""
+			m.appendLine("[harness] the next goal uses " + m.opt.WorkerModel)
+			return
+		}
+		m.escalate()
+	case "on":
+		m.escalationOff = false
+		m.appendLine("[harness] escalation on · a stuck goal may switch to the stronger model, within max_escalations")
+	case "off":
+		m.escalateTo = ""
+		m.escalationOff = true
+		m.appendLine("[harness] escalation off · goals stay on the model you chose")
+	default:
+		m.appendLine("usage: /escalate [on|off]")
+	}
+}
+
 // escalate makes the next goal use the stronger model, or says why it can't.
 func (m *Model) escalate() {
 	worker, err := router.ResolveWorker(m.opt.Manifest, "")
@@ -87,6 +110,6 @@ func (m *Model) escalate() {
 		m.appendLine("can't escalate: " + err.Error())
 		return
 	}
-	m.forceEscalate = true
-	m.appendLine("the next goal uses " + stronger.Model.Model)
+	m.escalateTo = stronger.Model.Model
+	m.appendLine("[harness] the next goal uses " + m.escalateTo + " · /escalate again to cancel")
 }

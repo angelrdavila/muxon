@@ -142,7 +142,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 
 **Provider:** Without `MUXON_SCRIPTED_PROVIDER_FILE`, `muxon run` uses the **worker** role from merged `models.yaml` + `~/.muxon/catalog.json` (BYOK). Set the provider’s `api_key_env` in your environment.
 
-**Stronger model:** when the worker is stuck, muxon switches once per goal to a stronger model, which costs more. Set `"escalated": "<model id>"` in `~/.muxon/catalog.json` to choose it, or `max_escalations = 0` under `[session]` in `~/.muxon/config.toml` to never switch.
+**Stronger model:** when the worker is stuck, muxon switches once per goal to a stronger model, which costs more. Set `"escalated": "<model id>"` in `~/.muxon/catalog.json` to choose it, or `max_escalations = 0` under `[session]` in `~/.muxon/config.toml` to never switch. In a chat, `/escalate` uses it for the next goal, a second `/escalate` cancels that, and `/escalate off` stops all switching for the session.
 
 ### Scripted M0 demo (fix the sample fixture)
 

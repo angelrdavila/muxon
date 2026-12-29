@@ -52,7 +52,7 @@ var commandDocs = []commandDoc{
 	{"/auto", "run commands without asking, on or off (shift+tab)"},
 	{"/cost", "session cost and tokens"},
 	{"/session", "copy this chat's id for troubleshooting"},
-	{"/escalate", "use the stronger model on the next goal"},
+	{"/escalate", "stronger model on the next goal; off to never switch"},
 	{"/continue", "resume after the tool round limit"},
 	{"/undo", "undo the latest file changes; repeat to go further back"},
 	{"/abort", "cancel the running goal"},
