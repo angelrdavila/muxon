@@ -12,6 +12,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -22,11 +23,10 @@ import (
 
 func sessionModel(dir string) Model {
 	m := NewModel(Options{
-		Workspace:   dir,
-		WorkerModel: "m0",
-		Permission:  "edit",
-		Provider:    scripted.New(nil),
-		Trusted:     true,
+		Workspace:  dir,
+		Permission: "edit",
+		Trusted:    true,
+		Connection: app.Connection{Model: "m0", Provider: scripted.New(nil)},
 	})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	return updated.(Model)
@@ -113,7 +113,7 @@ func TestHiddenToolsSkipTranscript(t *testing.T) {
 
 func TestMainScreenWithoutProvider(t *testing.T) {
 	dir := t.TempDir()
-	m := NewModel(Options{Workspace: dir, WorkerModel: "m0", Permission: "edit", Trusted: true})
+	m := NewModel(Options{Workspace: dir, Permission: "edit", Trusted: true, Connection: app.Connection{Model: "m0"}})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	view := updated.(Model).View()
 	if strings.Contains(view, "Connect a provider") || strings.Contains(view, "DEEPINFRA") {
@@ -192,13 +192,13 @@ func TestProvidersConnectsOpenCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := NewModel(Options{Workspace: t.TempDir(), Manifest: manifest, Trusted: true, SessionID: "s-1"})
+	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, SessionID: "s-1", Connection: app.Connection{Manifest: manifest}})
 	m = pickOpenCode(t, m, "/provider")
-	if m.opt.Provider == nil {
+	if m.conn.Provider == nil {
 		t.Fatalf("provider not connected: %v", m.transcript)
 	}
-	if m.opt.WorkerModel != "kimi-k2.7-code" || fake.model != "kimi-k2.7-code" {
-		t.Errorf("model = %q (sent %q), want kimi-k2.7-code", m.opt.WorkerModel, fake.model)
+	if m.conn.Model != "kimi-k2.7-code" || fake.model != "kimi-k2.7-code" {
+		t.Errorf("model = %q (sent %q), want kimi-k2.7-code", m.conn.Model, fake.model)
 	}
 	if fake.auth != "Bearer "+secret || fake.session != "s-1" {
 		t.Errorf("ping headers auth=%q session=%q", fake.auth, fake.session)
@@ -226,7 +226,7 @@ func TestProvidersShowsConnectError(t *testing.T) {
 	setupOpenCode(t, fake, "sk-bad")
 	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true})
 	m = pickOpenCode(t, m, "/providers")
-	if m.opt.Provider != nil {
+	if m.conn.Provider != nil {
 		t.Fatal("provider connected despite 401")
 	}
 	view := m.View()
@@ -251,13 +251,13 @@ func TestReconnectRestoresModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := NewModel(Options{Workspace: t.TempDir(), Manifest: manifest, Trusted: true, AutoConnect: "opencode-go"})
+	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, AutoConnect: "opencode-go", Connection: app.Connection{Manifest: manifest}})
 	updated, _ := m.Update(m.startCmd())
 	got := updated.(Model)
-	if got.opt.WorkerModel != "gpt-6-luna" {
-		t.Fatalf("WorkerModel = %q, want gpt-6-luna", got.opt.WorkerModel)
+	if got.conn.Model != "gpt-6-luna" {
+		t.Fatalf("WorkerModel = %q, want gpt-6-luna", got.conn.Model)
 	}
-	md, err := got.opt.Manifest.ResolveRole("worker")
+	md, err := got.conn.Manifest.ResolveRole("worker")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestAutoConnectLastProvider(t *testing.T) {
 		t.Fatal("NewModel did not schedule a reconnect")
 	}
 	updated, _ := m.Update(m.startCmd())
-	if updated.(Model).opt.Provider == nil {
+	if updated.(Model).conn.Provider == nil {
 		t.Fatalf("auto-connect failed: %v", updated.(Model).transcript)
 	}
 }
@@ -333,10 +333,9 @@ func untrustedFixture(t *testing.T) Model {
 		t.Fatal(err)
 	}
 	m := NewModel(Options{
-		Workspace: dir,
-		SessionID: "trust-session",
-		Provider:  scripted.New(scripted.FixtureFix()),
-		Manifest:  manifest,
+		Workspace:  dir,
+		SessionID:  "trust-session",
+		Connection: app.Connection{Provider: scripted.New(scripted.FixtureFix()), Manifest: manifest},
 	})
 	if m.modal == nil || m.modal.Kind != "trust" {
 		t.Fatal("untrusted workspace did not open the trust prompt on start")
@@ -403,14 +402,12 @@ func TestScriptedFixtureDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := NewModel(Options{
-		Workspace:   dir,
-		SessionID:   "tui-session",
-		Trusted:     true,
-		Provider:    scripted.New(scripted.FixtureFix()),
-		Manifest:    manifest,
-		Version:     "test",
-		WorkerModel: "m0-worker",
-		Permission:  "edit",
+		Workspace:  dir,
+		SessionID:  "tui-session",
+		Trusted:    true,
+		Version:    "test",
+		Permission: "edit",
+		Connection: app.Connection{Provider: scripted.New(scripted.FixtureFix()), Manifest: manifest, Model: "m0-worker"},
 	})
 	m.input.SetValue("fix the failing test")
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -425,7 +422,7 @@ func TestScriptedFixtureDone(t *testing.T) {
 		t.Fatalf("view %s", model.View())
 	}
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "still good"})
-	model.opt.Provider = scripted.New([]provider.Response{
+	model.conn.Provider = scripted.New([]provider.Response{
 		{ToolCalls: []provider.ToolCall{{ID: "9", Name: "finish", Arguments: finishArgs}}, FinishReason: "tool_calls"},
 	})
 	model.input.SetValue("explain the sum function")
@@ -448,8 +445,8 @@ func TestAskUserShowsQuestionAndSendsAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := sessionModel(testutil.CopyFixture(t, "go-failing-test"))
-	m.opt.Manifest = manifest
-	m.opt.Provider = scripted.New([]provider.Response{
+	m.conn.Manifest = manifest
+	m.conn.Provider = scripted.New([]provider.Response{
 		{ToolCalls: []provider.ToolCall{{ID: "1", Name: "ask_user", Arguments: askArgs}}, FinishReason: "tool_calls"},
 		{ToolCalls: []provider.ToolCall{{ID: "2", Name: "finish", Arguments: finishArgs}}, FinishReason: "tool_calls"},
 	})
@@ -511,17 +508,15 @@ func TestContinueAfterPauseKeepsHistory(t *testing.T) {
 	}
 	readArgs, _ := json.Marshal(map[string]any{"path": "sum.go", "start_line": 1, "end_line": 3})
 	m := NewModel(Options{
-		Workspace: dir,
-		SessionID: "tui-continue",
-		Trusted:   true,
-		Provider: scripted.New([]provider.Response{
+		Workspace:  dir,
+		SessionID:  "tui-continue",
+		Trusted:    true,
+		Version:    "test",
+		Permission: "edit",
+		Connection: app.Connection{Provider: scripted.New([]provider.Response{
 			{ToolCalls: []provider.ToolCall{{ID: "1", Name: "read", Arguments: readArgs}}, FinishReason: "tool_calls"},
 			{Text: "Continuing the web search work."},
-		}),
-		Manifest:    manifest,
-		Version:     "test",
-		WorkerModel: "m0-worker",
-		Permission:  "edit",
+		}), Manifest: manifest, Model: "m0-worker"},
 	})
 	m.history = []provider.Message{{Role: "user", Content: "add web search"}}
 	m.lastOutcome = director.Outcome{State: director.StatePaused, Reason: "tool_rounds_exhausted"}

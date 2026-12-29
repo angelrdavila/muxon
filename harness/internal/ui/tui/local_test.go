@@ -46,9 +46,9 @@ func listLocal(t *testing.T, m Model) Model {
 
 func contextWindow(t *testing.T, m Model) int {
 	t.Helper()
-	client, ok := m.opt.Provider.(*ollama.Client)
+	client, ok := m.conn.Provider.(*ollama.Client)
 	if !ok {
-		t.Fatalf("provider = %T", m.opt.Provider)
+		t.Fatalf("provider = %T", m.conn.Provider)
 	}
 	return client.ContextWindow
 }
@@ -67,15 +67,15 @@ func TestProvidersConnectsOllamaWithoutKey(t *testing.T) {
 		t.Fatalf("Ollama asked for a key, or did not connect")
 	}
 	m, _ = update(m, cmd())
-	if m.opt.WorkerModel != "coder:30b" || contextWindow(t, m) != 32768 {
-		t.Fatalf("model = %q, window = %d", m.opt.WorkerModel, contextWindow(t, m))
+	if m.conn.Model != "coder:30b" || contextWindow(t, m) != 32768 {
+		t.Fatalf("model = %q, window = %d", m.conn.Model, contextWindow(t, m))
 	}
 	m = listLocal(t, m)
 	if view := m.View(); !strings.Contains(view, "tiny:1b") || !strings.Contains(view, "free") {
 		t.Fatalf("the model picker does not list the installed models:\n%s", view)
 	}
 	m.selectModel("tiny:1b")
-	worker, err := m.opt.Manifest.ResolveRole("worker")
+	worker, err := m.conn.Manifest.ResolveRole("worker")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,8 +85,8 @@ func TestProvidersConnectsOllamaWithoutKey(t *testing.T) {
 
 	next := NewModel(Options{Workspace: t.TempDir(), Trusted: true, AutoConnect: config.LastProvider()})
 	next, _ = update(next, next.startCmd())
-	if next.opt.WorkerModel != "tiny:1b" || next.modelPicker {
-		t.Fatalf("the next session starts with %q, picker open = %t", next.opt.WorkerModel, next.modelPicker)
+	if next.conn.Model != "tiny:1b" || next.modelPicker {
+		t.Fatalf("the next session starts with %q, picker open = %t", next.conn.Model, next.modelPicker)
 	}
 }
 
@@ -94,13 +94,13 @@ func TestOllamaConnectErrors(t *testing.T) {
 	setupOllama(t, `{"models":[]}`)
 	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, AutoConnect: "ollama"})
 	m, _ = update(m, m.startCmd())
-	if m.opt.Provider != nil || !strings.Contains(m.transcriptText(), "ollama pull") {
+	if m.conn.Provider != nil || !strings.Contains(m.transcriptText(), "ollama pull") {
 		t.Errorf("no models: %s", m.transcriptText())
 	}
 	t.Setenv("OLLAMA_HOST", "127.0.0.1:1")
 	m = NewModel(Options{Workspace: t.TempDir(), Trusted: true, AutoConnect: "ollama"})
 	m, _ = update(m, m.startCmd())
-	if m.opt.Provider != nil || !strings.Contains(m.transcriptText(), "can't reach Ollama") {
+	if m.conn.Provider != nil || !strings.Contains(m.transcriptText(), "can't reach Ollama") {
 		t.Errorf("not running: %s", m.transcriptText())
 	}
 }

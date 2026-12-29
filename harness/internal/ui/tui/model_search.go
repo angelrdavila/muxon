@@ -27,71 +27,9 @@ func newModelSearch() textinput.Model {
 	return search
 }
 
-func searchTerms(query string) []string {
-	return strings.Fields(strings.ToLower(query))
-}
-
-func containsAll(text string, terms []string) bool {
-	for _, term := range terms {
-		if !strings.Contains(text, term) {
-			return false
-		}
-	}
-	return true
-}
-
-// filterModels returns the choices whose id and provider name together contain every term of query.
-// An exact id comes first, then ids that contain every term, then matches that need the provider name.
+// filterModels returns the choices that match query, best first.
 func (m Model) filterModels(query string) []string {
-	terms := searchTerms(query)
-	if len(terms) == 0 {
-		return m.modelChoices
-	}
-	exact := strings.TrimSpace(query)
-	providerText := strings.ToLower(" " + m.providerTitle() + " " + m.opt.ProviderID)
-	var first, byID, byProvider []string
-	for _, name := range m.modelChoices {
-		id := strings.ToLower(name)
-		switch {
-		case strings.EqualFold(name, exact):
-			first = append(first, name)
-		case containsAll(id, terms):
-			byID = append(byID, name)
-		case containsAll(id+providerText, terms):
-			byProvider = append(byProvider, name)
-		}
-	}
-	return append(append(first, byID...), byProvider...)
-}
-
-func (m Model) providerTitle() string {
-	if m.choice.Title != "" {
-		return m.choice.Title
-	}
-	if c, ok := choiceByArg(m.opt.ProviderID); ok {
-		return c.Title
-	}
-	return m.opt.ProviderID
-}
-
-// modelPrice describes the manifest's price for a model on the connected provider.
-// It is empty when the manifest has no price.
-func (m Model) modelPrice(name string) string {
-	if m.opt.Manifest == nil {
-		return ""
-	}
-	for _, md := range m.opt.Manifest.Models {
-		if md.Provider != m.opt.ProviderID || md.Model != name {
-			continue
-		}
-		if md.Free {
-			return "free"
-		}
-		if md.InputPerM > 0 || md.OutputPerM > 0 {
-			return fmt.Sprintf("$%.2f in / $%.2f out per 1M", md.InputPerM, md.OutputPerM)
-		}
-	}
-	return ""
+	return m.conn.FilterModels(m.modelChoices, query)
 }
 
 func (m Model) nonChatKind(name string) string {
@@ -107,10 +45,10 @@ func (m Model) modelRows(names []string) []suggestion {
 	rows := make([]suggestion, len(names))
 	for i, name := range names {
 		var notes []string
-		if name == m.opt.WorkerModel {
+		if name == m.conn.Model {
 			notes = append(notes, "current")
 		}
-		if price := m.modelPrice(name); price != "" {
+		if price := m.conn.ModelPrice(name); price != "" {
 			notes = append(notes, price)
 		}
 		rows[i] = suggestion{label: name, desc: strings.Join(notes, " · "), insert: "/model " + name}
@@ -138,11 +76,11 @@ func (m *Model) openModelPicker() tea.Cmd {
 // resetModelIndex selects the best match, or the current model when there is no query.
 func (m *Model) resetModelIndex() {
 	m.modelPickerIndex = 0
-	if len(searchTerms(m.modelSearch.Value())) > 0 {
+	if strings.TrimSpace(m.modelSearch.Value()) != "" {
 		return
 	}
 	for i, name := range m.modelChoices {
-		if name == m.opt.WorkerModel {
+		if name == m.conn.Model {
 			m.modelPickerIndex = i
 			return
 		}
@@ -234,7 +172,7 @@ func (m Model) modelPickerView() string {
 	if compact {
 		return strings.Join([]string{padRight(m.modelSearch.View(), width), list, padRight(count, width)}, "\n")
 	}
-	title := textStyle.Bold(true).Render(truncateRight("Switch model · "+m.providerTitle(), width))
+	title := textStyle.Bold(true).Render(truncateRight("Switch model · "+m.conn.ProviderTitle(), width))
 	body := strings.Join([]string{title, "", m.modelSearch.View(), "", list, "", count}, "\n")
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

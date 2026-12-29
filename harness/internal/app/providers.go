@@ -1,0 +1,377 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
+	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+)
+
+const connectTimeout = 45 * time.Second
+
+// ProviderChoice is a provider the user can connect.
+type ProviderChoice struct {
+	ID    string
+	Title string
+	Def   config.ProviderDef
+	// Model is what a new connection starts with. It is empty for a provider with
+	// no known models; muxon then asks the provider.
+	Model config.ModelDef
+	// Local marks a server on the user's own machine. It needs no key, and its
+	// models are known only once it answers.
+	Local bool
+}
+
+// ProviderChoices lists every provider of the manifest and the user's
+// catalog.json, the user's muxon-servers first, and then Ollama.
+func ProviderChoices() []ProviderChoice {
+	manifest, err := config.LoadMergedManifest()
+	if err != nil {
+		if manifest, err = config.LoadEmbeddedManifest(); err != nil {
+			return nil
+		}
+	}
+	var servers, others []ProviderChoice
+	for _, id := range manifest.ProviderIDs() {
+		def := manifest.Providers[id]
+		if id == router.OllamaProvider {
+			continue
+		}
+		choice := ProviderChoice{ID: id, Title: cmp.Or(def.Title, id), Def: def}
+		choice.Model, _ = manifest.DefaultModelFor(id)
+		if def.MuxonServer {
+			servers = append(servers, choice)
+		} else {
+			others = append(others, choice)
+		}
+	}
+	local := ProviderChoice{ID: router.OllamaProvider, Title: "Ollama", Local: true}
+	return append(append(servers, others...), local)
+}
+
+// FindProvider returns the choice with that id, title or number in
+// [ProviderChoices].
+func FindProvider(arg string) (ProviderChoice, bool) {
+	arg = strings.TrimSpace(arg)
+	choices := ProviderChoices()
+	if n, err := strconv.Atoi(arg); err == nil && n >= 1 && n <= len(choices) {
+		return choices[n-1], true
+	}
+	for _, c := range choices {
+		if c.ID == arg || strings.EqualFold(c.Title, arg) {
+			return c, true
+		}
+	}
+	return ProviderChoice{}, false
+}
+
+// Key returns the API key muxon already has for the provider, or "".
+func (c ProviderChoice) Key() string {
+	if c.Def.APIKeyEnv != "" {
+		if v := os.Getenv(c.Def.APIKeyEnv); v != "" {
+			return v
+		}
+	}
+	if v, err := config.ResolveProviderKey(c.Def.APIKeyEnv, c.ID); err == nil && v != "" {
+		return v
+	}
+	if v, err := config.OpenCodeAuthKey(c.ID); err == nil && v != "" {
+		return v
+	}
+	return ""
+}
+
+// Ready reports whether the provider can be connected without asking for a key.
+func (c ProviderChoice) Ready() bool { return c.Local || c.Key() != "" }
+
+// Connection is a provider, the model in use and the manifest that describes both.
+// Its methods never change a manifest that was handed out, so a copy stays valid
+// while a goal runs with it.
+type Connection struct {
+	// Provider is nil when nothing is connected.
+	Provider   provider.Provider
+	ProviderID string
+	Title      string
+	Manifest   *config.Manifest
+	Model      string
+	// ModelGuessed is set when muxon picked the model, because the user never chose
+	// one.
+	ModelGuessed bool
+}
+
+// ConnectOptions says for whom a connection is made.
+type ConnectOptions struct {
+	// Manifest is the base of the connection's manifest. Nil uses the built-in one.
+	Manifest *config.Manifest
+	// SessionID is sent to providers that group requests by session.
+	SessionID string
+	// Version names muxon to the provider.
+	Version string
+}
+
+// Connect connects c and checks it with one request. It saves key, and remembers
+// the provider and model for the next session once the check passed. A local
+// provider needs no key.
+func Connect(ctx context.Context, c ProviderChoice, key string, opt ConnectOptions) (Connection, error) {
+	manifest, err := manifestCopy(opt.Manifest)
+	if err != nil {
+		return Connection{}, err
+	}
+	conn := Connection{ProviderID: c.ID, Title: c.Title, Manifest: manifest}
+	if c.Local {
+		err = conn.connectLocal(ctx)
+	} else {
+		err = conn.connectKey(ctx, c, key, opt)
+	}
+	if err != nil {
+		return Connection{}, err
+	}
+	conn.Remember()
+	return conn, nil
+}
+
+func (c *Connection) connectKey(ctx context.Context, choice ProviderChoice, key string, opt ConnectOptions) error {
+	if key == "" {
+		return errors.New("an API key is required")
+	}
+	if err := config.StoreProviderKey(choice.ID, key); err != nil {
+		return fmt.Errorf("save key: %w", err)
+	}
+	if err := config.RememberProvider(choice.ID, choice.Def.BaseURL, choice.Def.APIKeyEnv); err != nil {
+		return fmt.Errorf("save provider: %w", err)
+	}
+	p, err := router.NewProvider(&router.Binding{ProviderName: choice.ID, Provider: choice.Def, Model: &choice.Model})
+	if err != nil {
+		return err
+	}
+	if client, ok := p.(*openai.Client); ok {
+		if client.Headers == nil {
+			client.Headers = map[string]string{}
+		}
+		client.Headers["User-Agent"] = "muxon/" + cmp.Or(opt.Version, "dev")
+		if header := choice.Def.SessionHeader; header != "" {
+			client.Headers[header] = opt.SessionID
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	guessed, err := checkProvider(ctx, p, &choice)
+	if err != nil {
+		return err
+	}
+	installChoice(c.Manifest, choice)
+	c.Provider = p
+	model := choice.Model.Model
+	if saved := config.LastModel(); saved != "" && config.LastProvider() == c.ProviderID {
+		model, guessed = saved, false
+	}
+	if err := c.SetModel(model); err != nil {
+		return err
+	}
+	c.ModelGuessed = guessed
+	return nil
+}
+
+// checkProvider sends one request. When no model is known, it asks the provider
+// for one, sets it in choice and returns true.
+func checkProvider(ctx context.Context, p provider.Provider, choice *ProviderChoice) (guessed bool, err error) {
+	client, isOpenAI := p.(*openai.Client)
+	switch {
+	case choice.Model.Model != "" && isOpenAI:
+		return false, client.Ping(ctx, choice.Model.Model)
+	case choice.Model.Model != "":
+		_, err := p.Complete(ctx, provider.Request{
+			ModelID: choice.Model.Model, Messages: []provider.Message{{Role: "user", Content: "Reply with OK."}}, MaxOutputTokens: 16,
+		})
+		return false, err
+	case !isOpenAI:
+		return false, errors.New("no model is known for it; add one to catalog.json")
+	}
+	model, err := firstChatModel(ctx, client)
+	if err != nil {
+		return false, err
+	}
+	choice.Model = config.ModelDef{ID: choice.ID + "/" + model, Provider: choice.ID, Model: model}
+	config.ApplyDefaults(&choice.Model.Capabilities)
+	return true, nil
+}
+
+func firstChatModel(ctx context.Context, client *openai.Client) (string, error) {
+	models, err := client.ListModels(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, model := range models {
+		if !model.NonChat() {
+			return model.ID, nil
+		}
+	}
+	return "", errors.New("the provider lists no chat models; add one to catalog.json")
+}
+
+// connectLocal asks Ollama for its models and connects the one used last, or the
+// first that can call tools.
+func (c *Connection) connectLocal(ctx context.Context) error {
+	last := ""
+	if config.LastProvider() == c.ProviderID {
+		last = config.LastModel()
+	}
+	models, err := router.LocalModels(ctx)
+	if err != nil {
+		return err
+	}
+	model, remembered, ok := pickLocalModel(models, last)
+	if !ok {
+		return errors.New("no models installed; get one with: ollama pull <model>")
+	}
+	router.InstallLocalModels(c.Manifest, models)
+	c.Manifest.Roles["worker"] = config.RoleDef{ModelID: model.ID}
+	bind, err := router.ResolveWorker(c.Manifest, "")
+	if err != nil {
+		return err
+	}
+	if c.Provider, err = router.NewProvider(bind); err != nil {
+		return err
+	}
+	c.Model, c.ModelGuessed = model.Model, !remembered && len(models) > 1
+	return nil
+}
+
+func pickLocalModel(models []config.ModelDef, last string) (model config.ModelDef, remembered, ok bool) {
+	if len(models) == 0 {
+		return config.ModelDef{}, false, false
+	}
+	model = models[0]
+	for i := len(models) - 1; i >= 0; i-- {
+		if models[i].Capabilities.ToolProtocol == "native" {
+			model = models[i]
+		}
+	}
+	for _, m := range models {
+		if m.Model == last {
+			return m, true, true
+		}
+	}
+	return model, false, true
+}
+
+// Remember saves the provider and model for the next session. A failure is only
+// logged, because the connection works without it.
+func (c Connection) Remember() {
+	if err := errors.Join(config.SaveLastProvider(c.ProviderID), config.SaveLastModel(c.Model)); err != nil {
+		slog.Warn("the provider and model are not saved for the next session", "err", err)
+	}
+}
+
+// Start is the connection of a new session.
+type Start struct {
+	Connection
+	// Reconnect names the provider to [Connect] first, because the last session
+	// used it. It is set only when Provider is nil and the provider is ready.
+	Reconnect string
+	// Hint tells the user how to connect a provider when none is ready.
+	Hint string
+}
+
+// StartConnection returns what a new session can use without asking anyone: the
+// provider of the last session, else the worker of manifest. A worker that the
+// user's catalog.json names comes before the last provider, unless that is local:
+// a user who works locally is never moved to a cloud provider.
+func StartConnection(manifest *config.Manifest) (Start, error) {
+	last := config.LastProvider()
+	choice, known := FindProvider(last)
+	if known && choice.Local {
+		return Start{Connection: Connection{ProviderID: last, Manifest: manifest}, Reconnect: last}, nil
+	}
+	bind, err := router.ResolveWorker(manifest, "")
+	if err != nil {
+		return Start{}, err
+	}
+	start := Start{Connection: Connection{ProviderID: bind.ProviderName, Manifest: manifest, Model: bind.Model.Model}}
+	ready := known && choice.Ready()
+	if ready && last != bind.ProviderName && !workerConfigured() {
+		start.ProviderID, start.Model, start.Reconnect = last, "", last
+		return start, nil
+	}
+	if start.Provider, err = router.NewProvider(bind); err == nil {
+		if err := start.restoreModel(); err != nil {
+			slog.Warn("the model of the last session is not restored", "err", err)
+		}
+		return start, nil
+	}
+	if ready {
+		start.Reconnect = last
+		return start, nil
+	}
+	start.Hint = "No provider key yet. Set " + cmp.Or(bind.Provider.APIKeyEnv, "the provider API key") + ", or run: muxon auth login " + bind.ProviderName
+	return start, nil
+}
+
+// workerConfigured reports whether the user's catalog.json names a worker model.
+func workerConfigured() bool {
+	cat, err := config.LoadCatalog()
+	return err == nil && cat.Worker != ""
+}
+
+// restoreModel selects the model that an earlier session used with this provider.
+func (c *Connection) restoreModel() error {
+	saved := config.LastModel()
+	if saved == "" || saved == c.Model || config.LastProvider() != c.ProviderID {
+		return nil
+	}
+	return c.SetModel(saved)
+}
+
+// manifestCopy returns a copy of base, or of the built-in manifest, that is safe to
+// change.
+func manifestCopy(base *config.Manifest) (*config.Manifest, error) {
+	if base == nil {
+		embedded, err := config.LoadEmbeddedManifest()
+		if err != nil {
+			return nil, err
+		}
+		base = embedded
+	}
+	out := *base
+	out.Providers = make(map[string]config.ProviderDef, len(base.Providers))
+	for k, v := range base.Providers {
+		out.Providers[k] = v
+	}
+	out.Roles = make(map[string]config.RoleDef, len(base.Roles))
+	for k, v := range base.Roles {
+		out.Roles[k] = v
+	}
+	out.Models = append([]config.ModelDef(nil), base.Models...)
+	return &out, nil
+}
+
+// installChoice adds a provider to the manifest and makes its model the worker.
+func installChoice(manifest *config.Manifest, c ProviderChoice) {
+	manifest.Providers[c.ID] = c.Def
+	if c.Model.ID == "" {
+		return
+	}
+	found := false
+	for i := range manifest.Models {
+		if manifest.Models[i].ID == c.Model.ID {
+			manifest.Models[i].Provider = c.ID
+			manifest.Models[i].Model = c.Model.Model
+			found = true
+			break
+		}
+	}
+	if !found {
+		manifest.Models = append(manifest.Models, c.Model)
+	}
+	manifest.Roles["worker"] = config.RoleDef{ModelID: c.Model.ID}
+}

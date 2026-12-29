@@ -89,8 +89,8 @@ func TestRunAllAnswerStopsAsking(t *testing.T) {
 		return provider.Response{ToolCalls: []provider.ToolCall{{ID: id, Name: "shell", Arguments: args}}, FinishReason: "tool_calls"}
 	}
 	m := sessionModel(testutil.CopyFixture(t, "go-failing-test"))
-	m.opt.Manifest = manifest
-	m.opt.Provider = scripted.New([]provider.Response{
+	m.conn.Manifest = manifest
+	m.conn.Provider = scripted.New([]provider.Response{
 		call("1", "go", "version"), call("2", "go", "env", "GOOS"), {Text: "You have Go."},
 	})
 	m.input.SetValue("which go do I have?")

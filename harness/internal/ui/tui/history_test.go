@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -21,7 +22,7 @@ func savedSession(t *testing.T, dir string, manifest *config.Manifest) Options {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opt := Options{Workspace: dir, SessionID: "saved", Trusted: true, Manifest: manifest, Version: "t", Permission: "edit"}
+	opt := Options{Workspace: dir, SessionID: "saved", Trusted: true, Version: "t", Permission: "edit", Connection: app.Connection{Manifest: manifest}}
 	out, err := director.Run(context.Background(), director.Config{
 		Goal: "write a note", Workspace: dir, Trusted: true, MuxonVersion: "t", SessionID: opt.SessionID,
 		Manifest: manifest, Interactive: true, RegisterAllTools: true,
@@ -106,7 +107,7 @@ func TestEscalateSaysWhatHappens(t *testing.T) {
 		}
 	}
 	for stronger, want := range map[string]string{"big": "zorp/big", "": "no stronger model"} {
-		m := submitLine(t, NewModel(Options{Workspace: t.TempDir(), Trusted: true, Manifest: manifest(stronger)}), "/escalate")
+		m := submitLine(t, NewModel(Options{Workspace: t.TempDir(), Trusted: true, Connection: app.Connection{Manifest: manifest(stronger)}}), "/escalate")
 		if text := m.transcriptText(); !strings.Contains(text, want) || (m.escalateTo != "") != (stronger != "") {
 			t.Errorf("escalated model %q: next %q, transcript %s", stronger, m.escalateTo, text)
 		}
@@ -118,14 +119,14 @@ func TestEscalateCanBeStopped(t *testing.T) {
 		t.Run(stop, func(t *testing.T) {
 			t.Setenv("MUXON_HOME", t.TempDir())
 			caps := config.Capabilities{ContextWindow: 32768, ToolProtocol: "native", EditFormat: "search_replace", PromptVariant: "compact"}
-			m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Provider: &stallingProvider{}, ProviderID: "zorp", WorkerModel: "zorp/small", Manifest: &config.Manifest{
+			m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Connection: app.Connection{Provider: &stallingProvider{}, ProviderID: "zorp", Model: "zorp/small", Manifest: &config.Manifest{
 				Providers: map[string]config.ProviderDef{"zorp": {BaseURL: "https://zorp.example", EscalatedModel: "big"}},
 				Models: []config.ModelDef{
 					{ID: "small", Provider: "zorp", Model: "zorp/small", Capabilities: caps},
 					{ID: "big", Provider: "zorp", Model: "zorp/big", Capabilities: caps},
 				},
 				Roles: map[string]config.RoleDef{"worker": {ModelID: "small"}},
-			}})
+			}}})
 			m = submitLine(t, m, "/escalate")
 			if footer := m.footerView(120); !strings.Contains(footer, "next goal: zorp/big") {
 				t.Fatalf("footer = %q", footer)
@@ -177,14 +178,14 @@ func TestEscalateOffReachesTheGoal(t *testing.T) {
 			}
 			caps := config.Capabilities{ContextWindow: 32768, ToolProtocol: "native", EditFormat: "search_replace", PromptVariant: "compact"}
 			prov := &stallingProvider{}
-			m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Provider: prov, SessionID: "escalate-off", WorkerModel: small, Manifest: &config.Manifest{
+			m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, SessionID: "escalate-off", Connection: app.Connection{Provider: prov, Model: small, Manifest: &config.Manifest{
 				Providers: map[string]config.ProviderDef{"zorp": {BaseURL: "https://zorp.example", EscalatedModel: "big"}},
 				Models: []config.ModelDef{
 					{ID: "small", Provider: "zorp", Model: small, Capabilities: caps},
 					{ID: "big", Provider: "zorp", Model: big, Capabilities: caps},
 				},
 				Roles: map[string]config.RoleDef{"worker": {ModelID: "small"}},
-			}})
+			}}})
 			for _, line := range tt.commands {
 				m = submitLine(t, m, line)
 			}

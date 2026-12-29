@@ -82,7 +82,7 @@ func (m *Model) escalateCommand(arg string) {
 	case "":
 		if m.escalateTo != "" {
 			m.escalateTo = ""
-			m.appendLine("[harness] the next goal uses " + m.opt.WorkerModel)
+			m.appendLine("[harness] the next goal uses " + m.conn.Model)
 			return
 		}
 		m.escalate()
@@ -100,12 +100,12 @@ func (m *Model) escalateCommand(arg string) {
 
 // escalate makes the next goal use the stronger model, or says why it can't.
 func (m *Model) escalate() {
-	worker, err := router.ResolveWorker(m.opt.Manifest, "")
+	worker, err := router.ResolveWorker(m.conn.Manifest, "")
 	if err != nil {
 		m.appendLine("[error] can't escalate: " + err.Error())
 		return
 	}
-	stronger, err := router.ResolveEscalated(m.opt.Manifest, worker)
+	stronger, err := router.ResolveEscalated(m.conn.Manifest, worker)
 	if err != nil {
 		m.appendLine("can't escalate: " + err.Error())
 		return

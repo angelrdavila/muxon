@@ -45,13 +45,9 @@ var resumeCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		prov, providerID, hint, err := loadInteractiveProvider(manifest)
+		start, err := startConnection(manifest)
 		if err != nil {
 			return exitError{code: 3, msg: err.Error()}
-		}
-		worker := ""
-		if md, err := manifest.ResolveRole("worker"); err == nil {
-			worker = md.Model
 		}
 		eff, _ := config.LoadEffective(dir)
 		past, err := director.LoadSession(dir, id)
@@ -62,15 +58,12 @@ var resumeCmd = &cobra.Command{
 			Workspace:     dir,
 			SessionID:     id,
 			Trusted:       security.WorkspaceTrusted(dir, false),
-			Provider:      prov,
-			ProviderID:    providerID,
-			Manifest:      manifest,
+			Connection:    start.Connection,
 			Version:       version,
-			WorkerModel:   worker,
 			Permission:    eff.Permission,
 			MaxPermission: eff.MaxPermission,
-			SetupHint:     hint,
-			AutoConnect:   autoConnectID(prov),
+			SetupHint:     start.Hint,
+			AutoConnect:   start.Reconnect,
 			Resumed:       &past,
 		})
 	},
