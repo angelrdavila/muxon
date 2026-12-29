@@ -85,7 +85,7 @@ func TestSuggestionEscSendsTypedText(t *testing.T) {
 	if !strings.Contains(m.transcriptText(), "> /co") {
 		t.Fatalf("sent %q, want the typed text", m.transcriptText())
 	}
-	m.cancelRun()
+	m.session.Cancel()
 	waitRun(t, m)
 }
 

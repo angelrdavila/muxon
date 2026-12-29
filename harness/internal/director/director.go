@@ -107,8 +107,17 @@ type ToolActivity struct {
 	Output string
 }
 
-// Run executes the session state machine.
+// Run executes the session state machine. A goal that the user cancels ends as
+// cancelled, without an error, whatever it was doing.
 func Run(ctx context.Context, cfg Config) (Outcome, error) {
+	out, err := run(ctx, cfg)
+	if out.State == StateCancelled {
+		return out, nil
+	}
+	return out, err
+}
+
+func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if err := ctx.Err(); err != nil {
 		return Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, nil
 	}
@@ -232,6 +241,9 @@ func Run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	state := StateActing
 	finish := func(o Outcome, detail string) Outcome {
+		if o.State == StateFailed && errors.Is(ctx.Err(), context.Canceled) {
+			o = Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}
+		}
 		if o.State != StateDone {
 			level := "error"
 			if o.State == StateCancelled || o.State == StatePaused {
