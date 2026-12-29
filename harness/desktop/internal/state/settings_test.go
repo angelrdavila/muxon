@@ -141,10 +141,13 @@ func TestConnectedText(t *testing.T) {
 	zorp := app.ProviderInfo{ProviderChoice: app.ProviderChoice{ID: "zorp", Title: "Zorp"}}
 	lan := app.ProviderInfo{ProviderChoice: app.ProviderChoice{ID: "lan", Title: "LAN"}}
 	found := app.Settings{Providers: []app.ProviderInfo{zorp, lan}, Next: "zorp"}
-	if got := ConnectedText(zorp, "one", found, true); got != "Connected to Zorp with one. This chat uses it from now on. New chats start with it." {
+	if got := ConnectedText(zorp, "one", found, Now); got != "Connected to Zorp with one. This chat uses it from now on. New chats start with it." {
 		t.Errorf("ConnectedText() = %q", got)
 	}
-	if got := ConnectedText(lan, "", found, false); !strings.HasPrefix(got, "Connected to LAN. New chats still start with Zorp") {
+	if got := ConnectedText(zorp, "one", found, NextGoal); !strings.Contains(got, "from the next goal on. The running goal keeps its model.") {
+		t.Errorf("ConnectedText() = %q", got)
+	}
+	if got := ConnectedText(lan, "", found, NewChats); !strings.HasPrefix(got, "Connected to LAN. New chats still start with Zorp") {
 		t.Errorf("ConnectedText() = %q", got)
 	}
 }

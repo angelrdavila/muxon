@@ -192,7 +192,7 @@ func (s *Session) sendLocked(text string) error {
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,
 	}
-	s.emitLocked(GoalStarted{Text: text})
+	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
 	go s.run(ctx, cfg, s.finished)
 	return nil
 }

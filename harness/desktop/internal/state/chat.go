@@ -137,7 +137,7 @@ func (c *Chat) Apply(ev app.Event) {
 	switch ev := ev.(type) {
 	case app.GoalStarted:
 		c.tasks = nil
-		c.status.start()
+		c.status.start(ev)
 		c.add(Row{Kind: Goal, Text: ev.Text})
 	case app.AssistantText:
 		c.add(Row{Kind: Reply, Text: ev.Text})
@@ -168,14 +168,19 @@ func (c *Chat) Apply(ev app.Event) {
 	}
 }
 
-// Note adds a line from muxon itself.
+// Note adds a line from muxon itself, above a reply that is not finished.
 func (c *Chat) Note(text string, failed bool) {
+	pieces, ended := c.pieces, c.ended
 	c.dropReply()
 	tone := Plain
 	if failed {
 		tone = Bad
 	}
 	c.add(Row{Kind: Note, Text: text, Tone: tone})
+	if pieces != (provider.Delta{}) {
+		c.write(pieces)
+		c.ended = ended
+	}
 }
 
 // Undone records that files changed after the last goal, so that its result no longer

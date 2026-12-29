@@ -35,6 +35,9 @@ type Status struct {
 	Reason string
 	// Doing says what the model does in an unfinished reply, or is empty.
 	Doing string
+	// Model does the work of the last goal, and ProviderID is where that goal started.
+	// They are empty when the goal does not tell.
+	ProviderID, Model string
 
 	Usage app.Usage
 }
@@ -75,8 +78,9 @@ func ending(out director.Outcome) (string, Tone) {
 	}
 }
 
-func (s *Status) start() {
+func (s *Status) start(ev app.GoalStarted) {
 	s.Running, s.State, s.Reason = true, director.StateActing, ""
+	s.ProviderID, s.Model = ev.ProviderID, ev.Model
 }
 
 func (s *Status) finish(out director.Outcome) {
@@ -87,6 +91,9 @@ func (s *Status) apply(ev observability.Event) {
 	s.Usage.Add(ev)
 	if ev.Type == "state.transition" && ev.To != "" {
 		s.State = ev.To
+	}
+	if ev.Type == "escalate" && ev.ToModel != "" {
+		s.Model = ev.ToModel
 	}
 }
 

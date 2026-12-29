@@ -129,6 +129,9 @@ type ConnectOptions struct {
 	SessionID string
 	// Version names muxon to the provider.
 	Version string
+	// Model is the model to check and use. Empty means the last one of the provider,
+	// or the one that new connections start with.
+	Model string
 }
 
 // Connect connects c and checks it with one request. It saves key, and remembers
@@ -141,7 +144,7 @@ func Connect(ctx context.Context, c ProviderChoice, key string, opt ConnectOptio
 	}
 	conn := Connection{ProviderID: c.ID, Title: c.Title, Manifest: manifest}
 	if c.Local {
-		err = conn.connectLocal(ctx)
+		err = conn.connectLocal(ctx, opt.Model)
 	} else {
 		err = conn.connectKey(ctx, c, key, opt)
 	}
@@ -168,11 +171,16 @@ func (c *Connection) connectKey(ctx context.Context, choice ProviderChoice, key 
 	}
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
-	guessed, err := checkProvider(ctx, p, &choice)
+	guessed := false
+	if opt.Model != "" {
+		err = ping(ctx, p, opt.Model)
+	} else {
+		guessed, err = checkProvider(ctx, p, &choice)
+	}
 	if err != nil {
 		return err
 	}
-	return c.use(p, choice, guessed)
+	return c.use(p, choice, opt.Model, guessed)
 }
 
 // newClient returns a client for choice that names muxon and the session.
@@ -193,14 +201,18 @@ func newClient(choice ProviderChoice, opt ConnectOptions) (provider.Provider, er
 	return p, nil
 }
 
-// use makes p the provider of c, with the model that the user last chose for it or
-// else the one of choice.
-func (c *Connection) use(p provider.Provider, choice ProviderChoice, guessed bool) error {
+// use makes p the provider of c, with wanted as the model. If that is empty, it takes the
+// one that the user last chose for p, or else the one of choice, which muxon may have
+// guessed.
+func (c *Connection) use(p provider.Provider, choice ProviderChoice, wanted string, guessed bool) error {
 	installChoice(c.Manifest, choice)
 	c.Provider = p
-	model := choice.Model.Model
-	if saved := config.LastModel(); saved != "" && config.LastProvider() == c.ProviderID {
-		model, guessed = saved, false
+	model := wanted
+	if model == "" {
+		model = choice.Model.Model
+		if saved := config.LastModel(); saved != "" && config.LastProvider() == c.ProviderID {
+			model, guessed = saved, false
+		}
 	}
 	if err := c.SetModel(model); err != nil {
 		return err
@@ -211,10 +223,11 @@ func (c *Connection) use(p provider.Provider, choice ProviderChoice, guessed boo
 
 // renew returns what [Connect] would return for providerID, but without a request. It
 // reports false if c does not show that this would work: the user has to be connected
-// to that provider, with the same settings and model as saved.
+// to that provider, with the same settings, and with the model that opt wants or else the
+// saved one.
 func (c Connection) renew(providerID string, opt ConnectOptions) (Connection, bool) {
 	choice, ok := findChoice(opt.Manifest, providerID)
-	if !ok || c.Provider == nil || c.Manifest == nil || c.ProviderID != providerID || c.Model != config.LastModel() {
+	if !ok || c.Provider == nil || c.Manifest == nil || c.ProviderID != providerID || c.Model != cmp.Or(opt.Model, config.LastModel()) {
 		return Connection{}, false
 	}
 	manifest, err := manifestCopy(opt.Manifest)
@@ -224,7 +237,7 @@ func (c Connection) renew(providerID string, opt ConnectOptions) (Connection, bo
 	next := Connection{ProviderID: choice.ID, Title: choice.Title, Manifest: manifest}
 	if choice.Local {
 		local := slices.DeleteFunc(slices.Clone(c.Manifest.Models), func(m config.ModelDef) bool { return m.Provider != providerID })
-		err := next.useLocal(local)
+		err := next.useLocal(local, opt.Model)
 		return next, err == nil
 	}
 	if !reflect.DeepEqual(c.Manifest.Providers[providerID], choice.Def) {
@@ -234,23 +247,18 @@ func (c Connection) renew(providerID string, opt ConnectOptions) (Connection, bo
 	if err != nil {
 		return Connection{}, false
 	}
-	err = next.use(p, choice, false)
+	err = next.use(p, choice, opt.Model, false)
 	return next, err == nil
 }
 
 // checkProvider sends one request. When no model is known, it asks the provider
 // for one, sets it in choice and returns true.
 func checkProvider(ctx context.Context, p provider.Provider, choice *ProviderChoice) (guessed bool, err error) {
-	client, isOpenAI := p.(*openai.Client)
-	switch {
-	case choice.Model.Model != "" && isOpenAI:
-		return false, client.Ping(ctx, choice.Model.Model)
-	case choice.Model.Model != "":
-		_, err := p.Complete(ctx, provider.Request{
-			ModelID: choice.Model.Model, Messages: []provider.Message{{Role: "user", Content: "Reply with OK."}}, MaxOutputTokens: 16,
-		})
-		return false, err
-	case !isOpenAI:
+	if choice.Model.Model != "" {
+		return false, ping(ctx, p, choice.Model.Model)
+	}
+	client, ok := p.(*openai.Client)
+	if !ok {
 		return false, errors.New("no model is known for it; add one to catalog.json")
 	}
 	model, err := firstChatModel(ctx, client)
@@ -260,6 +268,17 @@ func checkProvider(ctx context.Context, p provider.Provider, choice *ProviderCho
 	choice.Model = config.ModelDef{ID: choice.ID + "/" + model, Provider: choice.ID, Model: model}
 	config.ApplyDefaults(&choice.Model.Capabilities)
 	return true, nil
+}
+
+// ping checks with one small request that p answers with model.
+func ping(ctx context.Context, p provider.Provider, model string) error {
+	if client, ok := p.(*openai.Client); ok {
+		return client.Ping(ctx, model)
+	}
+	_, err := p.Complete(ctx, provider.Request{
+		ModelID: model, Messages: []provider.Message{{Role: "user", Content: "Reply with OK."}}, MaxOutputTokens: 16,
+	})
+	return err
 }
 
 func firstChatModel(ctx context.Context, client *openai.Client) (string, error) {
@@ -275,25 +294,46 @@ func firstChatModel(ctx context.Context, client *openai.Client) (string, error) 
 	return "", errors.New("the provider lists no chat models; add one to catalog.json")
 }
 
-// connectLocal asks Ollama for its models and connects one of them.
-func (c *Connection) connectLocal(ctx context.Context) error {
+// LocalModels asks a server on the user's own machine for the names of its models.
+// That costs nothing and changes nothing, so it needs no connection.
+func (c ProviderChoice) LocalModels(ctx context.Context) ([]string, error) {
+	if !c.Local {
+		return nil, fmt.Errorf("%s is not a server on this computer", c.Title)
+	}
+	models, err := router.LocalModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(models))
+	for i, model := range models {
+		names[i] = model.Model
+	}
+	return names, nil
+}
+
+// connectLocal asks Ollama for its models and connects wanted, or one of them if that is
+// empty.
+func (c *Connection) connectLocal(ctx context.Context, wanted string) error {
 	models, err := router.LocalModels(ctx)
 	if err != nil {
 		return err
 	}
-	return c.useLocal(models)
+	return c.useLocal(models, wanted)
 }
 
-// useLocal connects the one of models that was used last, or the first that can call
-// tools.
-func (c *Connection) useLocal(models []config.ModelDef) error {
-	last := ""
-	if config.LastProvider() == c.ProviderID {
+// useLocal connects wanted, which has to be one of models. If that is empty, it connects
+// the one used last, or the first that can call tools.
+func (c *Connection) useLocal(models []config.ModelDef, wanted string) error {
+	last := wanted
+	if last == "" && config.LastProvider() == c.ProviderID {
 		last = config.LastModel()
 	}
 	model, remembered, ok := pickLocalModel(models, last)
 	if !ok {
 		return errors.New("no models installed; get one with: ollama pull <model>")
+	}
+	if wanted != "" && !remembered {
+		return fmt.Errorf("%s is not installed", wanted)
 	}
 	router.InstallLocalModels(c.Manifest, models)
 	c.Manifest.Roles["worker"] = config.RoleDef{ModelID: model.ID}

@@ -28,6 +28,7 @@ func info(t *testing.T, id string) ProviderInfo {
 }
 
 func TestLoadSettings(t *testing.T) {
+	t.Setenv("MY_OPENAI_KEY", "")
 	setupProviders(t, `{"providers":{
 		"zorp":{"base_url":"http://localhost:1/v1","title":"Zorp","api_key_env":"ZORP_KEY"},
 		"openai":{"base_url":"https://api.openai.com/v1","api_key_env":"MY_OPENAI_KEY"}},
@@ -63,6 +64,11 @@ func TestLoadSettings(t *testing.T) {
 	t.Setenv("ZORP_KEY", "from-env")
 	if zorp := info(t, "zorp"); zorp.KeyFrom != config.KeyInEnv || !zorp.KeySaved {
 		t.Errorf("with the variable: key from %q, saved %t", zorp.KeyFrom, zorp.KeySaved)
+	}
+	for id, want := range map[string]bool{"zorp": true, "openai": false, "ollama": true} {
+		if got := info(t, id).Ready(); got != want {
+			t.Errorf("Ready() of %s = %t, want %t", id, got, want)
+		}
 	}
 	if local := info(t, "ollama"); !local.Local || !local.Shipped || local.KeyFrom != config.KeyNotFound {
 		t.Errorf("ollama = %+v", local)

@@ -137,10 +137,10 @@ func (v *settingsView) modelSection(p app.ProviderInfo) []fluidui.Element {
 	if !v.connected(p) {
 		return nil
 	}
-	conn := v.connection()
+	v.using.Set(v.inUse().Sentence())
 	return []fluidui.Element{
 		fluidui.NewSeparator(), heading("Model"),
-		plain("muxon works with " + conn.Model + ". Price: " + cmp.Or(conn.ModelPrice(conn.Model), "unknown") + "."),
+		fluidui.Text("").BindText(v.using).ID("settings-model-used").FontSize(13).Muted().Fluid(),
 		v.modelBox("settings-model", "Another model", "Choose another model", "", v.modelNames(), func(name string) {
 			if name != "" {
 				v.useModel(name)
@@ -174,23 +174,16 @@ func comboboxOptions(choices []state.Choice) []fluidui.ComboboxOption {
 
 // modelNames are the other models that the provider in use offers.
 func (v *settingsView) modelNames() []state.Choice {
-	conn := v.connection()
-	names := v.names
-	if v.listedBy != conn.ProviderID {
-		names = conn.KnownModels()
-	}
 	var choices []state.Choice
-	seen := map[string]bool{"": true, conn.Model: true}
-	for _, name := range names {
-		if seen[name] {
+	for _, model := range state.ModelsInUse(v.connection(), v.offers) {
+		if model.InUse {
 			continue
 		}
-		seen[name] = true
-		text := name
-		if price := conn.ModelPrice(name); price != "" {
-			text += " · " + price
+		text := model.Name
+		if model.Price != "" {
+			text += " · " + model.Price
 		}
-		choices = append(choices, state.Choice{Value: name, Text: text})
+		choices = append(choices, state.Choice{Value: model.Name, Text: text})
 	}
 	return choices
 }
@@ -207,10 +200,10 @@ func (v *settingsView) settingChoices(kind state.FieldKind, chosen string) []sta
 
 func (v *settingsView) listedNames() []string {
 	conn := v.connection()
-	if p, ok := state.FindProvider(v.found, conn.ProviderID); !ok || p.Local || v.listedBy != conn.ProviderID {
+	if p, ok := state.FindProvider(v.found, conn.ProviderID); !ok || p.Local {
 		return nil
 	}
-	return v.names
+	return v.offers[conn.ProviderID].Models
 }
 
 func (v *settingsView) settingsSection(p app.ProviderInfo) []fluidui.Element {
@@ -350,99 +343,32 @@ func (v *settingsView) removeKey(p app.ProviderInfo) {
 
 // connect checks the provider and uses it, for the open chat too.
 func (v *settingsView) connect(p app.ProviderInfo) {
-	key, at, chat := v.typedKey(), v.at, v.w.chat
-	opt := app.ConnectOptions{Version: v.w.opt.Version}
-	if key == "" && !p.Local && p.KeyFrom == config.KeyNotFound {
+	if !v.ready.Get() {
+		return
+	}
+	key, at := v.typedKey(), v.at
+	if key == "" && !p.Ready() {
 		v.fail(errors.New("paste a key first"))
 		return
 	}
-	if chat != nil {
-		if chat.connecting != "" {
-			v.fail(fmt.Errorf("muxon is still connecting to %s", chat.connecting))
-			return
-		}
-		chat.connecting = p.Title
-		chat.status.draw()
-		opt.SessionID = chat.session.ID()
+	work, said, err := v.connecting(p, key, "")
+	if err != nil {
+		v.fail(err)
+		return
 	}
-	var made app.Connection
-	v.run("Connecting to "+p.Title+"…", func(ctx context.Context) error {
-		var err error
-		made, err = app.ConnectProvider(ctx, p.ID, key, opt)
-		v.w.ui.Post(func() {
-			if chat != nil && v.w.chat == chat {
-				chat.connecting = ""
-				chat.status.draw()
-			}
-		})
-		if err != nil {
-			return fmt.Errorf("could not connect to %s: %w", p.Title, err)
-		}
-		return nil
-	}, func() string {
+	v.run("Connecting to "+p.Title+"…", work, func() string {
 		delete(v.typed[at], "key")
-		v.names, v.listedBy = nil, ""
-		if v.w.chat == chat {
-			v.setConnection(made)
-		}
-		return state.ConnectedText(p, made.Model, v.found, chat != nil && v.w.chat == chat)
+		return said()
 	})
 }
 
 func (v *settingsView) useModel(name string) {
-	conn := v.connection()
-	if err := conn.SetModel(name); err != nil {
+	text, err := v.use(name)
+	if err != nil {
 		v.fail(err)
 		return
 	}
-	v.setConnection(conn)
-	v.run("", func(context.Context) error { conn.Remember(); return nil }, func() string {
-		return "muxon now works with " + name + "."
-	})
-}
-
-// listModels asks the provider that is shown for its models, if it is in use and was
-// not asked yet, and offers them in the lists of the page.
-func (v *settingsView) listModels() {
-	p, ok := state.FindProvider(v.found, v.at.provider)
-	if !ok || !v.connected(p) || v.listing || v.listedBy == p.ID {
-		return
-	}
-	conn := v.connection()
-	v.modelNote.Set("")
-	if !conn.CanListModels() {
-		v.modelNote.Set("muxon can't ask this provider for its models, so it shows the ones it knows.")
-		return
-	}
-	v.listing = true
-	v.modelNote.Set("Reading the models of " + p.Title + "…")
-	v.work.Go(func() {
-		list, err := conn.ListModels(v.ctx)
-		v.w.ui.Post(func() {
-			v.listing = false
-			if now := v.connection(); now.ProviderID == conn.ProviderID {
-				v.listed(now, list, err)
-			}
-		})
-	})
-}
-
-func (v *settingsView) listed(conn app.Connection, list app.ModelList, err error) {
-	if err == nil {
-		err = conn.AddModels(list)
-	}
-	if err != nil {
-		v.modelNote.Set(breakLong("The models could not be read, so these are the ones muxon knows: "+err.Error(), pageColumns))
-		return
-	}
-	v.setConnection(conn)
-	v.names, v.listedBy = conn.ChatModels(list), conn.ProviderID
-	note := ""
-	if hidden := len(list.NonChat()); hidden > 0 {
-		note = fmt.Sprintf("Models that can't chat are not shown: %d.", hidden)
-	}
-	v.modelNote.Set(note)
-	v.offerModels()
+	v.run("", nil, func() string { return text })
 }
 
 // offerModels puts the present models in the lists of the page and leaves the rest of
@@ -545,7 +471,7 @@ func (v *settingsView) refreshServer(p app.ProviderInfo) {
 		count = len(models)
 		return err
 	}, func() string {
-		v.names, v.listedBy = nil, ""
+		delete(v.offers, p.ID)
 		return fmt.Sprintf("The server allows %d models. New chats start with the first one.", count)
 	})
 }

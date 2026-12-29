@@ -369,6 +369,13 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
 
+### Step 3.11 — Choose the model in the chat
+**Depends on:** 3.3, 3.5
+
+**Build:** The prompt box shows the model in use. A click opens one searchable list with the models of every provider that is ready, each under its provider and with its price if muxon knows it. Opening the list asks only the provider in use and the servers on this computer for their models. The others show the models that muxon knows, because a request there may cost money. Picking a model of another provider connects that provider first, and the old model stays in use if that fails. A running goal keeps its model, so the choice then counts from the next goal on. The settings use the same code, so both always agree.
+
+**Tests:** Two providers with the same model name. A provider without a key, one that can't list its models, and one whose connection fails. A choice while a goal runs. A change in the settings and one in the chat.
+
 ### Step 3.12 — Panel and git changes
 **Depends on:** 3.7
 

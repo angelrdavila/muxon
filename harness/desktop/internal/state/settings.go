@@ -177,16 +177,18 @@ func keyPlace(p app.ProviderInfo) string {
 	}
 }
 
-// ConnectedText says after a connection which sessions use p. inChat is set when a
-// chat is open, which then uses it too.
-func ConnectedText(p app.ProviderInfo, model string, found app.Settings, inChat bool) string {
+// ConnectedText says after a connection which sessions use p, and from when.
+func ConnectedText(p app.ProviderInfo, model string, found app.Settings, start Start) string {
 	said := "Connected to " + p.Title
 	if model != "" {
 		said += " with " + model
 	}
 	said += "."
-	if inChat {
+	switch start {
+	case Now:
 		said += " This chat uses it from now on."
+	case NextGoal:
+		said += " This chat uses it from the next goal on. The running goal keeps its model."
 	}
 	if found.Next == p.ID {
 		return said + " New chats start with it."
