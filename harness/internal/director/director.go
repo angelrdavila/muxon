@@ -71,11 +71,14 @@ type Config struct {
 	// Approvals carries the user's command approvals from one goal to the next.
 	// When set, its auto mode decides whether commands run without asking, not
 	// Permission, so that the user can change it while the goal runs.
-	Approvals     *tools.CommandApprovals
-	OnEvent       func(observability.Event)
-	OnAssistant   func(text string)
-	OnTool        func(ToolActivity)
+	Approvals   *tools.CommandApprovals
+	OnEvent     func(observability.Event)
+	OnAssistant func(text string)
+	OnTool      func(ToolActivity)
+	// AskUser and AskCommand block until the user answers. Leave them nil when no
+	// user is present.
 	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
+	AskCommand    func(context.Context, tools.CommandRequest) (tools.CommandAnswer, error)
 	ForceEscalate bool
 	// TraceToolDetails adds tool arguments, tool output and the reason text of
 	// the last step to the local trace, redacted and clipped. Leave it off for
@@ -100,6 +103,9 @@ type Config struct {
 // never written to the trace, so arguments and output stay out of ZDR logs
 // unless Config.TraceToolDetails is set.
 type ToolActivity struct {
+	// ID tells the calls of a goal apart, also when the model repeats or omits its
+	// own IDs.
+	ID     string
 	Name   string
 	Args   json.RawMessage
 	Done   bool
@@ -324,6 +330,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		Approvals:       approvals,
 		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,
+		AskCommand:      cfg.AskCommand,
 		Checkpoints:     checkpoints,
 		CommandTimeout:  eff.VerifyTimeout,
 	}
@@ -731,7 +738,14 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				}
 				emit(ev)
 			}
-			noteTool := func(call provider.ToolCall, res tools.Result, took time.Duration) {
+			callID := func(i int) string { return fmt.Sprintf("%d.%d", session.ToolRounds, i+1) }
+			startTool := func(i int) {
+				if call := out.Calls[i]; cfg.OnTool != nil {
+					cfg.OnTool(ToolActivity{ID: callID(i), Name: call.Name, Args: call.Arguments})
+				}
+			}
+			noteTool := func(i int, res tools.Result, took time.Duration) {
+				call := out.Calls[i]
 				loops.RecordResult(call, res.OK)
 				ev := observability.ToolResultEvent(call.Name, session.ToolRounds, res.OK, res.ApplyStrategy, took.Milliseconds())
 				if cfg.TraceToolDetails {
@@ -739,7 +753,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				}
 				emit(ev)
 				if cfg.OnTool != nil {
-					cfg.OnTool(ToolActivity{Name: call.Name, Args: call.Arguments, Done: true, OK: res.OK, Output: res.Text})
+					cfg.OnTool(ToolActivity{ID: callID(i), Name: call.Name, Args: call.Arguments, Done: true, OK: res.OK, Output: res.Text})
 				}
 				history = contextengine.AppendToolResult(history, call.ID, call.Name, res.Text)
 				appendMsg(provider.Message{Role: "tool", Content: res.Text, ToolCallID: call.ID, Name: call.Name})
@@ -758,35 +772,38 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					Error:     errText,
 				}))
 			}
-			rejectCall := func(call provider.ToolCall, msg string) {
-				if cfg.OnTool != nil {
-					cfg.OnTool(ToolActivity{Name: call.Name, Args: call.Arguments})
-				}
-				noteTool(call, tools.Fail(toolEnv, call.Name, msg), 0)
+			rejectCall := func(i int, msg string) {
+				startTool(i)
+				noteTool(i, tools.Fail(toolEnv, out.Calls[i].Name, msg), 0)
 				emit(observability.StateTransitionEvent(state, StateActing, ""))
 				state = StateActing
+			}
+			skipAfter := func(i int, msg string) {
+				for later := i + 1; later < len(out.Calls); later++ {
+					noteCall(out.Calls[later])
+					startTool(later)
+					noteTool(later, tools.Fail(toolEnv, out.Calls[later].Name, msg), 0)
+				}
 			}
 
 			checkpoints.Begin()
 			for i, call := range out.Calls {
 				noteCall(call)
 				if i >= toolcall.MaxBatchCalls {
-					rejectCall(call, fmt.Sprintf("not run: at most %d tool calls run per turn", toolcall.MaxBatchCalls))
+					rejectCall(i, fmt.Sprintf("not run: at most %d tool calls run per turn", toolcall.MaxBatchCalls))
 					continue
 				}
 				loops.RecordToolCall(call.Name, call.Arguments, ws.Revision())
 				if err := reg.Check(call.Name, phase); err != nil {
-					rejectCall(call, err.Error())
+					rejectCall(i, err.Error())
 					continue
 				}
 				tool, err := reg.Get(call.Name)
 				if err != nil {
-					rejectCall(call, err.Error())
+					rejectCall(i, err.Error())
 					continue
 				}
-				if cfg.OnTool != nil {
-					cfg.OnTool(ToolActivity{Name: call.Name, Args: call.Arguments})
-				}
+				startTool(i)
 				toolStarted := time.Now()
 				res, err := tool.Run(ctx, toolEnv, call.Arguments)
 				took := time.Since(toolStarted)
@@ -794,17 +811,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					recordChatLog(database, chatID, "warn", "checkpoint not completed", call.Name, err.Error())
 				}
 				if err != nil {
-					noteTool(call, tools.Fail(toolEnv, call.Name, err.Error()), took)
-					for _, later := range out.Calls[i+1:] {
-						noteCall(later)
-						if cfg.OnTool != nil {
-							cfg.OnTool(ToolActivity{Name: later.Name, Args: later.Arguments})
-						}
-						noteTool(later, tools.Fail(toolEnv, later.Name, "not run"), 0)
-					}
+					noteTool(i, tools.Fail(toolEnv, call.Name, err.Error()), took)
+					skipAfter(i, "not run")
 					return finish(Outcome{State: StateFailed, Reason: "tool_error", ExitCode: 1}, err.Error()), err
 				}
-				noteTool(call, res, took)
+				noteTool(i, res, took)
 				if call.Name == "finish" && res.OK && session.FinishSummary != "" && cfg.OnAssistant != nil {
 					cfg.OnAssistant(session.FinishSummary)
 				}
@@ -816,13 +827,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 						emit(observability.StateTransitionEvent(state, StateDone, "finish"))
 						state = StateDone
 					}
-					for _, later := range out.Calls[i+1:] {
-						noteCall(later)
-						if cfg.OnTool != nil {
-							cfg.OnTool(ToolActivity{Name: later.Name, Args: later.Arguments})
-						}
-						noteTool(later, tools.Fail(toolEnv, later.Name, "not run: finish was called earlier in this batch"), 0)
-					}
+					skipAfter(i, "not run: finish was called earlier in this batch")
 					break
 				}
 				emit(observability.StateTransitionEvent(state, StateActing, ""))

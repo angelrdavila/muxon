@@ -8,40 +8,45 @@ import (
 )
 
 func TestApproveCommand(t *testing.T) {
-	install := []string{"npm", "install"}
 	tests := []struct {
 		name    string
 		env     Env
-		answer  string
+		answer  CommandAnswer
 		ok      bool
 		asked   bool
 		errText string
 	}{
-		{name: "once", answer: AllowOnce, ok: true, asked: true},
-		{name: "yes", answer: "Yes", ok: true, asked: true},
-		{name: "deny", answer: DenyCommand, asked: true, errText: "did not allow"},
-		{name: "empty answer", asked: true, errText: "did not allow"},
-		{name: "other text denies", answer: "use pnpm", asked: true, errText: "use pnpm"},
+		{name: "once", answer: CommandAnswer{Decision: AllowOnce}, ok: true, asked: true},
+		{name: "session", answer: CommandAnswer{Decision: AllowSession}, ok: true, asked: true},
+		{name: "deny", answer: CommandAnswer{Decision: Deny}, asked: true, errText: "did not allow"},
+		{name: "deny with a comment", answer: CommandAnswer{Comment: "use pnpm"}, asked: true, errText: "use pnpm"},
+		{name: "unknown decision denies", answer: CommandAnswer{Decision: 99}, asked: true, errText: "did not allow"},
+		{name: "all without auto mode denies", answer: CommandAnswer{Decision: AllowAll}, asked: true, errText: "did not allow"},
 		{name: "auto", env: Env{AutoApprove: true}, ok: true},
-		{name: "auto asks after web content", env: Env{AutoApprove: true, Session: &SessionState{Tainted: true}}, answer: DenyCommand, asked: true, errText: "did not allow"},
+		{name: "auto asks after web content", env: Env{AutoApprove: true, Session: &SessionState{Tainted: true}}, asked: true, errText: "did not allow"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			asked := false
+			var got *CommandRequest
 			env := tt.env
-			env.AskUser = func(_ context.Context, question string, _ []string) (string, error) {
-				asked = true
-				if !strings.Contains(question, "npm install") {
-					t.Errorf("question %q does not show the command", question)
-				}
+			env.AskCommand = func(_ context.Context, req CommandRequest) (CommandAnswer, error) {
+				got = &req
 				return tt.answer, nil
 			}
-			err := env.ApproveCommand(context.Background(), ".", install)
-			if (err == nil) != tt.ok || asked != tt.asked {
-				t.Fatalf("ApproveCommand() = %v (asked %t), want ok %t asked %t", err, asked, tt.ok, tt.asked)
+			argv := []string{"npm", "install"}
+			err := env.ApproveCommand(context.Background(), "web", argv)
+			if (err == nil) != tt.ok || (got != nil) != tt.asked {
+				t.Fatalf("ApproveCommand() = %v (asked %t), want ok %t asked %t", err, got != nil, tt.ok, tt.asked)
 			}
 			if err != nil && !strings.Contains(err.Error(), tt.errText) {
 				t.Errorf("error %q does not contain %q", err, tt.errText)
+			}
+			if got == nil {
+				return
+			}
+			tainted := tt.env.Session != nil && tt.env.Session.Tainted
+			if !slices.Equal(got.Argv, argv) || got.Dir != "web" || got.WebContent != tainted || got.MayAllowAll {
+				t.Errorf("request = %+v, want argv %q in web, web content %t", *got, argv, tainted)
 			}
 		})
 	}
@@ -60,9 +65,9 @@ func TestSessionApprovalMatchesExactCommand(t *testing.T) {
 	env := Env{
 		Session:   &SessionState{},
 		Approvals: &CommandApprovals{},
-		AskUser: func(context.Context, string, []string) (string, error) {
+		AskCommand: func(context.Context, CommandRequest) (CommandAnswer, error) {
 			asked++
-			return AllowSession, nil
+			return CommandAnswer{Decision: AllowSession}, nil
 		},
 	}
 	steps := []struct {
@@ -90,50 +95,50 @@ func TestSessionApprovalMatchesExactCommand(t *testing.T) {
 }
 
 func TestAllowAllTurnsOnAutoMode(t *testing.T) {
-	var offered []string
-	answer := AllowAll
+	var got *CommandRequest
+	decision := AllowAll
 	env := Env{
 		Session:   &SessionState{},
 		Approvals: NewCommandApprovals(true),
-		AskUser: func(_ context.Context, _ string, choices []string) (string, error) {
-			offered = choices
-			return answer, nil
+		AskCommand: func(_ context.Context, req CommandRequest) (CommandAnswer, error) {
+			got = &req
+			return CommandAnswer{Decision: decision}, nil
 		},
 	}
 	approve := func(argv ...string) error {
-		offered = nil
+		got = nil
 		return env.ApproveCommand(context.Background(), ".", argv)
 	}
-	if err := approve("made-up-tool", "build"); err != nil || !slices.Contains(offered, AllowAll) {
-		t.Fatalf("first command: err %v, offered %q", err, offered)
+	if err := approve("made-up-tool", "build"); err != nil || got == nil || !got.MayAllowAll {
+		t.Fatalf("first command: err %v, request %+v", err, got)
 	}
-	if err := approve("another-tool"); err != nil || offered != nil {
-		t.Fatalf("auto mode: err %v, asked %t", err, offered != nil)
+	if err := approve("another-tool"); err != nil || got != nil {
+		t.Fatalf("auto mode: err %v, asked %t", err, got != nil)
 	}
 	env.Session.Tainted = true
-	if err := approve("another-tool"); err == nil || offered == nil || slices.Contains(offered, AllowAll) {
-		t.Fatalf("after web content: err %v, offered %q", err, offered)
+	if err := approve("another-tool"); err == nil || got == nil || got.MayAllowAll {
+		t.Fatalf("after web content: err %v, request %+v", err, got)
 	}
 	env.Session.Tainted = false
 	env.Approvals.SetAuto(false)
-	answer = DenyCommand
-	if err := approve("another-tool"); err == nil || offered == nil {
-		t.Fatalf("auto mode off: err %v, asked %t", err, offered != nil)
+	decision = Deny
+	if err := approve("another-tool"); err == nil || got == nil {
+		t.Fatalf("auto mode off: err %v, asked %t", err, got != nil)
 	}
 }
 
 func TestAutoModeRespectsCap(t *testing.T) {
 	env := Env{
 		Approvals: NewCommandApprovals(false),
-		AskUser: func(_ context.Context, _ string, choices []string) (string, error) {
-			if slices.Contains(choices, AllowAll) {
+		AskCommand: func(_ context.Context, req CommandRequest) (CommandAnswer, error) {
+			if req.MayAllowAll {
 				t.Error("auto mode offered above the cap")
 			}
-			return AllowAll, nil
+			return CommandAnswer{Decision: AllowAll}, nil
 		},
 	}
 	if err := env.ApproveCommand(context.Background(), ".", []string{"go", "version"}); err == nil {
-		t.Error("ApproveCommand() accepted an answer that was not offered")
+		t.Error("ApproveCommand() accepted a decision that was not offered")
 	}
 	if env.Approvals.SetAuto(true) || env.Approvals.Auto() {
 		t.Error("auto mode turned on above the cap")

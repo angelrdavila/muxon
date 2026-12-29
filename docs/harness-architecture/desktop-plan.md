@@ -198,7 +198,7 @@ Moves code and changes no behavior. The existing terminal tests must pass with o
 
 **Files:** `internal/director/`, `internal/tools/approval.go`, `internal/app/requests.go`
 
-**Build:** Tool events carry a call ID, so two calls to the same tool can be told apart. Approvals and questions become typed requests instead of matched strings. The rules on when to ask stay the same.
+**Build:** Tool events carry a call ID, so two calls to the same tool can be told apart. Command approvals become typed requests, answered with `Decide`, instead of matched strings. The rules on when to ask stay the same.
 
 **Tests:** Two overlapping calls to one tool. Every approval answer, including the rule that always asks after web content.
 

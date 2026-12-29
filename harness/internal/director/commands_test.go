@@ -10,14 +10,16 @@ import (
 )
 
 func TestCommandsOffered(t *testing.T) {
-	ask := func(context.Context, string, []string) (string, error) { return "", nil }
+	ask := func(context.Context, tools.CommandRequest) (tools.CommandAnswer, error) {
+		return tools.CommandAnswer{}, nil
+	}
 	tests := []struct {
 		name string
 		cfg  Config
 		want bool
 	}{
-		{"interactive edit asks", Config{Interactive: true, AskUser: ask}, true},
-		{"interactive read-only", Config{Interactive: true, AskUser: ask, Permission: "read-only"}, false},
+		{"interactive edit asks", Config{Interactive: true, AskCommand: ask}, true},
+		{"interactive read-only", Config{Interactive: true, AskCommand: ask, Permission: "read-only"}, false},
 		{"interactive full", Config{Interactive: true, Permission: "full"}, true},
 		{"headless edit", Config{Permission: "edit", AutoApprove: true}, false},
 		{"headless full", Config{Permission: "full"}, false},
@@ -42,42 +44,48 @@ func shellCall(t *testing.T, id string, argv ...string) provider.Response {
 	return provider.Response{ToolCalls: []provider.ToolCall{{ID: id, Name: "shell", Arguments: args}}, FinishReason: "tool_calls"}
 }
 
-func allowCommands(t *testing.T) func(context.Context, string, []string) (string, error) {
-	return func(_ context.Context, question string, choices []string) (string, error) {
-		if len(choices) == 0 || choices[0] != tools.AllowOnce {
+// runWithCommands runs a scripted goal in an empty folder and allows its commands.
+func runWithCommands(t *testing.T, script []provider.Response) Outcome {
+	t.Helper()
+	return runIn(t, t.TempDir(), script, func(cfg *Config) {
+		cfg.Interactive = true
+		cfg.AskUser = func(_ context.Context, question string, _ []string) (string, error) {
 			t.Errorf("unexpected question %q", question)
+			return "", nil
 		}
-		return tools.AllowOnce, nil
-	}
+		cfg.AskCommand = func(context.Context, tools.CommandRequest) (tools.CommandAnswer, error) {
+			return tools.CommandAnswer{Decision: tools.AllowOnce}, nil
+		}
+	})
 }
 
 func TestCommandThatChangesFilesIsVerified(t *testing.T) {
-	out := runEmptyWorkspace(t, true, []provider.Response{
+	out := runWithCommands(t, []provider.Response{
 		shellCall(t, "1", "go", "mod", "init", "example.com/m"),
 		writeCall(t, "2", "main.go", "package main\n\nfunc main() {}\n"),
 		{Text: "Done."},
-	}, allowCommands(t))
+	})
 	if out.State != StateDone || out.Reason != "verified" {
 		t.Fatalf("Run() = %+v, want done verified", out)
 	}
 }
 
 func TestCommandAloneCountsAsChange(t *testing.T) {
-	out := runEmptyWorkspace(t, true, []provider.Response{
+	out := runWithCommands(t, []provider.Response{
 		shellCall(t, "1", "go", "mod", "init", "example.com/m"),
 		{Text: "Done."},
 		{Text: "There is nothing to test."},
-	}, allowCommands(t))
+	})
 	if out.Reason == "answered" {
 		t.Fatalf("Run() = %+v, want the new go.mod to be checked", out)
 	}
 }
 
 func TestReadOnlyCommandNeedsNoVerify(t *testing.T) {
-	out := runEmptyWorkspace(t, true, []provider.Response{
+	out := runWithCommands(t, []provider.Response{
 		shellCall(t, "1", "go", "version"),
 		{Text: "You have Go."},
-	}, allowCommands(t))
+	})
 	if out.State != StateDone || out.Reason != "answered" {
 		t.Fatalf("Run() = %+v, want done answered", out)
 	}
@@ -88,7 +96,7 @@ func TestCommandAfterFailedVerifyIsCheckedAgain(t *testing.T) {
 	mod := writeCall(t, "1", "go.mod", "module example.com/m\n\ngo 1.21\n")
 	done := provider.Response{Text: "All done."}
 	verifies := 0
-	out := runEmptyWorkspace(t, true, []provider.Response{mod, broken, done, shellCall(t, "3", "go", "version"), done, done}, allowCommands(t))
+	out := runWithCommands(t, []provider.Response{mod, broken, done, shellCall(t, "3", "go", "version"), done, done})
 	for _, msg := range out.History {
 		if len(msg.Content) > 14 && msg.Content[:14] == "verify failed:" {
 			verifies++

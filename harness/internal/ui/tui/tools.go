@@ -13,6 +13,7 @@ import (
 )
 
 type toolCall struct {
+	id     string
 	name   string
 	args   toolArgs
 	done   bool
@@ -49,7 +50,7 @@ var groupNouns = map[string][2]string{
 }
 
 func newToolCall(act director.ToolActivity) *toolCall {
-	tc := &toolCall{name: act.Name}
+	tc := &toolCall{id: act.ID, name: act.Name}
 	_ = json.Unmarshal(act.Args, &tc.args)
 	return tc
 }
