@@ -12,7 +12,7 @@
 | **CI-friendly** | `muxon run` has stable exit codes, `--json`, and no prompts when flags say so. |
 | **ZDR** | No upload; traces stay under `.muxon/sessions/`, chat history in `~/.muxon/muxon.sqlite`. |
 
-Non-goals for v1 CLI: desktop app, plugin marketplace, multi-session dashboard (orchestrators come later).
+Non-goals for v1 CLI: plugin marketplace, multi-session dashboard. Several sessions at once belong in the [desktop app](./desktop-plan.md), which runs the same loop.
 
 ---
 

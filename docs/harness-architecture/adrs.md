@@ -19,6 +19,7 @@ Each decision records what we chose, why, and what it costs. Resolve open ADRs b
 | **ADR-013** | Stuck-loop handling? | Round cap only · **Pattern detection, nudge, escalate, fail** | **Decided** |
 | **ADR-014** | Prompt wording and sampling? | One prompt for all · **Per-model `prompt_variant` and `sampling`** | **Decided** |
 | **ADR-015** | Context sizing? | Trust advertised window, fixed prefix sizes · **Measured `served_context`, window-scaled prefix** | **Decided** |
+| **ADR-016** | Desktop app? | None · Electron or Tauri with a web interface · Wails with React · **Wails with FluidUI, all Go** | **Decided**, with React as the fallback for the screens |
 
 ### ADR-001 — Go implementation language
 
@@ -110,6 +111,13 @@ Each decision records what we chose, why, and what it costs. Resolve open ADRs b
 - **Decision:** `served_context` is measured by the probe and lowered at runtime when usage shows truncation; budgets use the smaller of it and `context_window`. Stable prefix sections take a share of the turn budget (whole prefix at most 25%), and the recent raw window shrinks with the window. Compaction is part of the core loop. Details in [context-engine.md](./context-engine.md#small-windows) and [providers.md](./providers.md#local-and-self-hosted-servers).
 - **Consequences:** The prefix differs per model binding (still stable within one). The Ollama adapter must send `num_ctx`.
 - **Date:** 2026-10-13
+
+### ADR-016 — Desktop app in Go
+
+- **Context:** Parallel sessions, diffs, a session list and cost over time are awkward in a terminal. A desktop app should run the same engine as the CLI, not a second one. The first users are developers on Windows.
+- **Decision:** A desktop app in this repo, in its own Go module at `harness/desktop/`, built with [Wails](https://github.com/wailsapp/wails) v3 and its FluidUI toolkit, which draws the interface from Go. It runs the engine in its own process. Logic that both apps need lives in `internal/app`, which has no interface code. The module has its own `go.work`, so the CLI's dependencies do not change. Details in [desktop-plan.md](./desktop-plan.md).
+- **Consequences:** FluidUI is experimental. Its version is pinned, only `desktop/internal/ui` may import it, and those screens can be rewritten in React if it fails us. A crash in the engine also ends the app. The app needs Wails and its dependencies, which the CLI must not import.
+- **Date:** 2026-12-29
 
 ### ADR template (for new entries)
 

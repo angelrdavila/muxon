@@ -16,7 +16,7 @@ Agent capabilities (search, patch, shell, etc.) are **product architecture**, no
 | BYOK inference | `net/http` + SSE for OpenAI-compatible APIs |
 | Distribution | Single cross-compiled binary; no user runtime |
 | Interactive UX | Bubble Tea / Charm ecosystem |
-| One codebase | CLI, TUI, and `serve` without a second language |
+| One codebase | CLI, TUI, desktop app, and `serve` without a second language |
 
 Rust/Python references (Ante, Aider, Tau) inform design; the harness is **Go only**.
 
@@ -40,6 +40,7 @@ muxon/           # monorepo root (docs, go.work)
 ├── harness/            # OSS muxon CLI module
 │   ├── cmd/muxon/
 │   ├── internal/
+│   ├── desktop/         # desktop app, a separate module (ADR-016)
 │   ├── testdata/
 │   ├── go.mod
 │   └── go.sum
@@ -58,6 +59,7 @@ Package names under `internal/` follow [README.md](./README.md) (director, conte
 | Commands and headless output | [spf13/cobra](https://github.com/spf13/cobra) or std `flag`; stdout/stderr; optional `--json` |
 | Formatting | [charmbracelet/lipgloss](https://github.com/charmbracelet/lipgloss) |
 | TUI | [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea) |
+| Desktop app | [Wails v3](https://github.com/wailsapp/wails) with FluidUI, only in the `harness/desktop` module ([ADR-016](./adrs.md#adr-016--desktop-app-in-go)) |
 | `muxon serve` | JSONL over stdio or WebSocket ([session-director.md](./session-director.md#surfaces)) |
 
 ---

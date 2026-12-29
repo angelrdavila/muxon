@@ -4,6 +4,8 @@ muxon is one coding agent harness for every model. Open or frontier, hosted or l
 
 It is a command-line harness. You point it at a repo, describe the change, and it searches, reads, patches, and runs your tests. Which model does the work is a setting, not a different product. Swap providers or model sizes without changing how you work.
 
+A [desktop app](./harness-architecture/desktop-plan.md) is being built on the same engine, for what a terminal does badly: several sessions at once, diffs, and cost over time.
+
 ## The goal
 
 Build the widest harness, not one tuned for a single model. muxon should drive any model from any surface (frontier APIs like Anthropic and OpenAI, aggregators like OpenRouter and DeepInfra, a company's own server, and models on your own machine) through one interface.
