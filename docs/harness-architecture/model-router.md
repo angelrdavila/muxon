@@ -95,7 +95,7 @@ Escalation is allowed only while `escalation_generation < max_escalations` (defa
 
 On escalation, the escalated model inherits the compacted context, not the raw transcript. If its profile allows (`tool_protocol: native`, `parallel_tool_calls: true`), it may batch up to 8 calls in one reply. A successful `finish` ends that batch.
 
-The escalated model is the `escalated` role, which `"escalated": "<model id>"` in `catalog.json` sets, else the `escalated_model` of the worker's provider. Without either, nothing escalates and `/escalate` says so. `[session] max_escalations = 0` turns automatic escalation off. Evals do not escalate unless the arm sets the `escalation` feature.
+The escalated model is the `escalated` role, which `"escalated": "<model id>"` in `catalog.json` sets, else the `escalated_model` of the worker's provider. Without either, nothing escalates and `/escalate` says so. `[session] max_escalations = 0` turns automatic escalation off, and `/escalate off` does so for the session. A plain `/escalate` still works then, for one goal. Evals do not escalate unless the arm sets the `escalation` feature.
 
 De-escalate: after successful verify, next **new user goal** starts at worker.
 

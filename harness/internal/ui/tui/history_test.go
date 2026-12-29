@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,8 +107,96 @@ func TestEscalateSaysWhatHappens(t *testing.T) {
 	}
 	for stronger, want := range map[string]string{"big": "zorp/big", "": "no stronger model"} {
 		m := submitLine(t, NewModel(Options{Workspace: t.TempDir(), Trusted: true, Manifest: manifest(stronger)}), "/escalate")
-		if text := m.transcriptText(); !strings.Contains(text, want) || m.forceEscalate != (stronger != "") {
-			t.Errorf("escalated model %q: force %t, transcript %s", stronger, m.forceEscalate, text)
+		if text := m.transcriptText(); !strings.Contains(text, want) || (m.escalateTo != "") != (stronger != "") {
+			t.Errorf("escalated model %q: next %q, transcript %s", stronger, m.escalateTo, text)
 		}
+	}
+}
+
+func TestEscalateCanBeStopped(t *testing.T) {
+	for _, stop := range []string{"/escalate", "/escalate off", "/model zorp/small", "/clear"} {
+		t.Run(stop, func(t *testing.T) {
+			t.Setenv("MUXON_HOME", t.TempDir())
+			caps := config.Capabilities{ContextWindow: 32768, ToolProtocol: "native", EditFormat: "search_replace", PromptVariant: "compact"}
+			m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Provider: &stallingProvider{}, ProviderID: "zorp", WorkerModel: "zorp/small", Manifest: &config.Manifest{
+				Providers: map[string]config.ProviderDef{"zorp": {BaseURL: "https://zorp.example", EscalatedModel: "big"}},
+				Models: []config.ModelDef{
+					{ID: "small", Provider: "zorp", Model: "zorp/small", Capabilities: caps},
+					{ID: "big", Provider: "zorp", Model: "zorp/big", Capabilities: caps},
+				},
+				Roles: map[string]config.RoleDef{"worker": {ModelID: "small"}},
+			}})
+			m = submitLine(t, m, "/escalate")
+			if footer := m.footerView(120); !strings.Contains(footer, "next goal: zorp/big") {
+				t.Fatalf("footer = %q", footer)
+			}
+			m = submitLine(t, m, stop)
+			if footer := m.footerView(120); m.escalateTo != "" || strings.Contains(footer, "zorp/big") {
+				t.Errorf("still escalating to %q, footer %q, transcript %s", m.escalateTo, footer, m.transcriptText())
+			}
+		})
+	}
+}
+
+// stallingProvider calls a tool once, then answers, and records the models asked.
+type stallingProvider struct {
+	models []string
+}
+
+func (p *stallingProvider) Complete(_ context.Context, req provider.Request) (provider.Response, error) {
+	p.models = append(p.models, req.ModelID)
+	if len(p.models) == 1 {
+		return provider.Response{ToolCalls: []provider.ToolCall{{ID: "1", Name: "glob", Arguments: json.RawMessage(`{"pattern":"*"}`)}}}, nil
+	}
+	return provider.Response{Text: "ok"}, nil
+}
+
+func (p *stallingProvider) Stream(context.Context, provider.Request) (provider.Stream, error) {
+	return nil, errors.New("not used")
+}
+
+func TestEscalateOffReachesTheGoal(t *testing.T) {
+	const small, big = "zorp/small", "zorp/big"
+	tests := []struct {
+		name     string
+		commands []string
+		want     string
+	}{
+		{"on by default", nil, big},
+		{"off", []string{"/escalate off"}, small},
+		{"back on", []string{"/escalate off", "/escalate on"}, big},
+		{"a typo changes nothing", []string{"/escalate off", "/escalate maybe"}, small},
+		{"asking once wins over off", []string{"/escalate off", "/escalate"}, big},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("MUXON_HOME", home)
+			if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte("[session]\nmax_tool_rounds = 2\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			caps := config.Capabilities{ContextWindow: 32768, ToolProtocol: "native", EditFormat: "search_replace", PromptVariant: "compact"}
+			prov := &stallingProvider{}
+			m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Provider: prov, SessionID: "escalate-off", WorkerModel: small, Manifest: &config.Manifest{
+				Providers: map[string]config.ProviderDef{"zorp": {BaseURL: "https://zorp.example", EscalatedModel: "big"}},
+				Models: []config.ModelDef{
+					{ID: "small", Provider: "zorp", Model: small, Capabilities: caps},
+					{ID: "big", Provider: "zorp", Model: big, Capabilities: caps},
+				},
+				Roles: map[string]config.RoleDef{"worker": {ModelID: "small"}},
+			}})
+			for _, line := range tt.commands {
+				m = submitLine(t, m, line)
+			}
+			m = submitLine(t, m, "hello")
+			for range m.events {
+			}
+			if len(prov.models) == 0 {
+				t.Fatal("no model call")
+			}
+			if got := prov.models[len(prov.models)-1]; got != tt.want {
+				t.Errorf("models = %v, want the last to be %s", prov.models, tt.want)
+			}
+		})
 	}
 }

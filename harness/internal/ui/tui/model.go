@@ -214,6 +214,7 @@ func (m *Model) applyWorkerModel(name string) error {
 	}
 	installWorkerModel(m.opt.Manifest, providerID, name)
 	m.opt.WorkerModel = name
+	m.escalateTo = ""
 	return m.resizeLocalWindow()
 }
 

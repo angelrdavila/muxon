@@ -83,7 +83,8 @@ type Model struct {
 	costUSD             float64
 	cost                string
 	modal               *Modal
-	forceEscalate       bool
+	escalateTo          string
+	escalationOff       bool
 	verifyCommand       string
 	approvals           *tools.CommandApprovals
 	lastOutcome         director.Outcome
@@ -419,8 +420,8 @@ const continueGoal = "Continue the previous task from where you left off."
 
 func (m *Model) runGoal(goal string) tea.Cmd {
 	m.state = director.StateActing
-	force := m.forceEscalate
-	m.forceEscalate = false
+	force := m.escalateTo != ""
+	m.escalateTo = ""
 	m.input.Blur()
 	return m.startGoal(goal, force)
 }
@@ -433,6 +434,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.appendLine(HelpText())
 		case "clear":
 			m.transcript = nil
+			m.escalateTo = ""
 			if m.events == nil && len(m.history) > 0 {
 				m.history = nil
 				if err := director.ClearSession(m.opt.Workspace, m.opt.SessionID); err != nil {
@@ -457,7 +459,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		case "undo":
 			m.undo()
 		case "escalate":
-			m.escalate()
+			m.escalateCommand(slash.Rest)
 		case "continue":
 			if m.lastOutcome.State != director.StatePaused && m.lastOutcome.State != director.StateFailed {
 				m.appendLine("nothing to continue")
@@ -511,6 +513,7 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 	permission := m.permission()
 	verifyCommand := m.verifyCommand
 	approvals := m.approvals
+	escalationOff := m.escalationOff && !force
 	trusted := m.trusted()
 	prior := append([]provider.Message(nil), m.history...)
 	events := make(chan tea.Msg, 32)
@@ -523,20 +526,21 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 		m.run.mu.Unlock()
 		defer cancel()
 		out, err := director.Run(ctx, director.Config{
-			Goal:             goal,
-			Workspace:        opt.Workspace,
-			Trusted:          trusted,
-			MuxonVersion:     opt.Version,
-			Provider:         opt.Provider,
-			Manifest:         opt.Manifest,
-			SessionID:        opt.SessionID,
-			ForceEscalate:    force,
-			VerifyCmd:        verifyCommand,
-			Permission:       permission,
-			Approvals:        approvals,
-			Interactive:      true,
-			RegisterAllTools: true,
-			History:          prior,
+			Goal:              goal,
+			Workspace:         opt.Workspace,
+			Trusted:           trusted,
+			MuxonVersion:      opt.Version,
+			Provider:          opt.Provider,
+			Manifest:          opt.Manifest,
+			SessionID:         opt.SessionID,
+			ForceEscalate:     force,
+			DisableEscalation: escalationOff,
+			VerifyCmd:         verifyCommand,
+			Permission:        permission,
+			Approvals:         approvals,
+			Interactive:       true,
+			RegisterAllTools:  true,
+			History:           prior,
 			OnEvent: func(ev observability.Event) {
 				events <- liveEvent{ev: ev}
 			},
@@ -855,6 +859,9 @@ func (m Model) footerView(width int) string {
 	model := m.opt.WorkerModel
 	if model == "" {
 		model = "no model"
+	}
+	if m.escalateTo != "" {
+		model = "next goal: " + m.escalateTo
 	}
 	right := textStyle.Render(model)
 	if m.opt.Provider != nil && m.opt.ProviderID != "" {
