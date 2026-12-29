@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 )
 
 // resume shows the conversation that the session continues.
@@ -37,22 +36,12 @@ func (m *Model) undo() {
 		m.appendLine("a goal is running · /abort it before /undo")
 		return
 	}
-	if errors.Is(err, checkpoint.ErrNone) {
-		m.appendLine("nothing to undo")
-		return
+	did, problem := app.DescribeUndo(res, err)
+	for _, line := range did {
+		m.appendLine(line)
 	}
-	if err != nil {
-		m.appendLine("[error] undo failed: " + err.Error())
-		return
-	}
-	if len(res.Restored) > 0 {
-		m.appendLine("undid changes to " + strings.Join(res.Restored, ", "))
-	}
-	if res.Kept != "" {
-		m.appendLine("the undone versions are in " + res.Kept)
-	}
-	if len(res.Unsaved) > 0 {
-		m.appendLine("[error] not undone, because there is no earlier copy: " + strings.Join(res.Unsaved, ", "))
+	if problem != "" {
+		m.appendLine("[error] " + problem)
 	}
 }
 
