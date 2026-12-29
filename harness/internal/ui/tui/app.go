@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -227,6 +228,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd := m.openModelPicker()
 			return m, cmd
 		}
+		return m, nil
+	case textCopied:
+		m.appendLine(m.sessionText(msg.err))
 		return m, nil
 	case modelsLoaded:
 		m.finishModels(msg)
@@ -458,6 +462,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			return m, m.runGoal(continueGoal)
 		case "cost":
 			m.appendLine(m.statusText())
+		case "session":
+			return m, copyText(m.opt.SessionID)
 		case "trust":
 			m.modal = NewTrustModal(m.opt.Workspace)
 		}
@@ -763,7 +769,12 @@ func (m Model) welcomeView() string {
 	case m.opt.Provider == nil:
 		parts = append(parts, "", warnStyle.Render("No provider connected · run /providers"))
 	}
-	return lipgloss.JoinVertical(lipgloss.Center, parts...)
+	view := lipgloss.JoinVertical(lipgloss.Center, parts...)
+	if lipgloss.Height(view) > m.viewport.Height {
+		parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
+		view = lipgloss.JoinVertical(lipgloss.Center, parts...)
+	}
+	return view
 }
 
 func (m Model) activityView() string {
@@ -848,6 +859,11 @@ func (m Model) footerView(width int) string {
 // Run starts the interactive program.
 func Run(opt Options) error {
 	p := tea.NewProgram(NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
-	_, err := p.Run()
+	final, err := p.Run()
+	if m, ok := final.(Model); ok {
+		if text := m.exitText(); text != "" {
+			fmt.Println(text)
+		}
+	}
 	return err
 }
