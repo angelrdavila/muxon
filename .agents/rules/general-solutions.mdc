@@ -1,0 +1,42 @@
+---
+description: Build general mechanisms; never hard-code a case to make it work
+alwaysApply: true
+---
+
+# General solutions, no hard-coding
+
+muxon has to work for any project, language, framework, model and operating system. A bug report or a user's example shows **one case** of a problem. Fix the problem, not the case.
+
+## Before writing code
+
+1. Name the general problem. "The Next.js app doesn't start" is really "the model can't run what it built".
+2. Check how other harnesses solve it (`docs/harness-architecture/oss-comparison.md`, `docs/research/`, their docs or source). If they all do it one way, do that, or say in the PR why muxon differs.
+3. Decide who should know the specifics. It is rarely the harness:
+
+| Who | Supplies |
+|-----|----------|
+| Harness | General tools, limits, approvals, verification, facts about the environment |
+| Model | Judgment: which command to run, what the output means |
+| Project | Its own commands and conventions: `AGENTS.md`, build files, `muxon.toml` |
+| Capability profile, manifest | What differs per model or provider |
+
+## Do not
+
+- Branch on the name of a framework, library, model, provider or project in harness logic.
+- Parse a tool's output or scripts by matching the strings of the one version you tried.
+- Copy a file name, path, port, command or prompt from the example at hand into production code.
+- Shape code or prompts around one test, eval task or fixture so that it passes.
+- Ship a shortcut that covers a few popular cases and call the general version a follow-up. If the general version is too big, say so and ask before building the shortcut.
+
+## When specifics are allowed
+
+- **Adapters** for a wire protocol or file format, behind an interface.
+- **Data** the user can override, with a sensible result for anything not listed. `models.yaml` and verify command detection (ADR-005) work this way: detection can be replaced in config, and muxon asks when nothing matches.
+- **Safety limits**, such as refused commands and secret paths, that add protection on top of a general rule.
+- **Tests and fixtures.**
+
+## Check before you open a PR
+
+- Would this work for a project in a language nobody mentioned? If not, the design is wrong.
+- Would supporting the next case need a code change? Then it is hard-coded.
+- Did you try it on at least two unlike projects, and not only the one that was reported?

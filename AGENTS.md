@@ -2,6 +2,17 @@
 
 This repository is the **muxon** monorepo. The free, open-source harness is the Go module under `harness/` (`muxon` CLI). Before implementing behavior, read the matching doc under `docs/harness-architecture/` and the [implementation plan](docs/harness-architecture/implementation-plan.md).
 
+## No hard-coding
+
+muxon is a general harness. It must work for any project, language, framework, model and operating system.
+
+- A reported failure is one case of a problem. Solve the general problem, never only that case.
+- Do not branch on the name of a framework, library, model, provider or project in harness logic, and do not shape code or prompts around one example, test or eval.
+- Give the model general tools, and let the project (`AGENTS.md`, build files, `muxon.toml`) or the capability profile supply the specifics. Check how other harnesses do it before you design something new.
+- Do not ship a shortcut for a few popular cases. If the general version is too big, say so and ask first.
+
+Read [`.agents/rules/general-solutions.mdc`](.agents/rules/general-solutions.mdc) before you design a feature or a fix. It lists the exceptions. Use the `general-solution-check` skill to review a diff.
+
 ## Go code
 
 Follow project rules in `.agents/rules/`:
@@ -9,6 +20,7 @@ Follow project rules in `.agents/rules/`:
 | Rule | Topic |
 |------|--------|
 | `muxon-context.mdc` | Layout, deps, specs (always on) |
+| `general-solutions.mdc` | General mechanisms, no hard-coded cases (always on) |
 | `go-format-and-naming.mdc` | Naming, packages, receivers |
 | `go-errors-context-concurrency.mdc` | Errors, `context`, goroutines, slog |
 | `go-documentation.mdc` | Godoc only — no inline narration |
@@ -23,6 +35,7 @@ Tier 1 skills are vendored in-repo. Invoke with `/skill-name` or let Agent attac
 | Source | Skills |
 |--------|--------|
 | [spf13/go-skills](https://github.com/spf13/go-skills) | `cobra-viper`, `go`, `go-spec-reviewer`, `go-release` |
+| This repo | `general-solution-check` |
 | [cxuu/golang-skills](https://github.com/cxuu/golang-skills) | `go-code-review`, `go-linting`, `go-context`, `go-concurrency`, `go-error-handling`, `go-logging`, `go-testing` |
 
 If a skill conflicts with `.agents/rules/` or `docs/harness-architecture/`, **follow the project rules and specs**.
