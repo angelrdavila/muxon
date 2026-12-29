@@ -19,12 +19,12 @@ The tool runtime executes every tool in [tools/README.md](./tools/README.md). It
 |------|--------|
 | `read-only` | search, list, read, repo-map, lsp, git status/diff/log, todo, skills, memory read/search, ask_user, subagent (read-only child), checkpoint list |
 | `edit` | + patch, write, delete, git commit and worktree, memory write (project), checkpoint save/restore, test, subagent (writing child) |
-| `full` | + shell without asking, process, browser, MCP servers that write or use the network |
+| `full` | + shell and process without asking, browser, MCP servers that write or use the network |
 
 - `finish` is allowed in every tier. It requires a verifier pass whenever the session changed the workspace.
 - Writing user-global memory (`~/.muxon/memory/`) needs approval in every tier. See [memory](./tools/memory.md).
 - `test` runs repo code, so like the verifier it also requires workspace trust.
-- In the `edit` tier of an interactive session, `shell` is offered and the user approves each command. See [shell](./tools/shell.md).
+- In the `edit` tier of an interactive session, `shell` and `process` are offered and the user approves each command. See [shell](./tools/shell.md).
 - Hooks run as the user and can deny a call before it starts. They only run in trusted workspaces.
 
 The user's `max_permission` in `~/.muxon/config.toml` caps every session. Project config and flags can lower the tier; they cannot raise it above that cap. See [security-and-policy.md](./security-and-policy.md#config-precedence).

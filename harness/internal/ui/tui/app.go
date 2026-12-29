@@ -94,6 +94,34 @@ type Model struct {
 type runCtrl struct {
 	mu     sync.Mutex
 	cancel context.CancelFunc
+	events <-chan tea.Msg
+}
+
+// quitWait bounds how long muxon waits at exit for the running goal to stop its
+// commands.
+const quitWait = 8 * time.Second
+
+// shutdown cancels the running goal and waits for it to end, so that no command
+// it started outlives muxon.
+func (r *runCtrl) shutdown() {
+	r.mu.Lock()
+	cancel, events := r.cancel, r.events
+	r.mu.Unlock()
+	if cancel == nil {
+		return
+	}
+	cancel()
+	timeout := time.After(quitWait)
+	for {
+		select {
+		case _, ok := <-events:
+			if !ok {
+				return
+			}
+		case <-timeout:
+			return
+		}
+	}
 }
 
 type liveEvent struct {
@@ -497,12 +525,12 @@ func (m *Model) startGoal(goal string, force bool) tea.Cmd {
 	prior := append([]provider.Message(nil), m.history...)
 	events := make(chan tea.Msg, 32)
 	m.events = events
+	ctx, cancel := context.WithCancel(context.Background())
+	m.run.mu.Lock()
+	m.run.cancel, m.run.events = cancel, events
+	m.run.mu.Unlock()
 	go func() {
 		defer close(events)
-		ctx, cancel := context.WithCancel(context.Background())
-		m.run.mu.Lock()
-		m.run.cancel = cancel
-		m.run.mu.Unlock()
 		defer cancel()
 		out, err := director.Run(ctx, director.Config{
 			Goal:             goal,
@@ -847,7 +875,9 @@ func (m Model) footerView(width int) string {
 
 // Run starts the interactive program.
 func Run(opt Options) error {
-	p := tea.NewProgram(NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	m := NewModel(opt)
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	_, err := p.Run()
+	m.run.shutdown()
 	return err
 }

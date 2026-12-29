@@ -33,6 +33,7 @@ type toolArgs struct {
 	EndLine   int      `json:"end_line"`
 	Paths     []string `json:"paths"`
 	Argv      []string `json:"argv"`
+	Name      string   `json:"name"`
 }
 
 type toolMsg struct {
@@ -90,6 +91,11 @@ func (tc *toolCall) title() string {
 		return "Delete " + a.Path
 	case "shell":
 		return "Run " + tools.FormatCommand(a.Argv)
+	case "process":
+		if a.Action == "start" {
+			return "Start " + tools.FormatCommand(a.Argv)
+		}
+		return strings.TrimSpace("Process " + a.Action + " " + a.Name)
 	case "test":
 		return strings.TrimSpace("Test " + a.Filter)
 	case "git":

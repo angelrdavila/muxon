@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -571,4 +572,22 @@ func drainGoal(t *testing.T, model Model, cmd tea.Cmd) Model {
 	}
 	t.Fatal("goal did not finish")
 	return Model{}
+}
+
+func TestShutdownWaitsForRunningGoal(t *testing.T) {
+	events := make(chan tea.Msg)
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := false
+	go func() {
+		defer close(events)
+		<-ctx.Done()
+		events <- assistantLine{text: "late"}
+		stopped = true
+	}()
+	run := &runCtrl{cancel: cancel, events: events}
+	run.shutdown()
+	if !stopped {
+		t.Error("shutdown returned before the goal ended")
+	}
+	(&runCtrl{}).shutdown()
 }
