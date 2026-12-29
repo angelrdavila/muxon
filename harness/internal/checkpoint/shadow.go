@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -22,6 +23,10 @@ import (
 const (
 	snapshotTimeout = time.Minute
 	pruneAge        = "14.days.ago"
+
+	// startRefs names the trees of the sessions' starts, by the hex of
+	// the session ID, because a ref can't have every character.
+	startRefs = "refs/muxon/start/"
 
 	// addedSome is git add's exit code when it skipped files that it can't read.
 	addedSome = 1
@@ -49,13 +54,28 @@ func ShadowDir(root string) string {
 	return filepath.Join(root, ".muxon", "shadow", "git")
 }
 
-// Prune removes workspace snapshots that are older than 14 days.
+// Prune removes workspace snapshots that are older than 14 days, except those from
+// the start of sessions that still exist.
 func Prune(ctx context.Context, root string) error {
 	s := newShadow(root, "")
 	if _, err := os.Stat(s.dir); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	_, err := s.git(ctx, nil, "prune", "--expire="+pruneAge)
+	refs, err := s.git(ctx, nil, "for-each-ref", "--format=%(refname)", startRefs)
+	if err != nil {
+		return err
+	}
+	for _, ref := range strings.Fields(string(refs)) {
+		if id, err := hex.DecodeString(strings.TrimPrefix(ref, startRefs)); err == nil {
+			if _, err := os.Stat(filepath.Join(root, ".muxon", "sessions", string(id))); !errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+		}
+		if _, err := s.git(ctx, nil, "update-ref", "-d", ref); err != nil {
+			return err
+		}
+	}
+	_, err = s.git(ctx, nil, "prune", "--expire="+pruneAge)
 	return err
 }
 
@@ -70,18 +90,60 @@ func (s *shadow) snapshot(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, snapshotTimeout)
 	defer cancel()
-	tree, err := s.writeTree(ctx)
-	if err != nil && ctx.Err() == nil {
-		// The index can name objects that muxon gc has removed.
-		_ = os.Remove(s.index)
-		tree, err = s.writeTree(ctx)
-	}
+	tree, err := s.fullTree(ctx)
 	if err != nil {
 		s.off = true
 		slog.Warn("could not save the workspace before a command; /undo can't revert its changes", "err", err)
 		return
 	}
 	s.tree = tree
+}
+
+// fullTree saves every file and returns the tree.
+func (s *shadow) fullTree(ctx context.Context) (string, error) {
+	s.seedIndex()
+	tree, err := s.writeTree(ctx)
+	if err != nil && ctx.Err() == nil {
+		// The index can name objects that muxon gc has removed.
+		_ = os.Remove(s.index)
+		tree, err = s.writeTree(ctx)
+	}
+	if err == nil {
+		s.shareIndex()
+	}
+	return tree, err
+}
+
+// seedIndex starts a new index from the last one of any session. Git then reads
+// only the files that changed since. Without it, git reads all of them.
+func (s *shadow) seedIndex() {
+	if _, err := os.Stat(s.index); errors.Is(err, fs.ErrNotExist) {
+		_ = os.MkdirAll(filepath.Dir(s.index), 0o700)
+		_ = copyIndex(s.lastIndex(), s.index)
+	}
+}
+
+func (s *shadow) shareIndex() {
+	tmp := s.index + ".share"
+	if err := copyIndex(s.index, tmp); err == nil {
+		err = os.Rename(tmp, s.lastIndex())
+	}
+	_ = os.Remove(tmp)
+}
+
+func (s *shadow) lastIndex() string { return filepath.Join(s.dir, "muxon-last-index") }
+
+// copyIndex copies a git index with its time. Git compares that time with those of
+// the files, to find files that changed right after they were added.
+func copyIndex(src, dest string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	if err := copyFile(src, dest); err != nil {
+		return err
+	}
+	return os.Chtimes(dest, info.ModTime(), info.ModTime())
 }
 
 func (s *shadow) writeTree(ctx context.Context) (string, error) {
@@ -93,6 +155,10 @@ func (s *shadow) writeTree(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if _, err := s.git(ctx, nil, "add", "-A", "--ignore-errors", "--", "."); err != nil {
+		// On Windows a git that was stopped also exits with 1.
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != addedSome {
 			return "", err

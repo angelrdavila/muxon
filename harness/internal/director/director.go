@@ -283,7 +283,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 
 	emit(observability.SessionStartEvent(cfg.MuxonVersion, ws.Root()))
-	_ = workspace.EnsureSessionBase(ws.Root(), sid)
+	checkpoints := checkpoint.New(ws.Root(), sid)
+	if err := checkpoints.Start(ctx); err != nil {
+		recordChatLog(database, chatID, "warn", "could not save the project at the start of the session", "checkpoint", err.Error())
+	}
 
 	editFormat := cfg.EditFormat
 	if editFormat == "" {
@@ -319,7 +322,6 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if approvals == nil {
 		approvals = tools.NewCommandApprovals(false)
 	}
-	checkpoints := checkpoint.New(ws.Root(), sid)
 	toolEnv := &tools.Env{
 		Workspace:       ws,
 		Trusted:         trusted,
