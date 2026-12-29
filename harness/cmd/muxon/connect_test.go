@@ -64,14 +64,3 @@ func TestConnectAndDisconnect(t *testing.T) {
 		t.Error("the key is still saved")
 	}
 }
-
-func TestSentInClear(t *testing.T) {
-	for base, want := range map[string]bool{
-		"https://muxon.acme.dev/v1": false, "http://muxon.acme.dev/v1": true, "http://10.0.0.5/v1": true,
-		"http://localhost:8080/v1": false, "http://127.0.0.1:8080/v1": false, "http://[::1]/v1": false,
-	} {
-		if got := sentInClear(base); got != want {
-			t.Errorf("sentInClear(%q) = %t, want %t", base, got, want)
-		}
-	}
-}

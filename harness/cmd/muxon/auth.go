@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
 var authCmd = &cobra.Command{
@@ -30,19 +30,7 @@ var authLoginCmd = &cobra.Command{
 			}
 		}
 		id := args[0]
-		if err := config.StoreProviderKey(id, key); err != nil {
-			return err
-		}
-		m, err := config.LoadMergedManifest()
-		if err != nil {
-			return err
-		}
-		base, envName := "", ""
-		if p, ok := m.Providers[id]; ok {
-			base = p.BaseURL
-			envName = p.APIKeyEnv
-		}
-		if err := config.RememberProvider(id, base, envName); err != nil {
+		if err := app.SaveKey(id, key); err != nil {
 			return err
 		}
 		fmt.Printf("stored key for %s\n", id)

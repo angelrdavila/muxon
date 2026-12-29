@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -49,6 +50,16 @@ func BaseURL(address string) (string, error) {
 		base += "/v1"
 	}
 	return base, nil
+}
+
+// SentInClear reports whether others on the network can read what is sent to base.
+func SentInClear(base string) bool {
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback())
 }
 
 // Models returns the models that the server lets this developer use, in the

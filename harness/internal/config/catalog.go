@@ -56,7 +56,7 @@ func LoadCatalog() (Catalog, error) {
 	}
 	var c Catalog
 	if err := json.Unmarshal(b, &c); err != nil {
-		return Catalog{}, err
+		return Catalog{}, fmt.Errorf("read %s: %w", path, err)
 	}
 	return c, nil
 }
