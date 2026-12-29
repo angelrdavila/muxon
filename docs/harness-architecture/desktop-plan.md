@@ -261,11 +261,11 @@ Reasoning is separated from the answer while it streams, even when a tag is spli
 
 **Build:** Title, project folder, worktree, last activity and archived state for each session. List, search, rename, archive and delete. The title is the start of the first goal until renamed. Adds `muxon sessions`.
 
-**Built so far:** `app.Sessions` lists the sessions of a project, newest activity first, with title and last activity. It reads the database that the CLI and the desktop app share, without a change to it. `app.Open` opens one of them, also when `muxon gc` has removed its folder.
+**Built so far:** `app.Sessions` lists the sessions of a project, newest activity first, with title and last activity. It reads the database that the CLI and the desktop app share. `app.Open` opens one of them, also when `muxon gc` has removed its folder. Step 3.15 added the archived state, `app.Archive` and `app.Restore`.
 
-**Still open:** Rename, search, archive, delete, the worktree of a session and the `muxon sessions` command.
+**Still open:** Rename, search, delete, the worktree of a session and the `muxon sessions` command.
 
-The current upgrade code assumes any older database lacks a column that version 3 already has, so upgrades must first become one step per version.
+An older database goes through one upgrade for each version, in order. An upgrade only adds tables, or columns that may stay empty or have a default, so the released CLI can go on using the database.
 
 **Tests:** Upgrade from versions 1, 2 and 3. The previous release's CLI still reads and writes an upgraded database.
 
@@ -355,7 +355,7 @@ The current upgrade code assumes any older database lacks a column that version 
 
 **Built so far:** Each project shows its sessions, also those made in the CLI, and marks the open one. It shows the newest few and more on request. A click opens a session with its conversation, and the next goal continues it. "New session" starts another one in that project, which is in the list at once. One session is live, so leaving a running goal asks first.
 
-**Still open:** Status in the list, rename, search, archive, delete, keeping unsent text for each session, and saying that a session is open in the CLI.
+**Still open:** Status in the list, rename, search, delete, keeping unsent text for each session, and saying that a session is open in the CLI.
 
 ### Step 3.9 — Status
 **Depends on:** 3.3
@@ -368,6 +368,15 @@ The current upgrade code assumes any older database lacks a column that version 
 **Build:** The other settings, including the editor that opens a file, a command palette, shortcuts for every main action, and labels for screen readers.
 
 **Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
+
+### Step 3.15 — Archive sessions
+**Depends on:** 3.8
+
+**Files:** `internal/db/`, `internal/app/sessions.go`, `desktop/internal/state/projects.go`, `desktop/internal/ui/`
+
+**Build:** Each saved session has a menu, from a button on its line, a right click or the keyboard, that archives it. It leaves the list and nothing is deleted. A line under the project counts the archived sessions, lists them and can restore them. An open session that is archived says so. Archiving the open session shows a new one, and asks first while a goal runs. A new goal in an archived session restores it, also from the CLI.
+
+**Tests:** Upgrades from every version, the statements of the last release in an upgraded database, archived sessions between listed ones, the same session id in two projects, archiving the open session with and without a running goal, and the menu by keyboard.
 
 ---
 

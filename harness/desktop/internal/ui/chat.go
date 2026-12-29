@@ -50,6 +50,8 @@ type chatView struct {
 	inChat, inChanges *fluidui.Property[bool]
 	// auto is whether commands run without asking.
 	auto *fluidui.Property[bool]
+	// archived is whether the session is archived.
+	archived *fluidui.Property[bool]
 	// connecting is the provider that is being connected, or empty.
 	connecting string
 	// loading is set while earlier messages are about to be added.
@@ -69,6 +71,7 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
 	c.auto = fluidui.NewProperty(session.Auto())
+	c.archived = fluidui.NewProperty(false)
 	return c
 }
 
@@ -81,9 +84,21 @@ func (c *chatView) element() fluidui.Element {
 			}).ID("tabs").Width(fluidui.Px(220)).Height(fluidui.Px(32)).NoShrink(),
 			c.status.element(),
 		).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 16, 8, 16),
+		c.archivedNote().BindVisible(c.archived),
 		c.conversation().BindVisible(c.inChat),
 		c.changes.element().BindVisible(c.inChanges),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+}
+
+// archivedNote says that the session is archived, and what brings it back.
+func (c *chatView) archivedNote() fluidui.Element {
+	on := target{folder: c.session.Workspace(), session: c.session.ID()}
+	return fluidui.FlexRow(
+		fluidui.Text("This session is archived. It goes back to the list when you send a goal.").FontSize(13).Grow(1).Basis(fluidui.Px(0)),
+		fluidui.Button("Restore").Icon("archive-restore").ID("restore").AccessibleName("Restore this session").Variant(fluidui.Outline).Small().NoShrink().
+			OnClick(func() { c.w.restore(on) }),
+	).ID("archived").NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(8, 16, 8, 16).
+		Background(fluidui.Paint{Theme: fluidui.ColorMuted})
 }
 
 // turnTo shows the chat or the changes.

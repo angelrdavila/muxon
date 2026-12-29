@@ -111,27 +111,32 @@ func (w *Window) shownSession() state.OpenSession {
 // open opens a session in place of the present one. A goal that runs is stopped only
 // when the user agrees.
 func (w *Window) open(to target) {
+	stop := "Stop and open " + filepath.Base(to.folder)
+	if w.chat != nil && recent.Same(to.folder, w.chat.session.Workspace()) {
+		stop = "Stop and open the other session"
+		if to.session == "" {
+			stop = "Stop and start a new session"
+		}
+	}
+	w.stopFirst(stop, func() { w.load(to, nil) })
+}
+
+// stopFirst calls do, which leaves the open session. If a goal runs there, it asks first:
+// stop is the label of the button that agrees.
+func (w *Window) stopFirst(stop string, do func()) {
 	if w.chat == nil || !w.chat.session.Running() {
-		w.load(to)
+		do()
 		return
 	}
-	current := w.chat.session.Workspace()
-	stop := "Stop and open " + filepath.Base(to.folder)
-	switch {
-	case !recent.Same(to.folder, current):
-	case to.session == "":
-		stop = "Stop and start a new session"
-	default:
-		stop = "Stop and open the other session"
-	}
-	w.ask("Stop the running goal?", "muxon still works in "+current+". Files that it changed stay as they are.",
+	w.ask("Stop the running goal?", "muxon still works in "+w.chat.session.Workspace()+". Files that it changed stay as they are.",
 		choice{label: "Keep it running"},
-		choice{label: stop, variant: fluidui.Destructive, do: func() { w.load(to) }})
+		choice{label: stop, variant: fluidui.Destructive, do: do})
 }
 
 // load opens a session and shows it, unless the user chose another one by then. It
-// reads files, so most of it does not run on the UI thread.
-func (w *Window) load(to target) {
+// reads files, so most of it does not run on the UI thread. then, which may be nil, runs
+// at the end, also when the session can't be opened.
+func (w *Window) load(to target, then func()) {
 	w.opening++
 	number, left := w.opening, w.leaving[to]
 	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.settings.connection()}
@@ -146,19 +151,69 @@ func (w *Window) load(to target) {
 				action = "Open the project"
 			}
 			w.report(action, err)
-			return
 		}
 		shown := w.ui.Post(func() {
-			if w.opening != number {
+			switch {
+			case err != nil:
+			case w.opening != number:
 				session.Close()
-				return
+			default:
+				w.present(session, start)
 			}
-			w.present(session, start)
+			if then != nil {
+				then()
+			}
 		})
-		if !shown {
+		if !shown && err == nil {
 			session.Close()
 		}
 	}()
+}
+
+// archive takes a saved session out of the list. If it is open, a new session of its
+// project takes its place.
+func (w *Window) archive(from target) {
+	w.retire(from, "Stop and archive", func() { w.change("Archive the session", from, app.Archive) })
+}
+
+// restore puts an archived session back into the list.
+func (w *Window) restore(on target) {
+	w.change("Restore the session", on, app.Restore)
+}
+
+// retire opens a new session in place of from, if from is the open one, and calls then.
+// A goal that runs in from is stopped only when the user agrees, with a button that has
+// the label stop. If no new session can be opened, none is open after that.
+func (w *Window) retire(from target, stop string, then func()) {
+	isOpen := func() bool {
+		open := w.shownSession()
+		return open.Folder == from.folder && open.ID == from.session
+	}
+	if !isOpen() {
+		then()
+		return
+	}
+	w.stopFirst(stop, func() {
+		w.load(target{folder: from.folder}, func() {
+			if isOpen() {
+				w.closeChat()
+			}
+			then()
+		})
+	})
+}
+
+// change does something to a saved session once nothing else writes to it, and reads the
+// list again. action says what it does, for an error message.
+func (w *Window) change(action string, on target, do func(ctx context.Context, workspace, id string) error) {
+	left := w.leaving[on]
+	w.closing.Go(func() {
+		if left != nil {
+			<-left
+		}
+		w.report(action, do(w.projects.ctx, on.folder, on.session))
+		w.ui.Post(w.projects.refresh)
+	})
 }
 
 // openFolder opens a session and puts its folder first in the list of projects.
