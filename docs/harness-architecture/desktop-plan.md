@@ -387,6 +387,15 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Tests:** Real folders: links, loops, pipes, no permission, odd names and encodings, very large folders, files and lines. A file that changes or goes away while it is open. Another project while a file is still being read.
 
+### Step 3.14 — Browser
+**Depends on:** 3.12
+
+**Files:** `desktop/internal/state/address.go`, `desktop/internal/state/visits.go`, `desktop/internal/ui/browser.go`
+
+**Build:** A tab of the panel that shows a web page, mainly the app you are building on a local server. It is the system's web view and the only one in muxon. The page is untrusted: it has no connection to muxon, the model does not see it, and it ends when it is not on the screen, because even a hidden page can take the keyboard. Only sites that you entered open, by http or https. Each project has its own page, addresses and cookies, and nothing is kept after you quit. "Previous" and "Next" go through the addresses you entered, because FluidUI does not tell which links were followed.
+
+**Tests:** Addresses in every form that people type, a server that is down and then starts, a system without a web view, a change of project, and no address in the log. On a packaged macOS app, check that pages without https load, because the system blocks them unless `Info.plist` allows them.
+
 ### Step 3.15 — Archive sessions
 **Depends on:** 3.8
 
