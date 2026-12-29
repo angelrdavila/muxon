@@ -1,0 +1,187 @@
+package ui
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/fluidui"
+
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+)
+
+// shownRow is a row of the chat that is on the screen.
+type shownRow struct {
+	id  string
+	rev int
+	// update draws a later version of the row.
+	update func(*state.Row)
+}
+
+// newRow returns the element that shows row, and how to update it.
+func (c *chatView) newRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	switch row.Kind {
+	case state.Goal:
+		return c.goalRow(row)
+	case state.Reply:
+		return c.replyRow(row)
+	case state.Tools:
+		return c.toolsRow(row)
+	default:
+		return c.noteRow(row)
+	}
+}
+
+func (c *chatView) goalRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	text := row.Text
+	return fluidui.FlexColumn(
+		fluidui.NewBubble(text, fluidui.BubbleProps{End: true, Variant: fluidui.BubbleSecondary}).ID(row.ID+"-text"),
+		fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
+	).ID(row.ID).AccessibleName("You: " + text).Align(fluidui.AlignEnd).Gap(2), func(*state.Row) {}
+}
+
+func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	var (
+		thinking *fluidui.Reasoning
+		view     *fluidui.MarkdownView
+		text     = row.Text
+		thinks   = fluidui.NewProperty(row.Thinking != "")
+		finished = fluidui.NewProperty(!row.Live)
+	)
+	element := fluidui.FlexColumn(
+		fluidui.NewReasoning(fluidui.ReasoningProps{Text: row.Thinking, Active: true}).ID(row.ID+"-thinking").Into(&thinking).BindVisible(thinks),
+		fluidui.NewMarkdownView(fluidui.MarkdownViewOptions{
+			Text: text, AutoHeight: true, Padding: &fluidui.Edges{}, OnLink: c.w.openLink,
+			Images: fluidui.MarkdownImageOptions{BaseDir: c.session.Workspace()},
+		}).ID(row.ID+"-text").Into(&view),
+		fluidui.FlexRow(
+			fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
+		).BindVisible(finished),
+	).ID(row.ID).Gap(4)
+	c.views[row.ID+"-text"] = view
+	return element, func(row *state.Row) {
+		if row.Thinking != "" {
+			thinking.SetText(row.Thinking)
+		}
+		thinks.Set(row.Thinking != "")
+		finished.Set(!row.Live)
+		if row.Text != text {
+			text = row.Text
+			c.w.report("Show the reply", view.SetText(text))
+		}
+	}
+}
+
+func (c *chatView) toolsRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	var group *fluidui.WorkGroup
+	shown := map[string]*fluidui.ToolCall{}
+	entry := func(call app.ToolCall) fluidui.Element {
+		view := new(*fluidui.ToolCall)
+		element := fluidui.NewToolCall(fluidui.ToolCallProps{
+			Name: call.Title, Summary: call.Summary, Status: callStatus(call),
+			Input: argumentsText(call.Args), Output: call.Text, Quiet: true,
+		}).ID("call-" + call.ID).Into(view)
+		shown[call.ID] = *view
+		return element
+	}
+	var entries []fluidui.Element
+	for _, call := range row.Calls {
+		entries = append(entries, entry(call))
+	}
+	element := fluidui.NewWorkGroup(groupProps(row.Calls), entries...).ID(row.ID).Into(&group)
+	return element, func(row *state.Row) {
+		for _, call := range row.Calls {
+			view := shown[call.ID]
+			if view == nil {
+				c.w.report("Show a tool", group.Append(entry(call)))
+				continue
+			}
+			view.SetSummary(call.Summary)
+			view.SetOutput(call.Text)
+			view.SetStatus(callStatus(call))
+		}
+		props := groupProps(row.Calls)
+		group.SetSummary(props.Summary)
+		group.SetActive(props.Active)
+		group.SetFailed(props.Failed)
+	}
+}
+
+func groupProps(calls []app.ToolCall) fluidui.WorkGroupProps {
+	title, summary := calls[0].Title, ""
+	if len(calls) > 1 {
+		title, summary = app.DescribeGroup(calls)
+	}
+	last := calls[len(calls)-1]
+	return fluidui.WorkGroupProps{Summary: strings.TrimSpace(title + "  " + summary), Active: !last.Done, Failed: last.Done && !last.OK}
+}
+
+func callStatus(call app.ToolCall) fluidui.ToolCallStatus {
+	switch {
+	case !call.Done:
+		return fluidui.ToolCallRunning
+	case call.OK:
+		return fluidui.ToolCallSucceeded
+	default:
+		return fluidui.ToolCallFailed
+	}
+}
+
+// argumentsText writes the arguments of any tool for a person: one per line, and
+// text of several lines as it is.
+func argumentsText(args json.RawMessage) string {
+	dec := json.NewDecoder(strings.NewReader(string(args)))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return string(args)
+	}
+	var lines []string
+	for dec.More() {
+		name, err := dec.Token()
+		var value json.RawMessage
+		if err != nil || dec.Decode(&value) != nil {
+			return string(args)
+		}
+		var text string
+		if json.Unmarshal(value, &text) != nil {
+			text = string(value)
+		}
+		separator := " "
+		if strings.Contains(text, "\n") {
+			separator = "\n"
+		}
+		lines = append(lines, fmt.Sprintf("%v:%s%s", name, separator, text))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (c *chatView) noteRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	tone := fluidui.ToneMuted
+	switch {
+	case row.Failed:
+		tone = fluidui.ToneDestructive
+	case row.Kind == state.End:
+		tone = fluidui.ToneSuccess
+	}
+	text := fluidui.NewProperty(row.Text)
+	return fluidui.Text("").BindText(text).ID(row.ID).FontSize(13).Tone(tone), func(row *state.Row) { text.Set(row.Text) }
+}
+
+// webLink returns the address if the app may open it, or "". Links come from the
+// model, and other schemes can start programs.
+func webLink(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		if u.Host != "" {
+			return u.String()
+		}
+	case "mailto":
+		return u.String()
+	}
+	return ""
+}

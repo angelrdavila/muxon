@@ -1,0 +1,202 @@
+package ui
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/fluidui"
+
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+)
+
+// loadAbove is how close to the first loaded message, in pixels, the user scrolls
+// before earlier ones are loaded.
+const loadAbove = 400
+
+// chatView shows a session and sends goals to it.
+type chatView struct {
+	w       *Window
+	session *app.Session
+	stop    func()
+
+	chat   *state.Chat
+	loaded *state.Window
+	feed   *state.Feed
+	shown  []shownRow
+	// views are the texts of the loaded replies, by widget ID.
+	views map[string]*fluidui.MarkdownView
+
+	scroller *fluidui.MessageScroller
+	tasks    *fluidui.TaskList
+	planned  *fluidui.Property[bool]
+	prompt   *fluidui.PromptInput
+	// loading is set while earlier messages are about to be added.
+	loading bool
+}
+
+// newChatView follows session. The caller adds [chatView.element] to the window.
+func newChatView(w *Window, session *app.Session) *chatView {
+	c := &chatView{w: w, session: session, views: map[string]*fluidui.MarkdownView{}}
+	c.feed = state.NewFeed(func() { w.ui.Post(c.draw) })
+	var past app.Snapshot
+	past, c.stop = session.Subscribe(c.feed.Add)
+	c.chat = state.NewChat(past)
+	c.loaded = state.NewWindow(c.chat)
+	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
+	return c
+}
+
+func (c *chatView) element() fluidui.Element {
+	return fluidui.FlexColumn(
+		fluidui.FlexColumn(c.messages()).ID("messages-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
+		fluidui.FlexColumn(
+			fluidui.NewTaskList(fluidui.TaskListProps{Tasks: c.plan(), Active: c.chat.Status().Running}).ID("tasks").Into(&c.tasks).BindVisible(c.planned),
+			fluidui.NewPromptInput(fluidui.PromptInputProps{
+				Placeholder: "Ask muxon to change something",
+				Busy:        c.chat.Status().Running,
+				OnSubmit:    c.send,
+				OnStop:      c.session.Cancel,
+			}).ID("prompt").Into(&c.prompt),
+		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 20, 24),
+	).ID("chat").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+}
+
+func (c *chatView) messages() fluidui.Element {
+	c.shown = nil
+	clear(c.views)
+	return fluidui.NewMessageScroller(fluidui.MessageScrollerOptions{
+		Flex: &fluidui.FlexStyle{Width: fluidui.Percent(100), Grow: 1, Basis: fluidui.Px(0), MinHeight: fluidui.Px(0)},
+		Gap:  14, Padding: fluidui.Edges{Top: 20, Right: 24, Bottom: 12, Left: 24},
+		Follow: true, MaxWidth: 860, Messages: c.elements(c.loaded.Rows(), true), OnChange: c.scrolled,
+	}).ID("messages").Into(&c.scroller)
+}
+
+// elements makes the elements of rows that are not shown yet, and records them after
+// the rows that are shown, or before them.
+func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
+	var (
+		elements []fluidui.Element
+		added    []shownRow
+	)
+	for _, row := range rows {
+		element, update := c.newRow(row)
+		elements = append(elements, element)
+		added = append(added, shownRow{id: row.ID, rev: row.Rev, update: update})
+	}
+	if after {
+		c.shown = append(c.shown, added...)
+	} else {
+		c.shown = append(added, c.shown...)
+	}
+	return elements
+}
+
+// draw shows the events that arrived since the last call.
+func (c *chatView) draw() {
+	if c.w.chat != c {
+		return
+	}
+	for _, ev := range c.feed.Take() {
+		c.chat.Apply(ev)
+	}
+	c.sync()
+}
+
+// sync makes the screen match the chat.
+func (c *chatView) sync() {
+	running := c.chat.Status().Running
+	c.prompt.SetBusy(running)
+	c.tasks.SetActive(running)
+	c.w.report("Show the tasks", c.tasks.SetTasks(c.plan()))
+	c.planned.Set(len(c.chat.Tasks()) > 0)
+	if c.scroller.State().AtLatest && c.loaded.Trim() {
+		c.rebuild()
+		return
+	}
+	rows := c.loaded.Rows()
+	position := map[string]int{}
+	for i, row := range rows {
+		position[row.ID] = i
+	}
+	c.shown = slices.DeleteFunc(c.shown, func(shown shownRow) bool {
+		_, still := position[shown.id]
+		if !still {
+			delete(c.views, shown.id+"-text")
+			c.w.report("Remove a message", c.w.ui.RemoveTree(shown.id))
+		}
+		return !still
+	})
+	for i, row := range rows[:len(c.shown)] {
+		if shown := &c.shown[i]; shown.rev != row.Rev {
+			shown.rev = row.Rev
+			shown.update(row)
+		}
+	}
+	if more := rows[len(c.shown):]; len(more) > 0 {
+		c.w.report("Show a message", c.scroller.Append(c.elements(more, true)...))
+	}
+	forgetRemoved(c.w.ui)
+}
+
+// plan is the model's task list. The first task that is not done is the one at work.
+func (c *chatView) plan() []fluidui.Task {
+	var plan []fluidui.Task
+	next := fluidui.TaskRunning
+	for _, task := range c.chat.Tasks() {
+		status := fluidui.TaskCompleted
+		if !task.Done {
+			status, next = next, fluidui.TaskPending
+		}
+		plan = append(plan, fluidui.Task{Title: task.Text, Status: status})
+	}
+	return plan
+}
+
+// rebuild makes a new list, because removing many messages one by one is slow.
+func (c *chatView) rebuild() {
+	c.w.report("Unload messages", c.w.ui.RemoveTree("messages"))
+	c.w.report("Show messages", c.w.ui.AddChildTree("messages-holder", c.messages()))
+	forgetRemoved(c.w.ui)
+}
+
+// scrolled loads earlier messages when the user comes near the first one.
+func (c *chatView) scrolled(at fluidui.MessageScrollerState) {
+	if c.loading || at.Following || at.Offset.Y > loadAbove || c.loaded.Hidden() == 0 {
+		return
+	}
+	c.loading = true
+	c.w.ui.Post(func() {
+		if c.w.chat != c {
+			return
+		}
+		c.loading = false
+		c.w.report("Load earlier messages", c.scroller.Prepend(c.elements(c.loaded.Earlier(), false)...))
+	})
+}
+
+func (c *chatView) send(text string) {
+	if err := c.session.Send(text); err != nil {
+		c.prompt.SetValue(text)
+		c.w.report("Send", err)
+		return
+	}
+	c.scroller.JumpToLatest()
+}
+
+// copySelection copies a selection that includes a table. FluidUI moves the focus to
+// the table, where its own shortcut does nothing.
+func (c *chatView) copySelection() bool {
+	id, _, inTable := strings.Cut(c.w.ui.Focused(), "::table:")
+	view := c.views[id]
+	if !inTable || view == nil {
+		return false
+	}
+	c.w.report("Copy", view.CopySelection())
+	return true
+}
+
+func (c *chatView) close() {
+	c.stop()
+	c.session.Close()
+}

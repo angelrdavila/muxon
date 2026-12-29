@@ -316,9 +316,9 @@ The current upgrade code assumes any older database lacks a column that version 
 **Tests:** No window needed. A 5,000-message session, events in every order, and a snapshot that matches replaying all events.
 
 ### Step 3.3 — Chat
-**Depends on:** 3.2, 2.2
+**Depends on:** 3.2, 2.1
 
-**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. Unsent text is kept per session. Each message has a copy button. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded.
+**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. A goal that cannot be sent stays in the prompt box; 3.8 keeps unsent text for each session. Each message has a copy button. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded.
 
 ### Step 3.4 — Open a project
 **Depends on:** 3.1, 1.4

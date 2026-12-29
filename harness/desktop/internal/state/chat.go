@@ -229,6 +229,10 @@ func (c *Chat) finish(ev app.GoalFinished) {
 			c.touch(row)
 		}
 	}
+	if ev.Outcome.State == director.StateCancelled {
+		c.add(Row{Kind: Note, Text: "Stopped"})
+		return
+	}
 	text := Words(ev.Outcome.Reason)
 	if ev.Error != "" {
 		text = strings.TrimSpace(text + "\n" + ev.Error)
