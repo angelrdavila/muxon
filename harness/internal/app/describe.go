@@ -1,0 +1,233 @@
+package app
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+)
+
+// ToolCall is a tool call in plain words, without markup.
+type ToolCall struct {
+	director.ToolActivity
+	// Title says what the call does, such as "Read main.go:1-20".
+	Title string
+	// Target is what it works on, short enough for a list of several calls.
+	Target string
+	// Summary is the result in one line. It is empty while the call runs.
+	Summary string
+	// Text is the full result without the marks that muxon adds for the model.
+	Text string
+}
+
+type toolArgs struct {
+	Path      string   `json:"path"`
+	Pattern   string   `json:"pattern"`
+	Glob      string   `json:"glob"`
+	Action    string   `json:"action"`
+	Text      string   `json:"text"`
+	Content   string   `json:"content"`
+	StartLine int      `json:"start_line"`
+	EndLine   int      `json:"end_line"`
+	Paths     []string `json:"paths"`
+	Argv      []string `json:"argv"`
+}
+
+// DescribeTool puts a tool call in plain words. It returns false for the calls that
+// a conversation shows in another way: a question and the end of a goal.
+func DescribeTool(act director.ToolActivity) (ToolCall, bool) {
+	if act.Name == "ask_user" || act.Name == "finish" {
+		return ToolCall{}, false
+	}
+	var args toolArgs
+	// A call whose arguments have another shape is described from what does fit.
+	_ = json.Unmarshal(act.Args, &args)
+	call := ToolCall{ToolActivity: act, Title: toolTitle(act, args), Target: path.Base(filepath.ToSlash(orDot(args.Path)))}
+	if act.Name == "search" {
+		call.Target = fmt.Sprintf("%q", args.Pattern)
+	}
+	if act.Done {
+		call.Text = toolText(act.Output)
+		call.Summary = toolSummary(act, args, call.Text)
+	}
+	return call, true
+}
+
+func toolTitle(act director.ToolActivity, a toolArgs) string {
+	switch act.Name {
+	case "read":
+		if a.StartLine > 0 && a.EndLine > 0 {
+			return fmt.Sprintf("Read %s:%d-%d", a.Path, a.StartLine, a.EndLine)
+		}
+		return "Read " + a.Path
+	case "search":
+		title := fmt.Sprintf("Search %q", a.Pattern)
+		if a.Path != "" && a.Path != "." {
+			title += " in " + a.Path
+		}
+		if a.Glob != "" {
+			title += " (" + a.Glob + ")"
+		}
+		return title
+	case "list":
+		return "List " + orDot(a.Path)
+	case "repo-map":
+		return "Repo map " + orDot(a.Path)
+	case "patch":
+		return "Edit " + a.Path
+	case "shell":
+		return "Run " + tools.FormatCommand(a.Argv)
+	case "git":
+		return words("Git", a.Action, strings.Join(a.Paths, " "))
+	case "todo", "checkpoint":
+		return words(toolName(act.Name), a.Action, a.Text, a.Path)
+	default:
+		return words(toolName(act.Name), cmp.Or(firstLine(a.Path), firstArgument(act.Args)))
+	}
+}
+
+func toolSummary(act director.ToolActivity, a toolArgs, text string) string {
+	if !act.OK {
+		return firstLine(text)
+	}
+	switch act.Name {
+	case "read":
+		return plural(countLines(text), "line", "lines")
+	case "search":
+		if text == "" {
+			return "no matches"
+		}
+		return plural(countLines(text), "match", "matches")
+	case "list", "repo-map":
+		return plural(countLines(text), "entry", "entries")
+	case "write":
+		return plural(countLines(a.Content), "line", "lines") + " written"
+	case "patch":
+		return "applied"
+	default:
+		return firstLine(text)
+	}
+}
+
+var toolGroups = map[string][2]string{
+	"read":     {"Read", "files"},
+	"search":   {"Searched", "patterns"},
+	"list":     {"Listed", "directories"},
+	"repo-map": {"Mapped", "paths"},
+}
+
+// SameGroup reports whether two calls in a row can be shown as one with
+// [DescribeGroup]. Only calls that change nothing can.
+func SameGroup(a, b ToolCall) bool {
+	_, ok := toolGroups[a.Name]
+	return ok && a.Name == b.Name
+}
+
+// DescribeGroup describes calls of the same group as one, such as "Read 3 files".
+func DescribeGroup(calls []ToolCall) (title, summary string) {
+	failed := 0
+	var targets []string
+	for _, call := range calls {
+		if call.Done && !call.OK {
+			failed++
+		}
+		if !slices.Contains(targets, call.Target) {
+			targets = append(targets, call.Target)
+		}
+	}
+	const shown = 3
+	if more := len(targets) - shown; more > 0 {
+		targets = append(targets[:shown], fmt.Sprintf("+%d more", more))
+	}
+	if failed > 0 {
+		targets = append([]string{fmt.Sprintf("%d failed", failed)}, targets...)
+	}
+	group := toolGroups[calls[0].Name]
+	return fmt.Sprintf("%s %d %s", group[0], len(calls), group[1]), strings.Join(targets, " · ")
+}
+
+// toolName turns the name of any tool into words: "web_search" is "Web search".
+func toolName(name string) string {
+	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+	if name == "" {
+		return "Unnamed tool"
+	}
+	first, size := utf8.DecodeRuneInString(name)
+	return string(unicode.ToUpper(first)) + name[size:]
+}
+
+// firstArgument is the first text among the arguments of a tool, in the order the
+// model wrote them. It is usually what the tool works on.
+func firstArgument(args json.RawMessage) string {
+	dec := json.NewDecoder(bytes.NewReader(args))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return ""
+	}
+	for dec.More() {
+		if _, err := dec.Token(); err != nil {
+			return ""
+		}
+		var value any
+		if err := dec.Decode(&value); err != nil {
+			return ""
+		}
+		if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
+			return firstLine(text)
+		}
+	}
+	return ""
+}
+
+func toolText(output string) string {
+	_, body, ok := strings.Cut(output, "\n")
+	if !ok || !strings.HasPrefix(output, "<tool_result ") {
+		return strings.TrimSpace(output)
+	}
+	if end := strings.LastIndex(body, "</tool_result>"); end >= 0 {
+		body = body[:end]
+	}
+	return strings.TrimSuffix(body, "\n")
+}
+
+func words(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " ")
+}
+
+func orDot(p string) string {
+	if p == "" {
+		return "."
+	}
+	return p
+}
+
+func countLines(s string) int {
+	s = strings.TrimRight(s, "\n")
+	if s == "" {
+		return 0
+	}
+	return strings.Count(s, "\n") + 1
+}
+
+func firstLine(s string) string {
+	line, _, more := strings.Cut(strings.TrimSpace(s), "\n")
+	if more {
+		return strings.TrimSpace(line) + " …"
+	}
+	return line
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}

@@ -1,0 +1,87 @@
+package app
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"testing"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+)
+
+func TestDescribeTool(t *testing.T) {
+	tests := []struct {
+		name, args  string
+		ok          bool
+		output      string
+		title, want string
+	}{
+		{"read", `{"path":"a/main.go","start_line":1,"end_line":20}`, true, "\none\n\ntwo", "Read a/main.go:1-20", "4 lines"},
+		{"read", `{"path":"empty.txt"}`, true, "", "Read empty.txt", "0 lines"},
+		{"read", `{"path":"gone.go"}`, false, "open gone.go: no such file", "Read gone.go", "open gone.go: no such file"},
+		{"search", `{"pattern":"func main","path":"cmd","glob":"*.go"}`, true, "cmd/a.go:3:func main\n", `Search "func main" in cmd (*.go)`, "1 match"},
+		{"search", `{"pattern":"nope","path":"."}`, true, "", `Search "nope"`, "no matches"},
+		{"list", `{}`, true, "a\nb", "List .", "2 entries"},
+		{"repo-map", `{"path":"internal"}`, true, "a", "Repo map internal", "1 entry"},
+		{"write", `{"content":"one\ntwo\n","path":"a.txt"}`, true, "wrote a.txt", "Write a.txt", "2 lines written"},
+		{"patch", `{"path":"a.txt","diff":"x"}`, true, "patched a.txt (exact)", "Edit a.txt", "applied"},
+		{"delete", `{"path":"a.txt"}`, true, "deleted a.txt", "Delete a.txt", "deleted a.txt"},
+		{"shell", `{"argv":["make","all targets"]}`, true, "exit code 0\nbuilt", `Run make "all targets"`, "exit code 0 …"},
+		{"git", `{"action":"commit","message":"m","paths":["a","b"]}`, true, "ok", "Git commit a b", "ok"},
+		{"todo", `{"action":"add","text":"write tests"}`, true, "added", "Todo add write tests", "added"},
+		{"web_search", `{"max_results":3,"query":"go modules"}`, true, "1. go.dev\n2. x", "Web search go modules", "1. go.dev …"},
+		{"zorp__fetch-ticket", `{"deep":{"a":"b"},"empty":" ","ticket":"ZP-1\nmore"}`, true, "found", "Zorp fetch ticket ZP-1 …", "found"},
+		{"éclair", `["not","an","object"]`, true, "", "Éclair", ""},
+		{"zorp", `{"cut off`, false, "invalid args", "Zorp", "invalid args"},
+		{"", ``, false, "unknown tool", "Unnamed tool", "unknown tool"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+" "+tt.title, func(t *testing.T) {
+			res := tools.FormatResult(tt.name, true, tt.output, 0, 0)
+			for _, output := range []string{res, tt.output} {
+				call, shown := DescribeTool(director.ToolActivity{Name: tt.name, Args: json.RawMessage(tt.args), Done: true, OK: tt.ok, Output: output})
+				if !shown || call.Title != tt.title {
+					t.Errorf("title = %q, want %q", call.Title, tt.title)
+				}
+				if output == res && (call.Summary != tt.want || call.Text != tt.output) {
+					t.Errorf("summary = %q, want %q; text = %q", call.Summary, tt.want, call.Text)
+				}
+			}
+		})
+	}
+}
+
+func TestDescribeToolLeavesOutQuestionsAndTheEnd(t *testing.T) {
+	for _, name := range []string{"ask_user", "finish"} {
+		if call, ok := DescribeTool(director.ToolActivity{Name: name}); ok {
+			t.Errorf("%s = %+v, want it left out", name, call)
+		}
+	}
+}
+
+func TestDescribeRunningTool(t *testing.T) {
+	call, _ := DescribeTool(director.ToolActivity{Name: "read", Args: json.RawMessage(`{"path":"a.go"}`)})
+	if call.Title != "Read a.go" || call.Summary != "" || call.Text != "" {
+		t.Errorf("running call = %+v", call)
+	}
+}
+
+func TestDescribeGroup(t *testing.T) {
+	read := func(path string, ok bool) ToolCall {
+		args, err := json.Marshal(map[string]string{"path": path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		call, _ := DescribeTool(director.ToolActivity{Name: "read", Args: args, Done: true, OK: ok})
+		return call
+	}
+	calls := []ToolCall{read("a/one.go", true), read(filepath.Join("b", "two.go"), true), read("a/one.go", false), read("three.go", true), read("four.go", true), read("five.go", true)}
+	title, summary := DescribeGroup(calls)
+	if title != "Read 6 files" || summary != "1 failed · one.go · two.go · three.go · +2 more" {
+		t.Errorf("DescribeGroup() = %q, %q", title, summary)
+	}
+	shell, _ := DescribeTool(director.ToolActivity{Name: "shell"})
+	if !SameGroup(calls[0], calls[1]) || SameGroup(calls[0], shell) || SameGroup(shell, shell) {
+		t.Error("only calls that read may be shown as one")
+	}
+}
