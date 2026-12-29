@@ -100,6 +100,16 @@ Runs are saved in `~/.muxon/eval/runs/<run-id>/`, for every checkout and worktre
 
 `run.json` holds the model, settings, limits and muxon commit. Text that looks like a key is removed. Evals don't write to your own chat history.
 
+## The results table
+
+`evals check`, `run` and `rerun`, and `make eval`, add each run to [`results.jsonl`](results.jsonl) and rebuild the tables in the [main README](../README.md#eval-results). Commit both files to keep the result.
+
+- A model has one row for its normal settings, and one for each set of `--set` and `--off` changes.
+- A cell uses the newest run of each check, so running one section updates only that section.
+- Left out of the tables: trials that the provider or the grader broke, scores of a check that was edited since, and reruns of only the failed checks, because some of those pass by luck.
+
+`evals table` rebuilds the tables, which you need after a merge conflict in the README or a change to a check. `evals table <run>` also adds a saved run that is missing, such as one from `muxon eval basket`, a `make eval` that ended with an error, CI or another worktree.
+
 # Full tasks
 
 Local coding tasks for `muxon eval`. The runner lives in [`harness/internal/eval`](../harness/internal/eval).

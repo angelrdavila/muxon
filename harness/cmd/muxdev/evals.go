@@ -44,7 +44,7 @@ func newEvalsCmd() *cobra.Command {
 			return runMenu(cmd)
 		},
 	}
-	cmd.AddCommand(newEvalsCheckCmd(), newEvalsRunCmd(), newEvalsRerunCmd(), newEvalsReportCmd(), newEvalsShowCmd(), newEvalsCompareCmd(), newEvalsModelsCmd())
+	cmd.AddCommand(newEvalsCheckCmd(), newEvalsRunCmd(), newEvalsRerunCmd(), newEvalsReportCmd(), newEvalsShowCmd(), newEvalsCompareCmd(), newEvalsTableCmd(), newEvalsModelsCmd())
 	return cmd
 }
 
@@ -277,6 +277,7 @@ func runEvals(cmd *cobra.Command, opt evalsRunOptions) error {
 	})
 	if len(rows) > 0 {
 		err = errors.Join(err, printReport(cmd, opt.outDir, header, rows))
+		recordRun(cmd, opt.outDir, header, rows)
 	}
 	if err != nil {
 		return err
@@ -303,6 +304,24 @@ func printReport(cmd *cobra.Command, outDir string, header eval.RunHeader, rows 
 	}
 	_, _ = fmt.Fprintf(out, "\nresults %s\n", run.Dir)
 	return err
+}
+
+// recordRun adds a finished run to the README table. The run itself is already
+// saved, so a problem here is a warning. Canned replies say nothing about a model.
+func recordRun(cmd *cobra.Command, outDir string, header eval.RunHeader, rows []eval.ResultRow) {
+	if os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") != "" {
+		return
+	}
+	board, err := eval.OpenScoreboard()
+	if err == nil {
+		err = board.Record([]eval.RunRecord{{Header: header, Rows: rows}})
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: this run is not in the README table: %v\nadd it from the repo root: go run ./harness/cmd/muxdev evals table %s\n",
+			err, quoteArg(filepath.Join(outDir, "runs", header.RunID)))
+		return
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "updated %s and %s; commit both to keep this result\n", board.Readme, board.Log)
 }
 
 func newEvalsModelsCmd() *cobra.Command {

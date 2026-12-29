@@ -675,7 +675,7 @@ func HarnessSHA(dir string) string {
 		return "unknown"
 	}
 	sha := strings.TrimSpace(string(out))
-	dirty, _ := exec.Command("git", "-C", dir, "status", "--porcelain").Output()
+	dirty, _ := exec.Command("git", append([]string{"-C", dir, "status", "--porcelain", "--"}, harnessPaths...)...).Output() //nolint:gosec // G204: fixed git arguments on the harness directory
 	if len(strings.TrimSpace(string(dirty))) > 0 {
 		sha += "-dirty"
 	}

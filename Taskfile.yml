@@ -62,3 +62,4 @@ tasks:
     dir: harness
     cmds:
       - go run ./cmd/muxon eval basket --matrix ../evals/matrices/opencode.yaml --tasks '../evals/tasks/*.json' --trials 1 --concurrency 2 --budget-usd 5 --trust
+      - go run ./cmd/muxdev evals table latest --out .muxon/eval

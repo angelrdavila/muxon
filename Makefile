@@ -46,3 +46,4 @@ lint:
 
 eval:
 	cd harness && go run ./cmd/muxon eval basket --matrix ../evals/matrices/opencode.yaml --tasks '../evals/tasks/*.json' --trials 1 --concurrency 2 --budget-usd 5 --trust
+	cd harness && go run ./cmd/muxdev evals table latest --out .muxon/eval

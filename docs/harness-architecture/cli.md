@@ -70,7 +70,7 @@ muxon completion bash|zsh|fish
 
 **Naming:** Research drafts used `cost-report`; the product command is **`muxon cost`** ([observability.md](./observability.md#cli-cost-report)).
 
-Project development tasks live in a separate binary, `harness/cmd/muxdev`. With no arguments it opens a menu; `evals check`, `run`, `rerun`, `show`, `compare` and `models` take flags for scripts. It isn't released.
+Project development tasks live in a separate binary, `harness/cmd/muxdev`. With no arguments it opens a menu; `evals check`, `run`, `rerun`, `show`, `compare`, `table` and `models` take flags for scripts. It isn't released.
 
 ### `muxon run` flags (headless)
 

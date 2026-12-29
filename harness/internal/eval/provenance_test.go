@@ -3,6 +3,7 @@ package eval
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,5 +101,38 @@ func TestValidateArtifactsReportsGaps(t *testing.T) {
 func TestValidateArtifactsSkipsLegacyRows(t *testing.T) {
 	if states := ValidateArtifacts([]ResultRow{{CellID: "legacy"}}); len(states) != 0 {
 		t.Fatalf("legacy rows must not require artifacts: %+v", states)
+	}
+}
+
+func TestRecordedScoresDoNotMarkHarnessAsEdited(t *testing.T) {
+	repo := t.TempDir()
+	sub := filepath.Join(repo, "harness")
+	for _, dir := range []string{sub, filepath.Join(repo, "evals")} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, path), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("README.md", "a")
+	write("harness/main.go", "a")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	clean := HarnessDirtyHash(sub)
+	write("README.md", "b")
+	write("evals/results.jsonl", "b")
+	if sha := HarnessSHA(sub); strings.HasSuffix(sha, "-dirty") || HarnessDirtyHash(sub) != clean {
+		t.Errorf("recorded scores mark muxon as edited: %s", sha)
+	}
+	write("harness/main.go", "b")
+	if sha := HarnessSHA(sub); !strings.HasSuffix(sha, "-dirty") || HarnessDirtyHash(sub) == clean {
+		t.Errorf("an edit to muxon isn't noticed: %s", sha)
 	}
 }
