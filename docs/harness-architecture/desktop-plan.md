@@ -189,7 +189,7 @@ Moves code and changes no behavior. The existing terminal tests must pass with o
 ### Step 1.1 — `internal/app` and running a goal
 **Files:** `internal/app/{app,session,events}.go`, `internal/ui/tui/app.go`, `cmd/muxon/chat.go`
 
-**Build:** `Open`, `OpenSession`, `Send`, `Cancel` and `Subscribe`, from the TUI's `startGoal` and `runGoal`. A subscriber that joins mid-run gets the current state first.
+**Build:** `NewSession`, `Send`, `Answer`, `Cancel`, `Close` and `Subscribe`, from the TUI's `startGoal` and `runGoal`. A subscriber that joins mid-run gets the current state first.
 
 **Tests:** Scripted run through `app` reaches `done`. Cancel mid-run. Late subscriber. Two sessions at once under `-race`.
 

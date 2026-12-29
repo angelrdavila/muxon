@@ -1,12 +1,10 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -16,13 +14,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -92,13 +90,8 @@ type Model struct {
 	notice              string
 	width               int
 	height              int
-	run                 *runCtrl
+	session             *app.Session
 	events              <-chan tea.Msg
-}
-
-type runCtrl struct {
-	mu     sync.Mutex
-	cancel context.CancelFunc
 }
 
 type liveEvent struct {
@@ -110,9 +103,9 @@ type assistantLine struct {
 }
 
 type askUserMsg struct {
+	id       string
 	question string
 	choices  []string
-	reply    chan<- string
 }
 
 func formatQuestion(question string, choices []string) string {
@@ -130,7 +123,9 @@ func (m *Model) answerQuestion(line string) {
 		answer = m.asking.choices[n-1]
 	}
 	m.appendLine("> " + line)
-	m.asking.reply <- answer
+	if err := m.session.Answer(m.asking.id, answer); err != nil {
+		m.appendLine("[error] " + shortError(err))
+	}
 	m.asking = nil
 	m.state = director.StateActing
 	m.input.Blur()
@@ -138,14 +133,13 @@ func (m *Model) answerQuestion(line string) {
 
 type goalDone struct {
 	out director.Outcome
-	err error
+	err string
 }
 
 // NewModel builds the TUI model.
 func NewModel(opt Options) Model {
-	if opt.SessionID == "" {
-		opt.SessionID = session.NewID()
-	}
+	sess := app.NewSession(app.SessionOptions{Workspace: opt.Workspace, ID: opt.SessionID, Version: opt.Version})
+	opt.SessionID = sess.ID()
 	if opt.Permission == "" {
 		opt.Permission = permissionEdit
 	}
@@ -189,7 +183,7 @@ func NewModel(opt Options) Model {
 		cost:        "$0.00",
 		width:       80,
 		height:      24,
-		run:         &runCtrl{},
+		session:     sess,
 	}
 	m.layout()
 	if opt.Resumed != nil {
@@ -341,8 +335,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.out.State == director.StateDone || msg.out.State == director.StateFailed || msg.out.State == director.StatePaused || msg.out.State == director.StateCancelled {
 			m.appendLine(fmt.Sprintf("[%s] %s", msg.out.State, msg.out.Reason))
 		}
-		if msg.err != nil {
-			m.appendLine("[error] " + shortError(msg.err))
+		if msg.err != "" {
+			m.appendLine("[error] " + shortText(msg.err))
 		}
 		m.events = nil
 		cmd := m.input.Focus()
@@ -452,9 +446,9 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.appendLine("cancelled")
 			m.lastOutcome = director.Outcome{State: director.StateCancelled, Reason: "user_cancel", ExitCode: 130}
 			m.state = director.StateCancelled
-			m.cancelRun()
+			m.session.Cancel()
 		case "exit":
-			m.cancelRun()
+			m.session.Cancel()
 			return m, func() tea.Msg { return tea.Quit() }
 		case "undo":
 			m.undo()
@@ -509,65 +503,61 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) startGoal(goal string, force bool) tea.Cmd {
-	opt := m.opt
-	permission := m.permission()
-	verifyCommand := m.verifyCommand
-	approvals := m.approvals
-	escalationOff := m.escalationOff && !force
-	trusted := m.trusted()
-	prior := append([]provider.Message(nil), m.history...)
 	events := make(chan tea.Msg, 32)
+	unused := make(chan struct{})
+	var stop func()
+	_, stop = m.session.Subscribe(func(ev app.Event) {
+		if msg := eventMsg(ev); msg != nil {
+			select {
+			case events <- msg:
+			case <-unused:
+			}
+		}
+		if _, done := ev.(app.GoalFinished); done {
+			close(events)
+			stop()
+		}
+	})
+	err := m.session.Send(app.Goal{
+		Text:              goal,
+		Trusted:           m.trusted(),
+		Provider:          m.opt.Provider,
+		Manifest:          m.opt.Manifest,
+		Permission:        m.permission(),
+		Approvals:         m.approvals,
+		VerifyCommand:     m.verifyCommand,
+		ForceEscalate:     force,
+		DisableEscalation: m.escalationOff && !force,
+		History:           m.history,
+	})
+	if err != nil {
+		stop()
+		close(unused)
+		m.state = director.StateCancelled
+		m.appendLine("[error] not sent: " + shortError(err) + " · try again in a moment")
+		return m.input.Focus()
+	}
 	m.events = events
-	go func() {
-		defer close(events)
-		ctx, cancel := context.WithCancel(context.Background())
-		m.run.mu.Lock()
-		m.run.cancel = cancel
-		m.run.mu.Unlock()
-		defer cancel()
-		out, err := director.Run(ctx, director.Config{
-			Goal:              goal,
-			Workspace:         opt.Workspace,
-			Trusted:           trusted,
-			MuxonVersion:      opt.Version,
-			Provider:          opt.Provider,
-			Manifest:          opt.Manifest,
-			SessionID:         opt.SessionID,
-			ForceEscalate:     force,
-			DisableEscalation: escalationOff,
-			VerifyCmd:         verifyCommand,
-			Permission:        permission,
-			Approvals:         approvals,
-			Interactive:       true,
-			RegisterAllTools:  true,
-			History:           prior,
-			OnEvent: func(ev observability.Event) {
-				events <- liveEvent{ev: ev}
-			},
-			OnAssistant: func(text string) {
-				events <- assistantLine{text: text}
-			},
-			OnTool: func(act director.ToolActivity) {
-				events <- toolMsg{act: act}
-			},
-			AskUser: func(ctx context.Context, question string, choices []string) (string, error) {
-				reply := make(chan string, 1)
-				select {
-				case events <- askUserMsg{question: question, choices: choices, reply: reply}:
-				case <-ctx.Done():
-					return "", ctx.Err()
-				}
-				select {
-				case answer := <-reply:
-					return answer, nil
-				case <-ctx.Done():
-					return "", ctx.Err()
-				}
-			},
-		})
-		events <- goalDone{out: out, err: err}
-	}()
 	return listen(events)
+}
+
+// eventMsg turns a session event into the message that shows it. It returns nil for
+// events that change nothing on screen.
+func eventMsg(ev app.Event) tea.Msg {
+	switch ev := ev.(type) {
+	case app.EngineEvent:
+		return liveEvent{ev: ev.Event}
+	case app.AssistantText:
+		return assistantLine{text: ev.Text}
+	case app.ToolActivity:
+		return toolMsg{act: ev.ToolActivity}
+	case app.QuestionAsked:
+		return askUserMsg{id: ev.ID, question: ev.Text, choices: ev.Choices}
+	case app.GoalFinished:
+		return goalDone{out: ev.Outcome, err: ev.Error}
+	default:
+		return nil
+	}
 }
 
 func listen(ch <-chan tea.Msg) tea.Cmd {
@@ -620,17 +610,6 @@ func (m Model) inputBusy() bool {
 	}
 }
 
-func (m *Model) cancelRun() {
-	if m.run == nil {
-		return
-	}
-	m.run.mu.Lock()
-	if m.run.cancel != nil {
-		m.run.cancel()
-	}
-	m.run.mu.Unlock()
-}
-
 // Interrupt cancels the in-flight goal. A second call within 2s aborts.
 func (m *Model) Interrupt(now time.Time) {
 	if !m.lastInterrupt.IsZero() && now.Sub(m.lastInterrupt) < 2*time.Second {
@@ -639,7 +618,7 @@ func (m *Model) Interrupt(now time.Time) {
 		m.appendLine("cancelled")
 	}
 	m.lastInterrupt = now
-	m.cancelRun()
+	m.session.Cancel()
 }
 
 func (m *Model) appendLine(line string) {
@@ -731,8 +710,10 @@ func (m Model) statusText() string {
 		formatTokens(m.inputTokens), formatTokens(m.cachedTokens), formatTokens(m.outputTokens))
 }
 
-func shortError(err error) string {
-	return truncateRight(strings.Join(strings.Fields(err.Error()), " "), 240)
+func shortError(err error) string { return shortText(err.Error()) }
+
+func shortText(text string) string {
+	return truncateRight(strings.Join(strings.Fields(text), " "), 240)
 }
 
 func formatTokens(n int) string {
