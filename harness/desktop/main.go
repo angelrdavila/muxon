@@ -1,0 +1,50 @@
+// Command desktop is the muxon desktop app.
+package main
+
+import (
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/platform"
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/ui"
+	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+)
+
+var version = "dev"
+
+func main() {
+	if err := openLog(); err != nil {
+		slog.Warn("no log file", "err", err)
+	}
+	if err := ui.Run(ui.Options{Version: version}); err != nil {
+		slog.Error("the window did not open", "err", err)
+		platform.Alert("muxon can't open its window", err.Error()+"\n\nThe muxon command still works in a terminal.")
+		os.Exit(1)
+	}
+}
+
+// openLog sends logs and crashes to ~/.muxon/desktop.log, because an app without a
+// console has nowhere else to show them. The log of the last start is kept beside it.
+func openLog() error {
+	home, err := config.MuxonHome()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return err
+	}
+	path := filepath.Join(home, "desktop.log")
+	if err := os.Rename(path, filepath.Join(home, "desktop.previous.log")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(file, nil)))
+	return debug.SetCrashOutput(file, debug.CrashOptions{})
+}

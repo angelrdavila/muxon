@@ -36,10 +36,27 @@ tasks:
     cmds:
       - go run {{.HARNESS}}/cmd/muxdev {{.CLI_ARGS}}
 
+  desktop:
+    desc: Run the desktop app from source
+    dir: harness/desktop
+    cmds:
+      - go run {{.LDFLAGS}} .
+
+  desktop-build:
+    desc: Build harness/desktop/muxon-desktop, the desktop app without a console window
+    dir: harness/desktop
+    vars:
+      WINDOW: '{{if eq OS "windows"}}-H=windowsgui {{end}}'
+    cmds:
+      - go build -tags production -ldflags "{{.WINDOW}}-X main.version={{trimPrefix "v" .GIT_VERSION}}" -o muxon-desktop{{exeExt}} .
+
   test:
-    desc: go test ./harness/...
+    desc: go test, for the CLI and the desktop app
     cmds:
       - go test ./harness/...
+      - cmd: go test ./...
+        platforms: [windows]
+        dir: harness/desktop
 
   vet:
     desc: go vet ./harness/...
