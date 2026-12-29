@@ -166,9 +166,12 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/escalate` | Use the stronger model for the next goal, or say why there is none ([model-router](./model-router.md#escalation-triggers)). |
 | `/continue` | After `paused`, `failed` or a crash, resume the same history with a fresh tool-round budget. |
 | `/cost` | Print session totals (same as status bar, more detail). |
+| `/session` | Copy the session id to the clipboard and print it with the trace path, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
+
+On exit, muxon prints the session id and trace path when the session ran a goal, so both can be selected in the terminal.
 
 Future: `/resume`, `/checkpoint` — defer until loop is stable.
 

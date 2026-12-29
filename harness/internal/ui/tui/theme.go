@@ -50,6 +50,7 @@ var commandDocs = []commandDoc{
 	{"/help", "show commands"},
 	{"/trust", "trust this workspace so goals can run"},
 	{"/cost", "session cost and tokens"},
+	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "use the stronger model on the next goal"},
 	{"/continue", "resume after the tool round limit"},
 	{"/undo", "undo the latest file changes; repeat to go further back"},
@@ -61,6 +62,7 @@ var commandDocs = []commandDoc{
 var commandAliases = map[string][]string{
 	"/providers": {"provider", "connect"},
 	"/model":     {"models"},
+	"/session":   {"id"},
 	"/exit":      {"quit"},
 }
 

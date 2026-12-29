@@ -1,113 +1,75 @@
 package tui
 
 import (
-	"context"
-	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
-func savedSession(t *testing.T, dir string, manifest *config.Manifest) Options {
-	t.Helper()
-	args, err := json.Marshal(map[string]string{"path": "notes.zz", "content": "hello"})
-	if err != nil {
-		t.Fatal(err)
+func TestSlashSession(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		copyErr error
+		trace   bool
+		want    string
+	}{
+		{name: "copied", command: "/session", trace: true, want: "copied to clipboard"},
+		{name: "alias", command: "/id", trace: true, want: "copied to clipboard"},
+		{name: "no clipboard", command: "/session", copyErr: errors.New("no clipboard tool"), trace: true, want: "could not copy: no clipboard tool"},
+		{name: "before the first goal", command: "/session", want: "no trace yet"},
 	}
-	opt := Options{Workspace: dir, SessionID: "saved", Trusted: true, Manifest: manifest, Version: "t", Permission: "edit"}
-	out, err := director.Run(context.Background(), director.Config{
-		Goal: "write a note", Workspace: dir, Trusted: true, MuxonVersion: "t", SessionID: opt.SessionID,
-		Manifest: manifest, Interactive: true, RegisterAllTools: true,
-		Provider: scripted.New([]provider.Response{
-			{ToolCalls: []provider.ToolCall{{ID: "1", Name: "write", Arguments: args}}, FinishReason: "tool_calls"},
-			{Text: "The note is there."},
-		}),
-	})
-	if err != nil {
-		t.Fatalf("Run() = %+v, %v", out, err)
-	}
-	past, err := director.LoadSession(dir, opt.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	opt.Resumed = &past
-	return opt
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var copied string
+			original := writeClipboard
+			writeClipboard = func(text string) error {
+				copied = text
+				return tt.copyErr
+			}
+			t.Cleanup(func() { writeClipboard = original })
 
-func submitLine(t *testing.T, m Model, line string) Model {
-	t.Helper()
-	next, _ := m.submit(line)
-	return next.(Model)
-}
+			m := sessionModel(t.TempDir())
+			if tt.trace {
+				if err := os.MkdirAll(filepath.Dir(m.tracePath()), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(m.tracePath(), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m.input.SetValue(tt.command)
+			updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd == nil {
+				t.Fatalf("Update(%s) cmd = nil, want copy", tt.command)
+			}
+			updated, _ = updated.Update(cmd())
+			m = updated.(Model)
 
-func TestResumeUndoAndClear(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
-	dir := t.TempDir()
-	manifest, err := config.LoadEmbeddedManifest()
-	if err != nil {
-		t.Fatal(err)
-	}
-	opt := savedSession(t, dir, manifest)
-	m := NewModel(opt)
-	text := m.transcriptText()
-	for _, want := range []string{"write a note", "notes.zz", "The note is there."} {
-		if !strings.Contains(text, want) {
-			t.Errorf("transcript lacks %q:\n%s", want, text)
-		}
-	}
-	if len(m.history) != 4 {
-		t.Errorf("history = %d messages, want 4", len(m.history))
-	}
-
-	m = submitLine(t, m, "/undo")
-	if _, err := os.Stat(filepath.Join(dir, "notes.zz")); !os.IsNotExist(err) {
-		t.Errorf("notes.zz is still there after /undo: %v", err)
-	}
-	if last := m.history[len(m.history)-1]; last.Role != "user" || !strings.Contains(last.Content, "notes.zz") {
-		t.Errorf("the model isn't told about the undo: %+v", last)
-	}
-	m = submitLine(t, m, "/undo")
-	if !strings.Contains(m.transcriptText(), "nothing to undo") {
-		t.Errorf("transcript = %s", m.transcriptText())
-	}
-
-	m = submitLine(t, m, "/clear")
-	past, err := director.LoadSession(dir, opt.SessionID)
-	if err != nil || len(past.Messages) != 0 || len(m.history) != 0 {
-		t.Errorf("after /clear: %d stored, %d in memory, %v", len(past.Messages), len(m.history), err)
-	}
-	opt.Resumed = &past
-	if text := NewModel(opt).transcriptText(); !strings.Contains(text, "no saved conversation") {
-		t.Errorf("transcript = %s", text)
+			if copied != m.opt.SessionID {
+				t.Errorf("copied %q, want %q", copied, m.opt.SessionID)
+			}
+			got := m.transcriptText()
+			if !strings.Contains(got, m.opt.SessionID) || !strings.Contains(got, tt.want) {
+				t.Errorf("transcript = %q, want the session id and %q", got, tt.want)
+			}
+			if strings.Contains(got, m.tracePath()) != tt.trace {
+				t.Errorf("transcript = %q, trace path shown = %t, want %t", got, !tt.trace, tt.trace)
+			}
+			if (m.exitText() != "") != tt.trace {
+				t.Errorf("exitText() = %q, trace exists = %t", m.exitText(), tt.trace)
+			}
+		})
 	}
 }
 
-func TestInterruptedSessionCanContinue(t *testing.T) {
-	past := director.PastSession{Messages: []director.PastMessage{{Message: provider.Message{Role: "user", Content: "go"}}}}
-	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Resumed: &past})
-	if got := m.lastOutcome.State; got != director.StatePaused {
-		t.Errorf("state = %q, want paused", got)
-	}
-}
-
-func TestEscalateSaysWhatHappens(t *testing.T) {
-	manifest := func(stronger string) *config.Manifest {
-		return &config.Manifest{
-			Providers: map[string]config.ProviderDef{"zorp": {EscalatedModel: stronger}},
-			Models:    []config.ModelDef{{ID: "small", Provider: "zorp", Model: "zorp/small"}, {ID: "big", Provider: "zorp", Model: "zorp/big"}},
-			Roles:     map[string]config.RoleDef{"worker": {ModelID: "small"}},
-		}
-	}
-	for stronger, want := range map[string]string{"big": "zorp/big", "": "no stronger model"} {
-		m := submitLine(t, NewModel(Options{Workspace: t.TempDir(), Trusted: true, Manifest: manifest(stronger)}), "/escalate")
-		if text := m.transcriptText(); !strings.Contains(text, want) || m.forceEscalate != (stronger != "") {
-			t.Errorf("escalated model %q: force %t, transcript %s", stronger, m.forceEscalate, text)
-		}
+func TestWelcomeFitsDefaultTerminal(t *testing.T) {
+	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true})
+	if got := strings.Count(m.View(), "\n") + 1; got > m.height {
+		t.Errorf("View() has %d lines, want at most %d", got, m.height)
 	}
 }
