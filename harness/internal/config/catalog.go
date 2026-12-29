@@ -43,6 +43,12 @@ func expandHome(p, home string) string {
 
 // LoadCatalog reads catalog.json when present.
 func LoadCatalog() (Catalog, error) {
+	catalogFile.RLock()
+	defer catalogFile.RUnlock()
+	return readCatalog()
+}
+
+func readCatalog() (Catalog, error) {
 	path, err := CatalogPath()
 	if err != nil {
 		return Catalog{}, err
