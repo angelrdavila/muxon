@@ -25,12 +25,12 @@ Parts run in order. Steps 2.3 and 2.7 need nothing from Part 1 and can run besid
 
 ### First workable version
 
-Sixteen steps give an app you can work in, before the rest is built. They are stacked pull requests, in this order: 0.2, 1.1 to 1.5, 2.1, 2.5, 2.7, 3.1 to 3.4, 3.6, 3.7 and 3.9.
+Sixteen steps give an app you can work in, before the rest is built. They are stacked pull requests, in this order: 0.2, 1.1 to 1.5, 2.1, 2.5, 2.7, 3.1 to 3.4, 3.6, 3.7 and 3.9. Step 3.5 came right after them.
 
 Until the other steps are done:
 
 - Windows only, from a local build
-- Models are connected in the CLI, and the app uses the last one
+- Models are connected in the settings or in the CLI, and a new chat uses the last one
 - Live text for one adapter, and full replies for the others
 - One project and one session at a time, with no list of past sessions
 - Nothing stops the app and the CLI from working in the same folder at once
@@ -328,7 +328,9 @@ The current upgrade code assumes any older database lacks a column that version 
 ### Step 3.5 — Connect a model
 **Depends on:** 3.1, 1.3
 
-**Build:** First-run setup, key entry saved to the system keychain, local servers, custom endpoints and a searchable model picker. Keys are never shown again or logged.
+**Build:** A settings page that opens from the sidebar and lists every provider the CLI offers, from the same code. It connects one, with a key saved to the system keychain, and has a searchable model picker. It changes what `catalog.json` can say about a provider, adds and removes custom endpoints, logs in to a muxon-server, and chooses the models for all providers. A chat without a model says where the settings are. Keys are never shown again or logged. Prices and capabilities of single models stay in `catalog.json`, and the page shows where that file is.
+
+**Tests:** A provider and a protocol muxon has never heard of. A server that repeats the key in its error. A `catalog.json` that can't be read.
 
 ### Step 3.6 — Approvals and questions
 **Depends on:** 3.3, 1.2
@@ -355,7 +357,7 @@ The current upgrade code assumes any older database lacks a column that version 
 ### Step 3.10 — Settings, shortcuts and accessibility
 **Depends on:** 3.3–3.9
 
-**Build:** Settings, including the editor that opens a file, a command palette, shortcuts for every main action, and labels for screen readers.
+**Build:** The other settings, including the editor that opens a file, a command palette, shortcuts for every main action, and labels for screen readers.
 
 **Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
 

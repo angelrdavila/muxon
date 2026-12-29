@@ -62,6 +62,8 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 | `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses` |
 | `session_header` | HTTP header in which the provider wants a session id |
 
+The settings of the [desktop app](./desktop-plan.md) change the same fields.
+
 Project `muxon.toml` cannot register providers or redirect base URLs; that would let a repo route your code to its own endpoint. Provider config is user-level only ([security-and-policy.md](./security-and-policy.md#workspace-trust)).
 
 ### muxon-server as a provider

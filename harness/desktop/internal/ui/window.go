@@ -24,6 +24,8 @@ type Window struct {
 	opt  Options
 	ui   *fluidui.UI
 	chat *chatView
+	// settings covers the chat while it is open.
+	settings *settingsView
 	// asking is the number of the question on the screen, or 0. questions counts them.
 	asking, questions int
 
@@ -39,7 +41,9 @@ type Window struct {
 
 // NewWindow returns a window that is not on screen yet.
 func NewWindow(opt Options) *Window {
-	return &Window{opt: opt, openSession: app.Open}
+	w := &Window{opt: opt, openSession: app.Open}
+	w.settings = newSettingsView(w)
+	return w
 }
 
 // Run shows the window and returns when the user closes it.
@@ -71,6 +75,7 @@ func (w *Window) attach(ui *fluidui.UI) {
 }
 
 func (w *Window) close() {
+	w.settings.close()
 	if w.chat != nil {
 		w.chat.close()
 	}
@@ -79,7 +84,8 @@ func (w *Window) close() {
 func (w *Window) content() fluidui.Element {
 	return fluidui.FlexRow(
 		w.sidebar(),
-		fluidui.FlexColumn(w.welcome()).ID("main").Grow(1).Basis(fluidui.Px(0)),
+		fluidui.FlexColumn(w.welcome()).ID("main").Grow(1).Basis(fluidui.Px(0)).BindVisible(w.settings.closed),
+		w.settings.element().BindVisible(w.settings.open),
 	).OnFileDrop(w.dropped)
 }
 
@@ -91,6 +97,7 @@ func (w *Window) sidebar() fluidui.Element {
 		).Gap(8).Align(fluidui.AlignCenter),
 		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
 		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projectList()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
+		fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show),
 	).ID("sidebar").Width(fluidui.Px(240)).NoShrink().Gap(12).Padding(16).
 		Background(fluidui.Paint{Theme: fluidui.ColorSidebar})
 }
@@ -104,6 +111,7 @@ func (w *Window) welcome() fluidui.Element {
 // show replaces the main area with the chat of session.
 func (w *Window) show(session *app.Session) {
 	w.closeQuestion()
+	w.settings.hide()
 	old := "welcome"
 	if w.chat != nil {
 		old = "session"
