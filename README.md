@@ -189,6 +189,12 @@ What each model scores with muxon. Every `muxdev evals` run updates these tables
 
 No runs yet.
 
+**Public benchmarks**
+
+| Model | Provider | Benchmark | Passed | Tasks run | Cost per trial | Last run | muxon |
+|---|---|---|---|---|---|---|---|
+| qwen4-35b | deepinfra | swebench_multilingual@1.0 | 70% (7/10) | 10 of 300 | $0.0276 | 2026-12-29 | 67ff6a1 |
+
 <!-- eval-results:end -->
 
 Each score is the share of trials that passed, from the newest run of each check or task. `*` means that some of them haven't run yet, and `–` that none have. With few trials, a gap between two models can be luck. The date and muxon version are those of the newest run in the row. [How evals work](evals/README.md).
