@@ -122,6 +122,7 @@ muxon-server (optional provider only) · full `serve` · MCP/browser/subagent/pr
 
 - Go **1.24+**; binary `muxon` from `cmd/muxon`.
 - Allowed: `cobra`, `yaml.v3`, `BurntSushi/toml`, `go-cmp`, `go-gitignore`, `bubbletea`/`lipgloss`/`bubbles`, `go-keyring`, optional `tiktoken-go`/`modernc.org/sqlite` in Part 9.
+- Allowed only in the separate `harness/desktop` module: Wails v3 with FluidUI, and `charmbracelet/x/xpty` and `creack/pty` for its terminal ([desktop-plan.md](./desktop-plan.md)).
 - Stdlib first: `context`, `net/http`, `encoding/json`, `log/slog`, `embed`, `os/exec`.
 
 ### Repository layout

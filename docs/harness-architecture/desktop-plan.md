@@ -1,0 +1,464 @@
+# Desktop app implementation plan
+
+**Status:** In progress. The trial window (step 0.1) passed with workarounds, and its results are below. The first workable version is being built.
+
+**Goal:** A free, open-source muxon desktop app, written only in Go, that runs the same agent engine as the CLI and adds what a terminal does badly: parallel sessions, diffs, a session list and cost over time.
+
+**Stack:** [Wails](https://github.com/wailsapp/wails) v3.2.0 with [FluidUI](https://github.com/wailsapp/wails/blob/v3.2.0/docs/mpress/content/experimental/fluidui/index.md), its toolkit that draws the interface from Go with no HTML, JavaScript or web view. FluidUI is experimental, so Part 0 tests it before anything depends on it.
+
+**Size:** 39 steps in six parts. Each step is one pull request, as in the [implementation plan](./implementation-plan.md), whose rules, step template and allowed-dependency policy also apply here. PR title: `[desktop P.N] short description`.
+
+---
+
+## Milestones
+
+| | Part | You can |
+|---|---|---|
+| **DM0** | 0 — Trial | Decide whether FluidUI is good enough, on your own machine |
+| **DM1** | 1 — Shared session logic | Notice nothing: the CLI works as before on shared code |
+| **DM2** | 2 — Engine gaps | See live text and list past sessions in the CLI |
+| **DM3** | 3 — Daily use | Do real work in the desktop app on Windows, from a local build |
+| **DM4** | 4 — Beyond the CLI | Run several sessions at once in separate worktrees |
+| **DM5** | 5 — Release | Install it on Windows, macOS and Linux, with updates |
+
+Parts run in order. Steps 2.3 and 2.7 need nothing from Part 1 and can run beside it.
+
+### First workable version
+
+Sixteen steps give an app you can work in, before the rest is built. They are stacked pull requests, in this order: 0.2, 1.1 to 1.5, 2.1, 2.5, 2.7, 3.1 to 3.4, 3.6, 3.7 and 3.9.
+
+Until the other steps are done:
+
+- Windows only, from a local build
+- Models are connected in the CLI, and the app uses the last one
+- Live text for one adapter, and full replies for the others
+- One project and one session at a time, with no list of past sessions
+- Nothing stops the app and the CLI from working in the same folder at once
+
+---
+
+## What it looks like
+
+```text
+┌──────────────────┬───────────────────────────────────┬──────────────────────┐
+│ muxon         ▾  │ Fix the login redirect            │ Changes  Terminal    │
+│ + New session    ├───────────────────────────────────┤ Tasks    Cost        │
+│                  │ You                               ├──────────────────────┤
+│ website          │   Fix the login redirect          │ 2 files  +14 −3      │
+│  ● Fix login     │                                   │ ▸ auth/redirect.go   │
+│  ◐ Add search    │ muxon                             │ ▾ auth/login.go      │
+│  ✓ Update deps   │   ▸ Read 3 files, searched 2      │   12   if next == "" │
+│                  │   The redirect drops the query…   │   13 − return "/"    │
+│ api              │   ┌─────────────────────────────┐ │   13 + return safe(n)│
+│  ○ Rate limits   │   │ Run  go test ./auth         │ │                      │
+│                  │   │ in   website/               │ │                      │
+│                  │   │ Decline  Allow  This session│ │                      │
+│                  │   └─────────────────────────────┘ │                      │
+│                  ├───────────────────────────────────┤ [Undo last change]   │
+│                  │ Ask muxon…                        │                      │
+│ ⚙ Settings       │ model ▾   ask first ▾       Send  │ verify: go test ./…  │
+└──────────────────┴───────────────────────────────────┴──────────────────────┘
+  ● working   ◐ needs you   ✓ verified   ○ idle
+```
+
+---
+
+## How it fits together
+
+```text
+   cmd/muxon  →  internal/ui/tui ─┐
+                                  ├─→  internal/app  →  director, tools, verifier,
+   desktop/   →  ui  →  state  ───┘    (new, shared)    provider, checkpoint, db
+```
+
+| Where | What |
+|---|---|
+| `harness/internal/app/` | New. Projects, sessions, providers, models, trust, approvals and undo. No interface code. The later `muxon serve` can use it too. |
+| `harness/desktop/` | New module: the Wails app. |
+| `harness/desktop/internal/state/` | What each screen shows, as plain Go. Never imports Wails, so it is tested without a window. |
+| `harness/desktop/internal/ui/` | The FluidUI screens, and the only package that imports FluidUI. |
+| `harness/desktop/internal/platform/` | Notifications, tray, updates and terminal processes. |
+| `harness/internal/ui/tui/` | Keeps drawing the terminal. Its session logic moves to `internal/app`. |
+
+If FluidUI fails us, only `desktop/internal/ui` is rewritten in React. The rest stays.
+
+The app uses the same `~/.muxon` folder as the CLI: keys, models, trust and chat history. A chat started in one can be resumed in the other.
+
+### The shared API
+
+Names may change in review of step 1.1. The shape should not.
+
+```go
+package app
+
+func Open(Options) (*App, error)
+func (a *App) Projects(ctx context.Context) ([]Project, error)
+func (a *App) Sessions(ctx context.Context, f SessionFilter) ([]SessionInfo, error)
+func (a *App) OpenSession(ctx context.Context, o SessionOptions) (*Session, error)
+
+func (s *Session) Send(goal string) error              // starts a run; ErrBusy while one runs
+func (s *Session) Cancel()
+func (s *Session) Answer(requestID string, a Answer) error // approval, question or trust
+func (s *Session) Subscribe(func(Event)) (Snapshot, func()) // state now, then every change
+func (s *Session) Changes(ctx context.Context) (ChangeSet, error)
+func (s *Session) Undo(ctx context.Context) (UndoResult, error)
+func (s *Session) Close() error
+```
+
+Events are plain data: text added, tool started and finished (with a call ID), request opened and closed, tasks, usage, verification, state and run finished. Plain data keeps the option of moving the engine into its own process later.
+
+---
+
+## Decisions
+
+| ID | Decision | Why |
+|---|---|---|
+| DD1 | Module path `github.com/PLACEHOLDER/muxon/harness/desktop`, in `harness/desktop/` | Go only lets code under the harness path import its `internal/` packages. Tested: any other path fails to build. |
+| DD2 | The desktop module has its own `go.work` and a `replace` to `../`. It is **not** added to the root `go.work`. | Wails needs newer versions of libraries the CLI also uses, and a shared `go.work` would change the CLI's versions. Tested with the engine and Wails: it builds this way, and `./harness/...` skips it. |
+| DD3 | Wails is pinned to v3.2.0. An upgrade is its own PR that repeats the Part 0 checks. | FluidUI's API may change in any release. |
+| DD4 | The engine runs inside the app, not as a child process | Simpler. Four sessions ran at once this way in a test. The cost is that a crash in the engine closes the app, so step 4.1 contains panics and restores sessions. |
+| DD5 | One running session per folder. More sessions in one project use git worktrees. | Two agents editing the same files overwrite each other, and today they share one temporary git index. |
+| DD6 | Worktrees live in `~/.muxon/worktrees/<project>/<session>` | Inside the project, tools that search parent folders would find the main copy's settings. |
+| DD7 | Database changes only add tables or columns with defaults | The app and the CLI share one database and can be different versions. An older CLI opens a newer database without complaint, so it must still work. |
+| DD8 | The desktop app has the same version number and GitHub release as the CLI | One changelog and one release process. |
+| DD9 | Windows first. macOS and Linux builds come in Part 5. | You use Windows, and FluidUI builds there without a C compiler. |
+| DD10 | No telemetry. Crash logs stay on the machine. | Same promise as the CLI. |
+
+---
+
+## Part 0 — Trial (DM0)
+
+### Step 0.1 — Trial window
+**Depends on:** nothing. Built on a throwaway branch and never merged.
+
+**Build:** One window with a generated 500-message chat (Markdown, tool rows, diffs), a prompt box, an approval card, a diff and a PowerShell terminal. A real `director.Run` drives it, first scripted, then with a live model.
+
+| Check | Pass |
+|---|---|
+| Long chat | With only the newest 40 or so messages loaded, scrolling stays at 60 fps. Loading earlier ones keeps your place. |
+| Live text | Text arriving fast does not slow typing, scrolling or Stop |
+| Typing | Fast typing loses or reorders no characters |
+| Copying | Text can be selected and copied from replies, code, diffs and the terminal |
+| Terminal | `go test`, a full-screen program and resizing all work |
+| Access | Everything works by keyboard, and Windows Narrator reads messages, buttons and approvals |
+| Displays | Sharp at 100%, 150% and 200%, and when moved between monitors |
+| Stability | Two hours of use without a crash or hang. Near-zero CPU when idle. |
+
+The first and third checks target open Wails bugs: [#6858](https://github.com/wailsapp/wails/issues/6858) measured about 20 fps with 500 messages and 60 with 40, on Linux, and [#6909](https://github.com/wailsapp/wails/issues/6909) reports keys handled out of order.
+
+**Done when:** You have used it and we choose. If a check fails with no reasonable workaround, we switch the screens to React and Parts 1, 2 and most of 4 and 5 stay as written.
+
+#### Results so far (December 29, 2026)
+
+Measured on one fast Windows 11 PC. Slower computers are not tested.
+
+| Check | Result |
+|---|---|
+| Long chat | **Pass with 40 to 80 messages:** about 65 fps, and loading earlier ones keeps your place. All 500 at once gives 29 fps. |
+| Live text | **Pass.** About 64 fps, and keys show within 22 ms while text streams. |
+| Typing | **Pass for normal text.** Letters mixed with arrows or Backspace less than about 20 ms apart can swap order (#6909). |
+| Copying | **Pass with workarounds.** Not possible across two messages, or from the diff view. |
+| Terminal | **Pass with workarounds.** Commands, paging, vim and resizing work. |
+| Access | **Partly checked.** Tab reaches everything, but it cannot leave the terminal. Windows is given names for the buttons, tabs and tool rows, but replies as raw Markdown. Narrator itself is not tried. |
+| Displays | Not tried |
+| Stability | **Memory leak in FluidUI.** Idle CPU is 0.3% of one core, and nothing crashed. The two hours of use are not done. |
+
+What the real app has to do because of this:
+
+- **Leak:** FluidUI never frees a removed widget, because its `reuseOwn` drawing cache is never cleared. 24 rebuilds of a 500-message chat left 779 MB in use. A small fix to FluidUI held it at 90 MB. Wails' main branch still had the leak on December 29. Get the fix into Wails, or carry a patched copy until it is.
+- **Unloading messages:** Rebuild the list. Removing 460 messages one at a time froze the window for 4 seconds.
+- **Terminal on Windows:** Keep the pending line break when the console erases to the end of a row, drop device control replies, and add copy and paste. The trial has working code for all three.
+- **Leaving the terminal:** Add a shortcut that moves focus out.
+- **Diffs:** Build them from git's own output, because FluidUI's comparison gives up on a 3,000-line file. Offer a text view for copying.
+- **Tables:** Handle the copy shortcut in the app when a table has focus.
+- **Screen readers:** Give each reply a plain-text name.
+
+### Step 0.2 — Decision record
+**Depends on:** 0.1 passing.
+
+**Files:** `adrs.md` (ADR-016), `cli.md` (remove "desktop app" from the non-goals), `tech-stack.md`, `README.md`, `docs/product.md`, `.agents/rules/muxon-context.mdc`, and the allowed dependencies in `implementation-plan.md`.
+
+**Done when:** The docs no longer contradict this plan.
+
+---
+
+## Part 1 — Shared session logic (DM1)
+
+Moves code and changes no behavior. The existing terminal tests must pass with only mechanical edits. Start after [PR #46](https://github.com/angelrdavila/muxon/pull/46) merges, because it also edits `director.go`.
+
+### Step 1.1 — `internal/app` and running a goal
+**Files:** `internal/app/{app,session,events}.go`, `internal/ui/tui/app.go`, `cmd/muxon/chat.go`
+
+**Build:** `Open`, `OpenSession`, `Send`, `Cancel` and `Subscribe`, from the TUI's `startGoal` and `runGoal`. A subscriber that joins mid-run gets the current state first.
+
+**Tests:** Scripted run through `app` reaches `done`. Cancel mid-run. Late subscriber. Two sessions at once under `-race`.
+
+### Step 1.2 — Typed tool events and requests
+**Depends on:** 1.1
+
+**Files:** `internal/director/`, `internal/tools/approval.go`, `internal/app/requests.go`
+
+**Build:** Tool events carry a call ID, so two calls to the same tool can be told apart. Approvals and questions become typed requests instead of matched strings. The rules on when to ask stay the same.
+
+**Tests:** Two overlapping calls to one tool. Every approval answer, including the rule that always asks after web content.
+
+### Step 1.3 — Providers and models
+**Depends on:** 1.1
+
+**Files:** `internal/app/{providers,models}.go`, from `tui/{providers,model}.go` and `cmd/muxon/{chat,resume}.go`
+
+**Build:** List, connect and choose providers and models, reconnect to the last one, and detect local servers. The list comes from the catalog, never from names in code.
+
+**Tests:** Connect with a bad key. A provider the catalog has never heard of.
+
+### Step 1.4 — Trust, permissions, undo and resume
+**Depends on:** 1.2
+
+**Files:** `internal/app/{trust,permission,history}.go`, from `tui/{auto,history}.go`
+
+**Tests:** An untrusted project runs nothing. Undo with a conflicting edit. Resume after a crash.
+
+### Step 1.5 — Tool descriptions
+**Depends on:** 1.2
+
+**Files:** `internal/app/describe.go`, from `tui/tools.go`
+
+**Build:** Titles and one-line summaries for tool calls, as plain text. A tool it does not know still gets a readable title.
+
+**Done when:** `internal/ui/tui` holds only drawing and key handling.
+
+---
+
+## Part 2 — Engine gaps (DM2)
+
+### Step 2.1 — Live text, first adapter
+**Depends on:** 1.1
+
+**Files:** `internal/provider/types.go`, `internal/provider/openai/`, `internal/toolcall/`, `internal/director/`
+
+**Build:** A request can carry a callback for text as it arrives. `Complete` still returns the full reply, so retries, accounting and parsing do not change. If a retry starts over, a reset event clears the partial text. If a server cannot stream, muxon logs it and falls back to the full reply.
+
+For models that write tool calls inside their text, show progress instead of raw JSON.
+
+**Tests:** Recorded streams with interleaved tool calls, a cut connection, a retry after partial text and a server that rejects streaming.
+
+### Step 2.2 — Live text everywhere
+**Depends on:** 2.1
+
+**Build:** The Anthropic, OpenAI Responses and Ollama adapters. Reasoning is separated from the answer while it streams, even when a tag is split across chunks. The CLI shows live text.
+
+### Step 2.3 — Keys per project
+**Files:** `internal/config/{dotenv,credential}.go`, `internal/subproc/`, `cmd/muxon/root.go`
+
+**Build:** `.env` becomes a value held by each session instead of changing the whole process, so one project never uses another's keys. Commands the agent runs still receive the project's `.env` values, minus the keys muxon already removes.
+
+**Tests:** Two projects with different keys for one provider, at the same time. A command sees its own project's `.env` and not the other's.
+
+### Step 2.4 — Session list
+**Depends on:** 1.1
+
+**Files:** `internal/db/`, `internal/app/sessions.go`, `cmd/muxon/sessions.go`
+
+**Build:** Title, project folder, worktree, last activity and archived state for each session. List, search, rename, archive and delete. The title is the start of the first goal until renamed. Adds `muxon sessions`.
+
+The current upgrade code assumes any older database lacks a column that version 3 already has, so upgrades must first become one step per version.
+
+**Tests:** Upgrade from versions 1, 2 and 3. The previous release's CLI still reads and writes an upgraded database.
+
+### Step 2.5 — What a session changed
+**Depends on:** 1.1
+
+**Files:** `internal/workspace/{snapshot,changes}.go`, `internal/app/changes.go`
+
+**Build:** `Changes` returns each changed file with its before and after. Two fixes come first: the starting snapshot is retaken on every goal, so it must be kept from the first one, and each session needs its own temporary git index. A failed snapshot is reported instead of ignored. Without git, changes come from undo checkpoints and are marked as possibly incomplete.
+
+**Tests:** Two goals in one session. New, deleted, renamed, binary and very large files. A folder without git.
+
+### Step 2.6 — Safe beside the CLI
+**Depends on:** 1.1
+
+**Files:** `internal/filelock/`, `internal/config/`, `internal/security/trust.go`, `internal/app/session.go`
+
+**Build:** A lock the system releases if the program dies. One session cannot be open twice. The desktop app will not start a second run in a busy folder, and the CLI warns but continues. `catalog.json`, `trust.json` and saved state are written under a lock and swapped in whole, so two programs cannot lose each other's changes.
+
+**Tests:** Two processes adding a provider at once. A killed process leaves no stuck lock.
+
+### Step 2.7 — Commands from a windowed app
+**Files:** `internal/subproc/`, `internal/workspace/`, `internal/checkpoint/`, `internal/session/`
+
+**Build:** Every git and helper call goes through one function that hides console windows on Windows when muxon has no console of its own. On macOS and Linux, the app reads `PATH` from the user's login shell with a time limit, since an app opened from the desktop often gets a shorter one.
+
+**Tests:** No direct `exec.Command` outside `subproc` in shipped packages. A slow or broken shell profile does not block startup.
+
+### Step 2.8 — Live command output
+**Depends on:** 1.2
+
+**Build:** Output from commands and verification appears while they run, limited in size and with keys removed.
+
+---
+
+## Part 3 — Daily use (DM3)
+
+### Step 3.1 — App shell
+**Depends on:** 0.2, 1.1
+
+**Files:** `desktop/{main.go,go.mod,go.work,wails.yaml,build/}`, `desktop/internal/ui/`, `.github/workflows/`
+
+**Build:** Window, sidebar, light and dark themes, and an error screen for a machine that cannot draw the interface. A Windows CI job builds it, runs its tests and reruns the engine's tests with the desktop module's library versions.
+
+### Step 3.2 — Screen state
+**Depends on:** 3.1, 1.5
+
+**Files:** `desktop/internal/state/`
+
+**Build:** Turns session events into rows. Groups live text into at most 20 updates a second, folds consecutive tool calls, and keeps only a window of messages loaded.
+
+**Tests:** No window needed. A 5,000-message session, events in every order, and a snapshot that matches replaying all events.
+
+### Step 3.3 — Chat
+**Depends on:** 3.2, 2.2
+
+**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. Unsent text is kept per session. Each message has a copy button. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded.
+
+### Step 3.4 — Open a project
+**Depends on:** 3.1, 1.4
+
+**Build:** Choose or drop a folder, recent projects, and the trust dialog with the same facts as the CLI.
+
+### Step 3.5 — Connect a model
+**Depends on:** 3.1, 1.3
+
+**Build:** First-run setup, key entry saved to the system keychain, local servers, custom endpoints and a searchable model picker. Keys are never shown again or logged.
+
+### Step 3.6 — Approvals and questions
+**Depends on:** 3.3, 1.2
+
+**Build:** Cards showing the exact command and folder as plain text. Decline, allow once or allow for this session. A card never takes keyboard focus, so Enter in the prompt box cannot approve a command. Auto mode is always visible while on.
+
+**Tests:** A card arriving mid-typing. A command containing Markdown, line breaks or control characters.
+
+### Step 3.7 — Changes and undo
+**Depends on:** 3.3, 2.5
+
+**Build:** File list, diffs, next and previous change, open in your editor, and undo with its conflict message.
+
+### Step 3.8 — Sessions
+**Depends on:** 3.3, 2.4
+
+**Build:** Sessions under each project, with status, search, rename, archive, delete with confirmation, and resume. A session open in the CLI says so.
+
+### Step 3.9 — Status
+**Depends on:** 3.3
+
+**Build:** Model, context used, tokens, cost and the verification result with its output. Unverified work is never shown as passed.
+
+### Step 3.10 — Settings, shortcuts and accessibility
+**Depends on:** 3.3–3.9
+
+**Build:** Settings, a command palette, shortcuts for every main action, and labels for screen readers.
+
+**Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
+
+---
+
+## Part 4 — Beyond the CLI (DM4)
+
+### Step 4.1 — Several sessions at once
+**Depends on:** 3.8, 2.3, 2.6
+
+**Build:** Background sessions with live status, and a limit on how many run at once. A panic in a session's own goroutine ends that session, not the app. After a crash, interrupted sessions are marked and can be resumed.
+
+**Tests:** Six scripted sessions under `-race`, with one that panics and one that is cancelled.
+
+### Step 4.2 — Worktrees: start
+**Depends on:** 4.1
+
+**Files:** `internal/worktree/`, `internal/app/`
+
+**Build:** "New session in a worktree" from the current branch, optionally with uncommitted changes. It is trusted only if its trust-related files match the trusted project's. Keys come from the project's `.env`. An optional setup command in `muxon.toml` installs dependencies, and runs only in a trusted project.
+
+**Tests:** Submodules, a repo with no commits, a branch already in use, and long paths on Windows.
+
+### Step 4.3 — Worktrees: finish
+**Depends on:** 4.2, 3.7
+
+**Build:** Apply to the project, keep as a branch, or discard with confirmation. Applying never overwrites your own edits. It stops and lists the conflicts. Chat history stays after the worktree is removed.
+
+### Step 4.4 — Terminal
+**Depends on:** 3.1, 2.3
+
+**Build:** Terminal tabs in the session's folder using your own shell. It is yours: the agent neither reads nor types in it. New dependencies for terminal processes: `creack/pty` and `charmbracelet/x/xpty`, both already used by Wails.
+
+### Step 4.5 — Notifications and tray
+**Depends on:** 4.1
+
+**Build:** A notification when a session needs you, finishes or fails, only when its window is not in front. Clicking one opens the session. Commands cannot be approved from a notification. Closing the window during a run asks whether to keep working in the tray or stop.
+
+### Step 4.6 — Cost over time
+**Depends on:** 2.4
+
+**Build:** Tokens and cost by day, project and model, from the local database. Models with unknown prices say so and never show $0.
+
+### Step 4.7 — Opening things
+**Depends on:** 3.4
+
+**Build:** `muxon desktop [folder]` opens the app there. A second launch reuses the running app. Files can be dropped or picked with `@` in the prompt box.
+
+---
+
+## Part 5 — Release (DM5)
+
+### Step 5.1 — Windows installer
+Per user, with no administrator prompt, so updates can replace the app. Tested on a clean Windows 11 machine and one without a GPU.
+
+### Step 5.2 — macOS build
+`.dmg` for people and `.zip` for updates, for Apple and Intel chips. Needs a Mac for testing.
+
+### Step 5.3 — Linux build
+AppImage, `.deb` and `.rpm`. Wails' default Linux build needs Ubuntu 24.04, Debian 13 or newer.
+
+### Step 5.4 — Signing
+Apple signing and notarization, Windows code signing, and a separate key that signs updates. Keys live only in GitHub's protected release secrets.
+
+### Step 5.5 — Release workflow
+The CLI releases first, as now. Desktop builds for each system are then added to the same release, so a desktop failure never blocks the CLI. The release check confirms that Wails' development remote control is absent.
+
+### Step 5.6 — Updates
+Uses Wails' updater with our own screen. It checks a signed file attached to the release, asks before installing and never restarts during a run. `.deb` and `.rpm` installs are told to use their package manager. Needs public releases.
+
+**Tests:** A wrong signature, an interrupted download and an update on each system.
+
+### Step 5.7 — Documentation
+Install guide, feature list, known limits and how to report a problem with local logs.
+
+---
+
+## Risks
+
+| Risk | Plan |
+|---|---|
+| FluidUI changes or is abandoned | Pinned version, one package that uses it, React as the fallback |
+| Long chats are slow | Tested in 0.1: smooth with 40 to 80 messages loaded, so only part of the chat is loaded. |
+| FluidUI leaks memory when widgets are removed | Found in 0.1, with a small fix that works. Offer it to Wails, or carry a patched copy. |
+| Moving TUI logic breaks the CLI | Part 1 only moves code, in five small steps, with the current tests |
+| Live text breaks tool calls on some servers | Recorded streams per adapter, and a logged fallback to full replies |
+| Some computers or virtual machines have no usable GPU | Software drawing on Windows and Linux. macOS has none in FluidUI. |
+| Agents lose work across worktrees | Applying never overwrites, and discarding always asks |
+
+## Not included
+
+A full code editor (FluidUI has none), phone apps, cloud sync, remote control, plugins, `muxon serve`, and editor integrations.
+
+---
+
+## Your choices
+
+The plan uses the first option in each row unless you change it.
+
+| Choice | Default | Alternative | Needed by |
+|---|---|---|---|
+| Where to start | Trial first, then Part 1 | Part 1 first, which helps the CLI even if the trial fails | Now |
+| First system | Windows | All three from the start, which is slower and needs a Mac | 3.1 |
+| Worktree location | `~/.muxon/worktrees` | Inside each project | 4.2 |
+| Signing | Pay for Apple's developer program and a Windows signing service | Release unsigned, with system warnings on install | 5.4 |
+| Repository | Public before updates ship | Stay private, with manual updates | 5.6 |
