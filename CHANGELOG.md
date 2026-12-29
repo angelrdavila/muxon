@@ -1,5 +1,65 @@
 # muxon
 
+## 0.3.0
+
+### Minor Changes
+
+- [#38](https://github.com/angelrdavila/muxon/pull/38) [`24c2023`](https://github.com/angelrdavila/muxon/commit/24c2023e9be5fc1d00a9b7799133350359937306) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon works in more kinds of projects, instead of mostly Go, Node and Python:
+  
+  - **Projects muxon doesn't recognize:** `muxon run` now does the work instead of refusing to start. If it changed files and knows no command to check them, it ends as `unverified` with exit code 3. In a chat, the model looks up the project's own check command and you approve it.
+  - **Fewer wrong guesses:** muxon no longer runs `pytest` or `make test` in projects that don't have them, and it uses the package manager that `package.json` names. Quotes in `--verify-cmd` work.
+  - **Repo map:** it lists functions and types in any language. Before, it was empty for anything but Go.
+  - **Failed checks:** the model also sees the first errors of a long output, whatever tool wrote them.
+  - **Test files:** edits to tests are noticed in any language, such as `FooTest.java` or `user_spec.rb`. Correct it with `[verify] test_files` in `muxon.toml`.
+  - **Folders:** `build`, `dist` and `target` are searchable unless your `.gitignore` lists them. `.gitignore` files in subfolders count too, and `!vendor/` in `.muxonignore` shows a hidden folder.
+  - **Providers:** `/providers` lists every provider, including OpenAI, Anthropic and your own from `catalog.json`. A provider there can set `responses_models` or `"api": "openai_responses"` for models that need OpenAI's Responses API.
+
+- [#42](https://github.com/angelrdavila/muxon/pull/42) [`7084b4e`](https://github.com/angelrdavila/muxon/commit/7084b4ed9cab933d3d1cbf2b7845942e694d5f8b) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Auto mode: muxon can run commands without asking about each one.
+  
+  - Press Shift+Tab, type `/auto`, or pick "Run all commands without asking" when muxon asks about a command. It also works while a task runs, and the footer shows `auto`.
+  - muxon still asks after a web search or a command that fetched a web page. Commands run as you, without a sandbox.
+  - It lasts for the session. To start every session in auto mode, set `permission = "full"` under `[security]` in `~/.muxon/config.toml`. `max_permission` below `full` turns it off.
+
+- [#53](https://github.com/angelrdavila/muxon/pull/53) [`2ac6156`](https://github.com/angelrdavila/muxon/commit/2ac6156d2300a5bc9b820a285aaaf743ac51ac6b) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Replies appear while the model writes them, for providers with an OpenAI-style chat API. A long reply no longer stops after two minutes as long as text keeps coming.
+
+- [#46](https://github.com/angelrdavila/muxon/pull/46) [`e8d0e88`](https://github.com/angelrdavila/muxon/commit/e8d0e881d914cb8b4b3d1403eeeb174fe3fa7ba8) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon can finish in a project whose tests were already failing. Before, it kept working until it ran out of rounds and reported a failure, even if its change was right.
+  
+  If the check fails only as it did before the change, and the goal wasn't to fix it, muxon now ends as `preexisting_failures` with exit code 3. It never calls such a change verified. New failures still have to be fixed.
+
+- [#39](https://github.com/angelrdavila/muxon/pull/39) [`50c51d8`](https://github.com/angelrdavila/muxon/commit/50c51d8aef02d32bb40d2919fefceaf4f02d784f) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Undo, resume, escalation and error recovery now work:
+  
+  - **`/undo`** reverts the latest file changes, whichever tool made them: edits, new files, deletes, moves and commands. Repeat it to go further back. It changes nothing if you edited those files yourself in the meantime. The undone versions are kept in `.muxon`, in case you want one back. Files your `.gitignore` excludes can't be restored after a command changed them, and muxon names them.
+  - **`muxon resume`** continues the conversation. Before, it started an empty one. `/continue` also works after a crash.
+  - **Stronger model:** when the model is stuck, muxon switches once per goal to a stronger one from the same provider. For DeepInfra that is Qwen4-Max, for OpenCode Go Kimi, and for Anthropic Opus, and they cost more. Choose another with `"escalated"` in `catalog.json`, or turn it off with `max_escalations = 0` under `[session]` in `~/.muxon/config.toml`. `/escalate` says so when there is no stronger model.
+  - **Checks that hang** are stopped after 10 minutes. Set `[verify] timeout = "20m"` in `muxon.toml` for a slower one.
+  - **Provider errors:** a wrong key fails at once instead of being retried, and muxon waits as long as a busy provider asks. A conversation that is too long for the model is shortened and sent again. Replies that hit the output limit are retried with a higher one.
+
+- [#40](https://github.com/angelrdavila/muxon/pull/40) [`478b045`](https://github.com/angelrdavila/muxon/commit/478b04530601d3ee9c5b8770d9bffc76ff356a23) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Type `/session` (or `/id`) in a chat to copy its session id, so you can give it to another agent for troubleshooting. It also shows where the trace is saved. muxon prints both again when you exit a chat that ran a goal.
+
+- [#33](https://github.com/angelrdavila/muxon/pull/33) [`5df0e4a`](https://github.com/angelrdavila/muxon/commit/5df0e4aa5b3d45deb9dba50511cf7cf4d25ff8e6) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon can now run commands, such as `npm install` or a build, so it can install what a new app needs and read the errors itself.
+  
+  - In the interactive UI, muxon shows each command and asks before running it. You can allow the same command for the rest of the session. With `permission = "full"` in `~/.muxon/config.toml`, it runs commands without asking, except after a web search or a command that fetched a web page.
+  - `muxon run` lets the model run commands only with `--yolo`.
+  - Files that a command changes are checked before the task counts as done.
+  - A project's `muxon.toml` can now only lower the permission tier, never raise it.
+
+- [#43](https://github.com/angelrdavila/muxon/pull/43) [`14af960`](https://github.com/angelrdavila/muxon/commit/14af960345dcb375f026b38a24a59499839d4466) Thanks [@angelrdavila](https://github.com/angelrdavila)! - You can now stop muxon from switching to the stronger model.
+  
+  - `/escalate` a second time cancels the first. Picking a model with `/model`, connecting a provider or `/clear` cancels it too. Until the goal starts, the footer shows `next goal: <model>`.
+  - `/escalate off` keeps every goal in the session on the model you chose, also when it is stuck. `/escalate on` allows switching again.
+
+### Patch Changes
+
+- [#48](https://github.com/angelrdavila/muxon/pull/48) [`f9549ff`](https://github.com/angelrdavila/muxon/commit/f9549ff007f137f36949c9ecf89c84b544bf0ffb) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Stopping muxon while the model is replying or a tool is running now ends as cancelled, with exit code 130. It used to be reported as a model error or a failed tool.
+
+- [#50](https://github.com/angelrdavila/muxon/pull/50) [`e5f9212`](https://github.com/angelrdavila/muxon/commit/e5f9212280c18988d8f3be27c8dfc99e36c8dc1e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon starts with the provider you used last, also when it has a key for the default one. A provider whose models muxon doesn't know no longer opens the model picker at every start: it uses the model you chose.
+
+- [#52](https://github.com/angelrdavila/muxon/pull/52) [`7b39da1`](https://github.com/angelrdavila/muxon/commit/7b39da197c74419c8de48818774fdabd22277bb9) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Tool rows show the real result: commands show how they ended instead of `<tool_result …`, line and match counts are right, and web searches and repo maps have readable titles.
+
+- [#54](https://github.com/angelrdavila/muxon/pull/54) [`45ec6e9`](https://github.com/angelrdavila/muxon/commit/45ec6e915991bb4fb7ef8533c1b2ec6e8a62dddd) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon saves the project once per session, in its own folder, instead of before every goal in your git repository. Large projects start later goals faster.
+
+- [#62](https://github.com/angelrdavila/muxon/pull/62) [`5bd68e5`](https://github.com/angelrdavila/muxon/commit/5bd68e5ae3124faa0dd38691a0ed74d027e8b96c) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The status line and `/cost` count the cost and the tokens of a session again. They always showed zero. A model without a known price now shows "cost unknown".
+
 ## 0.2.0
 
 ### Minor Changes
