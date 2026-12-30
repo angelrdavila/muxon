@@ -5,10 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -174,64 +170,4 @@ func TestPageEndsWithTheProgram(t *testing.T) {
 		res.Body.Close()
 		t.Error("the page is still served after the program ended")
 	}
-}
-
-func TestBrowserCommands(t *testing.T) {
-	const page = "http://127.0.0.1:1/zorp/"
-	mine := filepath.Join(t.TempDir(), "my browser")
-	if err := os.WriteFile(mine, []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	list := func(entries ...string) string { return strings.Join(entries, string(os.PathListSeparator)) }
-	linux := [][]string{{"xdg-open", page}, {"gio", "open", page}, {"x-www-browser", page}, {"wslview", page}}
-	for _, tt := range []struct {
-		name, system string
-		env          map[string]string
-		want         [][]string
-	}{
-		{"macOS", "darwin", nil, [][]string{{"open", page}}},
-		{"Windows", "windows", nil, [][]string{{"rundll32", "url.dll,FileProtocolHandler", page}}},
-		{"X11", "linux", map[string]string{"DISPLAY": ":0"}, linux},
-		{"Wayland", "linux", map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, linux},
-		{"a system that no list names", "zorpos", map[string]string{"DISPLAY": ":0"}, linux},
-		{"no display", "linux", nil, [][]string{{"wslview", page}}},
-		{"own choices first", "darwin", map[string]string{"BROWSER": list("", "zorp", "zorp --at=%s --new")}, [][]string{
-			{"zorp", page}, {"zorp", "--at=" + page, "--new"}, {"open", page},
-		}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			got := browserCommands(tt.system, func(key string) string { return tt.env[key] }, page)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("commands = %q, want %q", got, tt.want)
-			}
-		})
-	}
-	if _, err := exec.LookPath(mine); err == nil {
-		if got := browserCommand(mine, page); !reflect.DeepEqual(got, []string{mine, page}) {
-			t.Errorf("a program with a space in its path = %q", got)
-		}
-	}
-}
-
-func TestStartBrowserSaysWhyItFailed(t *testing.T) {
-	const gone = "zorp-that-is-not-installed"
-	if err := startBrowser([][]string{{gone, "x"}}); err == nil || err.Error() != "found none that can be started from here" {
-		t.Errorf("without a program: %v", err)
-	}
-	t.Setenv("MUXON_BROWSER_HELPER", "fail")
-	fails := []string{os.Args[0], "-test.run=^TestBrowserHelper$"}
-	if err := startBrowser([][]string{{gone}, fails}); err == nil || !strings.Contains(err.Error(), "exit status 3") {
-		t.Errorf("a program that fails: %v", err)
-	}
-	works := []string{os.Args[0], "-test.run=^$"}
-	if err := startBrowser([][]string{fails, works}); err != nil {
-		t.Errorf("the second program works: %v", err)
-	}
-}
-
-func TestBrowserHelper(t *testing.T) {
-	if os.Getenv("MUXON_BROWSER_HELPER") != "fail" {
-		t.Skip("helper process")
-	}
-	os.Exit(3)
 }

@@ -7,19 +7,25 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -431,5 +437,126 @@ func TestStrongerModelHasItsOwnProfile(t *testing.T) {
 		if next.requests[0].ModelID != "zorp/big" || (first == "+") != small || (second == "+") == small {
 			t.Errorf("small sees: %t. It got %q, and %s got %q", small, first, next.requests[0].ModelID, second)
 		}
+	}
+}
+
+// looker is a model that gets pictures. If refuses is set, its server takes none and quotes
+// the request when it says so.
+type looker struct {
+	follower
+	refuses bool
+	got     [][]byte
+}
+
+func (l *looker) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
+	l.got = nil
+	for _, msg := range req.Messages {
+		for _, picture := range msg.Images {
+			if l.refuses {
+				return provider.Response{}, &provider.APIError{StatusCode: 400, Message: "no pictures: " + msg.Content}
+			}
+			l.got = append(l.got, picture.Data)
+		}
+	}
+	return l.follower.Complete(ctx, req)
+}
+
+// middle returns the color in the middle of the newest picture that the model got.
+func (l *looker) middle() color.Color {
+	l.Helper()
+	if len(l.got) == 0 {
+		l.Fatal("the model got no picture")
+	}
+	shot, err := png.Decode(bytes.NewReader(l.got[len(l.got)-1]))
+	if err != nil {
+		l.Fatal(err)
+	}
+	size := shot.Bounds()
+	return color.RGBAModel.Convert(shot.At(size.Dx()/2, size.Dy()/2))
+}
+
+// TestModelLooksAtItsOwnMockup lets the model take pictures of the page that it showed. The
+// address has a secret part, which only the conversation may have.
+func TestModelLooksAtItsOwnMockup(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	for name, refuses := range map[string]bool{"sees": false, "refused": true} {
+		t.Run(name, func(t *testing.T) {
+			var logged bytes.Buffer
+			old := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			t.Cleanup(func() { slog.SetDefault(old) })
+			dir, trace, address := t.TempDir(), filepath.Join(t.TempDir(), "trace.jsonl"), ""
+			server := preview.New(dir, nil)
+			t.Cleanup(func() { _ = server.Close() })
+
+			model := &looker{refuses: refuses}
+			use := func(args map[string]any) (string, map[string]any) { return "browser", args }
+			looked := func(last string, want color.RGBA) {
+				t.Helper()
+				if !strings.Contains(last, "Took a picture of the page") || !strings.Contains(last, address) {
+					t.Errorf("the model did not see its page:\n%s", last)
+				}
+				if refuses != strings.Contains(last, "[No picture here: ") {
+					t.Errorf("refused is %t, and the result is:\n%s", refuses, last)
+				}
+				if !refuses && model.middle() != want {
+					t.Errorf("the middle of the picture is %v, want %v", model.middle(), want)
+				}
+			}
+			model.follower = follower{T: t, steps: []followUp{
+				func(string) (string, map[string]any) {
+					return "write", map[string]any{"path": mockupPage, "content": `<body style="background: #008000"><h1>Green</h1><div style="height: 4000px"></div><button style="width: 100%; height: 2000px; background: #0000ff; border: 0">Blue</button></body>`}
+				},
+				func(string) (string, map[string]any) { return "preview", map[string]any{"path": mockupPage} },
+				func(last string) (string, map[string]any) {
+					address = regexp.MustCompile(`http://\S+`).FindString(last)
+					return use(map[string]any{"action": "open", "url": address})
+				},
+				func(string) (string, map[string]any) { return use(map[string]any{"action": "screenshot"}) },
+				func(last string) (string, map[string]any) {
+					looked(last, color.RGBA{G: 128, A: 255})
+					return use(map[string]any{"action": "find", "text": "Blue"})
+				},
+				func(last string) (string, map[string]any) {
+					return use(map[string]any{"action": "screenshot", "ref": testutil.Ref(last, `button "Blue"`)})
+				},
+				func(last string) (string, map[string]any) {
+					looked(last, color.RGBA{B: 255, A: 255})
+					return use(map[string]any{"action": "screenshot", "ref": "e999"})
+				},
+			}}
+			goal := runWeb(t, dir, newBrowser(t), nil, func(cfg *Config) {
+				cfg.Provider, cfg.DisableEscalation, cfg.MaxRounds, cfg.TracePath = model, true, 20, trace
+				cfg.ShowPreview = func(_ context.Context, path string) (string, error) { return server.Open(path) }
+				workerOf(t, cfg.Manifest).Capabilities.Vision = yes(true)
+			})
+			if len(model.steps) > 0 || goal.Reason != "answered" {
+				t.Fatalf("%d steps were not reached: %+v", len(model.steps), goal.Outcome)
+			}
+			parsed, err := url.Parse(address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			secret := strings.Trim(parsed.Path, "/")
+			written, err := os.ReadFile(trace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			logs, want := chatLogs(t), 1
+			if refuses {
+				want = 2
+			}
+			if len(logs) != want || strings.Contains(string(written), "vision.refused") != refuses {
+				t.Errorf("logs = %+v, want %d, and a refusal in the trace: %t", logs, want, refuses)
+			}
+			for _, entry := range logs {
+				if !strings.Contains(entry.errText, "http://"+parsed.Host) {
+					t.Errorf("a log does not name the site: %+v", entry)
+				}
+			}
+			if text := string(written) + logged.String() + fmt.Sprint(logs); len(secret) < 20 || strings.Contains(text, secret) {
+				t.Errorf("the secret part %q is in the trace or a log:\n%s", secret, text)
+			}
+		})
 	}
 }

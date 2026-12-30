@@ -108,6 +108,7 @@ go build -o muxon ./harness/cmd/muxon
 | `/auto` or Shift+Tab in a session | Auto mode: run commands, and open web addresses, also in a browser, without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
 | `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
 | `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |
+| `/picture` in a session | Open the last screenshot that the model took of a page |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |

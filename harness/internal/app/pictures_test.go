@@ -1,13 +1,12 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
@@ -38,7 +37,7 @@ func TestPicturesOfAConversation(t *testing.T) {
 	if len(all) != 2 || all[0].Path != taken[1].Path || all[1].Path != taken[0].Path || PictureName(all[0]) == PictureName(all[1]) {
 		t.Errorf("Pictures() = %+v, want the newest of %+v first", all, taken)
 	}
-	if err := s.OpenPicture(t.Context(), all[1]); err != nil || opened() != filepath.Join(s.Workspace(), filepath.FromSlash(all[1].Path)) {
+	if err := s.OpenPicture(all[1]); err != nil || opened() != filepath.Join(s.Workspace(), filepath.FromSlash(all[1].Path)) {
 		t.Errorf("OpenPicture() = %v and opened %q", err, opened())
 	}
 
@@ -54,7 +53,7 @@ func TestPicturesOfAConversation(t *testing.T) {
 	if err := os.Remove(filepath.Join(s.Workspace(), filepath.FromSlash(all[0].Path))); err != nil {
 		t.Fatal(err)
 	}
-	if err := again.OpenPicture(t.Context(), all[0]); err == nil || !strings.Contains(err.Error(), all[0].Path+" is gone") {
+	if err := again.OpenPicture(all[0]); err == nil || !strings.Contains(err.Error(), all[0].Path+" is gone") {
 		t.Errorf("opening a picture that is gone: %v", err)
 	}
 	if err := again.Clear(); err != nil || len(again.Pictures()) != 0 {
@@ -69,23 +68,16 @@ func TestOpenPictureSaysWhyNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	picture := provider.Image{Path: name}
-	testutil.FakeOpener(t, "echo no program for that >&2; exit 3")
-	if err := s.OpenPicture(t.Context(), picture); err == nil || !strings.Contains(err.Error(), filepath.Base(name)+": no program for that") {
+	opener := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		opener = "open"
+	}
+	testutil.FakeOpener(t, "exit 3")
+	if err := s.OpenPicture(picture); err == nil || !strings.Contains(err.Error(), filepath.Base(name)+": "+opener+": exit status 3") {
 		t.Errorf("with a program that fails: %v", err)
 	}
-	testutil.FakeOpener(t, "exec sleep 5")
-	began := time.Now()
-	if err := s.OpenPicture(t.Context(), picture); err != nil || time.Since(began) > 4500*time.Millisecond {
-		t.Errorf("with a program that stays: %v after %s", err, time.Since(began))
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	testutil.FakeOpener(t, "exec sleep 1")
-	if err := s.OpenPicture(ctx, picture); err == nil {
-		t.Error("a cancelled OpenPicture() = nil")
-	}
 	t.Setenv("PATH", t.TempDir())
-	if err := s.OpenPicture(t.Context(), picture); err == nil || !strings.Contains(err.Error(), "could not open the picture") {
+	if err := s.OpenPicture(picture); err == nil || !strings.Contains(err.Error(), "could not open the picture") {
 		t.Errorf("without a program: %v", err)
 	}
 	outside := filepath.Join(t.TempDir(), "secret.png")
@@ -93,7 +85,7 @@ func TestOpenPictureSaysWhyNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	opened := testutil.FakeOpener(t, "")
-	if err := s.OpenPicture(t.Context(), provider.Image{Path: outside}); err == nil || opened() != "" {
+	if err := s.OpenPicture(provider.Image{Path: outside}); err == nil || opened() != "" {
 		t.Errorf("a file outside of the workspace: %v, opened %q", err, opened())
 	}
 }

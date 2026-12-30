@@ -18,7 +18,7 @@ The result has the address of the page and says what the page can't do. The page
 
 The server is `internal/preview`. It listens only on this computer, from the first page on.
 
-- The address has a part that can't be guessed. Whoever knows the address can see the page, so it is never written to the trace or a log. It is in the conversation, because the model reads it. The model can also read the page with [fetch](./fetch.md) or use it in the [browser](./browser.md), after the user approved its site. The approval that is remembered has only the site, without the secret part.
+- The address has a part that can't be guessed. Whoever knows the address can see the page, so it is never written to the trace or a log, also not when a provider quotes the conversation in an error. It is in the conversation, because the model reads it. The model can also read the page with [fetch](./fetch.md) or use it in the [browser](./browser.md), after the user approved its site. The approval that is remembered has only the site, without the secret part.
 - A change loads the page in a new frame and goes back to where the user was in it. The new frame matters in the desktop app: a page can't take the keyboard from the prompt until the user clicks in it. A page that jumps by itself to a field of its own (`#name`) still can.
 - Each session has a server of its own, and closes it when it ends. A resumed session gets new addresses.
 - The page gets nothing from the internet and has no storage. It can use files from its own folder and below, and run its own scripts. It is shown in a frame of muxon's own that holds it there. The [plan](../design-plan.md#step-122--preview-server) lists what the frame can't stop.
@@ -31,6 +31,8 @@ The server is `internal/preview`. It listens only on this computer, from the fir
 1. The commands in `BROWSER`, on every system. `%s` stands for the address. Several are separated like the folders in `PATH`.
 2. `open` on macOS, and the handler of the system on Windows.
 3. Elsewhere `xdg-open`, `gio` and `x-www-browser` if there is a display, then `wslview`.
+
+`/picture` and the button of a [picture](./browser.md#screenshots) in the desktop app use 2 and 3 for the file.
 
 ## Mock-ups
 

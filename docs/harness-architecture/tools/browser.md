@@ -50,7 +50,7 @@ Errors since the last call:
 - After an action the harness waits until the page is quiet: nothing is loading, no request runs, and its content did not change for half a second. It does not know frameworks. After 10 seconds the result says that the page is still loading, and what it waited for.
 - A page that a script keeps busy, or whose site does not answer, can't be read. The result says so, and `open` goes on in a new tab.
 - When a page can't be loaded, for example because its server stopped, the result names its address and says to check the server and open the page again. A page that is already open stays as it is without its server, and what it fails to load is among its errors. This also happens for a moment after muxon verified the work, because it pauses the [processes](./process.md) in that time.
-- The address of a [preview](./preview.md#the-page) works too, and needs no server of the project. The page is in a frame of the outline, and what it could not load is below it. It comes from this computer, so it does not taint.
+- The address of a [preview](./preview.md#the-page) works too, and needs no server of the project. The page is in a frame of the outline, and what it could not load is below it. `screenshot` shows it as the user sees it. It comes from this computer, so it does not taint.
 - Dialogs: an `alert` is closed. A `confirm` or `prompt` is dismissed. The text of each is in the result. A page that asks whether to leave it is left.
 - A link that opens a new tab moves the browser to that tab, and the result says so. `open` closes all tabs but one.
 
@@ -114,7 +114,7 @@ Using the browser is not verification. It never sets the verified flag ([verifie
 
 **On disk.** `.muxon/sessions/<id>/screenshots/`, which only the user can read, like other private files of muxon, and which git ignores in every project. It goes with the session: `muxon gc` removes it, and so does deleting the session. A picture can show private things that are on the page. It is sent to the provider of the model like all other content.
 
-**For the user.** Both interfaces say that a picture was taken, how large it is, and whether the model could see it. They open it in the system's program for pictures: the CLI with `/picture`, the desktop app with a button at the call.
+**For the user.** Both interfaces say that a picture was taken, how large it is, and whether the model could see it. They open it in the [program](./preview.md#opening-a-browser) that the user has for pictures: the CLI with `/picture`, the desktop app with a button at the call.
 
 A screenshot taints like every other call. What text in a picture can do: [prompt injection](../security-and-policy.md#prompt-injection).
 

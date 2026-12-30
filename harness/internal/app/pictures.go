@@ -1,18 +1,13 @@
 package app
 
 import (
-	"bytes"
-	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
@@ -21,9 +16,6 @@ import (
 
 // PicturesRefused says what happened when the server of a model took no picture.
 const PicturesRefused = "The model's server refused a picture. The model gets no pictures for the rest of this session"
-
-// openingLimit is how long the system has to say that it can't open a picture.
-const openingLimit = 3 * time.Second
 
 // Pictures returns the pictures that tools took in the conversation, the newest first.
 func (s *Session) Pictures() []provider.Image {
@@ -45,9 +37,9 @@ func PictureName(picture provider.Image) string {
 	return strings.TrimSuffix(path.Base(picture.Path), path.Ext(picture.Path))
 }
 
-// OpenPicture shows a picture of the conversation in the program that the system has for
+// OpenPicture shows a picture of the conversation in the program that the user has for
 // pictures.
-func (s *Session) OpenPicture(ctx context.Context, picture provider.Image) error {
+func (s *Session) OpenPicture(picture provider.Image) error {
 	_, err := session.ReadPicture(s.opt.Workspace, picture.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the picture %s is gone, because its file was removed", picture.Path)
@@ -56,41 +48,10 @@ func (s *Session) OpenPicture(ctx context.Context, picture provider.Image) error
 		return fmt.Errorf("could not read the picture: %w", err)
 	}
 	file := filepath.Join(s.opt.Workspace, filepath.FromSlash(picture.Path))
-	argv := []string{"xdg-open", file}
-	switch runtime.GOOS {
-	case "darwin":
-		argv = []string{"open", file}
-	case "windows":
-		argv = []string{"rundll32", "url.dll,FileProtocolHandler", file}
-	}
-	if err := launch(ctx, argv); err != nil {
+	if err := subproc.OpenFile(file); err != nil {
 		return fmt.Errorf("could not open the picture, which is %s: %w", file, err)
 	}
 	return nil
-}
-
-// launch starts a program that opens something for the user. Some of them stay until the
-// user closes the window, so one that is still running after a while counts as started.
-func launch(ctx context.Context, argv []string) error {
-	var out bytes.Buffer
-	cmd := subproc.Command(context.WithoutCancel(ctx), argv[0], argv[1:]...)
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	ended := make(chan error, 1)
-	go func() { ended <- cmd.Wait() }()
-	select {
-	case err := <-ended:
-		if err != nil {
-			return errors.New(cmp.Or(firstLine(out.String()), err.Error()))
-		}
-		return nil
-	case <-time.After(openingLimit):
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 }
 
 // describePicture is the result of a call that took pictures, in one line.
