@@ -29,8 +29,9 @@ type Picture struct {
 	PNG []byte
 	// Width and Height are in pixels of the picture, which can be scaled down.
 	Width, Height int
-	// Shows says which part of the page is in the picture.
+	// Shows says which part of the page is in the picture, and Whole whether it is all.
 	Shows string
+	Whole bool
 }
 
 // Screenshot takes a picture of what is visible of the page. With a reference, the page
@@ -107,8 +108,8 @@ func (a *action) shoot() (*Picture, error) {
 	if shrink(shot) != 1 {
 		return nil, errors.New("the picture of the page is too large. Read returns the page as text")
 	}
-	shot.Shows = "It shows the whole page."
-	if a.hides(ctx, t) {
+	shot.Shows, shot.Whole = "It shows the whole page.", !a.hides(ctx, t)
+	if !shot.Whole {
 		shot.Shows = fmt.Sprintf("It shows only the part of the page that is visible now: %.0f by %.0f from %.0f, %.0f of %.0f by %.0f pixels, and areas that scroll only as far as they are visible. For another part, give a ref in it.",
 			seen.ClientWidth, seen.ClientHeight, seen.PageX, seen.PageY, whole.Width, whole.Height)
 	}

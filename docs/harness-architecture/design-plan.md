@@ -281,5 +281,5 @@ func IsMarkdown(name string) bool
 ## Not in this plan
 
 - **Click an element and comment on it.** The best part of Open Design, but the page would need a way back to muxon, which the Docs tab rules out on purpose. It needs a decision of its own.
-- **The model checks its own mock-up without being asked.** It can: [`browser`](./tools/browser.md) opens the address of a preview and returns its content and errors, also what the page could not load, and a [picture](./tools/browser.md#screenshots) of it. The skill does not ask for it, because the user would have to approve the site first, and sees the page anyway.
+- **A second model that judges the mock-up.** The model reviews [its own page](./tools/preview.md#the-look), with pictures and measured layout problems from muxon. A stronger model that sees only the request and the pictures may find more, but costs more.
 - A catalog of brands, slides, video, exports, and a panel of reviewers.

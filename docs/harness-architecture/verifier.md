@@ -14,7 +14,7 @@ Verification is run **by the harness**, not by the model. The harness spawns the
 
 ## Mock-ups
 
-A goal that changed only [mock-ups](./tools/preview.md#mock-ups), the files in `.muxon/mockups/`, ends without the check, because it changed nothing that the check covers. Its reason is `only_mockups`, or `answered` if it ended with a message. One more changed file, and the check runs as always.
+A goal that changed only [mock-ups](./tools/preview.md#mock-ups), the files in `.muxon/mockups/`, ends without the check, because it changed nothing that the check covers. The model has to [review them](./tools/preview.md#mock-ups) instead. Its reason is `only_mockups`, or `answered` if it ended with a message. One more changed file, and the check runs as always.
 
 What counts is where a file really is. A write through a link that leads out of the folder is a change of the project, and so is moving a file into the folder or out of it. If muxon can't tell what changed, the check runs.
 

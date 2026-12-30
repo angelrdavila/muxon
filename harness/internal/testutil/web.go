@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -103,4 +104,15 @@ func Ref(text, what string) string {
 	}
 	ref, _, _ := strings.Cut(rest, "]")
 	return ref
+}
+
+// HomeWithoutBrowser gives a test its own settings folder, whose settings name a browser
+// that is not installed. So nothing in the test starts one.
+func HomeWithoutBrowser(t testing.TB) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte("[browser]\npath = \"no-such-browser\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }

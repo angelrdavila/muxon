@@ -113,6 +113,9 @@ func TestCloseEndsThePageInTheBrowser(t *testing.T) {
 	s, events := mockupSession(t)
 	seen, _ := goal(t, s, events, "native", "Mock it up", nil, writeStep(zorpPage, "<h1>Zorp</h1>"), previewStep(zorpPage), step{text: "There."})
 	page := opened(seen)[0]
+	if err := os.Remove(filepath.Join(os.Getenv("MUXON_HOME"), "config.toml")); err != nil {
+		t.Fatal(err)
+	}
 	if act := browse(t, s, events, map[string]any{"action": "open", "url": page.URL}); !act.OK || !strings.Contains(act.Output, `heading "Zorp"`) {
 		t.Fatalf("open: %s", act.Output)
 	}

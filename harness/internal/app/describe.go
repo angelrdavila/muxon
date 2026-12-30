@@ -73,7 +73,11 @@ func DescribeTool(act director.ToolActivity) (ToolCall, bool) {
 	if act.Done {
 		call.Text = toolText(act.Output)
 		call.Summary = toolSummary(act, args, call.Text)
-		if len(act.Images) > 0 {
+		switch {
+		case len(act.Images) == 0:
+		case act.Name == "preview":
+			call.Summary += unseenNote(act.Unseen)
+		default:
 			call.Summary = describePicture(act.Images, act.Unseen)
 		}
 	}

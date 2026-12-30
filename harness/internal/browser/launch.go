@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -65,6 +66,12 @@ var flags = []string{
 	}, ","),
 }
 
+// offline keeps pages away from other computers, by name and by number. A profile with
+// noCalls makes no direct connections to other browsers either.
+const offline = "--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1"
+
+var noCalls = map[string]any{"ip_handling_policy": "disable_non_proxied_udp"}
+
 // lists are the flags whose values add up. For every other flag the last one counts.
 var lists = []string{"--disable-features", "--host-resolver-rules"}
 
@@ -101,7 +108,7 @@ func launch(ctx context.Context, opt Options, handler func(*program) handler) (*
 	if err != nil {
 		return nil, err
 	}
-	profile, err := newProfile()
+	profile, err := newProfile(opt.Offline)
 	if err != nil {
 		return nil, fmt.Errorf("make a profile for the browser: %w", err)
 	}
@@ -193,7 +200,11 @@ func arguments(profile string, opt Options) []string {
 		args = append(args, "--headless", "--hide-scrollbars", "--mute-audio")
 	}
 	args = append(args, "--user-data-dir="+profile)
-	for _, arg := range opt.Args {
+	extra := opt.Args
+	if opt.Offline {
+		extra = append(slices.Clone(extra), offline)
+	}
+	for _, arg := range extra {
 		name, value, _ := strings.Cut(arg, "=")
 		i := slices.IndexFunc(args, func(own string) bool { return strings.HasPrefix(own, name+"=") })
 		if i >= 0 && slices.Contains(lists, name) {
@@ -205,14 +216,18 @@ func arguments(profile string, opt Options) []string {
 	return args
 }
 
-func newProfile() (string, error) {
+func newProfile(offline bool) (string, error) {
+	settings := maps.Clone(preferences)
+	if offline {
+		settings["webrtc"] = noCalls
+	}
 	profile, err := os.MkdirTemp("", "muxon-browser-")
 	if err != nil {
 		return "", err
 	}
 	err = os.Mkdir(filepath.Join(profile, "Default"), 0o700)
 	for name, content := range map[string]any{
-		filepath.Join("Default", "Preferences"): preferences, "Local State": browserPreferences,
+		filepath.Join("Default", "Preferences"): settings, "Local State": browserPreferences,
 	} {
 		if err == nil {
 			err = writeJSON(filepath.Join(profile, name), content)

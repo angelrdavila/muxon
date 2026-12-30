@@ -39,11 +39,18 @@ The user opens it and says what to change.
 - A font may be missing. Name the project's font first, then a common one like it.
 - A short script may switch between states.
 
-## 4. Show it
+## 4. Look at it and improve it
 
 - Call `preview` with the path of `index.html`, also after a change.
 - That is how a mock-up runs. Don't start a server or the project for it.
-- Then end the goal. Say in two sentences what the page shows and what in it is made up.
+- It shows the page to the user. It gives you pictures of it, wide and narrow, and its layout problems.
+- You wrote the page, so you will tend to like it. Look for what is wrong, and write down the three worst faults.
+- Fix them and call `preview` again. Look at most three times.
+
+## 5. End
+
+- End the goal. Say in two sentences what the page shows and what in it is made up.
+- Name what is still weak.
 - Ask there what to change. Don't use `ask_user` for that.
 
 ## Rules for a good page

@@ -3,29 +3,33 @@ package impl
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 const mockupPage = ".muxon/mockups/zorp/index.html"
 
 func TestPreviewShowsAPageToTheUser(t *testing.T) {
-	env := toolEnv(t, nil)
+	env := toolEnv(t, map[string]string{"docs/zorp.html": "<p>zorp", "docs/other.html": "<p>other"})
 	var shown []string
 	env.ShowPreview = func(_ context.Context, path string) (string, error) {
 		if path != "docs/zorp.html" {
-			return "", errors.New("no such page")
+			return "", errors.New("no port is free")
 		}
 		shown = append(shown, path)
 		return "http://127.0.0.1:1/zorp/", nil
 	}
-	res := runTool(t, NewPreview(), env, `{"path":"docs/zorp.html"}`)
-	for _, want := range []string{"http://127.0.0.1:1/zorp/", "loads again by itself", "nothing from the internet", "no storage"} {
+	res := runTool(t, NewPreview(noBrowser), env, `{"path":"docs/zorp.html"}`)
+	for _, want := range []string{"http://127.0.0.1:1/zorp/", "loads again by itself", "nothing from the internet", "no storage", "could not look at the page", "no zorp here"} {
 		if !res.OK || !strings.Contains(res.Text, want) {
 			t.Errorf("result = %+v, want %q in it", res, want)
 		}
@@ -33,8 +37,8 @@ func TestPreviewShowsAPageToTheUser(t *testing.T) {
 	if len(shown) != 1 {
 		t.Errorf("shown = %q", shown)
 	}
-	for _, args := range []string{`{"path":"gone.html"}`, `{}`, `{"path":3}`} {
-		if res := runTool(t, NewPreview(), env, args); res.OK {
+	for _, args := range []string{`{"path":"gone.html"}`, `{"path":"docs/other.html"}`, `{}`, `{"path":3}`} {
+		if res := runTool(t, NewPreview(noBrowser), env, args); res.OK {
 			t.Errorf("preview %s = %+v, want a failure", args, res)
 		}
 	}
@@ -58,7 +62,7 @@ func TestPreviewWithoutAUserNamesThePath(t *testing.T) {
 		{".env", "", false},
 		{"", "", false},
 	} {
-		res := runToolArgs(t, NewPreview(), env, map[string]any{"path": tt.path})
+		res := runToolArgs(t, NewPreview(noBrowser), env, map[string]any{"path": tt.path})
 		if res.OK != tt.ok || !strings.Contains(res.Text, tt.want) || strings.Contains(res.Text, "http") {
 			t.Errorf("preview %q = %+v, want ok %t with %q and no address", tt.path, res, tt.ok, tt.want)
 		}
@@ -206,5 +210,93 @@ func TestWhatCountsAsAChange(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// noBrowser is how a browser starts on a computer that has none.
+func noBrowser() (browser.Options, error) { return browser.Options{}, errors.New("no zorp here") }
+
+func installedBrowser() (browser.Options, error) { return browser.Options{}, nil }
+
+func TestPreviewTellsWhatThePageLooksLike(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	env := toolEnv(t, map[string]string{
+		"docs/zorp.html": `<!doctype html><title>Zorp</title><body style="margin:0"><img src="gone.png"><img src="/outside.png"><script>console.error('zorp failed')</script>
+<div class="zorp" style="width:500px;height:1000px;background:#eee">Zorp</div>`,
+		"docs/zorp.md": "# Zorp",
+	})
+	var saved int
+	env.SavePicture = func([]byte) (string, error) {
+		saved++
+		return fmt.Sprintf("pictures/%d.png", saved), nil
+	}
+	res := runTool(t, NewPreview(installedBrowser), env, `{"path":"docs/zorp.html"}`)
+	for _, want := range []string{
+		"In a window 1280 pixels wide:\n  Picture 1 shows the whole page.\n  No text is cut off",
+		"In a window 360 pixels wide:\n  Picture 2 shows", "The page scrolls sideways: it is 500 pixels wide in a window of 360", `<div class="zorp">`,
+		"Errors of the page:", `"zorp failed"`, "GET gone.png failed", "GET /outside.png failed",
+	} {
+		if !res.OK || !strings.Contains(res.Text, want) {
+			t.Errorf("the result has not %q:\n%s", want, res.Text)
+		}
+	}
+	if strings.Contains(res.Text, "127.0.0.1") || strings.Contains(res.Text, "This was look") {
+		t.Errorf("the result has an address that is gone, or asks for a review of a page that is no mock-up:\n%s", res.Text)
+	}
+	if len(res.Images) != 2 || res.Images[0].Width != 1280 || res.Images[0].Height < 1000 || res.Images[1].Width != 360 {
+		t.Errorf("pictures = %+v", res.Images)
+	}
+	if res := runTool(t, NewPreview(installedBrowser), env, `{"path":"docs/zorp.md"}`); !res.OK || len(res.Images) > 0 || strings.Contains(res.Text, "window") {
+		t.Errorf("a Markdown file = %+v, want no look at it", res)
+	}
+}
+
+func TestPreviewAsksForAReviewOfAMockup(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	env := toolEnv(t, map[string]string{mockupPage: "<p>zorp"})
+	look := func() string {
+		t.Helper()
+		res := runToolArgs(t, NewPreview(installedBrowser), env, map[string]any{"path": mockupPage})
+		if !res.OK {
+			t.Fatalf("preview = %+v", res)
+		}
+		return res.Text
+	}
+	if got := look(); strings.Contains(got, "This was look") {
+		t.Errorf("a mock-up that the goal did not change needs no review:\n%s", got)
+	}
+	for i, want := range []string{"look 1 of 3", "look 2 of 3", "look 3 of 3", "look 4 of 4"} {
+		if res := runToolArgs(t, NewWrite(), env, map[string]any{"path": mockupPage, "content": fmt.Sprintf("<p>zorp %d", i)}); !res.OK {
+			t.Fatal(res.Text)
+		}
+		if got := look(); !strings.Contains(got, want) || strings.Contains(got, "three worst faults") != (i == 0) || strings.Contains(got, "Fix only what is broken") != (i >= 2) {
+			t.Errorf("look %d:\n%s", i+1, got)
+		}
+	}
+}
+
+// TestPreviewNeedsNoApproval lets the model open the page that muxon shows, and no other one.
+func TestPreviewNeedsNoApproval(t *testing.T) {
+	env := toolEnv(t, map[string]string{"zorp.html": "<p>zorp"})
+	env.Approvals, env.Session.Tainted = tools.NewApprovals(false), true
+	env.ShowPreview = func(context.Context, string) (string, error) { return "http://127.0.0.1:4000/ZORP/", nil }
+	allowed := func(raw string) bool {
+		address, err := security.ParseAddress(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env.ApproveSite(t.Context(), address) == nil
+	}
+	if allowed("http://127.0.0.1:4000/ZORP/") {
+		t.Error("the site was open before muxon showed a page there")
+	}
+	if res := runTool(t, NewPreview(noBrowser), env, `{"path":"zorp.html"}`); !res.OK {
+		t.Fatal(res.Text)
+	}
+	if !allowed("http://127.0.0.1:4000/ZORP/files/zorp.html") {
+		t.Error("the page of muxon needs an approval")
+	}
+	if allowed("http://127.0.0.1:4001/") || allowed("http://localhost:4000/") {
+		t.Error("another site needs no approval")
 	}
 }
