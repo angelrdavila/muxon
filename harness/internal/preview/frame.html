@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.File}}</title>
+<link rel="icon" href="data:,">
+<style nonce="{{.Nonce}}">
+:root { color-scheme: light dark }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column }
+iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: block }
+[hidden] { display: none !important }
+aside { display: flex; gap: 1rem; align-items: start; max-height: 30vh; overflow: auto; padding: .6rem 1rem;
+  font: 13px/1.5 system-ui, sans-serif; color: #fff; background: #333; border-top: 1px solid #777 }
+#text { flex: 1; min-width: 0; overflow-wrap: anywhere }
+p { margin: 0 }
+button { font: inherit; color: inherit; background: none; border: 1px solid #aaa; border-radius: 4px; padding: .1rem .6rem; cursor: pointer; white-space: nowrap }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+</style>
+</head>
+<body>
+<iframe id="page" title="{{.File}}" sandbox="{{.Sandbox}}"></iframe>
+<aside id="notes" aria-label="Notes from muxon" hidden>
+  <div id="text" role="status"></div>
+  <button id="back" type="button" hidden>Back to the page</button>
+  <button id="hide" type="button">Hide</button>
+</aside>
+<script nonce="{{.Nonce}}">
+'use strict';
+const files = {{.Files}}, start = {{.Start}}, changes = {{.Changes}};
+const every = 500, giveUp = 3, shown = 10;
+const headings = {
+  blocked: 'Not loaded or opened, because a preview stays off the internet:',
+  outside: 'Not loaded or opened, because it is not in the folder of this page:',
+  failed: 'Did not load, because it is missing or muxon does not show it:',
+  refused: 'Not possible in a preview:',
+  muxon: '',
+};
+const byId = id => document.getElementById(id);
+const frame = byId('page');
+let version = {{.Version}}, here = start, waiting = 0, place = null;
+
+/* What the page could not do, by kind and text, with the load that said so last. */
+const notes = new Map(), hidden = new Set();
+let loads = 0;
+
+function draw() {
+  const lines = [];
+  for (const [kind, heading] of Object.entries(headings)) {
+    const texts = [...notes.values()].filter(note => note.kind === kind).map(note => note.text);
+    if (!texts.length) continue;
+    const line = document.createElement('p');
+    const more = texts.length > shown ? ` and ${texts.length - shown} more` : '';
+    line.textContent = `${heading} ${texts.slice(0, shown).join(', ')}${more}`.trim();
+    lines.push(line);
+  }
+  byId('text').replaceChildren(...lines);
+  byId('notes').hidden = !lines.length;
+}
+
+function add(kind, value) {
+  const text = String(value).slice(0, 300), key = `${kind} ${text}`;
+  if (hidden.has(key) || notes.size >= 200 && !notes.has(key)) return;
+  const isNew = !notes.has(key);
+  notes.set(key, { kind, text, load: loads });
+  if (isNew) draw();
+}
+
+function blocked(value, rule) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return add('refused', value ? `${rule}: ${value}` : rule);
+  }
+  if (url.origin !== location.origin) return add('blocked', url.href);
+  const path = url.pathname.replace(location.pathname, '');
+  try {
+    add('outside', decodeURI(path));
+  } catch {
+    add('outside', path);
+  }
+}
+
+byId('hide').onclick = () => {
+  for (const key of notes.keys()) hidden.add(key);
+  notes.clear();
+  draw();
+};
+byId('back').onclick = () => show(here);
+
+function show(url) {
+  byId('back').hidden = true;
+  frame.contentWindow.location.replace(url.split('#')[0]);
+}
+
+/* The page loads itself again, and says before where the user scrolled to. A page that does
+   not answer, such as a picture, is loaded from here. */
+function reload() {
+  frame.contentWindow.postMessage({ muxon: 'reload' }, '*');
+  clearTimeout(waiting);
+  waiting = setTimeout(() => show(here), 1000);
+}
+
+addEventListener('message', ({ data, source }) => {
+  if (typeof data?.muxon !== 'string') return;
+  const isPage = source === frame.contentWindow;
+  switch (data.muxon) {
+    case 'start':
+      if (!isPage || !String(data.url).startsWith(files)) return;
+      if (place && data.url === here) source.postMessage({ muxon: 'scroll', ...place }, '*');
+      place = null;
+      here = data.url;
+      clearTimeout(waiting);
+      byId('back').hidden = true;
+      const load = ++loads;
+      setTimeout(() => {
+        for (const [key, note] of notes) if (note.load < load && note.kind !== 'muxon') notes.delete(key);
+        draw();
+      }, 1500);
+      return;
+    case 'leave':
+      if (isPage) place = { x: Number(data.x), y: Number(data.y) };
+      return;
+    case 'title':
+      if (isPage) document.title = String(data.text || {{.File}}).slice(0, 200);
+      return;
+    case 'blocked':
+      return blocked(data.url, data.rule);
+    case 'failed':
+    case 'refused':
+      return add(data.muxon, data.text);
+  }
+});
+
+/* The page wanted to go to another site by itself. Some browsers then show an error page. */
+document.addEventListener('securitypolicyviolation', event => {
+  blocked(event.blockedURI, event.effectiveDirective);
+  byId('back').hidden = false;
+});
+
+const pause = () => new Promise(next => {
+  if (document.hidden) document.addEventListener('visibilitychange', next, { once: true });
+  else setTimeout(next, every);
+});
+
+async function watch() {
+  for (let failures = 0; failures < giveUp;) {
+    await pause();
+    if (document.hidden) continue;
+    try {
+      const answer = await fetch(changes);
+      if (!answer.ok) throw new Error(answer.status);
+      const now = await answer.json();
+      failures = 0;
+      if (now.full) add('muxon', 'This page uses so many files that muxon does not notice a change to all of them.');
+      if (now.version === version) continue;
+      version = now.version;
+      reload();
+    } catch {
+      failures++;
+    }
+  }
+  add('muxon', 'muxon has closed this preview. The page stays as it is, but no longer changes.');
+}
+
+frame.src = start;
+watch();
+</script>
+</body>
+</html>
