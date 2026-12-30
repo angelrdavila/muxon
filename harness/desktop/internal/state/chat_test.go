@@ -180,6 +180,7 @@ func TestOnlyPassedChecksLookGood(t *testing.T) {
 	}{
 		{director.StateDone, "verified", "Verified", Good},
 		{director.StateDone, "unverified", "Not verified", Warning},
+		{director.StateDone, director.ReasonPreexistingFailures, "Not verified", Warning},
 		{director.StateDone, "answered", "Answered", Plain},
 		{director.StateDone, "zorp_done", "Zorp done", Plain},
 		{director.StateDone, "", "Done", Plain},
@@ -195,6 +196,10 @@ func TestOnlyPassedChecksLookGood(t *testing.T) {
 	chat := NewChat(app.Snapshot{})
 	chat.Apply(app.CheckFinished{Result: verifier.Result{Highlights: []string{"FAIL a"}, Excerpt: "end"}})
 	chat.Apply(app.CheckFinished{Result: verifier.Result{Passed: true, Excerpt: "ok"}})
+	chat.Apply(app.GoalFinished{Outcome: director.Outcome{State: director.StateDone, Reason: director.ReasonPreexistingFailures}})
+	if end := chat.Rows()[2]; end.Text != "Not verified: "+director.PreexistingFailuresDetail {
+		t.Errorf("end: %+v", end)
+	}
 	failed, passed := chat.Rows()[0], chat.Rows()[1]
 	if failed.Tone != Bad || failed.Output != "FAIL a\n⋯\nend" || passed.Tone != Good || passed.Output != "ok" {
 		t.Errorf("checks: %+v and %+v", failed, passed)

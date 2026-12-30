@@ -53,6 +53,15 @@ type Outcome struct {
 	Changed bool
 }
 
+// Caveat tells the user what a goal that ended as done did not prove, if its reason alone
+// does not say it.
+func (o Outcome) Caveat() string {
+	if o.Reason == ReasonPreexistingFailures {
+		return PreexistingFailuresDetail
+	}
+	return ""
+}
+
 // Config drives a director run.
 type Config struct {
 	Goal      string
@@ -528,14 +537,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		verifyOK = true
 	}
 	records := newTestRecorder(workerBind, ws.Root(), sid, cfg.MuxonVersion, emit)
-	var baseline verifier.BaselineCache
-	running := background.Live()
-	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout, eff.Baseline && len(running) == 0)
 
 	askedForProposal := false
 	failedRevision, failedCommands := -1, 0
-	firstTurn := true
-	baselineNote := ""
+	var lastFailed *verifier.Result
+	openingNote := runningNote(background.Live())
 	verifyTimeouts := 0
 
 	overflowRetries := 0
@@ -674,10 +680,6 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			if session.ToolRounds >= (caps.MaxToolRounds*60)/100 && !session.EverVerifyPassed {
 				tryEscalate(router.EscalationInput{})
 			}
-			if firstTurn {
-				baselineNote = baseline.Note() + runningNote(running, eff.Baseline && len(verifyArgv) > 0)
-				firstTurn = false
-			}
 			window := contextWindow()
 			history = currentPictures(history, ws.Root(), seesPictures)
 			history = compactHistory(history, contextengine.HistoryBudget(window, goalSkills.Loaded(), estimator), window)
@@ -702,10 +704,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				Parallel:          model.Capabilities.ParallelToolCalls,
 				DisableCompaction: cfg.DisableCompaction,
 			})
-			sentBaselineNote := baselineNote
-			if baselineNote != "" {
-				turn.Messages[len(turn.Messages)-1].Content = baselineNote + turn.Messages[len(turn.Messages)-1].Content
-				baselineNote = ""
+			sentNote := openingNote
+			if openingNote != "" {
+				turn.Messages[len(turn.Messages)-1].Content = openingNote + turn.Messages[len(turn.Messages)-1].Content
+				openingNote = ""
 			}
 			rates := router.RatesFromModel(model)
 			costOf := func(output int) float64 {
@@ -780,7 +782,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				before := estimator.EstimateMessages(history)
 				history = contextengine.CompactToFit(history, turn.EstimatedInputTokens/2-fixed, estimator)
 				emitCompact(before, estimator.EstimateMessages(history))
-				baselineNote = sentBaselineNote
+				openingNote = sentNote
 				continue
 			}
 			if err == nil || repairableToolErr(err) {
@@ -789,14 +791,14 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			if outputFloor > 0 && errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusUnprocessableEntity) {
 				recordChatLog(database, chatID, "warn", "raised output limit refused", "provider", err.Error())
 				outputFloor = -1
-				baselineNote = sentBaselineNote
+				openingNote = sentNote
 				continue
 			}
 			if outputFloor == 0 && cutOff(resp, err) {
 				if raised := min(maxOutput*4, window/2); raised > maxOutput && affordable(raised) {
 					outputFloor = raised
 					recordChatLog(database, chatID, "warn", "reply hit the output limit", "provider", fmt.Sprintf("raised from %d to %d tokens", maxOutput, outputFloor))
-					baselineNote = sentBaselineNote
+					openingNote = sentNote
 					continue
 				}
 			}
@@ -1057,23 +1059,26 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				session.ConsecutiveVerifyFails++
 				failedRevision, failedCommands = ws.Revision(), session.CommandsRun
 				failure := verifier.FormatVerifyFailure(vres)
-				compared := baseline.Compare(vres)
-				if compared.Same && session.PreexistingFailures {
-					emit(observability.StateTransitionEvent(state, StateDone, ReasonPreexistingFailures))
-					return finish(Outcome{State: StateDone, Reason: ReasonPreexistingFailures, ExitCode: exitNotVerified}, failure), nil
-				}
-				if compared.Same {
-					failure += sameFailures
-				} else if session.PreexistingFailures {
+				claimed := session.PreexistingFailures
+				session.PreexistingFailures = false
+				if claimed && lastFailed != nil {
+					compared := verifier.Compare(*lastFailed, vres)
+					if compared.Same {
+						emit(observability.StateTransitionEvent(state, StateDone, ReasonPreexistingFailures))
+						return finish(Outcome{State: StateDone, Reason: ReasonPreexistingFailures, ExitCode: exitNotVerified}, failure), nil
+					}
 					failure += newFailuresText(compared.New)
 				}
-				session.PreexistingFailures = false
+				if !vres.TimedOut {
+					failure += olderFailures
+				}
+				lastFailed = &vres
 				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))
 				if !cfg.DisableVerificationFeedback {
 					history = appendVerifyFailure(history, failure)
 					appendMsg(history[len(history)-1])
 				}
-				if verifyTimeouts > 1 || vres.TimedOut && baseline.TimedOut() {
+				if verifyTimeouts > 1 {
 					return finish(Outcome{State: StateFailed, Reason: "verify_timeout", ExitCode: 1}, failure), nil
 				}
 				if tryEscalate(router.EscalationInput{ConsecutiveVerifyFails: session.ConsecutiveVerifyFails}) {

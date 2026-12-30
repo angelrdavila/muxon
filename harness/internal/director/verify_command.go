@@ -19,8 +19,8 @@ const (
 	// NoVerifyCommandDetail tells the user what an unverified headless run lacks.
 	NoVerifyCommandDetail = "the change was not checked: no verify command is known; set one with --verify-cmd or [verify] command in muxon.toml"
 
-	// ReasonPreexistingFailures ends a goal whose check still fails, but only as it
-	// did before the change.
+	// ReasonPreexistingFailures ends a goal whose check still fails, because the model says
+	// that the failures are older than its change. muxon did not check that.
 	ReasonPreexistingFailures = "preexisting_failures"
 
 	// ReasonOnlyMockups ends a goal that changed nothing but mock-ups, which the check of
@@ -28,20 +28,21 @@ const (
 	ReasonOnlyMockups = "only_mockups"
 
 	// PreexistingFailuresDetail tells the user what such a run did not prove.
-	PreexistingFailuresDetail = "the check still fails, with the same failures as before the change"
+	PreexistingFailuresDetail = "the check still fails; the model says that these failures are older than its change, and muxon did not check that"
 
-	sameFailures = "\n\nmuxon compared this with the check from before your change and found no new failures. If the goal is to fix these failures, keep working. If they have nothing to do with the goal, leave them alone and call finish with preexisting_failures set to true."
+	olderFailures = "\n\nmuxon did not run this check before your change, so it doesn't know if a failure is older. Fix what your change broke and what the goal asks for. If only failures are left that have nothing to do with either, leave them alone and call finish with preexisting_failures set to true. The check then runs again and has to show the same failures."
 
 	// exitNotVerified tells a script that the check did not pass on the change.
 	exitNotVerified = 3
 )
 
-// newFailuresText answers a claim of preexisting failures that did not hold.
+// newFailuresText answers a claim of preexisting failures when the check does not show the
+// failures that the model knew when it made the claim.
 func newFailuresText(added []string) string {
 	if len(added) == 0 {
-		return "\n\nmuxon can't confirm that these failures were there before your change, so the check has to pass."
+		return "\n\nmuxon can't tell whether these are the failures of the last check, so it did not accept preexisting_failures."
 	}
-	return "\n\nThe check from before your change did not have these lines, so not all failures were there before:\n" + strings.Join(added, "\n")
+	return "\n\nThe last check did not have these lines, so muxon did not accept preexisting_failures:\n" + strings.Join(added, "\n")
 }
 
 // askVerifyCommand asks the user for a verify command until one can run.

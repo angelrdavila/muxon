@@ -38,7 +38,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 | `loop.detected` | pattern, count, response (`nudge`, `escalate`, `fail`) |
 | `tool.result` | name, round, output (evals only), ok, truncated, duration_ms, apply_strategy (patch), trust, cancelled |
 | `approval` | tool, decision, reason (policy, taint, trust) |
-| `verify.run` | kind (baseline, full, lint, test), command, exit_code, passed, duration_ms, failure_count, tests_run, log_path |
+| `verify.run` | kind (full, lint, test), command, exit_code, passed, duration_ms, failure_count, tests_run, log_path |
 | `test.record` | ok, error. Whether the company's muxon-server stored the result of the check. Only with a muxon-server. |
 | `skill.skipped` | error. A [skill](./tools/skills.md) that is not offered, and why. |
 | `design.skipped` | error. The settings name a [design file](./context-engine.md#design-file) that can't be used, and why. |
@@ -49,7 +49,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 
 An interactive session with several goals emits `goal.end` (same fields) per goal; `session.end` repeats the last goal's outcome plus session totals. A headless run has one goal.
 
-`reason` on `session.end` is one of: `verified`, `unverified` (no verify command ran: the user chose that, or a headless run knew none), `answered`, `only_mockups` (the goal changed nothing but [mock-ups](./verifier.md#mock-ups)), `verify_exhausted`, `tool_rounds_exhausted`, `tool_parse_exhausted`, `loop_detected`, `budget_exhausted` (with `budget`: tokens, usd, wall_clock), `approval_required`, `user_cancel`, `workspace_untrusted`, `no_verify_command`.
+`reason` on `session.end` is one of: `verified`, `unverified` (no verify command ran: the user chose that, or a headless run knew none), `answered`, `preexisting_failures` (the check still fails, and [the model says that its change did not cause that](./verifier.md#failures-that-the-change-did-not-cause)), `only_mockups` (the goal changed nothing but [mock-ups](./verifier.md#mock-ups)), `verify_exhausted`, `tool_rounds_exhausted`, `tool_parse_exhausted`, `loop_detected`, `budget_exhausted` (with `budget`: tokens, usd, wall_clock), `approval_required`, `user_cancel`, `workspace_untrusted`, `no_verify_command`.
 
 Strict ZDR profile: omit message bodies from events; keep hashes and sizes only.  
 Dev profile: optional full prompt logging locally (required for trace replay fixtures).

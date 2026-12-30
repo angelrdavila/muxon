@@ -88,7 +88,7 @@ escalate_after_verify_fails = 2 # consecutive, same model (router trigger N)
 
 Order of operations when things go wrong:
 
-1. **Verify failure.** Return the failure bundle and go back to `acting`. After `escalate_after_verify_fails` consecutive failures on the same model, escalate if `max_escalations` allows. When `max_verify_attempts` is reached, or the escalated model also fails N times in a row with no escalations left, end as `failed` (`verify_exhausted`), attaching the last failure bundle. A check that hits its timeout is a failure too; a second timeout in a row, or one that already happened in the baseline, ends the goal as `failed` (`verify_timeout`).
+1. **Verify failure.** Return the failure bundle and go back to `acting`. After `escalate_after_verify_fails` consecutive failures on the same model, escalate if `max_escalations` allows. When `max_verify_attempts` is reached, or the escalated model also fails N times in a row with no escalations left, end as `failed` (`verify_exhausted`), attaching the last failure bundle. A check that hits its timeout is a failure too; a second timeout in a row ends the goal as `failed` (`verify_timeout`).
 2. **Tool rounds.** Each turn's tail shows `Tool rounds: N/M`. From the earlier of 80% of `max_tool_rounds` and the last five rounds, the tail tells the model to finish the current change and call `finish`. At 60% of `max_tool_rounds` with no verify progress, the router treats it as an escalation trigger. At `max_tool_rounds`, a headless run ends as `failed` (`tool_rounds_exhausted`). An interactive run makes one tool-free summary call, then ends as `paused` (`tool_rounds_exhausted`). `/continue` starts another goal with the same history and a fresh round budget. Interactive sessions default to 100 rounds when neither `[session] max_tool_rounds` nor `--max-tool-rounds` is set. Headless runs keep 40.
 3. **Malformed tool calls.** Several native calls in one reply are not malformed ([tools/README.md](./tools/README.md)). Salvage first ([tools/README.md](./tools/README.md#salvage-before-repair)); a salvaged call is not a failure. Otherwise one repair turn. A second consecutive failure escalates. If the escalated model also produces two consecutive malformed calls, end as `failed` (`tool_parse_exhausted`).
 4. **Loops.** See [Loop detection](#loop-detection). Nudge once, then escalate, then end as `failed` (`loop_detected`).
@@ -142,7 +142,7 @@ Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so pe
 | `0` | `done` |
 | `1` | `failed` — verify, budget, or cap exhausted |
 | `2` | `failed` — needed a human (`approval_required`) |
-| `3` | Setup error — no provider key, untrusted workspace, bad config — or `done` but `unverified`, because no verify command is known, or `preexisting_failures`, because the check fails as it did before the change |
+| `3` | Setup error — no provider key, untrusted workspace, bad config — or `done` but `unverified`, because no verify command is known, or `preexisting_failures`, because the check still fails and the model says that its change did not cause that |
 | `130` | `cancelled` (SIGINT) |
 
 `session.end` in JSONL always carries `outcome`, `reason`, `verify_attempts`, `escalation_generation`, `tool_rounds`, totals, and `workspace_changed`. That is the same shape `muxon eval` and benchmark runners consume. See [observability.md](./observability.md).

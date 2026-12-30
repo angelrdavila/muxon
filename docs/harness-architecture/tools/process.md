@@ -12,7 +12,7 @@ Start a process that outlives one tool call, then read its output later. This is
 
 **How long it runs.** In a session with a user, a process goes on after the goal, so that the user can try the app. It ends when the model or the user stops it, or when the session ends. SIGTERM and a closed terminal end the session too. The next goal starts with a note of what still runs. In a headless run, all processes end with the goal.
 
-**While the work is checked.** muxon stops the processes before it verifies, because a server can hold the port or build directory that the check needs, and starts them again after it with the same command. The approval of the first start covers this. A process that the user stops in the meantime stays stopped. The baseline check is left out while a process of an earlier goal runs, and the model is told so.
+**While the work is checked.** muxon stops the processes before it verifies, because a server can hold the port or build directory that the check needs, and starts them again after it with the same command. The approval of the first start covers this. A process that the user stops in the meantime stays stopped. A new goal starts with a note to the model about the processes of earlier goals that still run.
 
 **How it stops.** On macOS and Linux the process group first gets SIGTERM, and SIGKILL two seconds later. Windows has no polite way for these programs, so they are ended at once. What a process leaves behind in its group when it ends is killed too, except on Windows. If muxon itself is killed, a process can stay behind.
 

@@ -144,7 +144,7 @@ internal/
   index/           # repo-map
   contextengine/   # BuildTurn, compaction, prefix_hash
   skills/          # find skills, keep the ones a goal has loaded
-  verifier/        # resolve, subprocess, parsers, baseline, gaming
+  verifier/        # resolve, subprocess, parsers, comparison, gaming
   router/          # roles, escalation, cost, classify
   director/        # state machine, caps, loops, checkpoints
   ui/headless/, ui/tui/
@@ -173,7 +173,7 @@ Session id: `YYYYMMDDTHHMMSSZ-xxxxxx`. `.muxon/` excluded from tools; append to 
 - **`tools.Registry`:** `Register`, `Active(tier, phase)`, `Check`, `Schema(name, editFormat)`.
 - **`toolcall.Driver`:** `Next(ctx, provider, baseRequest, activeToolNames) (Outcome, …)`; salvage + repair here.
 - **`contextengine.BuildTurn`:** returns `messages`, optional `tools[]` (native only), `prefix_hash`, `estimated_input_tokens`.
-- **`verifier`:** `ResolveCommand`, `Run(ctx, cmd argv)`, `FormatVerifyFailure` (any tool), baseline cache.
+- **`verifier`:** `ResolveCommand`, `Run(ctx, cmd argv)`, `FormatVerifyFailure` (any tool), `Compare` (two failed checks).
 - **`director.Run`:** returns `Outcome` + `ExitCode` per [session-director § Exit codes](./session-director.md#exit-codes); setup errors → exit 3.
 
 ### Headless exit codes
@@ -561,11 +561,12 @@ Read: [verifier § Failure bundle](./verifier.md#failure-bundle-to-model)
 Files: `internal/verifier/failure.go`  
 Tests: sample output → `failures[]` + signature for loop detector.
 
-### Step 5.7 — Baseline parallel to first turn
+### Step 5.7 — No check before the first edit
 
 Depends on: 5.5  
-Read: [verifier § Baseline](./verifier.md#baseline)  
-Tests: baseline fail message in first tool context.
+Read: [verifier § No check before the first edit](./verifier.md#no-check-before-the-first-edit)  
+Files: `internal/verifier/compare.go`, `internal/director/verify_command.go`  
+Tests: no check before the first model call or for a question; `preexisting_failures` only after a failed check, and only with the same failures.
 
 ### Step 5.8 — Verify gaming paths
 

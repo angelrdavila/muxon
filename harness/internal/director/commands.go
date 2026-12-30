@@ -67,9 +67,8 @@ func providerKeyNames(manifest *config.Manifest) []string {
 }
 
 // runningNote tells the model at the start of a goal what still runs from an earlier
-// one. noBaseline says that the check before the first edit was left out for that: it
-// could fail because of them, or break them.
-func runningNote(running []*process.Process, noBaseline bool) string {
+// one.
+func runningNote(running []*process.Process) string {
 	if len(running) == 0 {
 		return ""
 	}
@@ -78,9 +77,5 @@ func runningNote(running []*process.Process, noBaseline bool) string {
 		info := p.Info()
 		names[i] = fmt.Sprintf("%s (%s)", info.Name, tools.FormatCommand(info.Argv))
 	}
-	note := "Still running in the background: " + strings.Join(names, ", ") + ".\n"
-	if noBaseline {
-		note += "The checks did not run before your edits because of that, so a failure may be older than them.\n"
-	}
-	return note
+	return "Still running in the background: " + strings.Join(names, ", ") + ".\n"
 }

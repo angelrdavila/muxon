@@ -73,7 +73,7 @@ What we take: Aider's per-model edit formats and lenient matching, Ante's profil
 
 | Harness | What it does | Closer to |
 |---------|--------------|-----------|
-| **muxon** | The harness runs the tests itself. Done waits until they pass. Baseline run, test-edit policy, repeated failure escalates, then stops as failed. |  |
+| **muxon** | The harness runs the tests itself. Done waits until they pass. Test-edit policy, repeated failure escalates, then stops as failed. |  |
 | **OpenCode** | The model can run tests. Done is not a verifier state. |  |
 | **Aider** | `/test` and lint exist. The user runs them. They do not gate the loop. |  |
 | **Ante** | Tests are a tool. Finish does not require them. |  |

@@ -291,6 +291,9 @@ func (c *Chat) finish(ev app.GoalFinished) {
 		}
 	}
 	text, tone := ending(ev.Outcome)
+	if caveat := ev.Outcome.Caveat(); caveat != "" {
+		text += ": " + caveat
+	}
 	if ev.Error != "" {
 		text = strings.TrimSpace(text + "\n" + ev.Error)
 	}

@@ -17,14 +17,15 @@ func (finishTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:        "finish",
 		Description: "Mark the goal complete",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"},"verify_command":{"type":"string","description":"Only when muxon asks for it: the project's own command that checks the change"},"preexisting_failures":{"type":"boolean","description":"Set to true only if the check still fails, the failures were there before your change, and the goal isn't to fix them"}},"required":["summary"]}`),
+		Parameters:  json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"},"verify_command":{"type":"string","description":"Only when muxon asks for it: the project's own command that checks the change"},"preexisting_failures":{"type":"boolean","description":"Set to true only after muxon showed you a failed check, if your change did not cause the failures that are left and the goal isn't to fix them"}},"required":["summary"]}`),
 	}
 }
 
 type finishArgs struct {
 	Summary       string `json:"summary"`
 	VerifyCommand string `json:"verify_command"`
-	// PreexistingFailures is the model's claim. The director checks it.
+	// PreexistingFailures is the model's claim. The director accepts it only
+	// for failures that an earlier check of the same goal showed.
 	PreexistingFailures bool `json:"preexisting_failures"`
 }
 
