@@ -17,6 +17,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
 
 const (
@@ -148,7 +149,7 @@ func wantPage(t *testing.T, page PreviewOpened, path, text string) {
 
 func mockupSession(t *testing.T) (*Session, <-chan Event) {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
+	testutil.HomeWithoutBrowser(t)
 	s := testSession(t)
 	writeFile(t, s, ".gitignore", ".muxon/\n")
 	writeFile(t, s, "muxon.toml", "[verify]\ncommand = \"go zorp\"\n")
@@ -330,7 +331,7 @@ func TestMarkdownIsShownNextToAMockup(t *testing.T) {
 func TestUndoTakesBackAMockup(t *testing.T) {
 	s, events := mockupSession(t)
 	goal(t, s, events, "native", "Mock up the zorp page", nil, writeStep(zorpPage, "<p>one"), previewStep(zorpPage), step{text: "There."})
-	goal(t, s, events, "native", "Change it", nil, writeStep(zorpPage, "<p>two"), step{text: "Changed."})
+	goal(t, s, events, "native", "Change it", nil, writeStep(zorpPage, "<p>two"), previewStep(zorpPage), step{text: "Changed."})
 	for _, want := range []string{"<p>one", ""} {
 		if res, err := s.Undo(); err != nil || !slices.Contains(res.Restored, zorpPage) {
 			t.Fatalf("Undo() = %+v, %v", res, err)

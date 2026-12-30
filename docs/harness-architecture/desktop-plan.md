@@ -53,7 +53,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | The model's task list | Single tool calls only | Yes | Not planned yet |
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
 | Open a page of the model again that is not the last one | By its address in the chat, until the session ends | A line in the chat, also in a resumed session | Not planned yet |
-| Pictures for a goal | By their whole path in the text, which dropping one writes | The same, and dropped or chosen files are shown above the prompt, where they can be removed | On purpose |
+| Pictures for a goal | By their whole path in the text, which dropping one writes, or pasted with `/paste` or a key. The chat names pasted ones, and `/paste drop` removes them | The same path, and pasted, dropped or chosen pictures are shown above the prompt, where they can be removed | On purpose |
 | Several sessions at once | One in each terminal | Yes, up to six goals at a time | On purpose |
 | A goal in a folder where another session works | Warns and starts | Refuses, and names the session | On purpose |
 | Offer a worktree when another session works in the folder | Names `muxon --worktree` in the warning | Asks, and takes the text and pictures along | On purpose |

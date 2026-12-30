@@ -239,6 +239,9 @@ func (w *Window) key(key fluidui.Key, mods fluidui.Modifiers) bool {
 		}
 		return true
 	}
+	if w.pasteInPrompt(key, mods) {
+		return true
+	}
 	return key == fluidui.KeyC && (mods.Control || mods.Meta) && w.chat != nil && w.chat.copySelection()
 }
 

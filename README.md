@@ -109,6 +109,7 @@ go build -o muxon ./harness/cmd/muxon
 | `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
 | `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |
 | A picture dropped on a session, or its full path in a goal | Shows the model what you mean. Needs a model that sees pictures |
+| A copied picture, with `/paste`, Alt+V or Ctrl+V in a session | The same. Some terminals keep Ctrl+V for themselves. On Linux it needs `wl-clipboard` or `xclip` |
 | `/picture` in a session | Open the last screenshot that the model took of a page |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
@@ -182,6 +183,8 @@ file = "docs/look.md"
 ### Mock-ups
 
 Ask for one before you change real code: "Mock up a new settings page". The model reads how your app looks and writes an HTML page that looks like it. In the terminal, muxon prints the address, and `/preview` opens it in your browser. The desktop app shows it beside the chat, in the Docs tab. Say what to change, and the open page follows. Without a `DESIGN.md`, muxon offers once to write it first.
+
+Before the model is done, it has to look at its page and fix what is wrong. muxon gives it pictures of the page, wide and narrow, and lists text that is cut off and content that sticks out. This needs Chrome, Edge or another [browser](docs/harness-architecture/tools/browser.md#which-browser) like them. Without one you still get the mock-up, but nothing checks how it looks.
 
 A mock-up looks like your app but does not run its code. It works for any project, also for one without a web page. The files are in `.muxon/mockups/`, stay out of your commits, and `/undo` covers them. The page can't load anything from the internet. See [the details](docs/harness-architecture/tools/preview.md).
 

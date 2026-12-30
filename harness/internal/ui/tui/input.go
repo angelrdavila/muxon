@@ -34,7 +34,7 @@ func ParseSlash(line string) (Slash, bool) {
 		return Slash{Name: "picture", Rest: rest}, true
 	case "quit":
 		return Slash{Name: "exit", Rest: rest}, true
-	case "help", "abort", "undo", "escalate", "continue", "cost", "session", "clear", "providers", "trust", "auto", "model", "design", "preview", "picture", "processes", "exit":
+	case "help", "abort", "undo", "escalate", "continue", "cost", "session", "clear", "providers", "trust", "auto", "model", "design", "preview", "picture", "paste", "processes", "exit":
 		return Slash{Name: name, Rest: rest}, true
 	default:
 		return Slash{}, false
@@ -47,6 +47,7 @@ func HelpText() string {
 	for i, c := range commandDocs {
 		rows[i] = padRight(c.name, 12) + c.desc
 	}
-	rows = append(rows, "", "Drop a picture here, or write its full path, to show it to the model.")
+	rows = append(rows, "", "To show the model a picture, copy it and press ctrl+v, or alt+v where the terminal keeps ctrl+v for",
+		"itself, or type /paste. You can also drop a picture here, or write its full path.")
 	return strings.Join(rows, "\n")
 }

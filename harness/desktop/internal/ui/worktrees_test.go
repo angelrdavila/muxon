@@ -54,6 +54,8 @@ func TestABusyFolderOffersAWorktree(t *testing.T) {
 	w.newSession(folder)
 	w.lists("0: *" + state.Untitled + " Think forever")
 	refused := w.chat.session
+	w.chat.attachments.add([]string{savePNG(t, "zorp.png")})
+	w.wait("picture", func() bool { return len(w.chat.attachments.items) == 1 })
 
 	w.submit("Fix the test")
 	w.wait("offer", w.shows("Another session works here"))
@@ -62,8 +64,8 @@ func TestABusyFolderOffersAWorktree(t *testing.T) {
 	}
 	w.click("ask-0")
 	w.layout()
-	if w.chat.session != refused || w.chat.prompt.Value() != "Fix the test" {
-		t.Fatalf("after a no, the prompt box has %q", w.chat.prompt.Value())
+	if w.chat.session != refused || w.chat.prompt.Value() != "Fix the test" || len(w.chat.attachments.items) != 1 {
+		t.Fatalf("after a no, the prompt box has %q and %d pictures", w.chat.prompt.Value(), len(w.chat.attachments.items))
 	}
 
 	w.submit("Fix the test")
@@ -75,6 +77,10 @@ func TestABusyFolderOffersAWorktree(t *testing.T) {
 		t.Errorf("the first goal runs: %t, the prompt box has %q, a.zz is %q", first.Running(), w.chat.prompt.Value(), content(t, at.Folder, "a.zz"))
 	}
 	w.wait("branch", w.shows(at.Branch))
+	w.wait("picture of the goal", w.shows("zorp.png"))
+	if left := len(w.chat.attachments.items); left != 0 {
+		t.Errorf("%d pictures are still in the prompt box", left)
+	}
 	w.lists("0: *Fix the test Think forever")
 	w.wait("end of the goal", func() bool { return !w.chat.session.Running() })
 	if folders, err := recent.Projects(); err != nil || len(folders) != 1 {

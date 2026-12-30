@@ -109,4 +109,10 @@ func TestDescribePictures(t *testing.T) {
 			t.Errorf("%s: %q, %q, want %q, %q", tt.args, call.Title, call.Summary, tt.title, tt.want)
 		}
 	}
+	for unseen, want := range map[bool]string{false: "shown", true: "shown · not shown to the model, because its vision is off"} {
+		act := director.ToolActivity{Name: "preview", Args: json.RawMessage(`{"path":"zorp.html"}`), Done: true, OK: true, Unseen: unseen, Images: []provider.Image{{Path: "a.png"}, {Path: "b.png"}}}
+		if call, _ := DescribeTool(act); call.Summary != want {
+			t.Errorf("a preview has the summary %q, want %q", call.Summary, want)
+		}
+	}
 }

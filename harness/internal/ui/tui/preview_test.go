@@ -37,7 +37,7 @@ func browser(t *testing.T, err error) <-chan string {
 // mockupOptions are those of a session whose model makes a mock-up.
 func mockupOptions(t *testing.T) Options {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
+	testutil.HomeWithoutBrowser(t)
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

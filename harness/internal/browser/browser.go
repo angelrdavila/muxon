@@ -41,6 +41,8 @@ type Options struct {
 	Visible bool
 	// Args are extra flags for the browser.
 	Args []string
+	// Offline keeps every page away from other computers.
+	Offline bool
 	// ScrubKeys are names of environment variables that the browser must not get, besides
 	// the usual ones.
 	ScrubKeys []string
@@ -61,8 +63,10 @@ type View struct {
 	// Outline is the page, or the part of it that was asked for. All text of the page in
 	// it is quoted.
 	Outline string
-	// Picture is what [Browser.Screenshot] took.
+	// Picture is what [Browser.Screenshot] or [Browser.Inspect] took.
 	Picture *Picture
+	// Layout is what [Browser.Inspect] found wrong with where things are, a line for each.
+	Layout []string
 	// Unfinished says why the page may still change. It is empty when the page is quiet.
 	Unfinished string
 	// Missing is set when [Browser.WaitFor] gave up, because the text did not come.

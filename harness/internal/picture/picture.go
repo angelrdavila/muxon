@@ -56,12 +56,12 @@ func Read(file string) (Picture, error) {
 		return Picture{}, err
 	}
 	defer func() { _ = f.Close() }()
-	size, format, err := image.DecodeConfig(f)
+	size, _, err := image.DecodeConfig(f)
 	if err != nil {
 		return Picture{}, ErrFormat
 	}
-	if info.Size() > maxFile || size.Width <= 0 || size.Height <= 0 || size.Width > maxPixels/size.Height {
-		return Picture{}, fmt.Errorf("a picture of %d by %d pixels and %d MB is too large", size.Width, size.Height, info.Size()>>20)
+	if info.Size() > maxFile || !fits(size.Width, size.Height) {
+		return Picture{}, tooLarge(size.Width, size.Height, info.Size())
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return Picture{}, err
@@ -69,6 +69,21 @@ func Read(file string) (Picture, error) {
 	data, err := io.ReadAll(io.LimitReader(f, maxFile))
 	if err != nil {
 		return Picture{}, err
+	}
+	return Decode(data)
+}
+
+// Decode is [Read] for the content of a picture file.
+func Decode(data []byte) (Picture, error) {
+	size, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		if bytes.HasPrefix(data, []byte("BM")) && len(data) > bitmapFileHeader {
+			return DecodeDIB(data[bitmapFileHeader:])
+		}
+		return Picture{}, ErrFormat
+	}
+	if !fits(size.Width, size.Height) {
+		return Picture{}, tooLarge(size.Width, size.Height, int64(len(data)))
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -79,6 +94,15 @@ func Read(file string) (Picture, error) {
 		turned = orientation(data)
 	}
 	return fit(img, turned)
+}
+
+// fits reports whether a picture has a size, and one that is safe to load into memory.
+func fits(width, height int) bool {
+	return width > 0 && height > 0 && width <= maxPixels/height
+}
+
+func tooLarge(width, height int, bytes int64) error {
+	return fmt.Errorf("a picture of %d by %d pixels and %d MB is too large", width, height, bytes>>20)
 }
 
 // fit scales a picture down until a model takes it, and turns it upright.

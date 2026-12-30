@@ -50,7 +50,7 @@ Errors since the last call:
 - After an action the harness waits until the page is quiet: nothing is loading, no request runs, and its content did not change for half a second. It does not know frameworks. After 10 seconds the result says that the page is still loading, and what it waited for.
 - A page that a script keeps busy, or whose site does not answer, can't be read. The result says so, and `open` goes on in a new tab.
 - When a page can't be loaded, for example because its server stopped, the result names its address and says to check the server and open the page again. A page that is already open stays as it is without its server, and what it fails to load is among its errors. This also happens for a moment after muxon verified the work, because it pauses the [processes](./process.md) in that time.
-- The address of a [preview](./preview.md#the-page) works too, and needs no server of the project. The page is in a frame of the outline, and what it could not load is below it. `screenshot` shows it as the user sees it. It comes from this computer, so it does not taint.
+- The address of a [preview](./preview.md#the-page) works too, and needs no server of the project and no approval. The page is in a frame of the outline, and what it could not load is below it. `screenshot` shows it as the user sees it. It comes from this computer, so it does not taint.
 - Dialogs: an `alert` is closed. A `confirm` or `prompt` is dismissed. The text of each is in the result. A page that asks whether to leave it is left.
 - A link that opens a new tab moves the browser to that tab, and the result says so. `open` closes all tabs but one.
 

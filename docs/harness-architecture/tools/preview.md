@@ -6,9 +6,9 @@ Show the user an HTML or Markdown file of the workspace, such as a mock-up or a 
 |--|--|
 | **Args** | path of the file, or of a folder with an `index.html` |
 | **Limit** | HTML and Markdown files inside the workspace. Nothing on the secret deny list. |
-| **Permission** | read-only. It needs no approval, because it only shows the user a file of their own. |
+| **Permission** | read-only. It needs no approval, because it only shows the user a file of their own. Afterwards the model may open the page itself without an approval too. |
 
-The result has the address of the page and says what the page can't do. The page loads again by itself when one of its files changes, so the model can go on editing while the user looks.
+The result has the address of the page and says what the page can't do. For an HTML file it also says [what the page looks like](#the-look). The page loads again by itself when one of its files changes, so the model can go on editing while the user looks.
 
 - **With a user.** The session gets a `PreviewOpened` event with the path and the address. The CLI prints the address, and `/preview` opens the last page in the user's browser. The desktop app shows the page beside the chat, in the Docs tab, and a line in the chat opens it again.
 - **Without a user**, as in `muxon run`, nothing is served. The tool checks the file in the same way and tells the model to name its path at the end.
@@ -18,12 +18,27 @@ The result has the address of the page and says what the page can't do. The page
 
 The server is `internal/preview`. It listens only on this computer, from the first page on.
 
-- The address has a part that can't be guessed. Whoever knows the address can see the page, so it is never written to the trace or a log, also not when a provider quotes the conversation in an error. It is in the conversation, because the model reads it. The model can also read the page with [fetch](./fetch.md) or use it in the [browser](./browser.md), after the user approved its site. The approval that is remembered has only the site, without the secret part.
+- The address has a part that can't be guessed. Whoever knows the address can see the page, so it is never written to the trace or a log, also not when a provider quotes the conversation in an error. It is in the conversation, because the model reads it. The model can also read the page with [fetch](./fetch.md) or use it in the [browser](./browser.md). It needs no [approval](../security-and-policy.md#site-approval) for that, because the site is muxon's own. What is remembered has only the site, without the secret part.
 - A change loads the page in a new frame and goes back to where the user was in it. The new frame matters in the desktop app: a page can't take the keyboard from the prompt until the user clicks in it. A page that jumps by itself to a field of its own (`#name`) still can.
 - Each session has a server of its own, and closes it when it ends. A resumed session gets new addresses.
 - The page gets nothing from the internet and has no storage. It can use files from its own folder and below, and run its own scripts. It is shown in a frame of muxon's own that holds it there. The [plan](../design-plan.md#step-122--preview-server) lists what the frame can't stop.
 - A Markdown file becomes a page with the same rules, also for the HTML in it. A link from a page to a Markdown file shows it in the same way. The desktop app draws Markdown itself, without a web view, and uses the address only for "Open in your browser". A picture has to be in the folder of the file or below.
 - Over SSH the address belongs to the other computer. Forward its port to see the page.
+
+## The look
+
+A model that wrote a page tends to believe that it looks right. So muxon looks at each HTML page that `preview` shows, and the result has:
+
+- **Pictures**, in a window 1280 pixels wide and in one 360 pixels wide, from the start of the page down to 1500 pixels at most. The result says when that is not all. Without vision the model gets a note in their place, as with a [screenshot](./browser.md#screenshots).
+- **Layout problems** in each of the two windows, with the element, the pixels and how many more places have the same problem:
+  - the page scrolls sideways,
+  - content sticks out of its box, such as columns that are wider than their grid,
+  - text is cut off without dots that say so.
+- **Errors** of the page, and files that it could not load.
+
+The checks measure boxes and know no framework. They leave out what a page does on purpose: areas that scroll, text that ends in dots, text for screen readers only, badges that are placed on a corner, negative margins. They can be wrong, and they can't judge taste or facts, so the result says that no finding is not the same as a good page. A Markdown file is not looked at, because its style is muxon's.
+
+muxon uses the installed [browser](./browser.md#which-browser) for it, but a new one with an empty profile, invisible and offline, which ends with the call. The page that the model has open in `browser` stays as it is. If there is no browser, or it takes longer than 45 seconds, the result says that nobody looked and why, and the page is shown all the same. It works without a user too.
 
 ## Opening a browser
 
@@ -41,14 +56,16 @@ A mock-up is a page that looks like a screen of the user's app, made before any 
 
 - **Where.** `.muxon/mockups/<name>/index.html`, with the other files of the page beside it. It is the one folder in `.muxon` that the model works in: `list` and `search` find it when they are asked for it, also if the project ignores `.muxon/`, and undo covers it. muxon puts a `.gitignore` there that keeps mock-ups out of commits.
 - **No check.** A goal that changed only mock-ups ends without the project's [check](../verifier.md#mock-ups).
-- **The look.** The model reads the [design file](../context-engine.md#design-file). If there is none and there are no mock-ups yet, the skill offers once to write it first. After a "no" the model reads the styles of the project itself.
+- **The review.** After each [look](#the-look) at a mock-up that the goal changed, the result asks the model to judge the page like someone who did not make it: what is broken, untrue, missing or weak. It names the three worst faults, fixes them and looks again, up to three times.
+- **No early end.** muxon sends the model back when it wants to end the goal and did not look after its last change, looked once and changed nothing, or left layout problems. It does so once for each state of a mock-up, so a model that disagrees can still end. It never does after the third look, when muxon could not look, or when fewer than three rounds are left.
+- **The style.** The model reads the [design file](../context-engine.md#design-file). If there is none and there are no mock-ups yet, the skill offers once to write it first. After a "no" the model reads the styles of the project itself.
 - **The next goal.** The instructions of a skill end with their goal. So while the user works on a mock-up, the prompt [names it](../context-engine.md#mock-up-in-work), and "make the buttons bigger" changes the mock-up and not the app.
 
 ## Comparison
 
 | Harness | What it does | Closer to |
 |---------|--------------|-----------|
-| **muxon** | Shows any HTML or Markdown file of the workspace on a local address that follows changes. No internet, no approval. |  |
+| **muxon** | Shows any HTML or Markdown file of the workspace on a local address that follows changes. Tells the model what it looks like and what is wrong with its layout. No internet, no approval. |  |
 | **OpenCode** | No tool for it. The model can start a server with its shell. |  |
 | **Aider** | No tool for it. `--browser` is an interface for aider itself. |  |
 | **Ante** | Not a core tool. |  |

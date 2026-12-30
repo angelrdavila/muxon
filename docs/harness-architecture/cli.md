@@ -190,9 +190,23 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/design` | Start a goal that writes the [design file](./context-engine.md#design-file) of the project, or updates it if there is one. In a workspace that is not trusted it asks for trust first. Refused while a goal runs, and without a provider. |
 | `/preview` | Open the page that the model [showed](./tools/preview.md) last in the user's browser, also after `muxon resume`. Prints the address, also if no browser can be started. |
 | `/picture [name]` | Open the picture that the model took last of a page, or the one with that name, in the user's program for pictures, also after `muxon resume` ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |
+| `/paste` | Add the copied picture, or the copied picture files, to the next goal. `/paste drop` takes all of them back, and `/paste drop <name>` one ([pasting](#pasting-pictures)). |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
 To show the model a picture, drop it on the terminal, which writes its path, or type the whole path in the goal. The transcript names each picture that goes with it ([pictures](./context-engine.md#pictures)).
+
+#### Pasting pictures
+
+A terminal pastes only text, so muxon reads a copied picture from the clipboard itself. The chat names each one right away with its size, and the line above the input says how many go with the next goal. They stay if that goal can't be sent. `/clear` drops them.
+
+| Way | Where it works |
+|-----|----------------|
+| `/paste` | In every terminal. Takes the picture even if the clipboard also has text. |
+| Alt+V | The same as `/paste`, in terminals that send Alt keys. |
+| Ctrl+V | Where the terminal passes it on, as most do on Linux and macOS. Windows Terminal keeps it for itself. It pastes text or a picture, by the [same rule as the desktop app](./context-engine.md#pictures). |
+| The paste key of the terminal | Pastes text as before. Some terminals send an empty text when there is only a picture, and muxon then takes the picture. |
+
+Over SSH the clipboard is on the other computer, so muxon says that instead of reading the wrong one. With X11 forwarding it works. On Linux it needs `wl-clipboard` on Wayland or `xclip` on X11, and names what is missing.
 
 When the model shows a page, its address is a line of its own in the chat. It ends with muxon.
 

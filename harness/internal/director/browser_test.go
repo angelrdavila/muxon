@@ -341,8 +341,8 @@ func TestModelUsesItsOwnMockup(t *testing.T) {
 	if len(model.steps) > 0 || goal.Reason != "answered" {
 		t.Fatalf("%d steps were not reached: %+v", len(model.steps), goal.Outcome)
 	}
-	if len(goal.sites) != 2 || goal.sites[0].WebContent || goal.sites[1].WebContent {
-		t.Errorf("asked about %+v, want two sites, and nothing from the web", goal.sites)
+	if len(goal.sites) != 1 || goal.sites[0].WebContent || !strings.HasPrefix(elsewhere, goal.sites[0].Address.Site()) {
+		t.Errorf("asked about %+v, want only the other site, and nothing from the web", goal.sites)
 	}
 	parsed, err := url.Parse(address)
 	if err != nil {

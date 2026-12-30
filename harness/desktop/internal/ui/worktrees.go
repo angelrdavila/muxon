@@ -86,6 +86,7 @@ func (w *Window) offerWorktree(c *chatView, err error, goOn func(c *chatView, te
 		from.draft, from.pictures = "", nil
 		same := to.draft == text
 		to.takeBack()
+		to.session.TakeOver(to.attachments.pictures())
 		if same {
 			goOn(to, text)
 		}

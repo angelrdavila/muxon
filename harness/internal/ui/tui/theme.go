@@ -56,6 +56,7 @@ var commandDocs = []commandDoc{
 	{"/design", "write or update DESIGN.md: how your project looks"},
 	{"/preview", "open the last mock-up or page in your browser"},
 	{"/picture", "open the last screenshot; add a name for another one"},
+	{"/paste", "show the model a copied picture (alt+v); drop to take it back"},
 	{"/cost", "session cost and tokens"},
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},

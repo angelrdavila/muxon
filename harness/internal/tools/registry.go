@@ -37,6 +37,9 @@ type WorkspaceOps interface {
 	NoteReadRange(string, []byte, int, int)
 	NoteMutation(paths ...string)
 	Changed() bool
+	// ChangedMockups returns the names of the mock-ups that changed and still exist, each
+	// with the revision of its last change.
+	ChangedMockups() map[string]int
 	Files() (map[string]string, error)
 }
 
@@ -154,6 +157,8 @@ type SessionState struct {
 	// Tainted is set once web content enters the goal. Commands and new sites then
 	// always need approval.
 	Tainted bool
+	// reviews are the mock-ups that the goal works on, by name. See [Env.MissingReview].
+	reviews map[string]mockupReview
 }
 
 // SetProtectedTestEdit marks that a protected test file was edited.

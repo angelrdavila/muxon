@@ -14,6 +14,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
+	"github.com/PLACEHOLDER/muxon/harness/internal/clipboard"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
@@ -66,6 +67,8 @@ type SessionOptions struct {
 	// Worktree is set when Workspace is the folder of one, from [NewWorktree],
 	// [FindSession] or [WorktreeOf].
 	Worktree *Worktree
+	// Clipboard reads what [Session.Paste] pastes. Nil means [clipboard.Read].
+	Clipboard func(context.Context) (clipboard.Content, error)
 }
 
 // Session is one conversation in one folder. It runs one goal at a time and is safe
@@ -105,6 +108,8 @@ type Session struct {
 	keepWorktree bool
 	// claim keeps other programs from opening this session.
 	claim *claims.Held
+	// pasted is the number of the last picture from the clipboard.
+	pasted int
 	// reserved keeps goals from starting while undo or clear runs.
 	reserved  bool
 	cancel    context.CancelFunc
@@ -121,6 +126,9 @@ func NewSession(opt SessionOptions) *Session {
 	}
 	opt.Permission = cmp.Or(opt.Permission, PermissionEdit)
 	opt.MaxPermission = cmp.Or(opt.MaxPermission, PermissionFull)
+	if opt.Clipboard == nil {
+		opt.Clipboard = clipboard.Read
+	}
 	if opt.Connection.ProviderID == "" {
 		opt.Connection.ProviderID = WorkerProvider(opt.Connection.Manifest)
 	}
