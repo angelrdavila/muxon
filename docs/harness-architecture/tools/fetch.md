@@ -18,6 +18,8 @@ The proxy settings of the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`) 
 
 The result is untrusted content. It **taints** the session unless the page came from this computer ([prompt injection](../security-and-policy.md#prompt-injection)). What counts is the address that was really connected to, not the name. A page through a proxy, an error page and a redirect that was refused taint too.
 
+Loading a page from this computer again is not taken for a [loop](../session-director.md#loop-detection), because the model may be working on the app behind it. An error page is.
+
 ## Comparison
 
 | Harness | What it does | Closer to |

@@ -50,7 +50,7 @@ func matchSuggestions(raw string) []suggestion {
 
 func commandInsert(name string) string {
 	switch name {
-	case "/providers", "/model":
+	case "/providers", "/model", "/processes":
 		return name + " "
 	default:
 		return name

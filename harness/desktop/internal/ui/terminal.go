@@ -14,6 +14,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/platform"
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
+	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 )
 
 const (
@@ -28,9 +29,10 @@ const (
 	closeTime = 4 * time.Second
 )
 
-// terminalTab holds the terminals of the user. They belong to a project, and keep running
-// while the user looks at something else, also at another project. The agent does not know
-// them. Its fields belong to the UI thread.
+// terminalTab holds the terminals of the user, and one for each process that the agent
+// runs in the background. Those of the user belong to a project, and keep running while the
+// user looks at something else, also at another project. The agent does not know them. Those
+// of the agent belong to the session. Its fields belong to the UI thread.
 type terminalTab struct {
 	w *Window
 	// c is the open session, or nil.
@@ -41,6 +43,12 @@ type terminalTab struct {
 	open     *terminalProject
 	// made counts the terminals, and drawn the changes of what is around them.
 	made, drawn int
+	// known are the processes of c with their terminals, which are nil once the user closed
+	// them. states is what they did when they were last drawn, and unwatch, which can be
+	// nil, ends the news about them.
+	known   map[*process.Process]*terminalView
+	states  []process.State
+	unwatch func()
 
 	// start is [platform.StartShell], except in tests.
 	start func(platform.ShellOptions) (*platform.Shell, error)
@@ -65,7 +73,7 @@ type terminalProject struct {
 func newTerminalTab(w *Window) *terminalTab {
 	flag := func() *fluidui.Property[bool] { return fluidui.NewProperty(false) }
 	v := &terminalTab{
-		w: w, start: platform.StartShell, onMain: onMainThread,
+		w: w, start: platform.StartShell, onMain: onMainThread, known: map[*process.Process]*terminalView{},
 		about: fluidui.NewProperty(""), elsewhere: fluidui.NewProperty(""),
 		hasAbout: flag(), needsTrust: flag(), hasProject: flag(), hasAny: flag(), hasElsewhere: flag(),
 	}
@@ -113,10 +121,17 @@ func (v *terminalTab) shown() {
 func (v *terminalTab) hidden() { v.onScreen = false }
 
 func (v *terminalTab) follow(c *chatView) {
+	if c != v.c {
+		v.forgetProcesses()
+		if c != nil {
+			v.unwatch = c.session.WatchProcesses(v.wake)
+		}
+	}
 	v.c, v.open = c, nil
 	if c != nil {
 		v.open = v.project(c.session.Workspace())
 	}
+	v.syncProcesses()
 	v.first()
 	v.draw()
 }
@@ -163,16 +178,22 @@ func (v *terminalTab) add() {
 		number = max(number, t.number+1)
 	}
 	v.made++
-	t := newTerminalView(v, v.open, fmt.Sprintf("terminal-%d", v.made), number)
+	if t := newTerminalView(v, v.open, fmt.Sprintf("terminal-%d", v.made), number); v.put(t) {
+		v.open.at = t
+		v.draw()
+	}
+}
+
+// put adds a terminal to the window and the open project, and reports whether it could.
+func (v *terminalTab) put(t *terminalView) bool {
 	if err := v.w.ui.AddChildTree("terminal-screens", t.element()); err != nil {
 		v.w.report("Open a terminal", err)
-		return
+		return false
 	}
 	v.w.report("Open a terminal", v.w.ui.AddChildTree("terminal-list", t.button()))
 	t.mounted()
 	v.open.all = append(v.open.all, t)
-	v.open.at = t
-	v.draw()
+	return true
 }
 
 // pick shows a terminal of the open project.
@@ -200,6 +221,17 @@ func (v *terminalTab) focus() {
 
 // remove closes a terminal and ends its programs.
 func (v *terminalTab) remove(t *terminalView) {
+	if t.proc != nil {
+		v.known[t.proc] = nil
+		v.closing.Go(t.proc.StopByUser)
+	}
+	v.drop(t)
+	v.draw()
+	v.focus()
+}
+
+// drop takes a terminal out of the window.
+func (v *terminalTab) drop(t *terminalView) {
 	p := t.project
 	at := slices.Index(p.all, t)
 	p.all = slices.Delete(p.all, at, at+1)
@@ -210,18 +242,19 @@ func (v *terminalTab) remove(t *terminalView) {
 	v.w.report("Close the terminal", v.w.ui.RemoveTree(t.id+"-button"))
 	v.w.report("Close the terminal", v.w.ui.RemoveTree(t.id+"-holder"))
 	forgetRemoved(v.w.ui)
-	v.draw()
-	v.focus()
 }
 
 // end ends a shell away from the UI thread.
-func (v *terminalTab) end(run *shellRun) {
+func (v *terminalTab) end(run terminalRun) {
 	if run != nil {
 		v.closing.Go(func() { v.w.report("Close the terminal", run.close()) })
 	}
 }
 
 func (v *terminalTab) close() {
+	if v.unwatch != nil {
+		v.unwatch()
+	}
 	v.output.close()
 	for _, p := range v.projects {
 		for _, t := range p.all {
@@ -337,6 +370,7 @@ func (v *terminalTab) drawOutput(limit time.Duration) {
 	if !v.output.clear() {
 		return
 	}
+	v.syncProcesses()
 	for end := time.Now().Add(limit); ; {
 		more := false
 		for _, p := range v.projects {

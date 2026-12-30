@@ -23,6 +23,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -106,7 +107,8 @@ func (t *fetchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessag
 		return tools.Fail(env, "fetch", err.Error()), nil
 	}
 	page, ok := t.page(address)
-	if a.Start == 0 || !ok {
+	loaded := a.Start == 0 || !ok
+	if loaded {
 		page, err = t.load(ctx, env, address)
 	}
 	if page.outside && env.Session != nil {
@@ -130,7 +132,9 @@ func (t *fetchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessag
 	if next > 0 {
 		t.keep(page)
 	}
-	return tools.FromWeb("fetch", page.address.String(), true, page.show(part, a.Start, next)), nil
+	res := tools.FromWeb("fetch", page.address.String(), true, page.show(part, a.Start, next))
+	res.Live = loaded && !page.outside
+	return res, nil
 }
 
 // show puts what the model has to know about the page around a part of its text.
@@ -464,8 +468,6 @@ func binary(text string) bool {
 // cleanText removes characters that a reader does not see but a terminal or a model
 // would act on.
 func cleanText(text string) string {
-	text = ansiEscape.ReplaceAllString(text, "")
-	text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r == '\n' || r == '\t':
@@ -474,7 +476,7 @@ func cleanText(text string) string {
 			return -1
 		}
 		return r
-	}, text)
+	}, subproc.PlainText(text))
 }
 
 func byteSize(n int64) string {

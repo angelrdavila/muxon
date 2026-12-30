@@ -54,20 +54,16 @@ type SessionOptions struct {
 type Session struct {
 	opt       SessionOptions
 	approvals *tools.Approvals
+	processes *process.Set
 
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
-	// stops waits for processes that are being stopped.
-	stops sync.WaitGroup
 
 	mu          sync.Mutex
 	closed      bool
 	events      []Event
 	reply       provider.Delta
 	subscribers map[*subscriber]struct{}
-
-	// processes run until the session is closed or cleared, not only for one goal.
-	processes *process.Manager
 
 	conn    Connection
 	trusted bool
@@ -102,13 +98,13 @@ func NewSession(opt SessionOptions) *Session {
 	s := &Session{
 		opt:         opt,
 		approvals:   newApprovals(opt),
+		processes:   process.NewSet(),
 		conn:        opt.Connection,
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
 		subscribers: map[*subscriber]struct{}{},
 		questions:   map[string]chan string{},
 		decisions:   map[string]chan tools.Answer{},
 	}
-	s.processes = process.NewManager(s.processesChanged)
 	if opt.Past != nil {
 		s.restore(*opt.Past)
 	}
@@ -247,21 +243,20 @@ func (s *Session) Cancel() {
 	}
 }
 
-// Close cancels the running goal and waits for it to end. Then it stops the processes,
-// which takes a few seconds at most, and ends every subscription after its last event.
+// Close cancels the running goal, waits for it to end, stops the processes and ends every
+// subscription after its last event.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
 	if s.cancel != nil {
 		s.cancel()
 	}
-	finished, processes := s.finished, s.processes
+	finished := s.finished
 	s.mu.Unlock()
 	if finished != nil {
 		<-finished
 	}
-	closeProcesses(processes)
-	s.stops.Wait()
+	s.processes.Close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sub := range s.subscribers {
@@ -277,11 +272,9 @@ func (s *Session) emit(ev Event) {
 }
 
 func (s *Session) emitLocked(ev Event) {
-	switch ev := ev.(type) {
-	case AssistantDelta:
-		s.reply = Join(s.reply, ev.Delta)
-	case ProcessesChanged:
-	default:
+	if d, ok := ev.(AssistantDelta); ok {
+		s.reply = Join(s.reply, d.Delta)
+	} else {
 		s.events = append(s.events, ev)
 	}
 	for sub := range s.subscribers {
