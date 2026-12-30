@@ -126,7 +126,7 @@ Global flags: `-C` / `--directory`, `--json`, `-q` / `--quiet`, `-v` / `--verbos
 ```text
 muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-rounds N]
          [--cost-budget-usd X] [--permission edit|full|read-only] [--yolo] [--no-plan]
-         [--eval <task.json>]
+         [--no-skills] [--eval <task.json>]
 ```
 
 | Flag | Description |
@@ -138,6 +138,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `--max-tool-rounds`, `--cost-budget-usd` | Per-run caps |
 | `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands |
 | `--no-plan` | Skip planning (v1 records only; no planning state) |
+| `--no-skills` | Don't offer [skills](#skills) to the model |
 | `--eval` | Append a row to `.muxon/eval/results.jsonl` after the run |
 
 **Exit codes:** `0` done · `1` failed (verify/budget/caps) · `2` approval required · `3` setup, or done but not verified · `130` cancelled (SIGINT).
@@ -145,6 +146,21 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 **Provider:** Without `MUXON_SCRIPTED_PROVIDER_FILE`, `muxon run` uses the **worker** role from merged `models.yaml` + `~/.muxon/catalog.json` (BYOK). Set the provider’s `api_key_env` in your environment.
 
 **Stronger model:** when the worker is stuck, muxon switches once per goal to a stronger model, which costs more. Set `"escalated": "<model id>"` in `~/.muxon/catalog.json` to choose it, or `max_escalations = 0` under `[session]` in `~/.muxon/config.toml` to never switch. In a chat, `/escalate` uses it for the next goal, a second `/escalate` cancels that, and `/escalate off` stops all switching for the session.
+
+### Skills
+
+A skill is a procedure that the model loads when a task needs it, such as how to cut a release of your project. Put it in `~/.muxon/skills/<name>/SKILL.md` for all your projects, or in `.muxon/skills/<name>/SKILL.md` of one project that you trust:
+
+```markdown
+---
+name: release
+description: How to cut a release of this project
+---
+
+1. Run the checks ...
+```
+
+The model sees the name and description of each skill, and loads at most two per goal. See [the details](docs/harness-architecture/tools/skills.md).
 
 ### Scripted M0 demo (fix the sample fixture)
 

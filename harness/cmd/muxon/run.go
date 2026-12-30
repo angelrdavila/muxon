@@ -43,6 +43,7 @@ var runCmd = &cobra.Command{
 		yolo, _ := cmd.Flags().GetBool("yolo")
 		model, _ := cmd.Flags().GetString("model")
 		noPlan, _ := cmd.Flags().GetBool("no-plan")
+		noSkills, _ := cmd.Flags().GetBool("no-skills")
 		evalPath, _ := cmd.Flags().GetString("eval")
 		maxRounds, _ := cmd.Flags().GetInt("max-tool-rounds")
 		costBudget, _ := cmd.Flags().GetFloat64("cost-budget-usd")
@@ -106,6 +107,7 @@ var runCmd = &cobra.Command{
 			VerifyCmd:           verifyCmd,
 			WorkerModelOverride: model,
 			NoPlan:              noPlan,
+			DisableSkills:       noSkills || evalPath != "",
 			Permission:          perm,
 			AutoApprove:         yolo,
 			Caps:                caps,
@@ -146,6 +148,7 @@ func init() {
 	runCmd.Flags().Bool("yolo", false, "Auto-approve within max_permission")
 	runCmd.Flags().String("model", "", "Force worker model id")
 	runCmd.Flags().Bool("no-plan", false, "Skip planning phase")
+	runCmd.Flags().Bool("no-skills", false, "Don't offer skills to the model")
 	runCmd.Flags().String("eval", "", "Append eval result row for task file")
 	runCmd.Flags().Int("max-tool-rounds", 0, "Override max tool rounds")
 	runCmd.Flags().Float64("cost-budget-usd", 0, "Override session cost budget")

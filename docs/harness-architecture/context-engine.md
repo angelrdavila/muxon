@@ -20,7 +20,7 @@ Order matters: stable content first, volatile last. The stable prefix is fixed *
 ┌──────────────────────────────────────────────┐
 │ 1. System: role + invariant rules            │  ← stable
 │ 2. Tool catalog + calling protocol           │  ← stable (names + one line each)
-│ 3. Skill catalog (names only)                │  ← stable until user edits
+│ 3. Skill catalog (name + one line each)      │  ← stable until user edits
 │ 4. Project instructions (AGENTS.md)          │  ← slow-changing
 │ 5. Repo map / project hints                  │  ← fixed per goal
 ├──────────────── cache boundary ──────────────┤
@@ -145,7 +145,7 @@ The latest verify failure bundle and the open todo list are never elided. Prior 
 
 ## Skills
 
-Skills are **optional markdown fragments** loaded by name (Zap-style), not a giant default system prompt. Router or user selects skills per task. Only names sit in the prefix; bodies load into the tail.
+Skills are **optional markdown fragments** loaded by name (Zap-style), not a giant default system prompt. The model picks them from the catalog with the [`skill` tool](./tools/skills.md), or an interface starts a goal with them. The name and one line of each sit in the prefix. Loaded bodies follow right after the cache boundary, so loading one never changes `prefix_hash`. They are not part of the history, so compaction leaves them alone until the goal ends.
 
 ## Budgets
 
@@ -163,11 +163,13 @@ Fixed-size prefix sections work at 128k and crowd out the task at 32k. Each stab
 | System rules + tool catalog | fixed by `prompt_variant` | — | — |
 | `AGENTS.md` (root) | 5% | 1 KiB | 4 KiB |
 | Repo map | 8% | 1 KiB | 16 KiB |
-| Skill names | 1% | — | — |
+| Skill catalog | 1% | — | — |
 | **Whole stable prefix** | **≤ 25%** | | |
 | Recent raw tool rounds (K) | K = 2 under 32k, 4 under 64k, 8 above | | |
 
-When the prefix would exceed its share, the repo map is cut first (lower-ranked files dropped), then `AGENTS.md` is trimmed. The model is told in one line that both are available through `read` and `repo-map`. Shares are computed once per model binding, so the prefix stays stable for caching.
+When the prefix would exceed its share, the repo map is cut first (lower-ranked files dropped), then `AGENTS.md` is trimmed. The model is told in one line that both are available through `read` and `repo-map`. Skill descriptions get shorter before a skill is left out of the catalog. Shares are computed once per model binding, so the prefix stays stable for caching.
+
+Behind the prefix, the bodies of loaded skills may take 25% of the turn budget together, or 8 KiB if that is more. The history gets what they leave.
 
 Under 16k the engine also turns on per-turn elision unconditionally (every tool result older than the recent window is reduced to its one-line outcome), because there is no room to wait for the compaction threshold.
 

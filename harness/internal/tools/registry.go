@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
@@ -72,6 +73,8 @@ type Env struct {
 	ScrubKeys []string
 	// Checkpoints makes changes undoable. Nil when the caller doesn't need that.
 	Checkpoints Checkpoints
+	// Skills are what the goal can load and has loaded. Nil when there are none.
+	Skills *skills.Set
 	// CommandTimeout bounds the project's own commands. Zero means
 	// [verifier.DefaultTimeout].
 	CommandTimeout time.Duration

@@ -284,6 +284,11 @@ func TestRecordEvent(err error) Event {
 	return ev
 }
 
+// SkillSkippedEvent records a skill that is not offered, and why.
+func SkillSkippedEvent(problem error) Event {
+	return Event{Type: "skill.skipped", Error: problem.Error()}
+}
+
 // CallRecordEvent converts one terminal provider attempt into a trace event.
 func CallRecordEvent(record provider.CallRecord) Event {
 	return eventWithUsage(Event{

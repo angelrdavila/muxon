@@ -83,6 +83,7 @@ Project development tasks live in a separate binary, `harness/cmd/muxdev`. With 
 | `--yolo` | Auto-approve within tier up to `max_permission`; enables `shell` in `full`. |
 | `--model` | Force worker SKU (still uses router for classify unless `--no-router`). |
 | `--no-plan` | Skip planning phase. |
+| `--no-skills` | Don't offer [skills](./tools/skills.md) to the model. `--eval` implies it. |
 | `--eval PATH` | Task file; append row to `.muxon/eval/results.jsonl`. |
 | `--max-tool-rounds`, `--cost-budget-usd`, … | Override `[session]` caps for this run. |
 
@@ -216,7 +217,7 @@ Interrupts: [session-director.md](./session-director.md#interrupts-and-steering)
 | Mode | Use |
 |------|-----|
 | **Human (default)** | Lipgloss-styled transcript; stderr for warnings. |
-| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `test.record`, `session.end`) for CI parsers. |
+| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `test.record`, `skill.skipped`, `session.end`) for CI parsers. |
 | **Quiet** | Final line: `done` / `failed: verify_exhausted` + exit code. |
 
 `muxon run --json` does not include prompt bodies in strict ZDR profile (same as trace export).
