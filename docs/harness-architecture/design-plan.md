@@ -129,7 +129,7 @@ func (s *Server) Close() error
 
 **Build:**
 
-- *The file.* `DESIGN.md` in the root of the workspace, or the path in `[design] file` of `muxon.toml`. When it exists, the prompt has one line that names it and tells the model to read it before it changes or mocks up something that the user sees. The line does not change while a goal runs.
+- *The file.* `DESIGN.md` in the root of the workspace, or the path in `[design] file` of `muxon.toml`. When it exists, the prompt has one line that names it and tells the model to read it before it changes or mocks up something that the user sees. The line does not change while a goal runs. If the path in the settings can't be used, the user is told why (`design.skipped`), and `DESIGN.md` counts.
 - *The skill `design-file`.* How to write or update that file: find out how the project defines its look, whatever it is built with, and read those places. Then write down what is really there: colors with their exact values and roles, type, spacing, shapes, the common components and their states, the tone of the text, and what to avoid. Every value comes from the project, with the file it was found in. What was not found is named as open and never invented. A project without an interface yet gets questions instead of guesses. An existing file is updated, and what the user wrote stays. At most two pages.
 - *The command.* `/design` in the CLI and a button by the prompt box of the desktop app start that goal. It reads "Write DESIGN.md", or "Update DESIGN.md" if there is one. Both call the same function.
 
@@ -142,7 +142,12 @@ package app
 // whether it exists.
 func (s *Session) DesignFile() (path string, exists bool)
 
-// WriteDesign starts the goal that writes or updates the design file.
+// DesignGoal is the goal that WriteDesign sends now, such as "Write DESIGN.md". It is short
+// enough to name a button.
+func (s *Session) DesignGoal() string
+
+// WriteDesign starts the goal that writes or updates the design file. It fails like Send,
+// and also if the settings name a file that can't be used.
 func (s *Session) WriteDesign() error
 ```
 

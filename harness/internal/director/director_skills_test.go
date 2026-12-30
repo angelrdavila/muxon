@@ -129,29 +129,29 @@ func TestModelLoadsAUsersSkill(t *testing.T) {
 }
 
 func TestNoSkillsNoSkillTool(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		skip bool
-	}{
-		{"none installed", false},
-		{"turned off", true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			t.Setenv("MUXON_HOME", home)
-			if tt.skip {
-				writeSkill(t, home, "zorp", "Zorp.")
-				writeSkill(t, home, "broken", "")
-			}
-			got := skillRun{protocol: "native", calls: []provider.Response{{Text: "Hi."}}, edit: func(cfg *Config) { cfg.DisableSkills = tt.skip }}.run(t)
-			if got.err != nil || len(got.requests) == 0 {
-				t.Fatal(got.err)
-			}
-			if !strings.Contains(got.last(t), noSkillsLine) || offersSkillTool(got.requests[0]) {
-				t.Errorf("the model is told about skills:\n%s", got.last(t))
-			}
-			if strings.Contains(got.trace, "skill") {
-				t.Errorf("the trace mentions skills:\n%s", got.trace)
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	writeSkill(t, home, "zorp", "Zorp.")
+	writeSkill(t, home, "broken", "")
+	got := skillRun{protocol: "native", calls: []provider.Response{{Text: "Hi."}}, edit: func(cfg *Config) { cfg.DisableSkills = true }}.run(t)
+	if got.err != nil || len(got.requests) == 0 {
+		t.Fatal(got.err)
+	}
+	if !strings.Contains(got.last(t), noSkillsLine) || offersSkillTool(got.requests[0]) {
+		t.Errorf("the model is told about skills:\n%s", got.last(t))
+	}
+	if strings.Contains(got.trace, "skill") {
+		t.Errorf("the trace mentions skills:\n%s", got.trace)
+	}
+}
+
+func TestBuiltInSkillsAreOfferedInEverySession(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	for _, protocol := range []string{"native", "two_step", "fenced"} {
+		t.Run(protocol, func(t *testing.T) {
+			got := skillRun{protocol: protocol, calls: []provider.Response{{Text: "Hi."}, {Text: "Hi."}}}.run(t)
+			if text := got.last(t); !strings.Contains(text, "\ndesign-file: Write or update DESIGN.md") || !offersSkillTool(got.requests[0]) {
+				t.Errorf("a session without skills of its own does not offer the built-in one:\n%s", text)
 			}
 		})
 	}
@@ -175,7 +175,7 @@ func TestSkillToolRefusals(t *testing.T) {
 	}
 	last := got.last(t)
 	for _, want := range []string{
-		`unknown skill "nope"; the skills are: huge, one, three, two`,
+		`unknown skill "nope"; the skills are: `, `huge, one, three, two`,
 		`skill "huge" not loaded: it has 27999 bytes`,
 		`skill "three" not loaded: a goal can load 2, and has loaded one, two`,
 		"Body of one.", "Body of two.",
@@ -199,7 +199,7 @@ func TestGoalStartsWithSkills(t *testing.T) {
 		want   string
 	}{
 		{"loaded", []string{"zorp"}, false, ""},
-		{"unknown", []string{"zorp", "nope"}, false, `unknown skill "nope"; the skills are: zorp`},
+		{"unknown", []string{"zorp", "nope"}, false, `unknown skill "nope"; the skills are: `},
 		{"turned off", []string{"zorp"}, true, `unknown skill "zorp": there are no skills`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -215,7 +215,7 @@ func TestGoalStartsWithSkills(t *testing.T) {
 				}
 				return
 			}
-			if got.err == nil || got.err.Error() != tt.want || got.out.Reason != "setup" || got.out.ExitCode != 3 || len(got.requests) != 0 {
+			if got.err == nil || !strings.HasPrefix(got.err.Error(), tt.want) || got.out.Reason != "setup" || got.out.ExitCode != 3 || len(got.requests) != 0 {
 				t.Errorf("Run() = %+v, %v after %d requests, want %q before the first", got.out, got.err, len(got.requests), tt.want)
 			}
 		})

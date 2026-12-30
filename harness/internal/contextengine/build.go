@@ -30,7 +30,10 @@ type TurnInput struct {
 	// RepoMap.
 	Skills []skills.Skill
 	// LoadedSkills are sent whole on every turn, so that compaction can't lose them.
-	LoadedSkills      []skills.Skill
+	LoadedSkills []skills.Skill
+	// DesignFile is the path of the file that says how the project looks, or empty if
+	// there is none. Keep it the same for a whole goal, like RepoMap.
+	DesignFile        string
 	Trusted           bool
 	Phase             string
 	ContextWindow     int
@@ -84,7 +87,7 @@ func BuildTurn(in TurnInput) TurnOutput {
 	instructions, repoText, note := pb.Apply(instructions, in.RepoMap)
 
 	sec3 := skillCatalog(in.Skills, budget)
-	sec4 := instructions
+	sec4 := designNote(in.DesignFile) + instructions
 	if note != "" {
 		sec4 = note + sec4
 	}

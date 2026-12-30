@@ -398,6 +398,15 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	pol := security.NewPolicy()
 	ign, _ := security.LoadIgnore(ws.Root(), pol)
 	repoMap := contextengine.RepoMap(ws.Root(), cfg.Goal, ign, pol)
+	design, err := contextengine.FindDesign(ws.Root(), trusted)
+	if err != nil {
+		recordChatLog(database, chatID, "warn", "design file left out", "design", err.Error())
+		emit(observability.DesignSkippedEvent(err))
+	}
+	designFile := ""
+	if design.Exists {
+		designFile = design.Path
+	}
 
 	caps := ResolveCaps(cfg.Interactive, cfg.Caps, cfg.MaxRounds, uc)
 	if cfg.ForceEscalate {
@@ -622,6 +631,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				RepoMap:           repoMap,
 				Skills:            goalSkills.All(),
 				LoadedSkills:      goalSkills.Loaded(),
+				DesignFile:        designFile,
 				Trusted:           trusted,
 				Phase:             phase,
 				ContextWindow:     window,

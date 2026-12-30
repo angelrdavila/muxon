@@ -289,6 +289,11 @@ func SkillSkippedEvent(problem error) Event {
 	return Event{Type: "skill.skipped", Error: problem.Error()}
 }
 
+// DesignSkippedEvent records why the design file that the settings name is not used.
+func DesignSkippedEvent(problem error) Event {
+	return Event{Type: "design.skipped", Error: problem.Error()}
+}
+
 // CallRecordEvent converts one terminal provider attempt into a trace event.
 func CallRecordEvent(record provider.CallRecord) Event {
 	return eventWithUsage(Event{

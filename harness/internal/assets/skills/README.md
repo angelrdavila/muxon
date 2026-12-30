@@ -6,6 +6,6 @@ Every folder here with a `SKILL.md` ships with muxon as a [skill](../../../../do
 <name>/SKILL.md
 ```
 
-Nothing else has to change. `go test ./internal/skills` checks that each of them loads.
+Nothing else has to change. `go test ./internal/skills` checks that each of them loads, and `go test ./internal/contextengine` that two of them fit a small model together: at most 4 KiB each.
 
-This file is not a skill. It also keeps the folder in the build when there are none.
+This file is not a skill.
