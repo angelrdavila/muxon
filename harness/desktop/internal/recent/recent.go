@@ -1,5 +1,5 @@
 // Package recent remembers how the user left the desktop app: the projects that were
-// opened, and which of them are collapsed.
+// opened, which of them are collapsed, and the panel.
 package recent
 
 import (
@@ -26,6 +26,25 @@ type file struct {
 	Projects []string `json:"projects"`
 	// Collapsed holds those of Projects that are collapsed, and no other folders.
 	Collapsed []string `json:"collapsed,omitempty"`
+	Panel     Panel    `json:"panel,omitzero"`
+}
+
+// Panel is how the user left the panel beside the chat.
+type Panel struct {
+	Open bool `json:"open,omitempty"`
+	// Width is in logical pixels. It is 0 until the user changes the width.
+	Width float64 `json:"width,omitempty"`
+}
+
+// LastPanel returns what [SavePanel] saved.
+func LastPanel() (Panel, error) {
+	f, err := read()
+	return f.Panel, err
+}
+
+// SavePanel remembers how the panel is.
+func SavePanel(panel Panel) error {
+	return edit(func(f *file) { f.Panel = panel })
 }
 
 // Projects returns the folders of the projects, the last opened one first.

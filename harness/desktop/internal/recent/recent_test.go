@@ -128,6 +128,48 @@ func TestCollapseWhileOthersAreAdded(t *testing.T) {
 	}
 }
 
+func TestPanelAndProjectsKeepEachOther(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	if got, err := LastPanel(); err != nil || got != (Panel{}) {
+		t.Errorf("at the start: %+v, %v", got, err)
+	}
+	add(t, "a", "b")
+	want := Panel{Open: true, Width: 512.5}
+	if err := SavePanel(want); err != nil {
+		t.Fatal(err)
+	}
+	add(t, "c")
+	if err := Remove("a"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LastPanel(); err != nil || got != want {
+		t.Errorf("the panel is %+v, %v, want %+v", got, err, want)
+	}
+	if err := SavePanel(Panel{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := list(t), []string{"c", "b"}; !slices.Equal(got, want) {
+		t.Errorf("projects: %v, want %v", got, want)
+	}
+}
+
+func TestChangesAtTheSameTime(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	var work sync.WaitGroup
+	for i := range 10 {
+		work.Go(func() { add(t, strconv.Itoa(i)) })
+		work.Go(func() {
+			if err := SavePanel(Panel{Open: true}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	work.Wait()
+	if got := list(t); len(got) != 10 {
+		t.Errorf("%d projects are left of 10: %v", len(got), got)
+	}
+}
+
 func TestDamagedFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("MUXON_HOME", home)

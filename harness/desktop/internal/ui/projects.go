@@ -98,7 +98,7 @@ func (w *Window) openSaved(folder, id string) {
 func (w *Window) showChat() {
 	w.settings.hide()
 	w.projects.expandOpen()
-	w.report("Focus", w.chat.prompt.Focus())
+	w.showPrompt()
 }
 
 // shownSession is the session that the window shows, if there is one.
@@ -343,6 +343,7 @@ func (w *Window) reconnect(session *app.Session, provider string) {
 // which may be nil, when it may.
 func (w *Window) askTrust(session *app.Session, then func()) {
 	trusted := func() {
+		w.panel.follow(w.chat)
 		if then != nil {
 			then()
 		}

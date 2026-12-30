@@ -15,7 +15,7 @@ const gapText = "⋯\n"
 func parsePatch(patch string) fluidui.TextDiff {
 	var diff fluidui.TextDiff
 	before, after, inPart := 0, 0, false
-	for line := range strings.Lines(patch) {
+	for line := range strings.Lines(strings.ToValidUTF8(patch, "\uFFFD")) {
 		if from, to, ok := partStart(line); ok {
 			if inPart || from > 1 || to > 1 {
 				diff.Lines = append(diff.Lines, fluidui.DiffLine{Text: gapText})

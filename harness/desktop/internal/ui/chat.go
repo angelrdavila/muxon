@@ -17,12 +17,6 @@ import (
 // before earlier ones are loaded.
 const loadAbove = 400
 
-// The views of a session.
-const (
-	chatTab    = "chat"
-	changesTab = "changes"
-)
-
 // chatView shows a session and sends goals to it.
 type chatView struct {
 	w       *Window
@@ -44,10 +38,7 @@ type chatView struct {
 	tasks    *fluidui.TaskList
 	planned  *fluidui.Property[bool]
 	prompt   *fluidui.PromptInput
-	changes  *changesView
 	status   *statusLine
-	// inChat and inChanges say which view is shown.
-	inChat, inChanges *fluidui.Property[bool]
 	// auto is whether commands run without asking.
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
@@ -63,8 +54,7 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c := &chatView{w: w, session: session, views: map[string]*fluidui.MarkdownView{}}
 	c.feed = state.NewFeed(func() { c.post(c.draw) })
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	c.changes, c.status = newChangesView(c), newStatusLine(c)
-	c.inChat, c.inChanges = fluidui.NewProperty(true), fluidui.NewProperty(false)
+	c.status = newStatusLine(c)
 	var past app.Snapshot
 	past, c.stop = session.Subscribe(c.feed.Add)
 	c.chat = state.NewChat(past)
@@ -73,21 +63,6 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c.auto = fluidui.NewProperty(session.Auto())
 	c.archived = fluidui.NewProperty(false)
 	return c
-}
-
-func (c *chatView) element() fluidui.Element {
-	return fluidui.FlexColumn(
-		fluidui.FlexRow(
-			fluidui.NewTabs(fluidui.TabsProps{
-				Items: []fluidui.TabItem{{Value: chatTab, Text: "Chat"}, {Value: changesTab, Text: "Changes"}},
-				Value: chatTab, OnChange: c.turnTo,
-			}).ID("tabs").Width(fluidui.Px(220)).Height(fluidui.Px(32)).NoShrink(),
-			c.status.element(),
-		).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 16, 8, 16),
-		c.archivedNote().BindVisible(c.archived),
-		c.conversation().BindVisible(c.inChat),
-		c.changes.element().BindVisible(c.inChanges),
-	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
 }
 
 // archivedNote says that the session is archived, and what brings it back.
@@ -101,24 +76,13 @@ func (c *chatView) archivedNote() fluidui.Element {
 		Background(fluidui.Paint{Theme: fluidui.ColorMuted})
 }
 
-// turnTo shows the chat or the changes.
-func (c *chatView) turnTo(tab string) {
-	c.inChat.Set(tab == chatTab)
-	c.inChanges.Set(tab == changesTab)
-	if tab == changesTab {
-		c.changes.refresh()
-		return
-	}
-	c.w.report("Focus", c.prompt.Focus())
-}
-
 // showRequest goes to the question or command that waits for the user.
 func (c *chatView) showRequest() {
 	row := c.chat.Open()
 	if row == nil {
 		return
 	}
-	c.w.report("Show the chat", c.w.ui.SetTabsValue("tabs", chatTab))
+	c.w.panel.uncover()
 	c.w.report("Show the question", c.scroller.ScrollToMessage(row.ID))
 }
 
@@ -136,8 +100,9 @@ func (c *chatView) post(do func()) {
 	})
 }
 
-func (c *chatView) conversation() fluidui.Element {
+func (c *chatView) element() fluidui.Element {
 	return fluidui.FlexColumn(
+		c.archivedNote().BindVisible(c.archived),
 		fluidui.FlexColumn(c.messages()).ID("messages-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		fluidui.FlexColumn(
 			fluidui.NewTaskList(fluidui.TaskListProps{Tasks: c.plan(), Active: c.chat.Status().Running}).ID("tasks").Into(&c.tasks).BindVisible(c.planned),
@@ -149,7 +114,7 @@ func (c *chatView) conversation() fluidui.Element {
 				Footer:      []fluidui.Element{c.autoSwitch()},
 			}).ID("prompt").Into(&c.prompt),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 20, 24),
-	).ID("chat").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
 }
 
 func (c *chatView) messages() fluidui.Element {
@@ -187,9 +152,6 @@ func (c *chatView) draw() {
 	for _, ev := range c.feed.Take() {
 		c.chat.Apply(ev)
 		c.w.projects.follow(ev)
-		if _, finished := ev.(app.GoalFinished); finished {
-			c.changes.refresh()
-		}
 	}
 	c.sync()
 }

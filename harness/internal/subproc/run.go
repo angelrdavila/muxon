@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -115,6 +116,12 @@ func scrubEnv(env []string, extraKeys []string) []string {
 		out = append(out, e)
 	}
 	return out
+}
+
+// WithoutGit drops git's own variables from env. They are set when muxon runs in a git
+// hook, and would lead a git command to another repository.
+func WithoutGit(env []string) []string {
+	return slices.DeleteFunc(env, func(v string) bool { return strings.HasPrefix(strings.ToUpper(v), "GIT_") })
 }
 
 // RunWithTimeout runs argv with a deadline.

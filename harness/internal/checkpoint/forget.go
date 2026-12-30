@@ -71,7 +71,7 @@ func forgetOld(ctx context.Context, root, sessionID string) error {
 	git := func(args ...string) (string, error) {
 		cmd := subproc.Command(ctx, "git", args...)
 		cmd.Dir = root
-		cmd.Env = withoutGit(os.Environ())
+		cmd.Env = subproc.WithoutGit(os.Environ())
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()

@@ -72,13 +72,13 @@ func TestChanges(t *testing.T) {
 			must(t, New(root, "s").Start(t.Context()))
 			write(t, root, "dir/new.txt", "new\n")
 			write(t, root, "picture.bin", "a\x00c")
-			write(t, root, "large.txt", strings.Repeat("0123456789abcde\n", maxVersion/16+1))
+			write(t, root, "large.txt", strings.Repeat("0123456789abcde\n", MaxVersion/16+1))
 			write(t, root, "noise.log", "ignored\n")
 			changes := wantChanges(t, s, strings.Join([]string{
 				"added dir/new.txt +1 -0",
 				"modified edit.txt +2 -1",
 				"deleted gone.txt +0 -1",
-				fmt.Sprintf("added large.txt +%d -0", maxVersion/16+1),
+				fmt.Sprintf("added large.txt +%d -0", MaxVersion/16+1),
 				"renamed new näme.txt from old name.txt +0 -0",
 				"modified picture.bin binary",
 			}, "\n"))

@@ -20,8 +20,8 @@ import (
 const (
 	startFile = "start.json"
 
-	// maxVersion is the size of the largest file version that Patch reads.
-	maxVersion = 1 << 20
+	// MaxVersion is the size of the largest file version that a patch is made of.
+	MaxVersion = 1 << 20
 )
 
 // ErrTooLarge is returned by [Store.Patch] for a file that is too large to show.
@@ -30,26 +30,39 @@ var ErrTooLarge = errors.New("the file is too large to show")
 // ErrBinary is returned by [Store.Patch] for a file that is not text.
 var ErrBinary = errors.New("the file is not text")
 
+// ErrRepository is returned by [Store.Patch] for a repository inside the project.
+var ErrRepository = errors.New("the folder is a git repository of its own")
+
 // ChangeKind says what happened to a file.
 type ChangeKind string
 
-// What can happen to a file.
+// What can happen to a file. Only a comparison with the last commit has untracked
+// files, which git does not know yet, and files with a merge conflict.
 const (
-	Added    ChangeKind = "added"
-	Modified ChangeKind = "modified"
-	Deleted  ChangeKind = "deleted"
-	Renamed  ChangeKind = "renamed"
+	Added      ChangeKind = "added"
+	Modified   ChangeKind = "modified"
+	Deleted    ChangeKind = "deleted"
+	Renamed    ChangeKind = "renamed"
+	Untracked  ChangeKind = "untracked"
+	Conflicted ChangeKind = "conflict"
 )
 
-// Change is a file that is not as it was when the session started.
+// Change is a file that is not as it was when the session started, or in the last
+// commit.
 type Change struct {
 	Path string
 	// From is the earlier path of a renamed file.
 	From string
 	Kind ChangeKind
-	// Added and Removed count lines. They are 0 for a file that is not text.
+	// Added and Removed count lines. They are 0 when one of the fields below is set.
 	Added, Removed int
-	Binary         bool
+	// Binary is set for a file that is not text.
+	Binary bool
+	// Large is set for a file that was too large to count its lines.
+	Large bool
+	// Repository is set for a folder that is a git repository of its own, such as a
+	// submodule. Its files are not compared.
+	Repository bool
 
 	before, after version
 }
@@ -226,7 +239,7 @@ func (c *Change) count() {
 	before, errBefore := readVersion(c.before.file)
 	after, errAfter := readVersion(c.after.file)
 	if err := errors.Join(errBefore, errAfter); err != nil {
-		c.Binary = errors.Is(err, ErrBinary)
+		c.Binary, c.Large = errors.Is(err, ErrBinary), errors.Is(err, ErrTooLarge)
 		return
 	}
 	c.Added, c.Removed = lineDelta(before, after)
@@ -256,7 +269,7 @@ func readVersion(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if info.Size() > maxVersion {
+	if info.Size() > MaxVersion {
 		return "", ErrTooLarge
 	}
 	b, err := os.ReadFile(path)
@@ -273,7 +286,10 @@ func readVersion(path string) (string, error) {
 // with that many unchanged lines around each difference. It is empty when only the
 // name or the mode of the file changed.
 func (s *Store) Patch(ctx context.Context, c Change, context int) (string, error) {
-	if c.Binary {
+	switch {
+	case c.Repository:
+		return "", ErrRepository
+	case c.Binary:
 		return "", ErrBinary
 	}
 	before, err := s.object(ctx, c.before)
@@ -302,7 +318,7 @@ func (s *Store) object(ctx context.Context, v version) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if n, err := strconv.Atoi(strings.TrimSpace(string(size))); err != nil || n > maxVersion {
+	if n, err := strconv.Atoi(strings.TrimSpace(string(size))); err != nil || n > MaxVersion {
 		return "", errors.Join(ErrTooLarge, err)
 	}
 	return v.object, nil
@@ -314,6 +330,11 @@ func (s *shadow) compare(ctx context.Context, from, to string) ([]Change, error)
 	if err != nil {
 		return nil, err
 	}
+	return ParseDiff(out)
+}
+
+// ParseDiff reads what git diff writes with --raw, --numstat and -z.
+func ParseDiff(out []byte) ([]Change, error) {
 	r := bufio.NewReader(bytes.NewReader(out))
 	next := func() string {
 		text, _ := r.ReadString(0)
@@ -369,6 +390,6 @@ func rawChange(meta string, next func() string) (Change, error) {
 	case 'R':
 		change.Kind, change.From, change.Path = Renamed, change.Path, next()
 	}
-	change.Binary = fields[0] == folderInRepo || fields[1] == folderInRepo
+	change.Repository = fields[0] == folderInRepo || fields[1] == folderInRepo
 	return change, nil
 }

@@ -346,7 +346,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.7 — Changes and undo
 **Depends on:** 3.3, 2.5
 
-**Build:** File list, diffs, next and previous change, show a file in its folder, and undo with its conflict message. The app does not open a changed file itself, because some systems run a script when it is opened. Opening it in your editor needs a setting, which comes in 3.10.
+**Build:** File list, diffs, next and previous change, show a file in its folder, and undo with its conflict message. The app does not open a changed file itself, because some systems run a script when it is opened. Opening it in your editor needs a setting, which comes in 3.10. Step 3.12 shows all of this in a panel beside the chat.
 
 ### Step 3.8 — Sessions
 **Depends on:** 3.3, 2.4
@@ -368,6 +368,15 @@ An older database goes through one upgrade for each version, in order. An upgrad
 **Build:** The other settings, including the editor that opens a file, a command palette, shortcuts for every main action, and labels for screen readers.
 
 **Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
+
+### Step 3.12 — Panel and git changes
+**Depends on:** 3.7
+
+**Files:** `internal/git/`, `internal/app/`, `desktop/internal/ui/panel.go`, `desktop/internal/ui/changes.go`
+
+**Build:** A panel beside the chat that opens, closes and keeps its width. It belongs to the window and has tabs, so that others, such as the terminal of 4.4, need one line to join. In a narrow window it gives way to the chat, or takes its place while you want to see it. Its first tab, Changes, compares the project with the last commit ("Uncommitted") or with the start of the session ("This session", with undo). muxon only reads from git, and only in a trusted folder. A project that is a part of a repository shows its own files only, and says so.
+
+**Tests:** Real repositories: no commits, renames, conflicts, submodules, linked worktrees, odd file names, and settings that try to run a program.
 
 ### Step 3.15 — Archive sessions
 **Depends on:** 3.8
