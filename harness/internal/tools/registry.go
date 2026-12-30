@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
@@ -26,7 +27,7 @@ type WorkspaceOps interface {
 	CheckFresh(string) error
 	NoteRead(string, []byte)
 	NoteReadRange(string, []byte, int, int)
-	NoteMutation()
+	NoteMutation(paths ...string)
 	Changed() bool
 	Files() (map[string]string, error)
 }
@@ -73,6 +74,8 @@ type Env struct {
 	ScrubKeys []string
 	// Checkpoints makes changes undoable. Nil when the caller doesn't need that.
 	Checkpoints Checkpoints
+	// Skills are what the goal can load and has loaded. Nil when there are none.
+	Skills *skills.Set
 	// CommandTimeout bounds the project's own commands. Zero means
 	// [verifier.DefaultTimeout].
 	CommandTimeout time.Duration
@@ -83,6 +86,9 @@ type Env struct {
 	AskCommand func(context.Context, CommandRequest) (Answer, error)
 	// AskSite blocks until the user decides about a site. Nil when no user is present.
 	AskSite func(context.Context, SiteRequest) (Answer, error)
+	// ShowPreview shows an HTML file of the workspace to the user, and returns its
+	// address. Nil when no user is present.
+	ShowPreview func(ctx context.Context, path string) (url string, err error)
 }
 
 // EnsureSecurity fills default policy/ignore when unset.

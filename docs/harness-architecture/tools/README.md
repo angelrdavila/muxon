@@ -8,7 +8,7 @@ OpenCode puts a wide tool surface in every prompt and expects several calls in o
 
 The harness still has every tool below. A single turn uses only a few of them.
 
-The session director chooses the active **phase** from the current state. Planning: `search`, `list`, `read`, `repo-map`, `ask_user`. Editing: `read`, `search`, `list`, `patch`, `write`, `delete`, `test`, `shell`, `process`, `fetch`, `browser`, `todo`, `finish`. Verification is not a tool phase: the harness runs the verify command itself and hands the model a `verify_result` ([verifier.md](../verifier.md)); the model goes back to editing. LSP, git, skills, and the rest are real tools that join a phase when the state needs them.
+The session director chooses the active **phase** from the current state. Planning: `search`, `list`, `read`, `repo-map`, `ask_user`. Editing: `read`, `search`, `list`, `patch`, `write`, `delete`, `test`, `shell`, `process`, `fetch`, `browser`, `todo`, `finish`. Verification is not a tool phase: the harness runs the verify command itself and hands the model a `verify_result` ([verifier.md](../verifier.md)); the model goes back to editing. `fetch`, `skill` and `preview` are in both phases. `skill` is only offered if there is a skill. LSP, git, and the rest are real tools that join a phase when the state needs them.
 
 The phase is one line in the volatile tail of the prompt (`Active: read, patch, ...`). It never changes the cached prefix, and the runtime rejects a call outside it. See [context-engine.md](../context-engine.md#tools-on-the-wire).
 
@@ -117,7 +117,8 @@ Results stay shaped and capped: a hit list, a diff stat, an exit code and the la
 |------|----------------|
 | [todo](./todo.md) | Keep a task list for the session |
 | [ask_user](./ask_user.md) | Ask the user one question and wait |
-| [skills](./skills.md) | Load one procedure by name |
+| [skill](./skills.md) | Load one procedure by name |
+| [preview](./preview.md) | Show the user an HTML file, such as a mock-up |
 | [memory](./memory.md) | Read and write notes that outlive the turn |
 | [subagent](./subagent.md) | Spawn a read-only or writing child agent and take back its result |
 | [mcp](./mcp.md) | Call a tool from an attached MCP server |

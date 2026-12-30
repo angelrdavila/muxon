@@ -650,7 +650,7 @@ func TestShutdownWaitsForRunningGoal(t *testing.T) {
 	}
 	p := slowProvider{Provider: scripted.New(nil), asked: make(chan struct{}, 1), stopped: new(atomic.Bool)}
 	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Connection: app.Connection{Model: "m0", Provider: p, Manifest: manifest}})
-	m.runGoal("hello")
+	m.start(func() error { return m.session.Send("hello") })
 	<-p.asked
 	m.shutdown()
 	if !p.stopped.Load() {

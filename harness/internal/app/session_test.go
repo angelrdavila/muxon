@@ -31,12 +31,17 @@ func testSession(t *testing.T) *Session {
 // send starts a goal that p answers.
 func send(t *testing.T, s *Session, text string, p provider.Provider) error {
 	t.Helper()
+	connect(t, s, p)
+	return s.Send(text)
+}
+
+func connect(t *testing.T, s *Session, p provider.Provider) {
+	t.Helper()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.SetConnection(Connection{Provider: p, Manifest: manifest})
-	return s.Send(text)
 }
 
 func toolCall(t *testing.T, name string, args any) provider.Response {

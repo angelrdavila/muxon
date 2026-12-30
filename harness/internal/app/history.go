@@ -92,12 +92,13 @@ func (s *Session) restore(past director.PastSession) {
 			results[msg.ToolCallID] = msg.Content
 		}
 	}
-	calls := 0
+	calls, goal := 0, 0
 	for _, msg := range past.Messages {
 		s.history = append(s.history, msg.Message)
 		text := strings.TrimSpace(msg.Content)
 		switch {
 		case msg.Role == "user" && !msg.FromHarness:
+			goal--
 			s.events = append(s.events, GoalStarted{Text: text})
 		case msg.Role == "assistant" && text != "":
 			s.events = append(s.events, AssistantText{Text: text})
@@ -107,6 +108,9 @@ func (s *Session) restore(past director.PastSession) {
 			s.events = append(s.events, ToolActivity{director.ToolActivity{
 				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: results[call.ID],
 			}})
+			if page := s.pages.restoreCall(call, goal); page != "" {
+				s.events = append(s.events, PreviewOpened{Path: page})
+			}
 		}
 	}
 	s.outcome = director.Outcome{State: past.State}
@@ -141,14 +145,14 @@ func (s *Session) canContinueLocked() bool {
 	return !s.busyLocked() && (s.outcome.State == director.StatePaused || s.outcome.State == director.StateFailed)
 }
 
-// Continue takes up a goal that stopped early.
+// Continue takes up a goal that stopped early, with the skills that it had loaded.
 func (s *Session) Continue() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.canContinueLocked() {
 		return ErrNothingToContinue
 	}
-	return s.sendLocked(ContinueText)
+	return s.sendLocked(ContinueText, s.outcome.Skills)
 }
 
 // Undo reverts the newest batch of file changes and tells the model. It returns
@@ -176,6 +180,7 @@ func (s *Session) Clear() error {
 	s.mu.Lock()
 	saved := len(s.history) > 0
 	s.history, s.chat, s.events, s.outcome, s.escalate = nil, "", nil, director.Outcome{}, ""
+	s.pages.shown, s.pages.mockup = nil, ""
 	s.mu.Unlock()
 	var err error
 	if saved {

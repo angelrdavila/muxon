@@ -23,6 +23,10 @@ const (
 	// did before the change.
 	ReasonPreexistingFailures = "preexisting_failures"
 
+	// ReasonOnlyMockups ends a goal that changed nothing but mock-ups, which the check of
+	// the project does not cover.
+	ReasonOnlyMockups = "only_mockups"
+
 	// PreexistingFailuresDetail tells the user what such a run did not prove.
 	PreexistingFailuresDetail = "the check still fails, with the same failures as before the change"
 

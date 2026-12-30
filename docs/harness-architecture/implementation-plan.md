@@ -113,7 +113,7 @@ E7.1 requires E0–E6, including E2.4 container isolation. Do not run a paid mat
 
 ## Out of scope (v1)
 
-muxon-server (optional provider only) · full `serve` · MCP/subagent tools · browser tool ([Part 11](#part-11--web-and-browser-milestone-w)) · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
+muxon-server (optional provider only) · full `serve` · MCP/subagent tools · browser tool ([Part 11](#part-11--web-and-browser-milestone-w)) · LSP · memory/hooks · skills (added later, in [Part 12](./design-plan.md)) · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
 
 ---
 
@@ -143,6 +143,7 @@ internal/
   toolcall/        # native/two_step/fenced, constraint, salvage, repair
   index/           # repo-map
   contextengine/   # BuildTurn, compaction, prefix_hash
+  skills/          # find skills, keep the ones a goal has loaded
   verifier/        # resolve, subprocess, parsers, baseline, gaming
   router/          # roles, escalation, cost, classify
   director/        # state machine, caps, loops, checkpoints

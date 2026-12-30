@@ -40,6 +40,12 @@ type panelTab interface {
 	close()
 }
 
+// typingTab is a panelTab that can have the keyboard for longer, such as a terminal.
+type typingTab interface {
+	// typing reports whether what the user types goes to the tab.
+	typing() bool
+}
+
 // panelTabs makes the tabs in the order in which the panel shows them. A new tab needs
 // one line here.
 func panelTabs(w *Window) []panelTab {
@@ -58,7 +64,8 @@ type panel struct {
 	w    *Window
 	tabs []panelTab
 	at   panelTab
-	// open and width are what the user chose, and last over a restart.
+	// open and width are what the user chose, and last over a restart. A page of the model
+	// opens the panel too, but only until then.
 	open  bool
 	width float64
 	// covering is set while the panel may take the place of the chat.
@@ -182,6 +189,21 @@ func (p *panel) toggle() {
 	open := p.side == 0
 	p.open, p.covering = open, open
 	p.save()
+	p.apply()
+}
+
+// bring turns to a tab and opens the panel. Unless the user asked for it, the chat stays in
+// a narrow window, and so does a tab that the user is typing in.
+func (p *panel) bring(tab panelTab, asked bool) {
+	p.open = true
+	if asked {
+		p.covering = true
+		p.save()
+	}
+	if at, ok := p.at.(typingTab); asked || !ok || !at.typing() {
+		name, _ := tab.label()
+		p.w.report("Show the panel", p.w.ui.SetTabsValue("panel-tabs", name))
+	}
 	p.apply()
 }
 
