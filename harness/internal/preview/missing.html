@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>{{.File}}</title>
+<script src="{{.Script}}"></script>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 20vh auto; padding: 0 1.5rem; overflow-wrap: anywhere }
+</style>
+</head>
+<body>
+{{if .Missing}}<h1>{{.File}} is not there</h1>
+<p>This page shows it as soon as the file exists.</p>
+{{else}}<h1>muxon does not show {{.File}}</h1>
+<p>The reason: {{.Reason}}.</p>
+{{end}}</body>
+</html>

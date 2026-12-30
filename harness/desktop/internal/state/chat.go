@@ -23,6 +23,7 @@ const (
 	Reply   Kind = "reply"
 	Tools   Kind = "tools"
 	Check   Kind = "check"
+	Page    Kind = "page"
 	Request Kind = "request"
 	Note    Kind = "note"
 	End     Kind = "end"
@@ -36,7 +37,8 @@ type Row struct {
 	// Rev goes up with every change of the row.
 	Rev int
 
-	// Text is the goal, reply, check, note or result.
+	// Text is the goal, reply, check, note or result, or the file of a page, relative to
+	// the workspace.
 	Text string
 	// Thinking is the reasoning of a reply that is not finished.
 	Thinking string
@@ -80,11 +82,13 @@ type Chat struct {
 
 	tasks  []Task
 	status Status
+	// pages are the files that the present goal showed.
+	pages map[string]bool
 }
 
 // NewChat shows what happened in a session before the screen joined it.
 func NewChat(past app.Snapshot) *Chat {
-	c := &Chat{calls: map[string]*Row{}, requests: map[string]*Row{}}
+	c := &Chat{calls: map[string]*Row{}, requests: map[string]*Row{}, pages: map[string]bool{}}
 	for _, ev := range past.Events {
 		c.Apply(ev)
 	}
@@ -137,6 +141,7 @@ func (c *Chat) Apply(ev app.Event) {
 	switch ev := ev.(type) {
 	case app.GoalStarted:
 		c.tasks = nil
+		clear(c.pages)
 		c.status.start(ev)
 		c.add(Row{Kind: Goal, Text: ev.Text})
 	case app.AssistantText:
@@ -154,6 +159,11 @@ func (c *Chat) Apply(ev app.Event) {
 			tone = Bad
 		}
 		c.add(Row{Kind: Check, Text: describeCheck(ev.Result), Output: checkOutput(ev.Result), Tone: tone})
+	case app.PreviewOpened:
+		if !c.pages[ev.Path] {
+			c.pages[ev.Path] = true
+			c.add(Row{Kind: Page, Text: ev.Path})
+		}
 	case app.QuestionAsked:
 		c.requests[ev.ID] = c.add(Row{ID: "request-" + ev.ID, Kind: Request, Question: &ev, Open: true})
 	case app.CommandAsked:

@@ -12,10 +12,12 @@ func TestPatchRejectedInPlanning(t *testing.T) {
 	}
 }
 
-func TestWebSearchAllowedInBothPhases(t *testing.T) {
+func TestToolsAllowedInBothPhases(t *testing.T) {
 	for _, phase := range []string{PhasePlanning, PhaseEditing} {
-		if err := CheckPhase(phase, "web_search"); err != nil {
-			t.Errorf("web_search rejected in %s: %v", phase, err)
+		for _, tool := range []string{"web_search", "skill", "preview"} {
+			if err := CheckPhase(phase, tool); err != nil {
+				t.Errorf("%s rejected in %s: %v", tool, phase, err)
+			}
 		}
 	}
 }

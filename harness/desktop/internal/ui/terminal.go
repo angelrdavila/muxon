@@ -120,6 +120,11 @@ func (v *terminalTab) shown() {
 
 func (v *terminalTab) hidden() { v.onScreen = false }
 
+// typing is false for a process of the agent, because nothing can be typed into it.
+func (v *terminalTab) typing() bool {
+	return v.onScreen && v.open != nil && v.open.at != nil && v.open.at.proc == nil && v.w.ui.Focused() == v.open.at.id
+}
+
 func (v *terminalTab) follow(c *chatView) {
 	if c != v.c {
 		v.forgetProcesses()
