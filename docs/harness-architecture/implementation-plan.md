@@ -14,13 +14,13 @@
 
 ## How to read this plan
 
-Work proceeds in **ten parts**, in order. **Part 1 is a thin end-to-end loop** (every layer exists, minimally). Parts 2–10 deepen that loop. Do not build large subsystems in isolation and wire them at the end.
+Work proceeds in **ten parts**, in order, and [Part 11](#part-11--web-and-browser-milestone-w) after v1. **Part 1 is a thin end-to-end loop** (every layer exists, minimally). Parts 2–10 deepen that loop. Do not build large subsystems in isolation and wire them at the end.
 
 - Each **step** is one PR (roughly 1–3 implementation files + tests).
 - Steps are labeled `P.N` (part P, step N). Do not start a step until its **Depends on** steps pass `go test ./...`.
 - PR title: `[P.N] short description`.
 
-**Milestones:** **M0** (Part 1) scripted loop · **M1** (Part 4) live small model · **A** (Part 7) headless CLI · **B** (Part 8) TUI · **C** (Part 9) eval matrix · **D** (Part 10) release.
+**Milestones:** **M0** (Part 1) scripted loop · **M1** (Part 4) live small model · **A** (Part 7) headless CLI · **B** (Part 8) TUI · **C** (Part 9) eval matrix · **D** (Part 10) release · **W** (Part 11) web and browser, after v1.
 
 **Eval hardening:** Parts 1–10 below remain the historical v1 build order. Trustworthy-eval work follows [E0–E7](#eval-hardening-e0-e7-in-progress), which are **in progress** and are not satisfied by the historical milestones.
 
@@ -58,7 +58,7 @@ Done when: …
 | D1 | Module `github.com/<org>/muxon`; human supplies `<org>` in step 1.1. |
 | D2 | `go:embed` only in `internal/assets/` (models.yaml, prompts). |
 | D3 | Package `internal/contextengine` (not `context`). |
-| D4 | **No OS sandbox in v1.** `process`/`browser`/`mcp`/`subagent` return “not available in this build”. Verify/`test` trust-gated. argv-only exec, env scrub, process groups, path checks always on. |
+| D4 | **No OS sandbox in v1.** `mcp`/`subagent` return “not available in this build”. `process` and `browser` come after v1, in Part 11. Verify/`test` trust-gated. argv-only exec, env scrub, process groups, path checks always on. |
 | D5 | `workspace.Changed()` tracks files the harness touched vs originals (not full tree hash). |
 | D6 | `models.yaml` includes `roles: { worker: { model_id: … }, … }`. |
 | D7 | History: one canonical tool call per action; non-native protocols store assistant text as JSON or fenced block; results as `<tool_result>` user messages. |
@@ -86,6 +86,7 @@ Done when: …
 | **B** | TUI completes same fixture. | 8 |
 | **C** | Eval basket × model matrix per [benchmarks](../benchmarks.md). | 9 |
 | **D** | Goreleaser, auth, docs, no P0 spec gaps. | 10 |
+| **W** | In the CLI and in the desktop app, muxon starts a web app that it wrote, uses it in a browser, finds a bug that only shows there, and fixes it. | 11 |
 
 Stop and read traces if **M1** fails badly before building Parts 5–10.
 
@@ -112,7 +113,7 @@ E7.1 requires E0–E6, including E2.4 container isolation. Do not run a paid mat
 
 ## Out of scope (v1)
 
-muxon-server (optional provider only) · full `serve` · MCP/browser/subagent/process tools · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
+muxon-server (optional provider only) · full `serve` · MCP/subagent tools · browser and process tools ([Part 11](#part-11--web-and-browser-milestone-w)) · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
 
 ---
 
@@ -122,6 +123,7 @@ muxon-server (optional provider only) · full `serve` · MCP/browser/subagent/pr
 
 - Go **1.24+**; binary `muxon` from `cmd/muxon`.
 - Allowed: `cobra`, `yaml.v3`, `BurntSushi/toml`, `go-cmp`, `go-gitignore`, `bubbletea`/`lipgloss`/`bubbles`, `go-keyring`, optional `tiktoken-go`/`modernc.org/sqlite` in Part 9.
+- Allowed from Part 11 on: `golang.org/x/net` (HTML and character sets, for `fetch`), `chromedp` with `cdproto` (only in `internal/browser`).
 - Allowed only in the separate `harness/desktop` module: Wails v3 with FluidUI, and `charmbracelet/x/xpty` and `creack/pty` for its terminal ([desktop-plan.md](./desktop-plan.md)).
 - Stdlib first: `context`, `net/http`, `encoding/json`, `log/slog`, `embed`, `os/exec`.
 
@@ -801,6 +803,59 @@ Files: `cmd/muxon/serve.go` → exit 3 message.
 Depends on: all  
 Files: `.goreleaser.yml`, root README run instructions  
 Done when: **Milestone D** binaries on tag; [adrs § checklist](./adrs.md#spec-checklist) P0 closed.
+
+---
+
+## Part 11 — Web and browser (Milestone W)
+
+The model can read the web, keep a server running, and use the app that it builds. Decision: [ADR-017](./adrs.md#adr-017--drive-the-installed-browser). The steps are a stack: each PR is based on the one before it, in this order.
+
+Every step works in the CLI and in the desktop app ([rule](../../.agents/rules/interface-parity.mdc)), is off in evals, and is tested in `harness` and in `harness/desktop`.
+
+### Step 11.1 — fetch and site approval
+
+Depends on: 5.2, 8.3  
+Read: [fetch](./tools/fetch.md), [site approval](./security-and-policy.md#site-approval), [prompt injection](./security-and-policy.md#prompt-injection)  
+Files: `internal/tools/approval.go`, `internal/tools/impl/fetch.go`, `internal/tools/phases.go`, `internal/security/`, `internal/director/`, `internal/app/requests.go`, `internal/app/describe.go`, `internal/ui/tui/`, `desktop/internal/ui/requests.go`  
+Build: The approval of a site beside the approval of a command, with the same answers, auto mode and taint rules, so that 11.4 only has to call it. The `fetch` tool as its first user. HTML to text with a real parser.  
+Tests: Local servers: redirects within a site and to another one, a name that resolves to a link-local address, character sets, broken and very large HTML, a body without end, binary data, a page without text, going on in a long page without losing or repeating text. Every answer to the question, in every tier, tainted and not, headless. An address made to look like another one.  
+Done when: "Read <address> and tell me…" works in both interfaces, and asks once per site.
+
+### Step 11.2 — process
+
+Depends on: 11.1  
+Read: [process](./tools/process.md), [subprocesses](./tool-runtime.md#subprocesses)  
+Files: `internal/subproc/`, `internal/process/`, `internal/tools/impl/process.go`, `internal/director/`, `internal/app/`, `internal/ui/tui/`, `desktop/internal/ui/`  
+Build: A manager of named processes that the session owns and closes, the tool on top of it, and in both interfaces what runs and a way to stop it. `muxon run` owns one for its run.  
+Tests: A command that fails at once, one that never writes, one that writes without end, one that starts children, one that ignores the polite signal. A process that lives over two goals. Closing the session, cancelling a goal, quitting. Reading again and again is not a loop. Files that a process changes need a verify pass.  
+Done when: A dev server started in one goal answers in the next one, and is gone after quitting on macOS, Linux and Windows.
+
+### Step 11.3 — Browser engine
+
+Depends on: 11.2  
+Read: [browser](./tools/browser.md), ADR-017  
+Files: `internal/browser/`, `internal/config/config.go`  
+Build: A package without tool or interface code: find and start a browser with an empty profile, open, outline, refs, find, click, type, select, press, wait, back, console and request errors, dialogs, new tabs, frames, close. It asks its caller before the page goes to another site. Only this package imports chromedp.  
+Tests: Against a real browser and local pages, skipped with a clear message where there is none, and required in CI. At least two unlike pages: one plain HTML form, one that a script builds and changes late. Old refs, covered and disabled elements, frames, a page that never gets quiet, a very large page, a crash, a browser at an odd path, no browser. No process and no profile folder is left behind. What does not need a browser, such as the outline, is tested without one.  
+Done when: A Go test signs in on a local page that a script builds, using only outlines and refs.
+
+### Step 11.4 — browser tool
+
+Depends on: 11.3  
+Read: [browser](./tools/browser.md), [site approval](./security-and-policy.md#site-approval)  
+Files: `internal/tools/impl/browser.go`, `internal/tools/phases.go`, `internal/director/`, `internal/app/`, `internal/ui/tui/`, `desktop/internal/ui/`, `internal/assets/prompts/`  
+Build: The tool on the engine of 11.3, with the approval of 11.1. The session owns the browser. Taint per call. Plain words for each action in both interfaces. Short guidance for the model: start the app with `process`, then use it.  
+Tests: Scripted models, native and `two_step`: start a server, open it, find an error in the console, fix the file, look again. A click to another site with each answer. Taint from an outside page, also in the next goal, and none from a local one. A headless run. Closing the session ends the browser.  
+Done when: **Milestone W**, tried by hand in both interfaces on two unlike apps, one of them not JavaScript on the server.
+
+### Step 11.5 — Screenshots
+
+Depends on: 11.4  
+Read: [screenshots](./tools/browser.md#screenshots), [capability profile](./model-router.md#capability-profile)  
+Files: `internal/provider/types.go`, `internal/provider/openai/`, `internal/provider/anthropic/`, `internal/provider/ollama/`, `internal/config/manifest.go`, `internal/contextengine/`, `internal/director/`, `internal/db/`, `internal/tools/impl/browser.go`, both interfaces  
+Build: Pictures in messages, for every provider protocol. The `vision` capability, off unless it is known, which the user can set. The `screenshot` action. History keeps the path, not the picture, and only the latest pictures go to the model. A server that refuses a picture gets the message again without it, and the profile is lowered for the session.  
+Tests: The exact request of each protocol, with and without a picture. A model without vision. A server that refuses. Resuming a session whose picture is gone. Token counts and compaction with pictures.  
+Done when: A model with vision describes a layout bug that the outline does not show, and one without it is told what to do instead.
 
 ---
 

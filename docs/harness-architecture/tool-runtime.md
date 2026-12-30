@@ -6,7 +6,7 @@ The tool runtime executes every tool in [tools/README.md](./tools/README.md). It
 
 - A small schema per tool. The director chooses an active phase. How tools are offered depends on the model's `tool_protocol`, and whether output is constrained depends on `structured_output`. See [tools/README.md](./tools/README.md#tool-calling-protocols).
 - Every reply goes through the same intake: separate reasoning, salvage in-text calls, validate against the schema, then execute or return one error ([salvage](./tools/README.md#salvage-before-repair)).
-- A call identical to a recent one on unchanged files is answered from the result cache and counted for [loop detection](./session-director.md#loop-detection).
+- A call identical to a recent one on unchanged files is answered from the result cache and counted for [loop detection](./session-director.md#loop-detection). Calls that read something that changes by itself, such as a running process or an open page, are always run.
 - A call outside the active phase or tier is rejected with a one-line error, not executed.
 - Reads are safe. File changes go through `patch`, `write`, `delete`, and `git`.
 - `shell` is not how source is saved, and it is not how verification runs. The verifier runs its own subprocess ([verifier.md](./verifier.md)).
@@ -19,12 +19,13 @@ The tool runtime executes every tool in [tools/README.md](./tools/README.md). It
 |------|--------|
 | `read-only` | search, list, read, repo-map, lsp, git status/diff/log, todo, skills, memory read/search, ask_user, subagent (read-only child), checkpoint list |
 | `edit` | + patch, write, delete, git commit and worktree, memory write (project), checkpoint save/restore, test, subagent (writing child) |
-| `full` | + shell without asking, process, browser, MCP servers that write or use the network |
+| `full` | + shell, process, fetch and browser without asking, MCP servers that write or use the network |
 
 - `finish` is allowed in every tier. It requires a verifier pass whenever the session changed the workspace.
 - Writing user-global memory (`~/.muxon/memory/`) needs approval in every tier. See [memory](./tools/memory.md).
 - `test` runs repo code, so like the verifier it also requires workspace trust.
-- In the `edit` tier of an interactive session, `shell` is offered and the user approves each command. See [shell](./tools/shell.md).
+- In the `edit` tier of an interactive session, `shell` is offered and the user approves each command. See [shell](./tools/shell.md). `process` is offered with it and `start` asks the same way.
+- In the same sessions `fetch` and `browser` are offered and the user approves each site. See [site approval](./security-and-policy.md#site-approval).
 - Hooks run as the user and can deny a call before it starts. They only run in trusted workspaces.
 
 The user's `max_permission` in `~/.muxon/config.toml` caps every session. Project config and flags can lower the tier; they cannot raise it above that cap. See [security-and-policy.md](./security-and-policy.md#config-precedence).
@@ -50,7 +51,7 @@ Applies to `shell`, `process`, `test`, hooks, and the verifier.
 
 - Every result is wrapped with its source and trust level before it enters context ([context-engine.md](./context-engine.md#untrusted-content)).
 - Outputs are capped per tool and redacted with the trace redaction patterns.
-- After `browser`, networked `mcp`, or `fetch` content enters the session, the runtime marks the session **tainted**; see [security-and-policy.md](./security-and-policy.md#prompt-injection) for what that gates.
+- After outside content from `fetch`, `browser`, `web_search` or networked `mcp` enters the session, the runtime marks the session **tainted**; see [security-and-policy.md](./security-and-policy.md#prompt-injection) for what that gates.
 
 ## Related
 
