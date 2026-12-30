@@ -621,10 +621,14 @@ func TestLinksInTheTerminal(t *testing.T) {
 		t.Errorf("opened %q", opened)
 	}
 	w.expectNoProblems()
-	for _, link := range []string{"file:///etc/passwd", "zorp:run", "javascript:alert(1)"} {
+	refused := []string{"file:///etc/passwd", "zorp:run", "javascript:alert(1)"}
+	for _, link := range refused {
 		click(link)
 	}
-	if len(opened) != 1 || len(w.problems()) != 3 {
+	for _, link := range refused {
+		w.wait("error for "+link, func() bool { return strings.Contains(strings.Join(w.problems(), "\n"), link) })
+	}
+	if len(opened) != 1 || len(w.problems()) != len(refused) {
 		t.Errorf("opened %q, errors: %v", opened, w.problems())
 	}
 }

@@ -212,7 +212,8 @@ func TestArchiveWhenNoNewSessionCanBeOpened(t *testing.T) {
 	if _, welcome := w.ui.Lookup("welcome"); w.chat != nil || !welcome || w.models.connection().Provider != conn.Provider {
 		t.Errorf("a session is open: %t; the window shows:\n%s", w.chat != nil, w.text())
 	}
-	if got := w.problems(); len(got) != 1 || !strings.Contains(got[0], "broken settings") {
+	w.wait("error", func() bool { return len(w.problems()) == 1 })
+	if got := w.problems(); !strings.Contains(got[0], "broken settings") {
 		t.Errorf("errors: %v", got)
 	}
 }
