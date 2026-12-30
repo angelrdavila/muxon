@@ -50,7 +50,9 @@ func startChat(cmd *cobra.Command, args []string) error {
 	}
 	eff, _ := config.LoadEffective(dir)
 	trusted := security.WorkspaceTrusted(dir, false)
-	if err := tui.Run(tui.Options{
+	ctx, stop := app.UntilQuit(cmd.Context())
+	defer stop()
+	if err := tui.Run(ctx, tui.Options{
 		Workspace:     dir,
 		Trusted:       trusted,
 		Connection:    start.Connection,

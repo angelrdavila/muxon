@@ -41,7 +41,9 @@ var resumeCmd = &cobra.Command{
 			return exitError{code: 3, msg: err.Error()}
 		}
 		eff, _ := config.LoadEffective(dir)
-		return tui.Run(tui.Options{
+		ctx, stop := app.UntilQuit(cmd.Context())
+		defer stop()
+		return tui.Run(ctx, tui.Options{
 			Workspace:     dir,
 			SessionID:     id,
 			Trusted:       security.WorkspaceTrusted(dir, false),

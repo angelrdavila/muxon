@@ -120,11 +120,16 @@ func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv []stri
 	}
 	if env.Session != nil {
 		env.Session.CommandsRun++
-		if fetchesWeb(argv) {
-			env.Session.Tainted = true
-		}
 	}
+	noteWeb(env, argv)
 	return dir, nil
+}
+
+// noteWeb taints the goal when argv can load content from the web.
+func noteWeb(env *tools.Env, argv []string) {
+	if env.Session != nil && fetchesWeb(argv) {
+		env.Session.Tainted = true
+	}
 }
 
 var webURL = regexp.MustCompile(`(?i)https?://[^\s"']+`)

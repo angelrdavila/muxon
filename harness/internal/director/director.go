@@ -858,7 +858,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			noteTool := func(i int, res tools.Result, took time.Duration) {
 				call := out.Calls[i]
-				loops.RecordResult(call, res.OK)
+				if res.Live {
+					loops.Forget(call)
+				} else {
+					loops.RecordResult(call, res.OK)
+				}
 				ev := observability.ToolResultEvent(call.Name, session.ToolRounds, res.OK, res.ApplyStrategy, took.Milliseconds())
 				if cfg.TraceToolDetails {
 					ev.Output = traceText(res.Text)

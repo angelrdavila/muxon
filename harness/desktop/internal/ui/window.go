@@ -2,6 +2,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -67,7 +68,8 @@ func NewWindow(opt Options) *Window {
 	return w
 }
 
-// Run shows the window and returns when the user closes it.
+// Run shows the window and returns when the user closes it or the system asks muxon to
+// end.
 func Run(opt Options) error {
 	w := NewWindow(opt)
 	desktop := application.New(application.Options{
@@ -75,7 +77,12 @@ func Run(opt Options) error {
 		Logger:     slog.Default(),
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		OnShutdown: w.close,
+
+		DisableDefaultSignalHandler: true,
 	})
+	ctx, stop := app.UntilQuit(context.Background())
+	defer stop()
+	defer context.AfterFunc(ctx, desktop.Quit)()
 	w.openURL = desktop.Browser.OpenURL
 	w.showFile = func(file string) error { return desktop.Env.OpenFileManager(file, true) }
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection

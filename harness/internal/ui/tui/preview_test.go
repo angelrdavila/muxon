@@ -137,7 +137,7 @@ func TestPageEndsWithTheProgram(t *testing.T) {
 
 	keys, typed := io.Pipe()
 	ended := make(chan error, 1)
-	go func() { ended <- run(opt, tea.WithInput(keys), tea.WithOutput(io.Discard), tea.WithoutSignalHandler()) }()
+	go func() { ended <- run(t.Context(), NewModel(opt), tea.WithInput(keys), tea.WithOutput(io.Discard)) }()
 	enter := func(line string) {
 		t.Helper()
 		for _, text := range []string{line, "\r"} {

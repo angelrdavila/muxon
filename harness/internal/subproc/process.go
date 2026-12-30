@@ -2,6 +2,8 @@ package subproc
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"time"
@@ -25,55 +27,59 @@ type Process struct {
 // ends, the programs that it left behind are ended too, except on Windows and except
 // those that detached themselves, as a service does.
 func Start(argv []string, opt Options) (*Process, error) {
-	if err := validateArgv(argv); err != nil {
+	cmd, err := groupCommand(context.Background(), argv, opt)
+	if err != nil {
 		return nil, err
 	}
-	cmd := Command(context.Background(), argv[0], argv[1:]...)
-	cmd.Dir = opt.Dir
-	cmd.Env = append(scrubEnv(os.Environ(), opt.ScrubKeys), opt.Env...)
-	cmd.WaitDelay = waitDelay
-	cmd.Stdout = opt.Output
-	cmd.Stderr = opt.Output
-	setProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
 	p := &Process{cmd: cmd, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
-		_ = cmd.Wait() // The exit code is read from ProcessState.
+		_ = cmd.Wait() // ProcessState says how it ended.
 		killLeftBehind(cmd.Process)
 	}()
 	return p, nil
 }
 
-// Done is closed when the process has exited.
+// Done is closed when the process has exited and what it left behind has ended.
 func (p *Process) Done() <-chan struct{} {
 	return p.done
+}
+
+// State says how the process ended. It is nil until [Process.Done] is closed.
+func (p *Process) State() *os.ProcessState {
+	select {
+	case <-p.done:
+		return p.cmd.ProcessState
+	default:
+		return nil
+	}
 }
 
 // Exited reports whether the process has exited, and its exit code. The code is
 // -1 when a signal ended the process.
 func (p *Process) Exited() (code int, exited bool) {
-	select {
-	case <-p.done:
-		return p.cmd.ProcessState.ExitCode(), true
-	default:
+	state := p.State()
+	if state == nil {
 		return 0, false
 	}
+	return state.ExitCode(), true
 }
 
 // Stop ends the process and its children: first politely, where the system has a way
-// to, then by force. It does nothing after the process has exited.
-func (p *Process) Stop() {
-	if _, exited := p.Exited(); exited {
-		return
+// to, then by force. It returns an error when that did not end it, and does nothing after
+// the process has exited.
+func (p *Process) Stop() error {
+	if p.State() != nil || askToEnd(p.cmd.Process) && p.wait(politeWait) {
+		return nil
 	}
-	if askToEnd(p.cmd.Process) && p.wait(politeWait) {
-		return
+	err := killProcessTree(p.cmd.Process)
+	if p.wait(stopWait) {
+		return nil
 	}
-	_ = killProcessTree(p.cmd.Process) // It fails only when the process is already gone.
-	p.wait(stopWait)
+	return errors.Join(fmt.Errorf("process %d did not end after it was killed", p.cmd.Process.Pid), err)
 }
 
 func (p *Process) wait(limit time.Duration) (exited bool) {

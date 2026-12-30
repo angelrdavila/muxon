@@ -92,7 +92,7 @@ Untrusted content enters context through `read`, `search`, `fetch`, `browser`, M
 
 **Taint gating:**
 
-Once `web_search`, `fetch`, `browser`, networked `mcp`, or a command that names a web address has brought in outside content, the session is **tainted** until the next user message. Pages from this computer (loopback addresses) do not taint. While tainted:
+Once `web_search`, `fetch`, `browser`, networked `mcp`, or a command that names a web address has brought in outside content, the session is **tainted** until the next user message. Pages from this computer (loopback addresses) do not taint. A [process](./tools/process.md) that was started with a web address taints each goal that sees its output. While tainted:
 
 | Action | Interactive | Headless |
 |--------|-------------|----------|

@@ -180,7 +180,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 
 When the model shows a page, its address is a line of its own in the chat. It ends with muxon.
 
-On exit, muxon prints the session id and trace path when the session ran a goal, so both can be selected in the terminal.
+On exit, muxon stops what runs in the background and prints the session id and trace path when the session ran a goal, so both can be selected in the terminal. SIGTERM and a closed terminal end it in the same way.
 
 Future: `/resume`, `/checkpoint` — defer until loop is stable.
 

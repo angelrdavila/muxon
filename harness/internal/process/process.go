@@ -3,6 +3,7 @@
 package process
 
 import (
+	"log/slog"
 	"slices"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
@@ -56,9 +57,21 @@ type Process struct {
 func (p *Process) Info() Info {
 	p.set.mu.Lock()
 	defer p.set.mu.Unlock()
-	info := p.info
+	info := *p.infoLocked()
 	info.Argv = slices.Clone(info.Argv)
 	return info
+}
+
+// infoLocked notes the end of a process that ended by itself and returns its info. Every
+// look at the state goes through it, so that whoever [Process.Done] told of the end also
+// sees it.
+func (p *Process) infoLocked() *Info {
+	if p.info.State == Running {
+		if code, exited := p.run.Exited(); exited {
+			p.info.State, p.info.Code = Exited, code
+		}
+	}
+	return &p.info
 }
 
 // Output returns the end of what the process printed.
@@ -70,7 +83,8 @@ func (p *Process) OutputFrom(position int64) (output []byte, next int64) {
 	return p.output.From(position)
 }
 
-// Done is closed when the process ends. After a pause it is another channel.
+// Done is closed when the process ends, and [Process.Info] then says how. After a pause
+// it is another channel.
 func (p *Process) Done() <-chan struct{} {
 	p.set.mu.Lock()
 	defer p.set.mu.Unlock()
@@ -81,7 +95,7 @@ func (p *Process) Done() <-chan struct{} {
 func (p *Process) Over() bool {
 	p.set.mu.Lock()
 	defer p.set.mu.Unlock()
-	if p.info.Live() {
+	if p.infoLocked().Live() {
 		return false
 	}
 	_, exited := p.run.Exited()
@@ -97,7 +111,7 @@ func (p *Process) StopByUser() { p.stop(true) }
 
 func (p *Process) stop(byUser bool) {
 	p.set.mu.Lock()
-	run, live := p.run, p.info.Live()
+	run, live := p.run, p.infoLocked().Live()
 	if live {
 		p.info.State, p.info.ByUser = Stopped, byUser
 	}
@@ -105,7 +119,14 @@ func (p *Process) stop(byUser bool) {
 	if live {
 		p.set.changed()
 	}
-	run.Stop()
+	p.end(run)
+}
+
+// end stops a run of the process. One that can't be stopped is only logged.
+func (p *Process) end(run *subproc.Process) {
+	if err := run.Stop(); err != nil {
+		slog.Warn("could not stop a process", "name", p.info.Name, "err", err)
+	}
 }
 
 // Write takes the output of the command.
@@ -125,12 +146,6 @@ func (p *Process) beginLocked(run *subproc.Process) {
 	p.run, p.info.State = run, Running
 	go func() {
 		<-run.Done()
-		p.set.mu.Lock()
-		if p.run == run && p.info.State == Running {
-			p.info.State = Exited
-			p.info.Code, _ = run.Exited()
-		}
-		p.set.mu.Unlock()
 		p.set.changed()
 	}()
 }

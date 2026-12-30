@@ -118,7 +118,9 @@ func (p *Process) read(ctx context.Context, env *tools.Env, a processArgs) tools
 		}
 	}
 	p.noteChanges(env, proc)
-	return report(env, proc)
+	res := report(env, proc)
+	res.Live = proc.Info().Live()
+	return res
 }
 
 func (p *Process) stop(env *tools.Env, a processArgs) tools.Result {
@@ -201,8 +203,11 @@ func settle(ctx context.Context, proc *process.Process, limit time.Duration) {
 	}
 }
 
+// report says what proc does and shows its output. What a process loaded from the web
+// taints each goal that sees it, also one that did not start it.
 func report(env *tools.Env, proc *process.Process) tools.Result {
 	info := proc.Info()
+	noteWeb(env, info.Argv)
 	text := commandOutput(proc.Output())
 	if text == "" {
 		text = "(no output yet)"

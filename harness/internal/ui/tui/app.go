@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -917,14 +918,15 @@ func (m Model) footerView(width int) string {
 	return left + strings.Repeat(" ", max(gap, 2)) + right
 }
 
-// Run starts the interactive program. The session is closed when it returns.
-func Run(opt Options) error {
-	return run(opt, tea.WithAltScreen(), tea.WithMouseCellMotion())
+// Run starts the interactive program. It returns when the user quits or ctx is done, and
+// the session is closed then.
+func Run(ctx context.Context, opt Options) error {
+	return run(ctx, NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
 }
 
-func run(opt Options, program ...tea.ProgramOption) error {
-	m := NewModel(opt)
-	p := tea.NewProgram(m, program...)
+func run(ctx context.Context, m Model, program ...tea.ProgramOption) error {
+	p := tea.NewProgram(m, append(program, tea.WithoutSignalHandler())...)
+	defer context.AfterFunc(ctx, p.Quit)()
 	final, err := p.Run()
 	m.shutdown()
 	if m, ok := final.(Model); ok {

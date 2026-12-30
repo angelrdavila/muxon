@@ -115,6 +115,8 @@ Response, in order:
 
 A nudge clears the recorded calls, so firing again takes new repeats after the model has seen the nudge. A successful `patch`, `write`, or `delete` is progress: it clears the recorded calls and starts the response over at step 1.
 
+Some calls are worth repeating because their answer changes by itself: reading a [process](./tools/process.md) that runs, or [fetching](./tools/fetch.md) a page from this computer. The tool marks such a result (`tools.Result.Live`), and the director does not record the call. It knows no tool names for this. A call that fails is always recorded.
+
 Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so per-model loop rates show up in the eval ([observability.md](./observability.md#derived-metrics)).
 
 ### Dollar budget

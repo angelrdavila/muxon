@@ -107,7 +107,8 @@ func (t *fetchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessag
 		return tools.Fail(env, "fetch", err.Error()), nil
 	}
 	page, ok := t.page(address)
-	if a.Start == 0 || !ok {
+	loaded := a.Start == 0 || !ok
+	if loaded {
 		page, err = t.load(ctx, env, address)
 	}
 	if page.outside && env.Session != nil {
@@ -131,7 +132,9 @@ func (t *fetchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessag
 	if next > 0 {
 		t.keep(page)
 	}
-	return tools.FromWeb("fetch", page.address.String(), true, page.show(part, a.Start, next)), nil
+	res := tools.FromWeb("fetch", page.address.String(), true, page.show(part, a.Start, next))
+	res.Live = loaded && !page.outside
+	return res, nil
 }
 
 // show puts what the model has to know about the page around a part of its text.

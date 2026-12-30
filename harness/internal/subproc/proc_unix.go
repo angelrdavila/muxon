@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 )
 
 // setProcessGroup starts cmd in its own process group so the whole group can be killed.
@@ -31,7 +32,17 @@ func askToEnd(p *os.Process) bool {
 	return syscall.Kill(-p.Pid, syscall.SIGTERM) == nil
 }
 
-// killLeftBehind ends what is left of the process group of p, which has just ended.
+const (
+	// leftBehindWait bounds the wait for killed programs, because Linux still counts
+	// those that nobody reaps.
+	leftBehindWait = time.Second
+	leftBehindPoll = 5 * time.Millisecond
+)
+
+// killLeftBehind ends what is left of the process group of p, which has just ended, and
+// waits until it is gone. The signal fails when nothing is left.
 func killLeftBehind(p *os.Process) {
-	_ = syscall.Kill(-p.Pid, syscall.SIGKILL) // It fails when nothing is left.
+	for end := time.Now().Add(leftBehindWait); syscall.Kill(-p.Pid, syscall.SIGKILL) == nil && time.Now().Before(end); {
+		time.Sleep(leftBehindPoll)
+	}
 }

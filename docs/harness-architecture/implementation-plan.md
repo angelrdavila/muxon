@@ -826,9 +826,9 @@ Done when: "Read <address> and tell me…" works in both interfaces, and asks on
 
 Depends on: 11.1  
 Read: [process](./tools/process.md), [subprocesses](./tool-runtime.md#subprocesses)  
-Files: `internal/tools/result.go`, `internal/tools/impl/process.go`, `internal/director/`, `internal/process/`, `internal/subproc/`  
-Build: The tool, the processes of the session and what both interfaces show are built. This step adds what the browser steps need on top of them. Reading a process that runs again and again is not a loop: a tool can say that the same call may return something new. A process that was started with a web address taints each goal that reads it, not only the one that started it. `internal/subproc` tells how a background program ended and whether it could be stopped.  
-Tests: Reading a running process again and again, and one that ended. A process started with a web address and read in the next goal. A program that can't be stopped.  
+Files: `internal/tools/registry.go`, `internal/tools/impl/process.go`, `internal/tools/impl/fetch.go`, `internal/director/`, `internal/process/`, `internal/subproc/`, `internal/app/quit.go`  
+Build: The tool, the processes of the session and what both interfaces show are built. This step adds what the browser steps need on top of them. Reading a process that runs again and again is not a loop: a tool can say that the same call may return something new. A process that was started with a web address taints each goal that reads it, not only the one that started it. `internal/subproc` tells how a background program ended and whether it could be stopped. A closed terminal ends the processes too, in the CLI and the desktop app.  
+Tests: Reading a running process again and again, and one that ended. A process started with a web address and read in the next goal. A program that can't be stopped. A terminal that closes.  
 Done when: The model can wait for a slow server without being stopped as a loop, and 11.3 can start a browser with `internal/subproc`.
 
 ### Step 11.3 — Browser engine
