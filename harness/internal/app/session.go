@@ -11,6 +11,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
@@ -53,6 +54,7 @@ type SessionOptions struct {
 type Session struct {
 	opt       SessionOptions
 	approvals *tools.CommandApprovals
+	processes *process.Set
 
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
@@ -96,6 +98,7 @@ func NewSession(opt SessionOptions) *Session {
 	s := &Session{
 		opt:         opt,
 		approvals:   newApprovals(opt),
+		processes:   process.NewSet(),
 		conn:        opt.Connection,
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
 		subscribers: map[*subscriber]struct{}{},
@@ -180,6 +183,7 @@ func (s *Session) sendLocked(text string) error {
 		VerifyCmd:         s.verifyCommand,
 		Permission:        s.Permission(),
 		Approvals:         s.approvals,
+		Processes:         s.processes,
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
@@ -238,8 +242,8 @@ func (s *Session) Cancel() {
 	}
 }
 
-// Close cancels the running goal, waits for it to end and ends every subscription
-// after its last event.
+// Close cancels the running goal, waits for it to end, stops the processes and ends every
+// subscription after its last event.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
@@ -251,6 +255,7 @@ func (s *Session) Close() {
 	if finished != nil {
 		<-finished
 	}
+	s.processes.Close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sub := range s.subscribers {

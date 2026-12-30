@@ -56,6 +56,7 @@ var commandDocs = []commandDoc{
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},
 	{"/continue", "resume after the tool round limit"},
+	{"/processes", "what runs in the background; add a name, or stop and a name"},
 	{"/undo", "undo the latest file changes; repeat to go further back"},
 	{"/abort", "cancel the running goal"},
 	{"/exit", "quit muxon"},
@@ -66,6 +67,7 @@ var commandAliases = map[string][]string{
 	"/providers": {"provider", "connect"},
 	"/model":     {"models"},
 	"/session":   {"id"},
+	"/processes": {"ps"},
 	"/exit":      {"quit"},
 }
 

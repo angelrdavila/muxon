@@ -6,9 +6,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
+	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -25,10 +25,16 @@ func runProcess(t *testing.T, p *Process, env *tools.Env, args map[string]any) t
 	return res
 }
 
+func newProcess(t *testing.T) (*Process, *process.Set) {
+	t.Helper()
+	set := process.NewSet()
+	t.Cleanup(set.Close)
+	return NewProcess(set, true), set
+}
+
 func TestProcessLifecycle(t *testing.T) {
 	env, _ := commandEnv(t)
-	p := NewProcess()
-	t.Cleanup(p.StopAll)
+	p, set := newProcess(t)
 	argv := helperArgv(t, "sleep")
 
 	started := runProcess(t, p, env, map[string]any{"action": "start", "name": "web", "argv": argv})
@@ -41,38 +47,37 @@ func TestProcessLifecycle(t *testing.T) {
 	if read := runProcess(t, p, env, map[string]any{"action": "read"}); !read.OK || !strings.Contains(read.Text, "started") {
 		t.Errorf("read = %+v, want the output", read)
 	}
-	proc := p.running["web"].proc
-	if stopped := runProcess(t, p, env, map[string]any{"action": "stop", "name": "web"}); !stopped.OK {
+	if stopped := runProcess(t, p, env, map[string]any{"action": "stop", "name": "web"}); !stopped.OK || !strings.Contains(stopped.Text, "web stopped") {
 		t.Errorf("stop = %+v", stopped)
 	}
-	if _, exited := proc.Exited(); !exited {
-		t.Error("process still runs after stop")
+	if live := set.Live(); len(live) != 0 {
+		t.Errorf("%d processes still run after stop", len(live))
 	}
-	if read := runProcess(t, p, env, map[string]any{"action": "read", "name": "web"}); read.OK {
-		t.Errorf("read after stop = %+v, want a failure", read)
+	if read := runProcess(t, p, env, map[string]any{"action": "read", "name": "web"}); !strings.Contains(read.Text, "web stopped") {
+		t.Errorf("read after stop = %+v, want that it was stopped", read)
+	}
+	if read := runProcess(t, p, env, map[string]any{"action": "read", "name": "zorp"}); read.OK || !strings.Contains(read.Text, "known: web") {
+		t.Errorf("read of an unknown name = %+v, want the known ones", read)
 	}
 }
 
 func TestProcessReportsCrash(t *testing.T) {
 	env, _ := commandEnv(t)
-	p := NewProcess()
-	t.Cleanup(p.StopAll)
+	p, _ := newProcess(t)
 	res := runProcess(t, p, env, map[string]any{"action": "start", "name": "web", "argv": helperArgv(t, "fail")})
 	if res.OK || !strings.Contains(res.Text, "exited with code 3") || !strings.Contains(res.Text, "Error: broken") {
 		t.Errorf("start = %+v, want the crash and its output", res)
 	}
 }
 
-func TestProcessStopAll(t *testing.T) {
+func TestProcessThatTheUserStopped(t *testing.T) {
 	env, _ := commandEnv(t)
-	p := NewProcess()
+	p, set := newProcess(t)
 	runProcess(t, p, env, map[string]any{"action": "start", "name": "web", "argv": helperArgv(t, "sleep")})
-	proc := p.running["web"].proc
-	p.StopAll()
-	select {
-	case <-proc.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("process still runs after StopAll")
+	set.Live()[0].StopByUser()
+	later := NewProcess(set, true)
+	if res := runProcess(t, later, env, map[string]any{"action": "read"}); !strings.Contains(res.Text, "stopped by the user") {
+		t.Errorf("read = %+v, want that the user stopped it", res)
 	}
 }
 
@@ -82,10 +87,9 @@ func TestProcessStartNeedsApproval(t *testing.T) {
 	env.AskCommand = func(context.Context, tools.CommandRequest) (tools.CommandAnswer, error) {
 		return tools.CommandAnswer{Decision: tools.Deny}, nil
 	}
-	p := NewProcess()
-	t.Cleanup(p.StopAll)
-	if res := runProcess(t, p, env, map[string]any{"action": "start", "argv": helperArgv(t, "sleep")}); res.OK || len(p.running) != 0 {
-		t.Errorf("start = %+v with %d processes, want it declined", res, len(p.running))
+	p, set := newProcess(t)
+	if res := runProcess(t, p, env, map[string]any{"action": "start", "argv": helperArgv(t, "sleep")}); res.OK || len(set.List()) != 0 {
+		t.Errorf("start = %+v with %d processes, want it declined", res, len(set.List()))
 	}
 }
 
@@ -93,8 +97,7 @@ func TestReadingAProcessLeavesEditsToTheirOwnCheckpoint(t *testing.T) {
 	env, ws := commandEnv(t)
 	store := checkpoint.New(ws.Root(), "s")
 	env.Checkpoints = store
-	p := NewProcess()
-	t.Cleanup(p.StopAll)
+	p, _ := newProcess(t)
 	runProcess(t, p, env, map[string]any{"action": "start", "name": "web", "argv": helperArgv(t, "sleep")})
 	store.Begin()
 	if res := runToolArgs(t, NewWrite(), env, map[string]any{"path": "a.txt", "content": "new"}); !res.OK {
