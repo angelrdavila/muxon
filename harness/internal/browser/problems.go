@@ -3,6 +3,7 @@ package browser
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -39,6 +40,12 @@ func (j *journal) add(line string) {
 		j.lines = append(j.lines, line)
 	}
 	j.count[line]++
+}
+
+// drop forgets a line.
+func (j *journal) drop(line string) {
+	j.lines = slices.DeleteFunc(j.lines, func(l string) bool { return l == line })
+	delete(j.count, line)
 }
 
 // take returns the lines and empties the journal.

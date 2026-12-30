@@ -179,6 +179,7 @@ func (e *engine) navigated(s *session, event page.EventFrameNavigated) {
 	allowed := e.allowed(t, site)
 	before := t.site
 	t.url, t.site, t.loader = frame.URL+frame.URLFragment, site, frame.LoaderID
+	t.lost = frame.UnreachableURL
 	t.granted, t.held, t.coming, t.crashed, t.stuck = map[string]bool{}, nil, "", false, false
 	maps.DeleteFunc(s.requests, func(_ network.RequestID, r request) bool { return r.loader != frame.LoaderID })
 	e.left(before)
@@ -328,7 +329,11 @@ func (e *engine) failed(s *session, event network.EventLoadingFailed) {
 	case event.BlockedReason != "":
 		reason = "blocked, " + string(event.BlockedReason)
 	}
-	e.problems.add("request: " + plainWord(r.method) + " " + quoteURL(r.url) + " failed: " + plainWord(reason))
+	e.problems.add(failedRequest(r.method, r.url, reason))
+}
+
+func failedRequest(method, url, reason string) string {
+	return "request: " + plainWord(method) + " " + quoteURL(url) + " failed: " + plainWord(reason)
 }
 
 func (e *engine) placeMade(s *session, event runtime.EventExecutionContextCreated) {

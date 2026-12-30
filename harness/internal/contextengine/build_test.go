@@ -66,7 +66,7 @@ func TestBuildTurnShowsRoundsAndActiveTools(t *testing.T) {
 		{Name: "read", Description: "read"},
 		{Name: "write", Description: "write"},
 		{Name: "list", Description: "list"},
-		{Name: "browser", Description: "browser"},
+		{Name: "zorp", Description: "zorp"},
 	}
 	below := BuildTurn(TurnInput{
 		Goal:          "fix it",

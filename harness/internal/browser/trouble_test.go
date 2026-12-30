@@ -50,7 +50,7 @@ func TestNeverQuiet(t *testing.T) {
 
 func TestServerThatDoesNotAnswer(t *testing.T) {
 	t.Parallel()
-	s := newSite(t, map[string]string{"/": `<h1>Home</h1>`})
+	s := newSite(t, map[string]string{"/": `<h1>Home</h1><a href="/gone">Next</a>`})
 	s.mux.HandleFunc("/forever", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	u := newUser(t)
 	u.open(s.URL)
@@ -62,8 +62,15 @@ func TestServerThatDoesNotAnswer(t *testing.T) {
 
 	s.CloseClientConnections()
 	s.Listener.Close() //nolint:errcheck // The server is meant to be gone.
+	u.click(`link "Next"`)
+	u.shows("could not load this page and shows an error of its own. Check its server")
+	if u.last.URL != s.URL+"/gone" {
+		t.Errorf("the address is %q, want the one that could not be loaded", u.last.URL)
+	}
 	_, err := u.b.Open(t.Context(), anywhere, address(t, s.URL+"/gone"))
-	u.fails(err, "the page could not be opened: net::ERR_CONNECTION_REFUSED")
+	u.fails(err, "the page could not be opened: net::ERR_CONNECTION_REFUSED. Check its server")
+	u.read("")
+	u.lacks("Errors since the last call")
 }
 
 func TestWaitFor(t *testing.T) {
@@ -73,12 +80,16 @@ func TestWaitFor(t *testing.T) {
 	u.open(s.URL)
 	u.lacks("Done")
 	start := time.Now()
-	u.must(u.b.WaitFor(t.Context(), anywhere, "is done"))
+	if u.must(u.b.WaitFor(t.Context(), anywhere, "is done")).Missing {
+		t.Error("the text is there, but Missing is set")
+	}
 	u.shows(`text "It is Done"`)
 	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("waited %s", took)
 	}
-	u.must(u.b.WaitFor(t.Context(), anywhere, "never"))
+	if !u.must(u.b.WaitFor(t.Context(), anywhere, "never")).Missing {
+		t.Error("the text did not come, but Missing is not set")
+	}
 	u.shows(`Note: Waited for 20s, but "never" is not on the page.`, `text "It is Done"`)
 }
 

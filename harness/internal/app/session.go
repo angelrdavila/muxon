@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
@@ -58,7 +59,9 @@ type SessionOptions struct {
 type Session struct {
 	opt       SessionOptions
 	approvals *tools.Approvals
+	// processes and browser stay until the session is closed, not only for one goal.
 	processes *process.Set
+	browser   *browser.Browser
 
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
@@ -106,6 +109,7 @@ func NewSession(opt SessionOptions) *Session {
 		opt:         opt,
 		approvals:   newApprovals(opt),
 		processes:   process.NewSet(),
+		browser:     browser.New(browser.Options{}),
 		conn:        opt.Connection,
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
 		subscribers: map[*subscriber]struct{}{},
@@ -208,6 +212,7 @@ func (s *Session) sendLocked(text string, loaded []string) error {
 		Permission:        s.Permission(),
 		Approvals:         s.approvals,
 		Processes:         s.processes,
+		Browser:           s.browser,
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
@@ -287,8 +292,8 @@ func (s *Session) Cancel() {
 	}
 }
 
-// Close cancels the running goal, waits for it to end, stops the processes and ends every
-// subscription after its last event. The addresses of its pages end too.
+// Close cancels the running goal, waits for it to end, stops the processes and the browser
+// and ends every subscription after its last event. The addresses of its pages end too.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
@@ -300,10 +305,19 @@ func (s *Session) Close() {
 	if finished != nil {
 		<-finished
 	}
-	s.processes.Close()
-	if err := s.pages.server.Close(); err != nil {
-		slog.Warn("could not stop the preview server", "err", err)
-	}
+	var stopping sync.WaitGroup
+	stopping.Go(s.processes.Close)
+	stopping.Go(func() {
+		if err := s.browser.Close(); err != nil {
+			slog.Warn("could not end the browser", "err", err)
+		}
+	})
+	stopping.Go(func() {
+		if err := s.pages.server.Close(); err != nil {
+			slog.Warn("could not stop the preview server", "err", err)
+		}
+	})
+	stopping.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sub := range s.subscribers {

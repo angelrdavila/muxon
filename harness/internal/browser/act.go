@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,6 +121,10 @@ func (a *action) failed(err error) error {
 func (a *action) ask(doc *document, object runtime.RemoteObjectID, function string, args ...any) (outcome, error) {
 	names := []string{"on"}
 	params := runtime.CallFunctionOnParams{ObjectID: object, ReturnByValue: yes(), AwaitPromise: yes()}
+	// In a sandboxed frame a field takes the focus only when a person wants it to.
+	if slices.Contains([]string{"focus", "field", "choose"}, function) {
+		params.UserGesture = yes()
+	}
 	for i, arg := range args {
 		value, err := json.Marshal(arg)
 		if err != nil {
@@ -427,7 +433,9 @@ func (a *action) arrive(t sight, how arrival) error {
 		return a.failed(how.err)
 	case how.IsDownload:
 	case how.ErrorText != "":
-		return fmt.Errorf("the page could not be opened: %s", plainWord(how.ErrorText))
+		// The error of this call says it, so the next call does not have to.
+		a.e.change(t.id, func(t *tab) { a.e.problems.drop(failedRequest(http.MethodGet, t.lost, how.ErrorText)) })
+		return fmt.Errorf("the page could not be opened: %s. %s", plainWord(how.ErrorText), noServer)
 	case how.LoaderID != "":
 		a.e.change(t.id, func(*tab) { a.e.outside.settled() })
 	}

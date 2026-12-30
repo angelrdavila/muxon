@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
@@ -108,6 +109,9 @@ type Config struct {
 	// Processes holds what runs in the background, which goes on after the goal. Nil
 	// ends the processes of the goal with it.
 	Processes *process.Set
+	// Browser shows the pages that the model opens, which stay after the goal. Nil ends
+	// the browser of the goal with it.
+	Browser *browser.Browser
 	// AskUser, AskCommand and AskSite block until the user answers. Leave them nil
 	// when no user is present.
 	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
@@ -380,6 +384,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		if sitesOffered(cfg) {
 			reg.Register(impl.NewFetch())
+			web := cfg.Browser
+			if web == nil {
+				web = browser.New(browser.Options{})
+				defer closeBrowser(web)
+			}
+			reg.Register(impl.NewBrowser(web, browserOptions))
 		}
 		reg.Register(impl.NewCheckpoint())
 		if !cfg.DisablePreview {

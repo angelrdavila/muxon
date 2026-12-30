@@ -2,8 +2,10 @@ package director
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -38,6 +40,18 @@ func approvedToolsOffered(cfg Config, canAsk bool) bool {
 		return cfg.Interactive || cfg.AutoApprove
 	default:
 		return false
+	}
+}
+
+// browserOptions reads how the user wants the browser to start.
+func browserOptions() (browser.Options, error) {
+	uc, err := config.LoadUserConfig()
+	return browser.Options{Path: uc.Browser.Path, Visible: uc.Browser.Visible, Args: uc.Browser.Args}, err
+}
+
+func closeBrowser(b *browser.Browser) {
+	if err := b.Close(); err != nil {
+		slog.Warn("could not end the browser", "err", err)
 	}
 }
 

@@ -92,11 +92,11 @@ timeout = "10m"          # stop a check that hangs
 
 The verify command says whether the project's checks pass, not whether the program works: an app can build and still fail when it is opened. The harness does not try to find that out itself, because it would need to know how each kind of project starts.
 
-The model does it, with the generic [shell](./tools/shell.md) and [process](./tools/process.md) tools. When both are offered, the system rules ask it to run what it changed before it finishes, to take the commands from the project (instructions such as `AGENTS.md`, the README, or the build files), and to say in its summary what it ran and what it could not check. They also name the operating system. This is guidance, not a gate. The gate is still the verify command.
+The model does it, with the generic [shell](./tools/shell.md) and [process](./tools/process.md) tools. When both are offered, the system rules ask it to run what it changed before it finishes, to take the commands from the project (instructions such as `AGENTS.md`, the README, or the build files), and to say in its summary what it ran and what it could not check. When the [browser](./tools/browser.md) is offered too, they ask it to open the pages there and look at the errors that they report. They also name the operating system. This is guidance, not a gate. The gate is still the verify command.
 
 To make the result dependable for one project, write how to run and check it in `AGENTS.md`, or put the check in a script and set it as `[verify] command`.
 
-Processes that the model runs in the background are paused while verify runs ([process](./tools/process.md)).
+Processes that the model runs in the background are paused while verify runs ([process](./tools/process.md)). A page that is open in the browser stays open, and finds its server again afterwards.
 
 ## Baseline
 

@@ -22,6 +22,8 @@ const (
 	maxReport = 4 << 10
 	// waitLimit is how long WaitFor waits. It leaves time to read the page afterwards.
 	waitLimit = 20 * time.Second
+	// noServer is the advice for a page that could not be loaded.
+	noServer = "Check its server: it may have stopped, be still starting or have a new address. Then open the page again."
 )
 
 var (
@@ -51,12 +53,18 @@ type Approve func(ctx context.Context, address security.Address) error
 
 // View is what a page looks like after a call.
 type View struct {
+	// Title and URL are of the current page. A call that fails returns the URL too.
 	Title, URL string
+	// Target is what a reference named, such as `button "Send"`, when the call did
+	// something with it.
+	Target string
 	// Outline is the page, or the part of it that was asked for. All text of the page in
 	// it is quoted.
 	Outline string
 	// Unfinished says why the page may still change. It is empty when the page is quiet.
 	Unfinished string
+	// Missing is set when [Browser.WaitFor] gave up, because the text did not come.
+	Missing bool
 	// Notices are what happened since the last call, such as dialogs and new tabs.
 	Notices []string
 	// Problems are the errors of the page since the last call.
@@ -104,7 +112,6 @@ func (v View) head() string {
 // the other, and each has a limit of 30 seconds without the time that [Approve] takes. It
 // is safe for concurrent use.
 type Browser struct {
-	opt  Options
 	refs *refs
 	// turn holds a value while a call runs.
 	turn   chan struct{}
@@ -112,12 +119,32 @@ type Browser struct {
 	close  sync.Once
 
 	mu     sync.Mutex
+	opt    Options
 	engine *engine
 }
 
 // New returns a browser that is not started yet.
 func New(opt Options) *Browser {
 	return &Browser{opt: opt, refs: newRefs(), turn: make(chan struct{}, 1), closed: make(chan struct{})}
+}
+
+// Configure changes how the browser starts the next time. One that runs stays as it is.
+func (b *Browser) Configure(opt Options) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.opt = opt
+}
+
+// Outside returns the sites on other computers that something in the browser came from,
+// like [View.Outside], before a call uses the page.
+func (b *Browser) Outside(ctx context.Context) []string {
+	b.mu.Lock()
+	e := b.engine
+	b.mu.Unlock()
+	if e == nil {
+		return nil
+	}
+	return e.elsewhere(ctx)
 }
 
 // Open goes to an address, and starts the browser when it does not run. Tabs that the
@@ -235,7 +262,8 @@ func (b *Browser) Press(ctx context.Context, approve Approve, ref, key string) (
 	})
 }
 
-// WaitFor waits until a text is on the page. When it does not come, Unfinished says so.
+// WaitFor waits until a text is on the page. When it does not come, Missing is set and
+// Unfinished says so.
 func (b *Browser) WaitFor(ctx context.Context, approve Approve, text string) (View, error) {
 	if squeeze(text) == "" {
 		return View{}, errors.New("give a text to wait for")
@@ -248,7 +276,9 @@ func (b *Browser) WaitFor(ctx context.Context, approve Approve, text string) (Vi
 		if !found {
 			a.unfinished = fmt.Sprintf("Waited for %s, but %s is not on the page.", waitLimit, quote(text))
 		}
-		return b.view(a, nil)
+		view, err := b.view(a, nil)
+		view.Missing = !found
+		return view, err
 	})
 }
 
@@ -338,7 +368,8 @@ func (b *Browser) do(ctx context.Context, approve Approve, run func(*action) (Vi
 		err = context.Cause(ctx)
 	}
 	if err != nil && a.e != nil {
-		view.Outside = a.e.elsewhere(ctx)
+		t, _ := a.e.current()
+		view.URL, view.Outside = t.address(), a.e.elsewhere(ctx)
 	}
 	if errors.Is(err, errEnded) {
 		err = errors.Join(err, b.end())
@@ -351,7 +382,10 @@ func (b *Browser) start(a *action) error {
 	if err := b.end(); err != nil {
 		return err
 	}
-	e, err := start(a.ctx, b.opt)
+	b.mu.Lock()
+	opt := b.opt
+	b.mu.Unlock()
+	e, err := start(a.ctx, opt)
 	if err != nil {
 		return err
 	}
@@ -404,7 +438,9 @@ func (b *Browser) on(ctx context.Context, approve Approve, ref string, act func(
 		if err := a.settle(nil); err != nil {
 			return View{}, err
 		}
-		return b.view(a, before)
+		view, err := b.view(a, before)
+		view.Target, _ = el.line.show()
+		return view, err
 	})
 }
 
@@ -430,7 +466,7 @@ func (b *Browser) show(a *action, pick func(now *outline, limit int) (string, er
 	if err != nil {
 		return View{}, err
 	}
-	v := View{URL: t.url, Unfinished: a.unfinished, Refused: a.refused}
+	v := View{URL: t.address(), Unfinished: a.unfinished, Refused: a.refused}
 	var now *outline
 	if !t.stuck {
 		now, err = a.look(t, b.refs)
@@ -443,7 +479,10 @@ func (b *Browser) show(a *action, pick func(now *outline, limit int) (string, er
 	case now == nil:
 		v.Unfinished = "The page could not be read: " + errStuck.Error() + "."
 	default:
-		v.Title, v.URL = now.title(), t.url
+		v.Title, v.URL = now.title(), t.address()
+		if t.lost != "" {
+			v.Unfinished = strings.TrimSpace(v.Unfinished + " The browser could not load this page and shows an error of its own. " + noServer)
+		}
 	}
 	v.Outside = a.e.elsewhere(a.ctx)
 	a.e.mu.Lock()

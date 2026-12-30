@@ -98,19 +98,22 @@ func TestStandardRendersWithoutExample(t *testing.T) {
 	}
 }
 
-func TestRunRulesNeedCommandTools(t *testing.T) {
-	const rule = "run what you changed"
+func TestRunRulesFitTheTools(t *testing.T) {
+	const rule, pages = "run what you changed", "open them with browser"
 	read := tools.Spec{Name: "read"}
 	shell := tools.Spec{Name: "shell"}
 	process := tools.Spec{Name: "process"}
+	browser := tools.Spec{Name: "browser"}
 	tests := []struct {
-		name  string
-		specs []tools.Spec
-		want  bool
+		name      string
+		specs     []tools.Spec
+		want      bool
+		wantPages bool
 	}{
-		{"no command tools", []tools.Spec{read}, false},
-		{"shell only", []tools.Spec{read, shell}, false},
-		{"shell and process", []tools.Spec{read, shell, process}, true},
+		{"no command tools", []tools.Spec{read}, false, false},
+		{"shell only", []tools.Spec{read, shell}, false, false},
+		{"shell and process", []tools.Spec{read, shell, process}, true, false},
+		{"with a browser", []tools.Spec{read, shell, process, browser}, true, true},
 	}
 	for _, tt := range tests {
 		for _, variant := range []string{VariantCompact, VariantStandard} {
@@ -121,6 +124,9 @@ func TestRunRulesNeedCommandTools(t *testing.T) {
 				}
 				if got := strings.Contains(r.SystemRules, rule); got != tt.want {
 					t.Errorf("run rules present = %t, want %t", got, tt.want)
+				}
+				if got := strings.Contains(r.SystemRules, pages); got != tt.wantPages {
+					t.Errorf("the rule about pages is present = %t, want %t", got, tt.wantPages)
 				}
 			})
 		}

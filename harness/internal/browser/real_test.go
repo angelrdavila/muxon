@@ -18,10 +18,8 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 )
-
-// requireBrowser is the environment variable that makes a missing browser a failure.
-const requireBrowser = "MUXON_REQUIRE_BROWSER"
 
 // TestMain gives the browsers a temporary folder of their own and fails when anything is
 // left in it.
@@ -52,12 +50,7 @@ func run(m *testing.M) int {
 // newBrowser returns the installed browser, which has to end without a trace.
 func newBrowser(t *testing.T, args ...string) *Browser {
 	t.Helper()
-	if _, err := Find(""); err != nil {
-		if os.Getenv(requireBrowser) != "" {
-			t.Fatal(err)
-		}
-		t.Skipf("%v. Set %s=1 to make this a failure.", err, requireBrowser)
-	}
+	testutil.NeedBrowser(t, Find)
 	b := New(Options{Args: args})
 	closeAfter(t, b)
 	return b

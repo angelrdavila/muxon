@@ -46,6 +46,7 @@ Applies to `shell`, `process`, `test`, hooks, and the verifier.
 - **Env scrubbing.** Provider keys (every `api_key_env` in the manifest and catalog) and common secret variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`) are removed from the child environment. Allowlist with `[security.env] pass = [...]`.
 - **Process groups.** Each subprocess gets its own group so timeouts and interrupts kill the whole tree.
 - **Background.** Only `process` outlives its tool call, and in a session with a user also the goal. The session owns these processes and stops them when it ends ([process](./tools/process.md)).
+- **The browser** of [`browser`](./tools/browser.md#which-browser) belongs to the session in the same way. Without a session, as in `muxon run`, the director makes one for the goal and ends it.
 - **Sandbox** when enabled: see [security-and-policy.md](./security-and-policy.md#sandboxing).
 
 ## Results

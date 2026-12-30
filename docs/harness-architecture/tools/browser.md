@@ -42,11 +42,15 @@ Errors since the last call:
 
 - It comes from the browser's accessibility tree: role, name, value and state. Elements that can be used have a **ref**, also ones that are no control but react to a click. A ref counts until the page changes at that place. An old one fails with a hint to read again, and never hits another element: when several elements have the same name, such as *Delete* in each row, the text around them has to be the same as well.
 - Every text of the page is in quotes, with control characters escaped, and addresses are one word. So a page can't write a line, a ref or an error that looks like one of muxon's.
-- Every action returns what the page looks like afterwards, so the model needs no second call. When the page is too long for one result, only what changed is returned, and the result says so.
+- Every action returns what the page looks like afterwards, so the model needs no second call. The first line says what was done and to what, such as `Clicked button "Continue"`. When the page is too long for one result, only what changed is returned, and the result says so.
 - Errors in the console, exceptions and failed requests since the last call are part of every result, because they are why a page that looks fine does not work.
 - What does not fit is cut, and the last line has a ref to read on from, or `find` finds it. A part of the page that can't be read, such as a frame, is named and never left out silently.
+- A `wait` whose text does not come within 20 seconds has failed. The result still has the page.
+- A site that the user refused is no error of the browser: the page stays where it is, and the first lines say which site it wanted to go to and what the user answered.
 - After an action the harness waits until the page is quiet: nothing is loading, no request runs, and its content did not change for half a second. It does not know frameworks. After 10 seconds the result says that the page is still loading, and what it waited for.
 - A page that a script keeps busy, or whose site does not answer, can't be read. The result says so, and `open` goes on in a new tab.
+- When a page can't be loaded, for example because its server stopped, the result names its address and says to check the server and open the page again. A page that is already open stays as it is without its server, and what it fails to load is among its errors. This also happens for a moment after muxon verified the work, because it pauses the [processes](./process.md) in that time.
+- The address of a [preview](./preview.md#the-page) works too, and needs no server of the project. The page is in a frame of the outline, and what it could not load is below it. It comes from this computer, so it does not taint.
 - Dialogs: an `alert` is closed. A `confirm` or `prompt` is dismissed. The text of each is in the result. A page that asks whether to leave it is left.
 - A link that opens a new tab moves the browser to that tab, and the result says so. `open` closes all tabs but one.
 
@@ -64,11 +68,11 @@ visible = true                    # default: false, no window
 args = ["--lang=de"]              # extra flags, default: none
 ```
 
-Only the user can set these, never a project, because `path` is a program that muxon runs. Without a browser the tool is still offered, and its first call says what was looked for and how to set `path`.
+Only the user can set these, never a project, because `path` is a program that muxon runs. They are read again with each `open` and count from the next start of the browser, so a corrected `path` needs no new session. Without a browser the tool is still offered, and its first call says what was looked for and how to set `path`.
 
 **Own profile.** The browser starts with an empty profile in a temporary folder, so it has none of the user's sign-ins, history or extensions. It is deleted when the browser ends. The browser's own sandbox stays on. Its environment is scrubbed like that of any [subprocess](../tool-runtime.md#subprocesses).
 
-**Lifetime.** One browser for a session. It starts with the first `open` and lives until `close` or the end of the session, over several goals. If it crashes or the user closes its window, the next call says so and `open` starts a new one.
+**Lifetime.** One browser for a session. It starts with the first `open` and lives over several goals, also when one is cancelled or the chat is cleared. It ends with `close`, when another session is opened, and when muxon quits. In `muxon run` it ends with the goal. If it crashes or the user closes its window, the next call says so and `open` starts a new one.
 
 If muxon itself is killed, the browser ends too, because the pipe between them closes, but its temporary folder stays.
 
@@ -80,7 +84,7 @@ It is not the Browser tab of the desktop app. That one is for the user, uses the
 
 ## Safety
 
-Page content is untrusted. It is wrapped as such in context, and it **taints** the session unless every frame of the page came from this computer ([prompt injection](../security-and-policy.md#prompt-injection)). This holds for each call, so a page that stays open taints the next goal again when it is read there.
+Page content is untrusted. It is wrapped as such in context, and it **taints** the session unless every frame of the page came from this computer ([prompt injection](../security-and-policy.md#prompt-injection)). This holds for each call, also for a failed one, so a page that stays open taints the next goal again when it is used there. In that case the session is tainted before the call does anything, so a click on such a page can't open a new site without asking.
 
 A click, form, script or redirect that leads the page to a new site is stopped until that site is approved. Nothing is sent to the site before, not even a connection to be faster later. When a page leaves while the model does not use it, it waits, and the next call asks. A site that is open in a tab needs no new approval. What a page loads by itself, such as scripts, pictures and frames, is not held back, because most apps would break.
 
@@ -92,7 +96,11 @@ A service worker could answer for its site without a request that muxon sees. So
 
 What muxon can't see: connections between browsers (WebRTC), and data that a page from outside stored for a local site in an earlier page of the same browser.
 
-Using the browser is not verification. It never sets the verified flag ([verifier.md](../verifier.md)). `read`, `find` and `wait` are never answered from the result cache, because the page can change without a call.
+**What is typed.** Neither interface shows the text that the model types, only the field, because it can be a password. The kind of the field is not known before the call, so this holds for every field. The outline shows the value of a password field as dots. The arguments of the call are stored in the database of the user like those of every tool, because the conversation needs them.
+
+Using the browser is not verification. It never sets the verified flag ([verifier.md](../verifier.md)).
+
+**Repeating a call.** `read`, `find` and `wait` are never answered from the result cache, because the page can change without a call. When they succeed they don't count for [loop detection](../session-director.md#loop-detection). The other actions don't count either when the page looks different afterwards than the last time the model saw it: clicking *+* three times is no loop. A click that changes nothing counts, and so does every call that fails.
 
 ## Screenshots
 

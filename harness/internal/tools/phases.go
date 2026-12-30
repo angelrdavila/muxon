@@ -38,6 +38,7 @@ var editingTools = map[string]bool{
 	"git":        true,
 	"shell":      true,
 	"process":    true,
+	"browser":    true,
 	"skill":      true,
 	"preview":    true,
 }
