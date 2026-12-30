@@ -3,7 +3,9 @@
 package platform
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"syscall"
 	"testing"
@@ -11,6 +13,21 @@ import (
 
 	"golang.org/x/sys/unix"
 )
+
+func init() {
+	roles["service"] = func() {
+		service := exec.Command(self())
+		service.Env = append(os.Environ(), role+"=endless")
+		service.Stdout = os.Stdout
+		service.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := service.Start(); err != nil {
+			fmt.Println(err)
+			return
+		}
+		fmt.Printf("[pid %d]\n", service.Process.Pid)
+		os.Exit(5)
+	}
+}
 
 var hangUps = []os.Signal{syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT}
 
@@ -72,6 +89,26 @@ func TestCloseEndsJobsInTheBackground(t *testing.T) {
 	}
 	if after := mine(); len(after) > 0 {
 		t.Errorf("running after: %v", after)
+	}
+}
+
+// A program that detached itself can write to the terminal for longer than the shell runs.
+// That must not keep the end of the shell from the user.
+func TestAServiceThatWritesForever(t *testing.T) {
+	s := play(t, "service")
+	pid := s.number()
+	if code := s.Wait(); code != 5 {
+		t.Errorf("exit code %d, want 5", code)
+	}
+	select {
+	case <-s.done:
+	case <-time.After(20 * time.Second):
+		t.Error("the output does not end")
+	}
+	for end := time.Now().Add(10 * time.Second); alive(pid); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the service does not notice that nobody reads its output")
+		}
 	}
 }
 

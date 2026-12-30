@@ -3,10 +3,13 @@
 package platform
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -27,7 +30,14 @@ type terminal struct {
 	file *os.File
 	cmd  *exec.Cmd
 	all  family
+	// over is set when the shell has ended, and late is how much was read since.
+	over atomic.Bool
+	late atomic.Int64
 }
+
+// maxLate is more than a system keeps of the output that nobody has read. What comes after
+// that is from a program that detached itself from the shell.
+const maxLate = 1 << 20
 
 func openTerminal(cmd *exec.Cmd, columns, rows int) (*terminal, error) {
 	file, tty, err := openPty(columns, rows)
@@ -77,7 +87,25 @@ func winsize(columns, rows int) *pty.Winsize {
 	return &pty.Winsize{Cols: fit(columns), Rows: fit(rows)}
 }
 
-func (t *terminal) Read(p []byte) (int, error)  { return t.file.Read(p) }
+// Read returns what the programs wrote, however late it is read. Once the shell has ended
+// it does not wait long for more.
+func (t *terminal) Read(p []byte) (int, error) {
+	if !t.over.Load() {
+		return t.file.Read(p)
+	}
+	err := t.file.SetReadDeadline(time.Now().Add(lastWords))
+	n := 0
+	if err == nil && t.late.Load() < maxLate {
+		n, err = t.file.Read(p)
+		t.late.Add(int64(n))
+	}
+	if n > 0 {
+		return n, nil
+	}
+	t.hangUp()
+	return 0, errors.Join(io.EOF, err)
+}
+
 func (t *terminal) Write(p []byte) (int, error) { return t.file.Write(p) }
 
 func (t *terminal) resize(columns, rows int) error {
@@ -108,14 +136,17 @@ func (t *terminal) wait() int {
 	return state.ExitCode()
 }
 
-// hangUp closes the terminal after a while. The system tells the shell and the program
-// in front.
-func (t *terminal) hangUp(after time.Duration) {
-	if after > 0 {
-		time.AfterFunc(after, func() { t.hangUp(0) })
-		return
-	}
+// hangUp closes the terminal. The system tells the shell and the program in front.
+func (t *terminal) hangUp() {
 	_ = t.file.Close() // it can be closed already
+}
+
+// finish ends the output, because the shell has ended. What is there can still be read.
+func (t *terminal) finish() {
+	t.over.Store(true)
+	if err := t.file.SetReadDeadline(time.Now().Add(lastWords)); err != nil {
+		t.hangUp()
+	}
 }
 
 // end ends every program that is left.

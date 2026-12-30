@@ -19,7 +19,7 @@ const (
 	// patience is how long programs have to end by themselves before they are killed,
 	// and how long muxon then waits until they are gone.
 	patience = time.Second
-	// lastWords is how long the output of a shell that ended can still be read.
+	// lastWords is how long a reader waits for more output of a shell that ended.
 	lastWords = time.Second
 	// maxTyped is how much text may wait for a program that does not read.
 	maxTyped = 4 << 20
@@ -173,7 +173,7 @@ func (s *Shell) Wait() int {
 func (s *Shell) wait() {
 	s.code = s.term.wait()
 	s.end()
-	s.term.hangUp(lastWords)
+	s.term.finish()
 	close(s.ended)
 }
 
@@ -182,7 +182,7 @@ func (s *Shell) end() { s.ending.Do(func() { s.survived = s.term.end() }) }
 // Close ends the shell and every program that it started: first politely, then by force.
 // It returns after a few seconds at the latest, with an error when a program is left.
 func (s *Shell) Close() error {
-	s.term.hangUp(0)
+	s.term.hangUp()
 	s.end()
 	select {
 	case <-s.ended:

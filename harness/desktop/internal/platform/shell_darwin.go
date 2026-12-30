@@ -14,6 +14,15 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
+// How the terminals of this system treat keys.
+const (
+	// AltTypes is whether Alt types more characters, as Option does on a Mac.
+	AltTypes = true
+	// ControlCopies is whether Ctrl+C copies when something is selected, and Ctrl+V
+	// pastes.
+	ControlCopies = false
+)
+
 // asTerminalApp starts a login shell, because on macOS nothing else has read the profile
 // of the user before. The dash in the name is how the system itself asks any shell for it.
 func asTerminalApp(cmd *exec.Cmd) { cmd.Args[0] = "-" + filepath.Base(cmd.Path) }

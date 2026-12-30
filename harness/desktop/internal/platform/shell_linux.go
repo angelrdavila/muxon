@@ -8,6 +8,15 @@ import (
 	"strings"
 )
 
+// How the terminals of this system treat keys.
+const (
+	// AltTypes is whether Alt types more characters, as Option does on a Mac.
+	AltTypes = false
+	// ControlCopies is whether Ctrl+C copies when something is selected, and Ctrl+V
+	// pastes.
+	ControlCopies = false
+)
+
 // asTerminalApp leaves cmd as it is. On Linux the profile of the user was read when they
 // logged in, and a terminal app starts an ordinary shell.
 func asTerminalApp(*exec.Cmd) {}

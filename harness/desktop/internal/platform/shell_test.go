@@ -73,6 +73,9 @@ var roles = map[string]func(){
 			}
 		}
 	},
+	"last words": func() {
+		fmt.Print(strings.Repeat("x", 900) + "the end")
+	},
 	"silent": func() {
 		fmt.Println("ready")
 		time.Sleep(time.Minute)
@@ -147,7 +150,17 @@ func (s *watched) text() string {
 
 func (s *watched) expect(want string) {
 	s.t.Helper()
-	for end := time.Now().Add(10 * time.Second); !strings.Contains(s.text(), want); time.Sleep(5 * time.Millisecond) {
+	s.expectAfter("", want)
+}
+
+// expectAfter waits until want comes after the first before.
+func (s *watched) expectAfter(before, want string) {
+	s.t.Helper()
+	shown := func() bool {
+		_, rest, _ := strings.Cut(s.text(), before)
+		return strings.Contains(rest, want)
+	}
+	for end := time.Now().Add(30 * time.Second); !shown(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			s.t.Fatalf("no %q in the output:\n%q", want, s.text())
 		}
@@ -161,18 +174,24 @@ func (s *watched) send(text string) {
 	}
 }
 
-// pid is the number of the process that the stubborn role printed.
+// pid is the number of the process that a role printed. It must run.
 func (s *watched) pid() int {
 	s.t.Helper()
-	s.expect("]")
+	pid := s.number()
+	if !alive(pid) {
+		s.t.Fatalf("process %d does not run", pid)
+	}
+	return pid
+}
+
+func (s *watched) number() int {
+	s.t.Helper()
+	s.expectAfter("[pid ", "]")
 	_, rest, _ := strings.Cut(s.text(), "[pid ")
 	number, _, _ := strings.Cut(rest, "]")
 	pid, err := strconv.Atoi(number)
 	if err != nil {
 		s.t.Fatalf("no process number in %q", s.text())
-	}
-	if !alive(pid) {
-		s.t.Fatalf("process %d does not run", pid)
 	}
 	return pid
 }
@@ -298,6 +317,29 @@ func TestAProgramThatDoesNotRead(t *testing.T) {
 	}
 	if !errors.Is(err, ErrNotReading) || time.Since(begin) > time.Second {
 		t.Errorf("sending 6 MB to a program that does not read: %v after %s", err, time.Since(begin))
+	}
+}
+
+func TestOutputThatIsReadLate(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS itself drops what is not read within half a second after a program ended")
+	}
+	shell, err := StartShell(ShellOptions{Program: self(), Dir: t.TempDir(), Columns: 80, Rows: 24, Env: []string{role + "=last words"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(lastWords + 500*time.Millisecond)
+	var out []byte
+	for p := make([]byte, 100); err == nil; time.Sleep(lastWords / 10) {
+		var n int
+		n, err = shell.Read(p)
+		out = append(out, p[:n]...)
+	}
+	if !strings.Contains(string(out), "the end") {
+		t.Errorf("only %d bytes are left: %q", len(out), out)
+	}
+	if err := shell.Close(); err != nil {
+		t.Error(err)
 	}
 }
 
