@@ -1,12 +1,16 @@
 package director
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -270,6 +275,91 @@ func TestPageAfterTheServerWasPaused(t *testing.T) {
 		t.Fatalf("%d steps were not reached: %+v", len(model.steps), goal.Outcome)
 	}
 	expect(goal.outputs[len(goal.outputs)-1], `heading "Cart"`)
+}
+
+// TestModelUsesItsOwnMockup lets the model try the page that it showed. The address has a
+// secret part, which only the conversation may have.
+func TestModelUsesItsOwnMockup(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	var logged bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	dir, trace, address, elsewhere := t.TempDir(), filepath.Join(t.TempDir(), "trace.jsonl"), "", serveText(t, "<h1>Other</h1>")
+	server := preview.New(dir, nil)
+	t.Cleanup(func() { _ = server.Close() })
+	use := func(args map[string]any) (string, map[string]any) { return "browser", args }
+	expect := func(last string, wanted ...string) {
+		t.Helper()
+		for _, want := range wanted {
+			if !strings.Contains(last, want) {
+				t.Errorf("the model did not see %q:\n%s", want, last)
+			}
+		}
+	}
+	model := &follower{T: t, steps: []followUp{
+		func(string) (string, map[string]any) {
+			return "write", map[string]any{"path": mockupPage, "content": `<h1>Settings</h1><input id="who" aria-label="Name"><button onclick="log.textContent = 'Saved ' + who.value">Save</button><p id="log"></p>`}
+		},
+		func(string) (string, map[string]any) { return "preview", map[string]any{"path": mockupPage} },
+		func(last string) (string, map[string]any) {
+			address = regexp.MustCompile(`http://\S+`).FindString(last)
+			return use(map[string]any{"action": "open", "url": address})
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, `heading "Settings"`)
+			return use(map[string]any{"action": "type", "ref": testutil.Ref(last, `textbox "Name"`), "text": "Ada"})
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, `value "Ada"`)
+			return use(map[string]any{"action": "click", "ref": testutil.Ref(last, `button "Save"`)})
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, `text "Saved Ada"`)
+			if strings.Contains(last, "Note:") || strings.Contains(last, "Errors since") {
+				t.Errorf("the page has a problem:\n%s", last)
+			}
+			return "patch", map[string]any{"path": mockupPage, "format": "search_replace", "replacements": []map[string]string{{"search": "<h1>Settings</h1>", "replace": "<h1>All settings</h1>"}}}
+		},
+		func(string) (string, map[string]any) {
+			return use(map[string]any{"action": "wait", "text": "All settings"})
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, `heading "All settings"`)
+			return use(map[string]any{"action": "click", "ref": "e999"})
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, "e999", address)
+			return use(map[string]any{"action": "open", "url": elsewhere})
+		},
+	}}
+	goal := runWeb(t, dir, newBrowser(t), nil, func(cfg *Config) {
+		cfg.Provider, cfg.DisableEscalation, cfg.MaxRounds, cfg.TracePath = model, true, 20, trace
+		cfg.ShowPreview = func(_ context.Context, path string) (string, error) { return server.Open(path) }
+	})
+	if len(model.steps) > 0 || goal.Reason != "answered" {
+		t.Fatalf("%d steps were not reached: %+v", len(model.steps), goal.Outcome)
+	}
+	if len(goal.sites) != 2 || goal.sites[0].WebContent || goal.sites[1].WebContent {
+		t.Errorf("asked about %+v, want two sites, and nothing from the web", goal.sites)
+	}
+	parsed, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := strings.Trim(parsed.Path, "/")
+	written, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := chatLogs(t)
+	if len(logs) != 1 || !strings.Contains(logs[0].errText, "http://"+parsed.Host) {
+		t.Errorf("logs = %+v, want the failed click with its site", logs)
+	}
+	if text := string(written) + logged.String() + fmt.Sprint(logs); len(secret) < 20 || strings.Contains(text, secret) {
+		t.Errorf("the secret part %q is in the trace or a log:\n%s", secret, text)
+	}
 }
 
 func TestBrowserIsOfferedLikeSites(t *testing.T) {

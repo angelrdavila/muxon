@@ -105,6 +105,27 @@ func TestClearKeepsTheBrowser(t *testing.T) {
 	}
 }
 
+// TestCloseEndsThePageInTheBrowser closes a session whose browser shows a mock-up, and so
+// keeps asking the preview server.
+func TestCloseEndsThePageInTheBrowser(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	_, left := testutil.TempFolder(t)
+	s, events := mockupSession(t)
+	seen, _ := goal(t, s, events, "native", "Mock it up", nil, writeStep(zorpPage, "<h1>Zorp</h1>"), previewStep(zorpPage), step{text: "There."})
+	page := opened(seen)[0]
+	if act := browse(t, s, events, map[string]any{"action": "open", "url": page.URL}); !act.OK || !strings.Contains(act.Output, `heading "Zorp"`) {
+		t.Fatalf("open: %s", act.Output)
+	}
+	began := time.Now()
+	s.Close()
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("Close() took %s", took)
+	}
+	if _, err := get(t, page.URL); err == nil || len(left()) > 0 {
+		t.Errorf("after Close() the page is still served, or files are left: %v, %v", err, left())
+	}
+}
+
 // TestSessionWithoutABrowser checks that only the browser tool fails where there is none,
 // and that naming one helps at once.
 func TestSessionWithoutABrowser(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,6 +127,10 @@ func (a *action) failed(err error) error {
 func (a *action) ask(doc *document, object runtime.RemoteObjectID, function string, args ...any) (outcome, error) {
 	names := []string{"on"}
 	params := runtime.CallFunctionOnParams{ObjectID: object, ReturnByValue: yes(), AwaitPromise: yes()}
+	// In a sandboxed frame a field takes the focus only when a person wants it to.
+	if slices.Contains([]string{"focus", "field", "choose"}, function) {
+		params.UserGesture = yes()
+	}
 	for i, arg := range args {
 		value, err := json.Marshal(arg)
 		if err != nil {
