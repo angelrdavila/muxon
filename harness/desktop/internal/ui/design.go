@@ -60,7 +60,7 @@ func (b *designButton) start() {
 	case err != nil:
 		c.w.report(b.label.Get(), err)
 	default:
-		c.scroller.JumpToLatest()
+		c.toNewest()
 		c.w.report("Focus", c.prompt.Focus())
 	}
 }

@@ -13,9 +13,14 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
-// loadAbove is how close to the first loaded message, in pixels, the user scrolls
-// before earlier ones are loaded.
-const loadAbove = 400
+const (
+	// loadNear is how close to the first or last loaded message, in pixels, the user scrolls
+	// before more are loaded.
+	loadNear = 400
+	// keepNear is how far from what the user sees, in pixels, a message is before it is
+	// unloaded. It is more than loadNear, so that the message is not loaded again at once.
+	keepNear = 2 * loadNear
+)
 
 // chatView shows a session and sends goals to it.
 type chatView struct {
@@ -43,7 +48,7 @@ type chatView struct {
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
 	archived *fluidui.Property[bool]
-	// loading is set while earlier messages are about to be added.
+	// loading is set while other messages are about to be loaded.
 	loading bool
 }
 
@@ -78,6 +83,9 @@ func (c *chatView) showRequest() {
 		return
 	}
 	c.w.panel.uncover()
+	if c.loaded.Reach(row) {
+		c.rebuild()
+	}
 	c.w.report("Show the question", c.scroller.ScrollToMessage(row.ID))
 }
 
@@ -126,7 +134,7 @@ func (c *chatView) messages() fluidui.Element {
 	return fluidui.NewMessageScroller(fluidui.MessageScrollerOptions{
 		Flex: &fluidui.FlexStyle{Width: fluidui.Percent(100), Grow: 1, Basis: fluidui.Px(0), MinHeight: fluidui.Px(0)},
 		Gap:  14, Padding: fluidui.Edges{Top: 20, Right: 24, Bottom: 12, Left: 24},
-		Follow: true, MaxWidth: 860, Messages: c.elements(c.loaded.Rows(), true), OnChange: c.scrolled,
+		Follow: c.loaded.Newest(), MaxWidth: 860, Messages: c.elements(c.loaded.Rows(), true), OnChange: c.scrolled,
 	}).ID("messages").Into(&c.scroller)
 }
 
@@ -160,23 +168,16 @@ func (c *chatView) sync() {
 	c.w.report("Show the tasks", c.tasks.SetTasks(c.plan()))
 	c.planned.Set(len(c.chat.Tasks()) > 0)
 	c.auto.Set(c.session.Auto())
-	if c.scroller.State().AtLatest && c.loaded.Trim() {
+	at := c.scroller.State()
+	switch {
+	case at.AtLatest && c.loaded.Trim():
 		c.rebuild()
 		return
+	case !at.AtLatest && below(at) > loadNear && c.loaded.Hold(len(c.shown)):
+		c.scroller.SetFollow(false)
 	}
+	c.removeUnloaded()
 	rows := c.loaded.Rows()
-	position := map[string]int{}
-	for i, row := range rows {
-		position[row.ID] = i
-	}
-	c.shown = slices.DeleteFunc(c.shown, func(shown shownRow) bool {
-		_, still := position[shown.id]
-		if !still {
-			delete(c.views, shown.id+"-text")
-			c.w.report("Remove a message", c.w.ui.RemoveTree(shown.id))
-		}
-		return !still
-	})
 	for i, row := range rows[:len(c.shown)] {
 		if shown := &c.shown[i]; shown.rev != row.Rev {
 			shown.rev = row.Rev
@@ -187,6 +188,24 @@ func (c *chatView) sync() {
 		c.w.report("Show a message", c.scroller.Append(c.elements(more, true)...))
 	}
 	forgetRemoved(c.w.ui)
+}
+
+// removeUnloaded takes messages off the screen that are not loaded or not in the chat any
+// more. It uses Remove, because RemoveTree lays out the whole window for each message. The
+// list keeps the place of the user.
+func (c *chatView) removeUnloaded() {
+	loaded := map[string]bool{}
+	for _, row := range c.loaded.Rows() {
+		loaded[row.ID] = true
+	}
+	c.shown = slices.DeleteFunc(c.shown, func(shown shownRow) bool {
+		if loaded[shown.id] {
+			return false
+		}
+		delete(c.views, shown.id+"-text")
+		c.w.report("Remove a message", c.w.ui.Remove(shown.id))
+		return true
+	})
 }
 
 // plan is the model's task list. The first task that is not done is the one at work.
@@ -203,23 +222,86 @@ func (c *chatView) plan() []fluidui.Task {
 	return plan
 }
 
-// rebuild makes a new list, because removing many messages one by one is slow.
+// rebuild makes a new list for other messages.
 func (c *chatView) rebuild() {
 	c.w.report("Unload messages", c.w.ui.RemoveTree("messages"))
 	c.w.report("Show messages", c.w.ui.AddChildTree("messages-holder", c.messages()))
 	forgetRemoved(c.w.ui)
 }
 
-// scrolled loads earlier messages when the user comes near the first one.
+// below is how much of the loaded messages is under what the user sees, in pixels.
+func below(at fluidui.MessageScrollerState) float64 {
+	return at.ContentHeight - at.ViewportHeight - at.Offset.Y
+}
+
+// scrolled loads more messages when the user comes near the first or the last loaded one, and
+// unloads those at the other end. It follows new messages again once the user is at the end.
 func (c *chatView) scrolled(at fluidui.MessageScrollerState) {
-	if c.loading || at.Following || at.Offset.Y > loadAbove || c.loaded.Hidden() == 0 {
+	if c.loading {
+		return
+	}
+	var do func()
+	switch before, after := c.loaded.Hidden(); {
+	case after > 0 && below(at) <= loadNear:
+		do = c.loadLater
+	case before > 0 && !at.Following && at.Offset.Y <= loadNear:
+		do = c.loadEarlier
+	case after == 0 && at.AtLatest && !at.FollowEnabled:
+		do = func() { c.scroller.SetFollow(true) }
+	default:
 		return
 	}
 	c.loading = true
 	c.post(func() {
+		do()
 		c.loading = false
-		c.w.report("Load earlier messages", c.scroller.Prepend(c.elements(c.loaded.Earlier(), false)...))
 	})
+}
+
+func (c *chatView) loadEarlier() {
+	c.w.report("Load earlier messages", c.scroller.Prepend(c.elements(c.loaded.Earlier(), false)...))
+	far := 0
+	for excess := c.loaded.Excess(); far < excess && c.isFar(c.shown[len(c.shown)-1-far].id); far++ {
+	}
+	if far > 0 {
+		c.scroller.SetFollow(false)
+		c.loaded.Unload(0, far)
+		c.removeUnloaded()
+		forgetRemoved(c.w.ui)
+	}
+}
+
+func (c *chatView) loadLater() {
+	c.w.report("Load later messages", c.scroller.Append(c.elements(c.loaded.Later(), true)...))
+	far := 0
+	for excess := c.loaded.Excess(); far < excess && c.isFar(c.shown[far].id); far++ {
+	}
+	if far > 0 {
+		c.loaded.Unload(far, 0)
+		c.removeUnloaded()
+		forgetRemoved(c.w.ui)
+	}
+}
+
+// isFar reports whether a message is more than [keepNear] away from what the user sees.
+func (c *chatView) isFar(id string) bool {
+	message, ok := c.w.ui.Lookup(id)
+	view, inUse := c.w.ui.Lookup("messages::viewport")
+	if !ok || !inUse {
+		return false
+	}
+	at, _ := c.w.ui.PartBounds(id, fluidui.Rect{H: message.Bounds.H})
+	seen, _ := c.w.ui.PartBounds(view.ID, fluidui.Rect{H: view.Bounds.H})
+	return at.Y+at.H < seen.Y-keepNear || at.Y > seen.Y+seen.H+keepNear
+}
+
+// toNewest goes to the newest message and follows those that come.
+func (c *chatView) toNewest() {
+	if c.loaded.ReachNewest() {
+		c.rebuild()
+		return
+	}
+	c.scroller.JumpToLatest()
 }
 
 func (c *chatView) send(text string) {
@@ -231,7 +313,7 @@ func (c *chatView) send(text string) {
 	err := c.session.SendPictures(text, c.attachments.pictures())
 	if err == nil {
 		c.attachments.clear()
-		c.scroller.JumpToLatest()
+		c.toNewest()
 		return
 	}
 	c.prompt.SetValue(text)
