@@ -72,7 +72,7 @@ The approval of a `process` start also covers the restart after each check of th
 - The question shows the whole address and the site, with unusual characters escaped, and says when web content may have steered the model. Auto mode is not offered then.
 - A site name with letters outside a–z is shown the way it is sent to the network (`xn--…`), with a warning that it may look like another one. An IP address has to be written in its usual form.
 - A site that the user allowed for the session stays allowed when the session is tainted. One that only auto mode opened does not.
-- Only the site is remembered. The log gets only the site too, because the rest of an address can hold a secret, such as the one of a [preview](./tools/preview.md#the-page).
+- Only the site is remembered. The trace and the log get only the site too, also of an address in an error, because the rest of an address can hold a secret, such as the one of a [preview](./tools/preview.md#the-page).
 - *Allow once* covers that one call. For the browser it lasts until the page leaves the site.
 - A redirect or a click that leads to another site needs that site's approval before it loads. For `fetch` a redirect is judged by what the session knew before the call, because the model has not read anything of the page yet.
 - The browser starts without the user's sign-ins, so one approval covers reading, clicking and typing on a site.

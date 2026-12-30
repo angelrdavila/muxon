@@ -907,7 +907,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				errText := ""
 				if !res.OK {
 					errText = res.Text
-					recordChatLog(database, chatID, "error", "tool call failed", call.Name, security.OnlySites(res.Text))
+					recordChatLog(database, chatID, "error", "tool call failed", call.Name, res.Text)
 				}
 				warnDB(database.RecordTool(chatID, db.ToolCall{
 					TurnID:    lastTurnID,

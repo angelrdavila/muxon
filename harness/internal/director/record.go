@@ -105,12 +105,14 @@ func storedRequest(turn contextengine.TurnOutput) json.RawMessage {
 	return raw
 }
 
+// recordChatLog writes to the log of a chat. Of an address in errText it keeps only the
+// site, also when a server quotes the conversation in an error.
 func recordChatLog(database *db.DB, chatID, level, message, source, errText string) {
 	warnDB(database.RecordLog(chatID, db.Log{
 		Level:   level,
 		Message: message,
 		Source:  source,
-		Error:   clipLog(errText),
+		Error:   clipLog(security.OnlySites(errText)),
 	}))
 }
 
