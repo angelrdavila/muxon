@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
+	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
@@ -52,6 +54,15 @@ type SessionOptions struct {
 	// MaxPermission is the highest tier the user may switch to. Empty means
 	// [PermissionFull].
 	MaxPermission string
+	// Goals limits how many goals run at once in the sessions that share it. Nil means that
+	// this session does not count.
+	Goals *Goals
+	// ShareFolder lets goals start while another session works in the folder, with a
+	// [FolderShared] event. Without it, [Session.Send] returns a [claims.BusyError].
+	ShareFolder bool
+	// Claim is from [ClaimSession]. [Session.Close] releases it. A session without one makes
+	// its own when its first goal starts.
+	Claim *claims.Held
 }
 
 // Session is one conversation in one folder. It runs one goal at a time and is safe
@@ -87,6 +98,8 @@ type Session struct {
 	pages   pages
 
 	goals int
+	// claim keeps other programs from opening this session.
+	claim *claims.Held
 	// reserved keeps goals from starting while undo or clear runs.
 	reserved  bool
 	cancel    context.CancelFunc
@@ -113,6 +126,7 @@ func NewSession(opt SessionOptions) *Session {
 		browser:     browser.New(browser.Options{}),
 		vision:      director.NewVision(),
 		conn:        opt.Connection,
+		claim:       opt.Claim,
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
 		subscribers: map[*subscriber]struct{}{},
 		questions:   map[string]chan string{},
@@ -160,6 +174,12 @@ func (s *Session) Running() bool {
 	return s.cancel != nil
 }
 
+// Live reports whether [Session.Close] would end something: a goal, a background process or
+// the browser.
+func (s *Session) Live() bool {
+	return s.Running() || len(s.LiveProcesses()) > 0 || s.browser.Running()
+}
+
 // Send starts a goal and returns at once. Events show its progress, and
 // [GoalFinished] its end.
 func (s *Session) Send(text string) error { return s.SendWith(text) }
@@ -202,6 +222,22 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 	if err := skills.Check(s.opt.Workspace, s.trusted, loaded); err != nil {
 		return err
 	}
+	name := cmp.Or(s.titleLocked(), title(text))
+	if s.claim == nil {
+		claim, err := claims.Open(s.opt.Workspace, s.opt.ID)
+		if err != nil {
+			return err
+		}
+		s.claim = claim
+	}
+	if err := s.opt.Goals.start(); err != nil {
+		return err
+	}
+	folder, shared, err := s.work(name, s.opt.ShareFolder)
+	if err != nil {
+		s.opt.Goals.end()
+		return fmt.Errorf("%w. Two goals in one folder would overwrite each other's changes, so wait for it to end, or stop it", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.finished = make(chan struct{})
@@ -241,7 +277,10 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		Mockup:            s.pages.currentMockup(),
 	}
 	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
-	go s.run(ctx, cfg, slices.Clone(pictures), s.finished)
+	if shared != nil {
+		s.emitLocked(*shared)
+	}
+	go s.run(ctx, cfg, slices.Clone(pictures), folder, s.finished)
 	return nil
 }
 
@@ -266,10 +305,25 @@ func (s *Session) onTool(goal int) func(director.ToolActivity) {
 	}
 }
 
-func (s *Session) run(ctx context.Context, cfg director.Config, pictures []Attachment, finished chan<- struct{}) {
-	defer close(finished)
+// runGoal is [director.Run] with pictures, but a panic only ends this goal and not the
+// program, which may have other sessions at work.
+func (s *Session) runGoal(ctx context.Context, cfg director.Config, pictures []Attachment) (out director.Outcome, err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			slog.Error("a goal ended with a panic", "session", cfg.SessionID, "panic", cause, "stack", string(debug.Stack()))
+			out = director.Outcome{State: director.StateFailed, Reason: "internal_error", ExitCode: 1}
+			err = fmt.Errorf("muxon made a mistake and had to end this goal: %v", cause)
+		}
+	}()
 	cfg.Pictures = s.takePictures(cfg.Goal, pictures)
-	out, err := director.Run(ctx, cfg)
+	return director.Run(ctx, cfg)
+}
+
+func (s *Session) run(ctx context.Context, cfg director.Config, pictures []Attachment, folder *claims.Held, finished chan<- struct{}) {
+	defer close(finished)
+	out, err := s.runGoal(ctx, cfg, pictures)
+	folder.Release()
+	s.opt.Goals.end()
 	done := GoalFinished{Outcome: out}
 	if err != nil {
 		done.Error = err.Error()
@@ -332,6 +386,7 @@ func (s *Session) Close() {
 	stopping.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.claim.Release()
 	for sub := range s.subscribers {
 		sub.drain()
 		delete(s.subscribers, sub)

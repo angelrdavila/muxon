@@ -209,7 +209,13 @@ func (p *modelPicker) pick(id string) {
 // connect uses a model of a provider that is not in use yet.
 func (p *modelPicker) connect(option state.ModelOption) {
 	c, m := p.c, p.c.w.models
-	fail := func(err error) { c.note(sentence(err.Error())+p.kept(), true) }
+	fail := func(err error) {
+		text := sentence(err.Error())
+		if c.view() != nil {
+			text += p.kept()
+		}
+		c.note(text, true)
+	}
 	provider, ok := state.FindProvider(m.found, option.ProviderID)
 	if !ok {
 		fail(fmt.Errorf("the provider %s is gone", option.ProviderID))
@@ -225,12 +231,12 @@ func (p *modelPicker) connect(option state.ModelOption) {
 			slog.Error("read the providers", "err", loadErr)
 		}
 		switch {
-		case err != nil && c.w.chat != c:
+		case err != nil && c.over:
 			c.w.report("Choose a model", err)
 		case err != nil:
 			slog.Error("connect", "provider", option.ProviderID, "err", err)
 			fail(err)
-		case c.w.chat == c:
+		case c.view() != nil:
 			c.note(said(), false)
 		}
 	})

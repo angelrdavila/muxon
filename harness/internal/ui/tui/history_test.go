@@ -186,6 +186,7 @@ func TestEscalateOffReachesTheGoal(t *testing.T) {
 				},
 				Roles: map[string]config.RoleDef{"worker": {ModelID: "small"}},
 			}}})
+			t.Cleanup(m.session.Close)
 			for _, line := range tt.commands {
 				m = submitLine(t, m, line)
 			}

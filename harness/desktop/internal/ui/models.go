@@ -168,8 +168,10 @@ func (m *models) connecting(p app.ProviderInfo, key, model string) (work func(co
 	if err := m.idle(); err != nil {
 		return nil, nil, err
 	}
-	chat, opt := m.w.chat, app.ConnectOptions{Version: m.w.opt.Version, Model: model}
-	if chat != nil {
+	opt := app.ConnectOptions{Version: m.w.opt.Version, Model: model}
+	var chat *liveSession
+	if m.w.chat != nil {
+		chat = m.w.chat.liveSession
 		chat.connecting, opt.SessionID = p.Title, chat.session.ID()
 		m.draw()
 	}
@@ -184,7 +186,11 @@ func (m *models) connecting(p app.ProviderInfo, key, model string) (work func(co
 			if chat != nil {
 				chat.connecting = ""
 			}
-			if m.w.chat != chat {
+			if chat != nil && chat.view() == nil || chat == nil && m.w.chat != nil {
+				if chat != nil && err == nil {
+					delete(m.offers, p.ID)
+					chat.session.SetConnection(conn)
+				}
 				return
 			}
 			if err != nil {

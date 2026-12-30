@@ -59,6 +59,7 @@ func TestDelete(t *testing.T) {
 	setupProviders(t, "")
 	first, second := t.TempDir(), t.TempDir()
 	gone, twin := noted(t, first, "same"), noted(t, second, "same")
+	gone.Close()
 	kept := chatIn(t, first, "kept")
 	if err := Archive(t.Context(), first, "same"); err != nil {
 		t.Fatal(err)
@@ -165,6 +166,7 @@ func TestDeleteThatLeavesFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := noted(t, workspace, "")
+			s.Close()
 			other := chatIn(t, workspace, "other")
 			named, unblock := tt.block(t, s)
 			var left *LeftError
@@ -267,14 +269,17 @@ func wantDeleted(t *testing.T, s *Session, text string, p provider.Provider, lis
 }
 
 func TestASessionThatIsDeletedElsewhere(t *testing.T) {
-	setupProviders(t, "")
-	saved := noted(t, t.TempDir(), "")
-	reopened, _ := openSession(t, OpenOptions{Workspace: saved.Workspace(), ID: saved.ID()})
-	reopened.TrustOnce()
-	if err := Delete(t.Context(), saved.Workspace(), saved.ID()); err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []*Session{saved, reopened} {
+	for _, reopen := range []bool{false, true} {
+		setupProviders(t, "")
+		s := noted(t, t.TempDir(), "")
+		if reopen {
+			s.Close()
+			s, _ = openSession(t, OpenOptions{Workspace: s.Workspace(), ID: s.ID()})
+			s.TrustOnce()
+		}
+		if err := Delete(t.Context(), s.Workspace(), s.ID()); err != nil {
+			t.Fatal(err)
+		}
 		prov := scripted.New([]provider.Response{{Text: "Hello."}})
 		wantDeleted(t, s, "go on", prov, 0)
 		wantDeleted(t, s, "please", prov, 0)
@@ -284,23 +289,23 @@ func TestASessionThatIsDeletedElsewhere(t *testing.T) {
 		if _, err := s.Undo(); err == nil {
 			t.Error("Undo() in a deleted session = nil")
 		}
-	}
+		if len(s.History()) == 0 {
+			t.Error("the conversation is gone from the screen")
+		}
 
-	if err := saved.Clear(); err != nil {
-		t.Fatal(err)
-	}
-	events := watch(t, saved)
-	if err := send(t, saved, "start over", scripted.New([]provider.Response{{Text: "Sure."}})); err != nil {
-		t.Fatal(err)
-	}
-	if done := finished(t, events); done.Error != "" {
-		t.Errorf("a new conversation after clearing: %s", done.Error)
-	}
-	if got := titles(sessionsOf(t, SessionFilter{Workspace: saved.Workspace()})); !slices.Equal(got, []string{"start over"}) {
-		t.Errorf("sessions = %q", got)
-	}
-	if len(reopened.History()) == 0 {
-		t.Error("the conversation is gone from the screen of the other muxon")
+		if err := s.Clear(); err != nil {
+			t.Fatal(err)
+		}
+		events := watch(t, s)
+		if err := send(t, s, "start over", scripted.New([]provider.Response{{Text: "Sure."}})); err != nil {
+			t.Fatal(err)
+		}
+		if done := finished(t, events); done.Error != "" {
+			t.Errorf("a new conversation after clearing: %s", done.Error)
+		}
+		if got := titles(sessionsOf(t, SessionFilter{Workspace: s.Workspace()})); !slices.Equal(got, []string{"start over"}) {
+			t.Errorf("sessions = %q", got)
+		}
 	}
 }
 

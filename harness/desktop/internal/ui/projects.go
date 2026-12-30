@@ -14,7 +14,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 )
@@ -36,9 +35,17 @@ func projectNames(folders []string) []string {
 	return names
 }
 
+// forget takes a project out of the list. Its sessions in the background end, because nothing
+// would show them any more. What runs in them is stopped only when the user agrees.
 func (w *Window) forget(folder string) {
-	w.report("Remove the project from the list", recent.Remove(folder))
-	w.ui.Post(w.projects.refresh)
+	hidden := slices.DeleteFunc(w.liveIn(folder), func(l *liveSession) bool { return l.view() != nil })
+	w.stopFirst("Stop and remove the project", func() {
+		for _, l := range hidden {
+			w.end(l, nil)
+		}
+		w.report("Remove the project from the list", recent.Remove(folder))
+		w.ui.Post(w.projects.refresh)
+	}, hidden...)
 }
 
 // chooseProject lets the user pick a folder in the dialog of the system.
@@ -79,13 +86,18 @@ func (w *Window) dropped(paths []string) error {
 // session is empty.
 type target struct{ folder, session string }
 
-// openProject starts a session in folder, unless one is open there.
+// openProject shows a live session of the project in folder, or starts one if there is none.
 func (w *Window) openProject(folder string) {
-	if w.chat != nil && recent.Same(folder, w.chat.session.Workspace()) {
+	live := w.liveIn(folder)
+	if w.chat != nil && slices.Contains(live, w.chat.liveSession) {
 		w.showChat()
 		return
 	}
-	w.open(target{folder: folder})
+	if len(live) > 0 {
+		w.goBack(live[len(live)-1])
+		return
+	}
+	w.load(target{folder: folder}, nil)
 }
 
 // newSession starts another session in folder, unless the open one there has no goal
@@ -95,16 +107,18 @@ func (w *Window) newSession(folder string) {
 		w.showChat()
 		return
 	}
-	w.open(target{folder: folder})
+	w.load(target{folder: folder}, nil)
 }
 
-// openSaved opens a session that is listed under the project in folder.
+// openSaved opens a session that is listed under the project in folder, or shows it if it is
+// live.
 func (w *Window) openSaved(folder, id string) {
-	if open := w.shownSession(); open.Folder == folder && open.ID == id {
-		w.showChat()
+	on := target{folder: folder, session: id}
+	if l := w.find(on); l != nil {
+		w.goBack(l)
 		return
 	}
-	w.open(target{folder: folder, session: id})
+	w.load(on, nil)
 }
 
 // showChat goes back to the prompt of the open session.
@@ -114,67 +128,59 @@ func (w *Window) showChat() {
 	w.showPrompt()
 }
 
-// shownSession is the session that the window shows, if there is one.
-func (w *Window) shownSession() state.OpenSession {
-	if w.chat == nil {
-		return state.OpenSession{}
-	}
-	session := w.chat.session
-	return state.OpenSession{Folder: session.Workspace(), ID: session.ID(), Title: session.Title()}
-}
-
-// open opens a session in place of the present one. What runs there is stopped only when
-// the user agrees.
-func (w *Window) open(to target) {
-	stop := "Stop and open " + filepath.Base(to.folder)
-	if w.chat != nil && recent.Same(to.folder, w.chat.session.Workspace()) {
-		stop = "Stop and open the other session"
-		if to.session == "" {
-			stop = "Stop and start a new session"
-		}
-	}
-	w.stopFirst(stop, func() { w.load(to, nil) })
-}
-
-// stopFirst calls do, which leaves the open session. If a goal or a process runs there, it
+// stopFirst calls do, which ends the sessions from. If a goal or a process runs in one, it
 // asks first: stop is the label of the button that agrees.
-func (w *Window) stopFirst(stop string, do func()) {
-	if w.chat == nil {
-		do()
-		return
+func (w *Window) stopFirst(stop string, do func(), from ...*liveSession) {
+	var working, names []string
+	folder := ""
+	for _, l := range from {
+		folder = l.session.Workspace()
+		if l.session.Running() {
+			working = append(working, "“"+l.session.Title()+"”")
+		}
+		names = append(names, l.processNames()...)
 	}
-	folder, processes := w.chat.session.Workspace(), w.processNames()
-	title, text := "Stop the running goal?", "muxon still works in "+folder+". Files that it changed stay as they are."
-	switch running := w.chat.session.Running(); {
-	case !running && processes == "":
+	title, text := "Stop the running goal?", "muxon still works in "+folder+" on "+strings.Join(working, ", ")+". Files that it changed stay as they are."
+	switch processes := strings.Join(names, ", "); {
+	case len(working) == 0 && processes == "":
 		do()
 		return
-	case !running:
+	case len(working) == 0:
 		title, text = "Stop what runs in the background?", "muxon started this in "+folder+", and it ends with the session: "+processes
 	case processes != "":
 		text += "\n\nThis also stops what runs in the background: " + processes
+	}
+	if len(working) > 1 {
+		title = "Stop the running goals?"
 	}
 	w.ask(title, text,
 		choice{label: "Keep it running"},
 		choice{label: stop, variant: fluidui.Destructive, do: do})
 }
 
-// processNames are the processes that run in the open session, or "".
-func (w *Window) processNames() string {
+// processNames are the processes that run in the session.
+func (l *liveSession) processNames() []string {
 	var names []string
-	for _, p := range w.chat.session.LiveProcesses() {
+	for _, p := range l.session.LiveProcesses() {
 		names = append(names, p.Info().Name)
 	}
-	return strings.Join(names, ", ")
+	return names
 }
 
 // load opens a session and shows it, unless the user chose another one by then. It
 // reads files, so most of it does not run on the UI thread. then, which may be nil, runs
-// at the end, also when the session can't be opened.
+// at the end, also when the session can't be opened. What runs in the present session goes on.
 func (w *Window) load(to target, then func()) {
 	w.opening++
-	number, left := w.opening, w.leaving[to]
-	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.models.connection()}
+	if _, already := w.loading[to]; already {
+		w.loading[to] = w.opening
+		return
+	}
+	number, left := w.opening, w.leaving[to.session]
+	if to.session != "" {
+		w.loading[to] = number
+	}
+	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.models.connection(), Goals: w.goals}
 	go func() {
 		if left != nil {
 			<-left
@@ -188,6 +194,10 @@ func (w *Window) load(to target, then func()) {
 			w.report(action, err)
 		}
 		shown := w.ui.Post(func() {
+			if latest, ok := w.loading[to]; ok {
+				number = latest
+				delete(w.loading, to)
+			}
 			switch {
 			case err != nil:
 			case w.opening != number:
@@ -216,19 +226,19 @@ func (w *Window) restore(on target) {
 	w.change("Restore the session", on, app.Restore)
 }
 
-// remove deletes a saved session for good when the user agrees. If it is open, a new
+// remove deletes a saved session for good when the user agrees. If it is on the screen, a new
 // session of its project takes its place. The question also says what that stops.
 func (w *Window) remove(from target, title string) {
 	text := "“" + title + "”\n\nThe conversation is deleted for good, and changes that muxon made in this session can't be undone any more. " +
 		"The files of the project stay as they are."
 	agree, do := "Delete", func() { w.retire(from, "Stop and delete", func() { w.erase(from) }) }
 	stops := ""
-	if w.isOpen(from) {
-		if w.chat.session.Running() {
+	if l := w.find(from); l != nil {
+		if l.session.Running() {
 			stops = "\n\nmuxon still works on a goal in this session. Deleting it stops the goal."
 		}
-		if processes := w.processNames(); processes != "" {
-			stops += "\n\nDeleting it stops what runs in the background: " + processes
+		if processes := l.processNames(); len(processes) > 0 {
+			stops += "\n\nDeleting it stops what runs in the background: " + strings.Join(processes, ", ")
 		}
 	}
 	if stops != "" {
@@ -265,33 +275,36 @@ func (w *Window) askLeft(on target, left *app.LeftError) {
 		choice{label: "Try again", variant: fluidui.Default, do: func() { w.erase(on) }})
 }
 
-// isOpen reports whether the window shows that session.
-func (w *Window) isOpen(on target) bool {
-	open := w.shownSession()
-	return open.Folder == on.folder && open.ID == on.session
-}
-
 // retire is [Window.replace], but what runs in from is stopped only when the user agrees,
 // with a button that has the label stop.
 func (w *Window) retire(from target, stop string, then func()) {
-	if !w.isOpen(from) {
+	l := w.find(from)
+	if l == nil {
 		then()
 		return
 	}
-	w.stopFirst(stop, func() { w.replace(from, then) })
+	w.stopFirst(stop, func() { w.replace(from, then) }, l)
 }
 
-// replace opens a new session in place of from, if from is the open one, and calls then.
-// If no new session can be opened, none is open after that.
+// replace ends from, if it is live, and calls then. If it is on the screen, a new session
+// takes its place, or none if that can't be opened.
 func (w *Window) replace(from target, then func()) {
-	if !w.isOpen(from) {
+	l := w.find(from)
+	switch {
+	case l == nil:
+		then()
+		return
+	case l.view() == nil:
+		w.end(l, nil)
 		then()
 		return
 	}
+	l.ending = true
 	w.load(target{folder: from.folder}, func() {
-		if w.isOpen(from) {
+		if l.view() != nil {
 			w.closeChat()
 		}
+		w.end(l, nil)
 		then()
 	})
 }
@@ -305,8 +318,8 @@ func (w *Window) change(action string, on target, do func(ctx context.Context, w
 // hold runs work on a session away from the UI thread, after other such work on it, and
 // reads the list again. Until then the session can't be opened.
 func (w *Window) hold(on target, work func()) {
-	before, done := w.leaving[on], make(chan struct{})
-	w.leaving[on] = done
+	before, done := w.leaving[on.session], make(chan struct{})
+	w.leaving[on.session] = done
 	w.closing.Go(func() {
 		if before != nil {
 			<-before
@@ -314,8 +327,8 @@ func (w *Window) hold(on target, work func()) {
 		work()
 		close(done)
 		w.ui.Post(func() {
-			if w.leaving[on] == done {
-				delete(w.leaving, on)
+			if w.leaving[on.session] == done {
+				delete(w.leaving, on.session)
 			}
 			w.projects.refresh()
 		})
@@ -335,10 +348,15 @@ func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error
 	if err != nil {
 		return nil, app.Start{}, err
 	}
-	if err := recent.Add(opt.Workspace); err != nil {
+	w.remember(opt.Workspace)
+	return session, start, nil
+}
+
+// remember puts a folder first in the list of projects.
+func (w *Window) remember(folder string) {
+	if err := recent.Add(folder); err != nil {
 		slog.Error("remember the project", "err", err)
 	}
-	return session, start, nil
 }
 
 // present shows a session that was just opened, and what it needs from the user.
@@ -359,9 +377,19 @@ func (w *Window) present(session *app.Session, start app.Start) {
 	}
 }
 
-// leave closes chat, whose goal may need a moment to stop.
+// leave takes chat off the screen. Its session stays open if something runs in it, and is
+// closed otherwise.
 func (w *Window) leave(chat *chatView) {
-	w.hold(target{folder: chat.session.Workspace(), session: chat.session.ID()}, chat.close)
+	l := chat.liveSession
+	chat.cancel()
+	if l.ending || !l.session.Live() {
+		w.end(l, chat.work.Wait)
+		return
+	}
+	w.closing.Go(chat.work.Wait)
+	chat.giveBack()
+	w.live = append(slices.DeleteFunc(w.live, func(other *liveSession) bool { return other == l }), l)
+	w.ui.Post(w.projects.refresh)
 }
 
 func (w *Window) reconnect(session *app.Session, provider string) {
@@ -370,15 +398,19 @@ func (w *Window) reconnect(session *app.Session, provider string) {
 		slog.Error("connect", "provider", provider, "err", err)
 	}
 	w.ui.Post(func() {
-		if w.chat == nil || w.chat.session != session {
+		at := slices.IndexFunc(w.live, func(l *liveSession) bool { return l.session == session })
+		if at < 0 {
 			return
 		}
-		w.chat.connecting = ""
-		w.chat.status.draw()
+		l := w.live[at]
+		l.connecting = ""
 		if err != nil {
-			w.chat.note("Could not connect to "+provider+": "+err.Error(), true)
+			l.note("Could not connect to "+provider+": "+err.Error(), true)
 		}
-		w.settings.follow()
+		if l.view() != nil {
+			w.chat.status.draw()
+			w.settings.follow()
+		}
 	})
 }
 

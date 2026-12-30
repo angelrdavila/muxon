@@ -10,7 +10,7 @@ Start a process that outlives one tool call, then read its output later. This is
 
 `start` returns once the first output has gone quiet, the process has exited, or 10 seconds have passed, so a crash at startup shows up in the result.
 
-**How long it runs.** In a session with a user, a process goes on after the goal, so that the user can try the app. It ends when the model or the user stops it, or when the session ends. SIGTERM and a closed terminal end the session too. The next goal starts with a note of what still runs. In a headless run, all processes end with the goal.
+**How long it runs.** In a session with a user, a process goes on after the goal, so that the user can try the app. It ends when the model or the user stops it, or when the session ends. In the desktop app it also goes on while the user looks at another session. SIGTERM and a closed terminal end the session too. The next goal starts with a note of what still runs. In a headless run, all processes end with the goal.
 
 **While the work is checked.** muxon stops the processes before it verifies, because a server can hold the port or build directory that the check needs, and starts them again after it with the same command. The approval of the first start covers this. A process that the user stops in the meantime stays stopped. The baseline check is left out while a process of an earlier goal runs, and the model is told so.
 

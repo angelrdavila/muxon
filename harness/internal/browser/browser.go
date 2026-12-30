@@ -137,6 +137,13 @@ func (b *Browser) Configure(opt Options) {
 	b.opt = opt
 }
 
+// Running reports whether the browser has started and not ended since.
+func (b *Browser) Running() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.engine != nil && !b.engine.over()
+}
+
 // Outside returns the sites on other computers that something in the browser came from,
 // like [View.Outside], before a call uses the page.
 func (b *Browser) Outside(ctx context.Context) []string {

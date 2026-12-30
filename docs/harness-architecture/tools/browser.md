@@ -72,7 +72,7 @@ Only the user can set these, never a project, because `path` is a program that m
 
 **Own profile.** The browser starts with an empty profile in a temporary folder, so it has none of the user's sign-ins, history or extensions. It is deleted when the browser ends. The browser's own sandbox stays on. Its environment is scrubbed like that of any [subprocess](../tool-runtime.md#subprocesses).
 
-**Lifetime.** One browser for a session. It starts with the first `open` and lives over several goals, also when one is cancelled or the chat is cleared. It ends with `close`, when another session is opened, and when muxon quits. In `muxon run` it ends with the goal. If it crashes or the user closes its window, the next call says so and `open` starts a new one.
+**Lifetime.** One browser for a session. It starts with the first `open` and lives over several goals, also when one is cancelled or the chat is cleared. It ends with `close`, and when the session ends or muxon quits. In the desktop app it stays while the user looks at another session. In `muxon run` it ends with the goal. If it crashes or the user closes its window, the next call says so and `open` starts a new one.
 
 If muxon itself is killed, the browser ends too, because the pipe between them closes, but its temporary folder stays.
 

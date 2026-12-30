@@ -32,8 +32,8 @@ Until the other steps are done:
 - Windows only, from a local build
 - Models are connected in the settings or in the CLI, and a new chat uses the last one
 - Live text for one adapter, and full replies for the others
-- One session at a time. The sidebar lists the saved sessions of every project, and they cannot be renamed or searched
-- Nothing stops the app and the CLI from working in the same folder at once
+- Several sessions at once, but only one of them works in a folder. The sidebar lists the saved sessions of every project, and they cannot be renamed or searched
+- The app does not start a goal in a folder where the CLI works. The CLI only warns
 
 ### Differences from the CLI
 
@@ -46,7 +46,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Start over with an empty chat | `/clear` | No | Not planned yet |
 | Continue a goal that paused or failed | `/continue` | No | Not planned yet |
 | Use the stronger model for the next goal, or never | `/escalate` | No | Not planned yet |
-| Keep background processes and the browser of the model while starting over | `/clear` | No, a new session ends them, and asks first when a process runs | Not planned yet |
+| Keep background processes and the browser of the model while starting over | `/clear` | No, but a new session leaves them running in the one before | Not planned yet |
 | Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
 | Changed files and their diffs | No | Changes tab | Not planned yet |
 | Output of a check | Passed or failed only | Yes | Not planned yet |
@@ -54,7 +54,8 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
 | Open a page of the model again that is not the last one | By its address in the chat, until the session ends | A line in the chat, also in a resumed session | Not planned yet |
 | Pictures for a goal | By their whole path in the text, which dropping one writes | The same, and dropped or chosen files are shown above the prompt, where they can be removed | On purpose |
-| Several sessions at once | No | Part 4 | On purpose |
+| Several sessions at once | One in each terminal | Yes, up to six goals at a time | On purpose |
+| A goal in a folder where another session works | Warns and starts | Refuses, and names the session | On purpose |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
 ---
@@ -307,6 +308,16 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** A lock the system releases if the program dies. One session cannot be open twice. The desktop app will not start a second run in a busy folder, and the CLI warns but continues. `catalog.json`, `trust.json` and saved state are written under a lock and swapped in whole, so two programs cannot lose each other's changes.
 
+**Built so far:** The locks. A session claims itself while it is open, and its folder while a goal runs. A claim is a small file in `$MUXON_HOME/claims` that the system unlocks when the program ends in any way, so nothing is stuck after a crash.
+
+- Folders are compared as the system sees them, so links and upper or lower case don't matter. A folder inside another counts as the same one, unless it is a repository or worktree of its own.
+- In a busy folder the desktop app refuses a goal and names the session that works there. `muxon` and `muxon run` warn and continue.
+- `/undo` and Undo are refused in both while another session works in the folder.
+- `muxon resume` and the app don't open a session that is open somewhere else.
+- When the claims can't be written, muxon logs it and only compares the sessions of the same program.
+
+**Still open:** Writing `catalog.json`, `trust.json` and saved state under a lock.
+
 **Tests:** Two processes adding a provider at once. A killed process leaves no stuck lock.
 
 ### Step 2.7 — Commands from a windowed app
@@ -375,9 +386,9 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** Sessions under each project, with status, search, rename, archive, delete with confirmation, and resume. A session open in the CLI says so.
 
-**Built so far:** Each project shows its sessions, also those made in the CLI, and marks the open one. It shows the newest few and more on request. A click opens a session with its conversation, and the next goal continues it. "New session" starts another one in that project, which is in the list at once. One session is live, so leaving a running goal asks first.
+**Built so far:** Each project shows its sessions, also those made in the CLI, and marks the open one. It shows the newest few and more on request. A click opens a session with its conversation, and the next goal continues it. "New session" starts another one in that project, which is in the list at once. A session that works goes on when the user opens another one, and the list shows what it does ([Step 4.1](#step-41--several-sessions-at-once)).
 
-**Still open:** Status in the list, rename, search, keeping unsent text for each session, and saying that a session is open in the CLI.
+**Still open:** Rename, search, keeping unsent text of a session that is closed, and saying in the list that a session is open in the CLI.
 
 ### Step 3.9 — Status
 **Depends on:** 3.3
@@ -461,6 +472,16 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** Background sessions with live status, and a limit on how many run at once. A panic in a session's own goroutine ends that session, not the app. After a crash, interrupted sessions are marked and can be resumed.
 
+**Built so far:** Opening another session, a new one or another project asks nothing. A session with a goal, a background process or a browser goes on, and one with nothing running is closed. Choosing it again shows the same session, with its reply so far, its open question, its terminals and the text that was not sent.
+
+- A dot in the list says that a session works, waits for the user, has ended a goal that the user has not seen, or only has something running in the background. A collapsed project shows the most urgent one.
+- Up to six goals run at once (`app.MaxGoals`). One more is refused with a message, as is a second goal in a busy folder ([Step 2.6](#step-26--safe-beside-the-cli)).
+- Archiving or deleting a session asks before it stops something, also when the session is in the background. So does removing a project whose sessions run in the background, because that ends them.
+- Closing the app ends all sessions at the same time, without a question.
+- A panic in a goal ends that goal with an error in its chat, and the other sessions go on.
+
+**Still open:** Marking interrupted sessions in the list after a crash. Opening one already says that it was interrupted.
+
 **Tests:** Six scripted sessions under `-race`, with one that panics and one that is cancelled.
 
 ### Step 4.2 — Worktrees: start
@@ -482,9 +503,9 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `desktop/internal/platform/shell*.go`, `desktop/internal/ui/terminal*.go`
 
-**Build:** A Terminal tab in the panel of 3.12 with your own shell, in the folder of the project. It is yours: the agent neither reads nor types in it. A project can have several terminals. They keep running, with their output, while you look at something else, also at another project. Closing one, or the app, also ends the programs that were started in it. Each [process](./tools/process.md) that the agent runs in the background has a terminal of its own beside yours, to read and to stop, but not to type in. It belongs to the session, so leaving the session asks first and then ends it. The header shows how many run. A shell starts only in a trusted folder, because it can run programs from there. It gets the environment that the app was started with, without what muxon adds for itself, so this step does not need 2.3. New dependencies for terminal processes: `creack/pty` on macOS and Linux and `charmbracelet/x/xpty` on Windows, both already used by Wails.
+**Build:** A Terminal tab in the panel of 3.12 with your own shell, in the folder of the project. It is yours: the agent neither reads nor types in it. A project can have several terminals. They keep running, with their output, while you look at something else, also at another project. Closing one, or the app, also ends the programs that were started in it. Each [process](./tools/process.md) that the agent runs in the background has a terminal of its own beside yours, to read and to stop, but not to type in. It belongs to the session: it goes on while another one is open, and is there again when the user comes back. The header shows how many run. A shell starts only in a trusted folder, because it can run programs from there. It gets the environment that the app was started with, without what muxon adds for itself, so this step does not need 2.3. New dependencies for terminal processes: `creack/pty` on macOS and Linux and `charmbracelet/x/xpty` on Windows, both already used by Wails.
 
-**Tests:** A real shell in a real terminal: input and output, a new size, exit codes, programs that ignore the polite signal or outlive the shell, endless output, sequences and letters cut in two, a shell that can't start, and terminals that stay over a change of session and project. For processes: output, no typing, stop, a restart under the same name, and leaving or deleting the session.
+**Tests:** A real shell in a real terminal: input and output, a new size, exit codes, programs that ignore the polite signal or outlive the shell, endless output, sequences and letters cut in two, a shell that can't start, and terminals that stay over a change of session and project. For processes: output, no typing, stop, a restart under the same name, leaving the session and coming back, and deleting it.
 
 ### Step 4.5 — Notifications and tray
 **Depends on:** 4.1

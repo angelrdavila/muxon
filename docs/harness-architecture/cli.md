@@ -91,6 +91,10 @@ Exit codes: [session-director.md](./session-director.md#exit-codes).
 
 Interactive session inherits the same caps from `muxon.toml` and `~/.muxon/config.toml`; headless denies anything that would enter `blocked` except where the table allows `ask_user` to continue.
 
+### Two sessions in one folder
+
+When another session, also one of the desktop app, works in the same folder, `muxon` and `muxon run` print a warning that names it and continue. Two goals there can overwrite each other's changes. `/undo` is refused until the other goal ends. `muxon resume` does not open a session that is already open somewhere else, and ends with exit code 3. [How folders are compared](./desktop-plan.md#step-26--safe-beside-the-cli).
+
 ---
 
 ## Interactive layout (wireframe)

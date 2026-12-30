@@ -32,6 +32,11 @@ var resumeCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		claim, err := app.ClaimSession(dir, id)
+		if err != nil {
+			return exitError{code: 3, msg: err.Error()}
+		}
+		defer claim.Release()
 		manifest, err := config.LoadMergedManifest()
 		if err != nil {
 			return err
@@ -54,6 +59,7 @@ var resumeCmd = &cobra.Command{
 			SetupHint:     start.Hint,
 			AutoConnect:   start.Reconnect,
 			Resumed:       &past,
+			Claim:         claim,
 		})
 	},
 }

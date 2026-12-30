@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -40,6 +41,8 @@ type Options struct {
 	AutoConnect   string
 	// Resumed is the conversation to continue. Nil starts a new session.
 	Resumed *director.PastSession
+	// Claim is that of the session to continue. See [app.ClaimSession].
+	Claim *claims.Held
 }
 
 // Model is the Bubble Tea session UI.
@@ -166,6 +169,9 @@ type replyPiece struct {
 // the whole transcript.
 const replyInterval = 80 * time.Millisecond
 
+// folderShared warns that another session works in the same folder.
+type folderShared struct{ text string }
+
 type goalDone struct {
 	out director.Outcome
 	err string
@@ -176,6 +182,7 @@ func NewModel(opt Options) Model {
 	sess := app.NewSession(app.SessionOptions{
 		Workspace: opt.Workspace, ID: opt.SessionID, Past: opt.Resumed, Version: opt.Version,
 		Connection: opt.Connection, Trusted: opt.Trusted, Permission: opt.Permission, MaxPermission: opt.MaxPermission,
+		Claim: opt.Claim, ShareFolder: true,
 	})
 	opt.SessionID = sess.ID()
 	ti := textarea.New()
@@ -360,6 +367,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, listen(m.events)
 	case pageShown:
 		m.showPage(msg.page, "/preview opens it in your browser · it follows every change")
+		return m, listen(m.events)
+	case folderShared:
+		m.appendLine("[harness] warning: " + msg.text)
 		return m, listen(m.events)
 	case askUserMsg:
 		m.asking = &msg
@@ -620,6 +630,8 @@ func eventMsg(ev app.Event) tea.Msg {
 		return askApproval(ev.Describe())
 	case app.PreviewOpened:
 		return pageShown{page: ev}
+	case app.FolderShared:
+		return folderShared{text: ev.Describe()}
 	case app.GoalFinished:
 		return goalDone{out: ev.Outcome, err: ev.Error}
 	default:

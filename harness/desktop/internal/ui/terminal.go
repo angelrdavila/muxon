@@ -228,6 +228,7 @@ func (v *terminalTab) focus() {
 func (v *terminalTab) remove(t *terminalView) {
 	if t.proc != nil {
 		v.known[t.proc] = nil
+		v.c.dismissed[t.proc] = true
 		v.closing.Go(t.proc.StopByUser)
 	}
 	v.drop(t)

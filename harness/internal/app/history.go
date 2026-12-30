@@ -170,12 +170,18 @@ func (s *Session) Continue() error {
 }
 
 // Undo reverts the newest batch of file changes and tells the model. It returns
-// [checkpoint.ErrNone] when there is none and [ErrBusy] while a goal runs.
+// [checkpoint.ErrNone] when there is none, [ErrBusy] while a goal runs and a
+// [claims.BusyError] while another session works in the folder.
 func (s *Session) Undo() (director.UndoResult, error) {
 	if err := s.reserve(); err != nil {
 		return director.UndoResult{}, err
 	}
-	res, err := director.Undo(s.opt.Workspace, s.opt.ID)
+	var res director.UndoResult
+	folder, _, err := s.work(s.Title(), false)
+	if err == nil {
+		res, err = director.Undo(s.opt.Workspace, s.opt.ID)
+		folder.Release()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reserved = false
