@@ -189,7 +189,8 @@ Measured on one fast Windows 11 PC. Slower computers are not tested.
 What the real app has to do because of this:
 
 - **Leak:** FluidUI never frees a removed widget, because its `reuseOwn` drawing cache is never cleared. 24 rebuilds of a 500-message chat left 779 MB in use. A small fix to FluidUI held it at 90 MB. Wails' main branch still had the leak on December 29. The app clears that cache itself until Wails does.
-- **Unloading messages:** Rebuild the list. Removing 460 messages one at a time froze the window for 4 seconds.
+- **Unloading messages:** Use `UI.Remove`, or rebuild the list. `UI.RemoveTree` lays out the whole window for each message, and removing 460 that way froze it for 4 seconds.
+- **Loading messages:** Add about 10 at a time while the user scrolls. 40 at once took up to 70 ms in a long chat, which is several frames.
 - **Terminal on Windows:** Keep the pending line break when the console erases to the end of a row, drop device control replies, and add copy and paste. The trial has working code for all three.
 - **Leaving the terminal:** Add a shortcut that moves focus out.
 - **Diffs:** Build them from git's own output, because FluidUI's comparison gives up on a 3,000-line file. Offer a text view for copying.
@@ -348,7 +349,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `desktop/internal/state/`
 
-**Build:** Turns session events into rows. Groups live text into at most 20 updates a second, folds consecutive tool calls, and keeps only a window of messages loaded.
+**Build:** Turns session events into rows. Groups live text into at most 20 updates a second, folds consecutive tool calls, and keeps only a window of messages loaded: at most about 80 around the place where the user reads. Scrolling loads more at one end and unloads those far away at the other. New messages far below the user are loaded when the user gets there.
 
 **Tests:** No window needed. A 5,000-message session, events in every order, and a snapshot that matches replaying all events.
 
@@ -556,7 +557,7 @@ Install guide, feature list, known limits and how to report a problem with local
 | Risk | Plan |
 |---|---|
 | FluidUI changes or is abandoned | Pinned version, one package that uses it, React as the fallback |
-| Long chats are slow | Tested in 0.1: smooth with 40 to 80 messages loaded, so only part of the chat is loaded. |
+| Long chats are slow | Tested in 0.1: smooth with 40 to 80 messages loaded, so only that part of the chat is loaded, also after scrolling far up. |
 | FluidUI leaks memory when widgets are removed | Found in 0.1, with a small fix that works. The app clears the leaking map itself. Offer the fix to Wails. |
 | Moving TUI logic breaks the CLI | Part 1 only moves code, in five small steps, with the current tests |
 | Live text breaks tool calls on some servers | Recorded streams per adapter, and a logged fallback to full replies |
