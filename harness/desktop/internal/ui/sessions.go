@@ -124,8 +124,12 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 		hint += " · " + session.Active.Local().Format("January 2, 2006, 15:04")
 	}
 	on := target{folder: project.Folder, session: session.ID}
+	click := func() { v.w.openSaved(on.folder, on.session) }
+	if session.Deleted {
+		name, click = "Delete the rest of the "+kind+": "+session.Title, func() { v.w.erase(on) }
+	}
 	open := fluidui.Button(session.Title).ID(sessionRowID(i, session.ID)).AccessibleName(name).WithTooltip(hint).
-		Variant(variant).Small().Weight(400).Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.w.openSaved(on.folder, on.session) })
+		Variant(variant).Small().Weight(400).Grow(1).Basis(fluidui.Px(0)).OnClick(click)
 	open.Widget.LabelStart = true
 	row := fluidui.FlexRow(open).Align(fluidui.AlignCenter).Gap(2).NoShrink().Padding(0, 0, 0, indent)
 	actions := v.sessionActions(session)
@@ -164,13 +168,20 @@ type sessionAction struct {
 // sessionActions are the entries in the menu of a session. One that is not saved yet has
 // none.
 func (v *projectsView) sessionActions(session state.Session) []sessionAction {
+	remove := sessionAction{
+		fluidui.SelectOption{Value: "delete", Label: "Delete…", Icons: fluidui.IconSlots{Leading: lucide.Trash}, Variant: fluidui.Destructive},
+		func(on target) { v.w.remove(on, session.Title) },
+	}
 	switch {
 	case session.Active.IsZero():
 		return nil
+	case session.Deleted:
+		remove.Label, remove.do = "Delete the rest", v.w.erase
+		return []sessionAction{remove}
 	case session.Archived:
-		return []sessionAction{{fluidui.SelectOption{Value: "restore", Label: "Restore", Icons: fluidui.IconSlots{Leading: lucide.ArchiveRestore}}, v.w.restore}}
+		return []sessionAction{{fluidui.SelectOption{Value: "restore", Label: "Restore", Icons: fluidui.IconSlots{Leading: lucide.ArchiveRestore}}, v.w.restore}, remove}
 	default:
-		return []sessionAction{{fluidui.SelectOption{Value: "archive", Label: "Archive", Icons: fluidui.IconSlots{Leading: lucide.Archive}}, v.w.archive}}
+		return []sessionAction{{fluidui.SelectOption{Value: "archive", Label: "Archive", Icons: fluidui.IconSlots{Leading: lucide.Archive}}, v.w.archive}, remove}
 	}
 }
 

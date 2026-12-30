@@ -40,6 +40,8 @@ type Outcome struct {
 	CandidateTestFiles    []string
 	// VerifyCommand is the command the user supplied when none was detected.
 	VerifyCommand string
+	// ChatID is where the conversation is stored. See [Config.ChatID].
+	ChatID string
 }
 
 // Config drives a director run.
@@ -92,6 +94,10 @@ type Config struct {
 	TraceToolDetails bool
 	Interactive      bool
 	History          []provider.Message
+	// ChatID says where History is stored, if it is. The goal then ends with
+	// [ErrDeleted] when the user has deleted the session, because the rest of the
+	// conversation would be saved without its start.
+	ChatID string
 	// Ablation controls. Zero values keep the production defaults.
 	EditFormat                  string
 	StructuredOutput            string
@@ -191,6 +197,13 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if sid == "" {
 		sid = defaultSessionID
 	}
+	database, err := openHistory(cfg.DatabasePath)
+	if err != nil {
+		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
+	}
+	defer database.Close()
+	chatID := cfg.ChatID
+	defer func() { removeDeleted(ctx, database, chatID, ws.Root(), sid) }()
 	traceDir := filepath.Join(ws.Root(), ".muxon", "sessions", sid)
 	if err := os.MkdirAll(traceDir, 0o755); err != nil {
 		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
@@ -205,15 +218,16 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	defer tw.Close()
 
-	database, err := openHistory(cfg.DatabasePath)
-	if err != nil {
-		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
-	}
-	defer database.Close()
-	chatID, err := database.StartChat(db.Chat{
-		SessionID: sid, Workspace: ws.Root(), Model: model.Model, Provider: model.Provider,
+	started, err := database.StartChat(db.Chat{
+		ID: cfg.ChatID, SessionID: sid, Workspace: ws.Root(), Model: model.Model, Provider: model.Provider,
 	})
+	if errors.Is(err, db.ErrNoSession) {
+		return deletedOutcome, ErrDeleted
+	}
 	warnDB(err)
+	if err == nil {
+		chatID = started
+	}
 
 	session := &tools.SessionState{}
 	var totals observability.UsageTotals
@@ -265,6 +279,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		o.History = append([]provider.Message(nil), history...)
 		o.VerifyCommand = userVerifyCommand
+		o.ChatID = chatID
 		o.ProtectedFilesChanged = append([]string(nil), session.ProtectedFilesChanged...)
 		o.CandidateTestFiles = append([]string(nil), session.CandidateTestFiles...)
 		end := observability.SessionEndEvent(o.State, o.Reason, totals, session.ToolRounds, session.VerifyAttempts, session.EscalationsUsed, malformed, loopsDetected)
@@ -530,6 +545,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
 			}
 			return finish(Outcome{State: StateFailed, Reason: "setup", ExitCode: 1}, err.Error()), err
+		}
+		if chatDeleted(database, chatID) {
+			return finish(deletedOutcome, ""), ErrDeleted
 		}
 		switch state {
 		case StateActing:

@@ -261,9 +261,9 @@ Reasoning is separated from the answer while it streams, even when a tag is spli
 
 **Build:** Title, project folder, worktree, last activity and archived state for each session. List, search, rename, archive and delete. The title is the start of the first goal until renamed. Adds `muxon sessions`.
 
-**Built so far:** `app.Sessions` lists the sessions of a project, newest activity first, with title and last activity. It reads the database that the CLI and the desktop app share. `app.Open` opens one of them, also when `muxon gc` has removed its folder. Step 3.15 added the archived state, `app.Archive` and `app.Restore`.
+**Built so far:** `app.Sessions` lists the sessions of a project, newest activity first, with title and last activity. It reads the database that the CLI and the desktop app share. `app.Open` opens one of them, also when `muxon gc` has removed its folder. Step 3.15 added the archived state, `app.Archive` and `app.Restore`, and step 3.17 added `app.Delete`.
 
-**Still open:** Rename, search, delete, the worktree of a session and the `muxon sessions` command.
+**Still open:** Rename, search, the worktree of a session and the `muxon sessions` command.
 
 An older database goes through one upgrade for each version, in order. An upgrade only adds tables, or columns that may stay empty or have a default, so the released CLI can go on using the database.
 
@@ -355,7 +355,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Built so far:** Each project shows its sessions, also those made in the CLI, and marks the open one. It shows the newest few and more on request. A click opens a session with its conversation, and the next goal continues it. "New session" starts another one in that project, which is in the list at once. One session is live, so leaving a running goal asks first.
 
-**Still open:** Status in the list, rename, search, delete, keeping unsent text for each session, and saying that a session is open in the CLI.
+**Still open:** Status in the list, rename, search, keeping unsent text for each session, and saying that a session is open in the CLI.
 
 ### Step 3.9 — Status
 **Depends on:** 3.3
@@ -377,6 +377,15 @@ An older database goes through one upgrade for each version, in order. An upgrad
 **Build:** Each saved session has a menu, from a button on its line, a right click or the keyboard, that archives it. It leaves the list and nothing is deleted. A line under the project counts the archived sessions, lists them and can restore them. An open session that is archived says so. Archiving the open session shows a new one, and asks first while a goal runs. A new goal in an archived session restores it, also from the CLI.
 
 **Tests:** Upgrades from every version, the statements of the last release in an upgraded database, archived sessions between listed ones, the same session id in two projects, archiving the open session with and without a running goal, and the menu by keyboard.
+
+### Step 3.17 — Delete sessions
+**Depends on:** 3.15
+
+**Files:** `internal/db/delete.go`, `internal/session/delete.go`, `internal/checkpoint/forget.go`, `internal/app/sessions.go`, `internal/director/`, `desktop/internal/state/projects.go`, `desktop/internal/ui/`
+
+**Build:** "Delete…" in the menu of each saved session, archived or not. One question names the session and says what is lost, also that a running goal stops. The conversation leaves the database, and the trace, the undo history and the refs of the session leave the project. Its files stay as they are. Deleting follows no links. Files go first and the database last, so whatever is left stays in the list and can be deleted again. When files can't be deleted, the app says which, and can also take the session off the list. Deleting the open session shows a new one. A goal in a session that was deleted elsewhere, such as in a CLI that has it open, ends and saves nothing.
+
+**Tests:** Every table with rows of a session, also tables of a newer version. The same id in two projects, ids that are not a plain name, links at every level, and a failure at each step with a second try. A missing or read-only project, a computer without git, an archived session, the open session with and without a running goal, and a session that is deleted while a goal runs in it.
 
 ---
 

@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
+	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
 
 // titleLength is how many characters of a goal a title has at most.
@@ -33,6 +35,9 @@ type SessionInfo struct {
 	Title string
 	// Active is when something last happened in the session.
 	Active time.Time
+	// Deleted is set for a session that [Delete] could not remove completely. It has no
+	// conversation any more, and [Open] refuses it.
+	Deleted bool
 }
 
 // SessionList is a part of the sessions of a workspace, the last used one first.
@@ -76,7 +81,7 @@ func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 	}
 	for i, s := range saved {
 		if i != extra {
-			list.Sessions = append(list.Sessions, SessionInfo{ID: s.SessionID, Title: title(s.Goal), Active: s.Active})
+			list.Sessions = append(list.Sessions, SessionInfo{ID: s.SessionID, Title: title(s.Goal), Active: s.Active, Deleted: s.Deleted})
 		}
 	}
 	return list, nil
@@ -102,6 +107,57 @@ func setArchived(ctx context.Context, workspace, id string, archived bool) error
 	}
 	defer func() { _ = database.Close() }()
 	return database.SetArchived(ctx, workspace, id, archived)
+}
+
+// LeftError says what [Delete] could not remove.
+type LeftError struct{ Err error }
+
+func (e *LeftError) Error() string {
+	return "the conversation is deleted, but not all files of the session: " + e.Err.Error()
+}
+
+func (e *LeftError) Unwrap() error { return e.Err }
+
+// Delete removes a saved session for good: its conversation, and what it has in the
+// project, such as its trace and undo history. The other files of the project stay as
+// they are. A session that runs a goal should be closed first.
+//
+// The files go first and the conversation last, so that a session of which something is
+// left is still listed. When files can't be removed, the conversation is deleted all the
+// same and the error is a [LeftError]. Then the caller can try again, or use
+// [DeleteWithoutFiles]. It returns [db.ErrNoSession] when none is saved with that id, and
+// does not look for files then.
+func Delete(ctx context.Context, workspace, id string) error {
+	if err := session.CheckID(id); err != nil {
+		return err
+	}
+	database, err := db.Open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = database.Close() }()
+	if _, err := database.ChatID(ctx, workspace, id); err != nil {
+		return err
+	}
+	left := session.Delete(ctx, workspace, id)
+	if left == nil {
+		return database.Delete(ctx, workspace, id)
+	}
+	if err := database.Empty(ctx, workspace, id); err != nil {
+		return errors.Join(err, left)
+	}
+	return &LeftError{Err: left}
+}
+
+// DeleteWithoutFiles removes a session from the database only. It is for one whose files
+// [Delete] can't remove.
+func DeleteWithoutFiles(ctx context.Context, workspace, id string) error {
+	database, err := db.Open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = database.Close() }()
+	return database.Delete(ctx, workspace, id)
 }
 
 // Title is the start of the first goal of the conversation, or "" before there is one.

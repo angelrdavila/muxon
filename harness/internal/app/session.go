@@ -63,9 +63,11 @@ type Session struct {
 	reply       provider.Delta
 	subscribers map[*subscriber]struct{}
 
-	conn          Connection
-	trusted       bool
-	history       []provider.Message
+	conn    Connection
+	trusted bool
+	history []provider.Message
+	// chat is where history is stored, or empty.
+	chat          string
 	outcome       director.Outcome
 	verifyCommand string
 	escalate      string
@@ -181,6 +183,7 @@ func (s *Session) sendLocked(text string) error {
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
+		ChatID:            s.chat,
 		OnEvent:           func(ev observability.Event) { s.emit(EngineEvent{ev}) },
 		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
 		OnDelta:           func(d provider.Delta) { s.emit(AssistantDelta{d}) },
@@ -215,6 +218,9 @@ func (s *Session) run(ctx context.Context, cfg director.Config, finished chan<- 
 	s.outcome = out
 	if len(out.History) > 0 {
 		s.history = out.History
+	}
+	if out.ChatID != "" {
+		s.chat = out.ChatID
 	}
 	if out.VerifyCommand != "" {
 		s.verifyCommand = out.VerifyCommand

@@ -58,3 +58,16 @@ func TestProjects(t *testing.T) {
 		t.Error("Projects() changed what was read")
 	}
 }
+
+func TestProjectsNameWhatIsLeftOfASession(t *testing.T) {
+	t.Parallel()
+	left := app.SessionList{Archived: 1, Sessions: []app.SessionInfo{{ID: "1", Deleted: true}}}
+	got := Projects([]string{"a"}, map[string]Saved{"a": {Active: left, Archived: left}}, map[string]bool{"a": true}, OpenSession{})
+	want := []Project{{
+		Folder: "a", Sessions: []Session{{ID: "1", Title: Leftover, Deleted: true}},
+		Archive: Archive{Count: 1, Expanded: true, Sessions: []Session{{ID: "1", Title: Leftover, Archived: true, Deleted: true}}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Projects() = %+v, want %+v", got, want)
+	}
+}

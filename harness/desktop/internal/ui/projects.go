@@ -15,6 +15,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 )
 
 // projectNames returns the name of each folder, with its parent when two folders have
@@ -181,38 +182,100 @@ func (w *Window) restore(on target) {
 	w.change("Restore the session", on, app.Restore)
 }
 
-// retire opens a new session in place of from, if from is the open one, and calls then.
-// A goal that runs in from is stopped only when the user agrees, with a button that has
-// the label stop. If no new session can be opened, none is open after that.
-func (w *Window) retire(from target, stop string, then func()) {
-	isOpen := func() bool {
-		open := w.shownSession()
-		return open.Folder == from.folder && open.ID == from.session
+// remove deletes a saved session for good when the user agrees. If it is open, a new
+// session of its project takes its place. The question also says when that stops a goal.
+func (w *Window) remove(from target, title string) {
+	text := "“" + title + "”\n\nThe conversation is deleted for good, and changes that muxon made in this session can't be undone any more. " +
+		"The files of the project stay as they are."
+	agree, do := "Delete", func() { w.retire(from, "Stop and delete", func() { w.erase(from) }) }
+	if w.isOpen(from) && w.chat.session.Running() {
+		text += "\n\nmuxon still works on a goal in this session. Deleting it stops the goal."
+		agree, do = "Stop and delete", func() { w.replace(from, func() { w.erase(from) }) }
 	}
-	if !isOpen() {
+	w.ask("Delete this session?", text, choice{label: "Keep the session"}, choice{label: agree, variant: fluidui.Destructive, do: do})
+}
+
+// erase deletes a saved session, or what is left of one, without a question. One that is
+// already gone is fine. When files can't be deleted, it asks what to do about them.
+func (w *Window) erase(on target) {
+	w.change("Delete the session", on, func(ctx context.Context, workspace, id string) error {
+		err := app.Delete(ctx, workspace, id)
+		if errors.Is(err, db.ErrNoSession) {
+			return nil
+		}
+		if left, ok := errors.AsType[*app.LeftError](err); ok {
+			slog.Error("delete the session", "err", err)
+			w.ui.Post(func() { w.askLeft(on, left) })
+			return nil
+		}
+		return err
+	})
+}
+
+// askLeft says which files of a deleted session are still there. Until the user removes
+// it from the list or it can be deleted, the session is listed as [state.Leftover].
+func (w *Window) askLeft(on target, left *app.LeftError) {
+	w.ask("Some of the session is left", "The conversation is deleted, but muxon could not delete everything else:\n\n"+left.Err.Error()+
+		"\n\nThe session stays in the list, so that you can try again later. If you remove it from the list, muxon leaves these files where they are.",
+		choice{label: "Keep it in the list"},
+		choice{label: "Remove it from the list", variant: fluidui.Secondary, do: func() { w.change("Remove the session from the list", on, app.DeleteWithoutFiles) }},
+		choice{label: "Try again", variant: fluidui.Default, do: func() { w.erase(on) }})
+}
+
+// isOpen reports whether the window shows that session.
+func (w *Window) isOpen(on target) bool {
+	open := w.shownSession()
+	return open.Folder == on.folder && open.ID == on.session
+}
+
+// retire is [Window.replace], but a goal that runs in from is stopped only when the user
+// agrees, with a button that has the label stop.
+func (w *Window) retire(from target, stop string, then func()) {
+	if !w.isOpen(from) {
 		then()
 		return
 	}
-	w.stopFirst(stop, func() {
-		w.load(target{folder: from.folder}, func() {
-			if isOpen() {
-				w.closeChat()
-			}
-			then()
-		})
+	w.stopFirst(stop, func() { w.replace(from, then) })
+}
+
+// replace opens a new session in place of from, if from is the open one, and calls then.
+// If no new session can be opened, none is open after that.
+func (w *Window) replace(from target, then func()) {
+	if !w.isOpen(from) {
+		then()
+		return
+	}
+	w.load(target{folder: from.folder}, func() {
+		if w.isOpen(from) {
+			w.closeChat()
+		}
+		then()
 	})
 }
 
 // change does something to a saved session once nothing else writes to it, and reads the
 // list again. action says what it does, for an error message.
 func (w *Window) change(action string, on target, do func(ctx context.Context, workspace, id string) error) {
-	left := w.leaving[on]
+	w.hold(on, func() { w.report(action, do(w.projects.ctx, on.folder, on.session)) })
+}
+
+// hold runs work on a session away from the UI thread, after other such work on it, and
+// reads the list again. Until then the session can't be opened.
+func (w *Window) hold(on target, work func()) {
+	before, done := w.leaving[on], make(chan struct{})
+	w.leaving[on] = done
 	w.closing.Go(func() {
-		if left != nil {
-			<-left
+		if before != nil {
+			<-before
 		}
-		w.report(action, do(w.projects.ctx, on.folder, on.session))
-		w.ui.Post(w.projects.refresh)
+		work()
+		close(done)
+		w.ui.Post(func() {
+			if w.leaving[on] == done {
+				delete(w.leaving, on)
+			}
+			w.projects.refresh()
+		})
 	})
 }
 
@@ -253,22 +316,9 @@ func (w *Window) present(session *app.Session, start app.Start) {
 	}
 }
 
-// leave closes chat, whose goal may need a moment to stop. Until then its session can't
-// be opened again.
+// leave closes chat, whose goal may need a moment to stop.
 func (w *Window) leave(chat *chatView) {
-	from := target{folder: chat.session.Workspace(), session: chat.session.ID()}
-	left := make(chan struct{})
-	w.leaving[from] = left
-	w.closing.Go(func() {
-		chat.close()
-		close(left)
-		w.ui.Post(func() {
-			if w.leaving[from] == left {
-				delete(w.leaving, from)
-			}
-			w.projects.refresh()
-		})
-	})
+	w.hold(target{folder: chat.session.Workspace(), session: chat.session.ID()}, chat.close)
 }
 
 func (w *Window) reconnect(session *app.Session, provider string) {

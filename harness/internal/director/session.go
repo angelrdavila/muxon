@@ -1,13 +1,17 @@
 package director
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -21,14 +25,23 @@ type PastMessage struct {
 	FromHarness bool
 }
 
+// ErrDeleted means that the user deleted the session, which can happen in another muxon
+// while this one has it open.
+var ErrDeleted = errors.New("this session was deleted, so it can't go on; start a new one")
+
+var deletedOutcome = Outcome{State: StateFailed, Reason: "session_deleted", ExitCode: 1}
+
 // PastSession is a saved conversation.
 type PastSession struct {
+	// ChatID is for [Config.ChatID].
+	ChatID   string
 	Messages []PastMessage
 	// State is how the last run ended. It is empty when muxon was stopped.
 	State string
 }
 
-// LoadSession reads the conversation of an earlier session, ready to continue.
+// LoadSession reads the conversation of an earlier session, ready to continue. It returns
+// [ErrDeleted] for a session that is only still listed because files of it are left.
 func LoadSession(workspace, sessionID string) (PastSession, error) {
 	database, err := openHistory("")
 	if err != nil {
@@ -39,7 +52,10 @@ func LoadSession(workspace, sessionID string) (PastSession, error) {
 	if err != nil {
 		return PastSession{}, fmt.Errorf("load session %s: %w", sessionID, err)
 	}
-	past := PastSession{State: saved.Outcome}
+	if saved.Outcome == db.DeletedOutcome {
+		return PastSession{}, ErrDeleted
+	}
+	past := PastSession{ChatID: saved.ChatID, State: saved.Outcome}
 	for _, row := range saved.Messages {
 		msg := PastMessage{Message: provider.Message{Role: row.Role, Content: row.Content, ToolCallID: row.ToolCallID, Name: row.Name}}
 		if row.Role == "user" {
@@ -129,4 +145,25 @@ func appendToSession(workspace, sessionID string, msg db.Message) error {
 	}
 	defer database.Close()
 	return database.AppendToSession(workspace, sessionID, []db.Message{msg})
+}
+
+// chatDeleted reports whether a chat that was stored is not there any more. An empty id
+// means that it was never stored.
+func chatDeleted(database *db.DB, chatID string) bool {
+	return chatID != "" && errors.Is(database.CheckChat(chatID), db.ErrNoSession)
+}
+
+// removeDeleted removes what a goal wrote for its session after the user deleted that,
+// unless the session was started over since.
+func removeDeleted(ctx context.Context, database *db.DB, chatID, workspace, sessionID string) {
+	if !chatDeleted(database, chatID) {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	if now, err := database.ChatID(ctx, workspace, sessionID); now != chatID && !errors.Is(err, db.ErrNoSession) {
+		return
+	}
+	if err := session.Delete(ctx, workspace, sessionID); err != nil {
+		slog.Warn("a deleted session left files behind", "err", err)
+	}
 }

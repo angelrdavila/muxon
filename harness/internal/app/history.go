@@ -23,7 +23,8 @@ var ErrNothingToContinue = errors.New("nothing to continue")
 // LoadPast reads a saved session to continue it with [SessionOptions.Past]. An
 // empty id means the newest session of the workspace. It returns the session's id.
 // The conversation is in the database, so a session whose folder is gone, for example
-// because it was idle for long, can still be continued.
+// because it was idle for long, can still be continued. One that the user deleted can't,
+// also if files of it are left: see [director.ErrDeleted].
 func LoadPast(workspace, id string) (string, director.PastSession, error) {
 	if id == "" {
 		var err error
@@ -81,6 +82,7 @@ func (s *Session) TracePath() string { return tracePath(s.opt.Workspace, s.opt.I
 // restore puts a saved conversation into a new session. The events show it like a
 // conversation that just happened.
 func (s *Session) restore(past director.PastSession) {
+	s.chat = past.ChatID
 	if len(past.Messages) == 0 {
 		return
 	}
@@ -173,7 +175,7 @@ func (s *Session) Clear() error {
 	}
 	s.mu.Lock()
 	saved := len(s.history) > 0
-	s.history, s.events, s.outcome, s.escalate = nil, nil, director.Outcome{}, ""
+	s.history, s.chat, s.events, s.outcome, s.escalate = nil, "", nil, director.Outcome{}, ""
 	s.mu.Unlock()
 	var err error
 	if saved {

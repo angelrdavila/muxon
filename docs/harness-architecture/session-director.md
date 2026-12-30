@@ -182,7 +182,7 @@ Influences: Plandex (plan-first), Keen Code (saved design docs), Cline plan mode
 ## Checkpoints & resume
 
 - Before each tool changes a file, it is saved to the checkpoint of the current tool round (see [checkpoint](./tools/checkpoint.md)).
-- Resume loads the conversation from `muxon.sqlite`, since the last `/clear`. A tool call that muxon was stopped in gets a result that says so. A session that `muxon gc` pruned can still be resumed by its id, without its undo history. A trace with a newer major `schema_version` is refused with a clear message; older minor versions load.
+- Resume loads the conversation from `muxon.sqlite`, since the last `/clear`. A tool call that muxon was stopped in gets a result that says so. A session that `muxon gc` pruned can still be resumed by its id, without its undo history. One that was deleted in the desktop app can't, and a goal in a chat that still has it open fails with the reason `session_deleted` and saves nothing. A trace with a newer major `schema_version` is refused with a clear message; older minor versions load.
 - A `failed` goal keeps its changes and checkpoints, so the user can inspect, resume with guidance, or undo.
 - **Undo:** `/undo` reverts the newest tool round that changed files, and can be repeated. The model is told. It is refused while a goal runs, or when somebody else changed the files since.
 

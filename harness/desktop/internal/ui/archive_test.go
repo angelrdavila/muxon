@@ -254,7 +254,7 @@ func TestSessionMenuByKeyboard(t *testing.T) {
 		t.Fatalf("after the session, Tab goes to %q", got)
 	}
 	w.keys(fluidui.KeyEnter)
-	if entries := w.menu(); len(entries) != 1 || entries[0].Name != "Archive" || !entries[0].Focused {
+	if entries := w.menu(); len(entries) != 2 || entries[0].Name != "Archive" || !entries[0].Focused {
 		t.Fatalf("the menu has %+v", entries)
 	}
 	w.keys(fluidui.KeyEscape)
@@ -271,7 +271,7 @@ func TestSessionMenuByKeyboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.keys(fluidui.KeyContextMenu)
-	if entries := w.menu(); len(entries) != 1 || entries[0].Name != "Archive" || !entries[0].Focused {
+	if entries := w.menu(); len(entries) != 2 || entries[0].Name != "Archive" || !entries[0].Focused {
 		t.Fatalf("the menu key opened %+v", entries)
 	}
 	w.keys(fluidui.KeyEnter)
