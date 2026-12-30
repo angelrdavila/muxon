@@ -50,7 +50,7 @@ Security keys are the exception: the user's `max_permission`, `deny` patterns, a
 |------|----------------|
 | `read-only` | search, list, read, repo-map, lsp, git read, memory read/search, ask_user, read-only subagent |
 | `edit` | + patch, write, delete, git write, checkpoint, project memory write, test, writing subagent |
-| `full` | + shell without asking, process, browser, networked MCP |
+| `full` | + shell and process without asking, fetch and browser without asking, networked MCP |
 
 Full list and per-tool notes: [tool-runtime.md](./tool-runtime.md#permissions).
 
@@ -58,9 +58,29 @@ In the `edit` tier, an interactive session asks before each `shell` command and 
 
 The approval of a `process` start also covers the restart after each check of the work, with the same command and folder. The process can run after the goal, until the user stops it or the session ends. The agent can't see or use the user's own terminals in the desktop app.
 
+## Site approval
+
+`fetch` and `browser` reach sites that the model chooses. A **site** is scheme, host and port together, so `http://localhost:3000` and `http://localhost:8080` are two. The user approves sites, not single pages:
+
+| Tier | A site that is not approved yet |
+|------|---------------------------------|
+| `read-only` | The tools are not offered |
+| `edit`, interactive | Asks: *Allow once*, *Allow this site for the session*, *Don't open it*, *Run without asking* (auto mode) |
+| `full`, or auto mode | Opens it, but asks when the session is tainted |
+| Headless | `full` with `--yolo` only. Denied when the session is tainted |
+
+- The question shows the whole address, with unusual characters escaped, and says when web content may have steered the model. *Run without asking* is not offered then.
+- *Allow once* covers that one call. For the browser it lasts until the page leaves the site.
+- A redirect or a click that leads to another site needs that site's approval before it loads.
+- The browser starts without the user's sign-ins, so one approval covers reading, clicking and typing on a site.
+- Only `http` and `https`, and no user name or password in the address. Link-local addresses (`169.254.0.0/16`, `fe80::/10`) are always refused, also when a name resolves to one, because cloud machines hand out keys there.
+- Never in evals.
+
+This is a limit on where the model goes, not a wall against leaks: an approved site gets what the model sends to it, and a page can load things from other sites.
+
 ## Prompt injection
 
-Untrusted content enters context through `read`, `search`, `browser`, MCP, subprocess output, and memory. Small workers are easier to steer, so the harness does not rely on the model resisting.
+Untrusted content enters context through `read`, `search`, `fetch`, `browser`, MCP, subprocess output, and memory. Small workers are easier to steer, so the harness does not rely on the model resisting.
 
 **Wrapping and fixed policy:**
 
@@ -69,12 +89,12 @@ Untrusted content enters context through `read`, `search`, `browser`, MCP, subpr
 
 **Taint gating:**
 
-Once `web_search`, `browser`, networked `mcp`, or any fetched URL content has entered the session, the session is **tainted** until the next user message. While tainted:
+Once `web_search`, `fetch`, `browser`, networked `mcp`, or a command that names a web address has brought in outside content, the session is **tainted** until the next user message. Pages from this computer (loopback addresses) do not taint. While tainted:
 
 | Action | Interactive | Headless |
 |--------|-------------|----------|
-| `shell`, `process`, networked `mcp` | Approval required | Denied |
-| `browser` to a new host | Approval required | Denied |
+| `shell`, `process` start, networked `mcp` | Approval required | Denied |
+| `fetch` or `browser` to a site that is not approved | Approval required | Denied |
 | `git commit`, user-global memory write | Approval required | Denied |
 | `read`, `patch`, `write`, `test` | Normal | Normal |
 
