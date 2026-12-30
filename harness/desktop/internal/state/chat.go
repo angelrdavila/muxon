@@ -48,6 +48,8 @@ type Row struct {
 	Tone Tone
 	// Output is what a check printed.
 	Output string
+	// Pictures are what the user gave to a goal.
+	Pictures []provider.Image
 	// Calls are tool calls that are shown as one.
 	Calls []app.ToolCall
 
@@ -144,6 +146,8 @@ func (c *Chat) Apply(ev app.Event) {
 		clear(c.pages)
 		c.status.start(ev)
 		c.add(Row{Kind: Goal, Text: ev.Text})
+	case app.GoalPictures:
+		c.addPictures(ev)
 	case app.AssistantText:
 		c.add(Row{Kind: Reply, Text: ev.Text})
 	case app.ToolActivity:
@@ -177,6 +181,17 @@ func (c *Chat) Apply(ev app.Event) {
 		}
 	case app.GoalFinished:
 		c.finish(ev)
+	}
+}
+
+// addPictures shows the pictures of the goal that has just started.
+func (c *Chat) addPictures(ev app.GoalPictures) {
+	if last := c.last(); last != nil && last.Kind == Goal && len(ev.Images) > 0 {
+		last.Pictures = ev.Images
+		c.touch(last)
+	}
+	for _, problem := range ev.Problems {
+		c.Note("Picture left out: "+problem, true)
 	}
 }
 

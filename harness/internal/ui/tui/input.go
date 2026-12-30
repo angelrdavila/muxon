@@ -47,5 +47,6 @@ func HelpText() string {
 	for i, c := range commandDocs {
 		rows[i] = padRight(c.name, 12) + c.desc
 	}
+	rows = append(rows, "", "Drop a picture here, or write its full path, to show it to the model.")
 	return strings.Join(rows, "\n")
 }

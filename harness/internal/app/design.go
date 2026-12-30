@@ -37,5 +37,5 @@ func (s *Session) WriteDesign() error {
 	if err != nil {
 		return err
 	}
-	return s.sendLocked(designGoal(design.Path, design.Exists), []string{designSkill})
+	return s.sendLocked(designGoal(design.Path, design.Exists), []string{designSkill}, nil)
 }

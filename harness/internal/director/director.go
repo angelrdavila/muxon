@@ -55,9 +55,12 @@ type Outcome struct {
 
 // Config drives a director run.
 type Config struct {
-	Goal         string
-	Workspace    string
-	Trusted      bool
+	Goal      string
+	Workspace string
+	Trusted   bool
+	// Pictures belong to the goal, and [sessionstore.SavePicture] saved them. Evals and
+	// muxon run have none.
+	Pictures     []provider.Image
 	MuxonVersion string
 	Provider     provider.Provider
 	Manifest     *config.Manifest
@@ -271,9 +274,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	var malformed int
 	var loopsDetected int
 	history := append([]provider.Message(nil), cfg.History...)
-	if goal := strings.TrimSpace(cfg.Goal); goal != "" {
-		history = append(history, provider.Message{Role: "user", Content: goal})
-		warnDB(database.AppendMessages(chatID, []db.Message{{Role: "user", Content: goal}}))
+	if goal := strings.TrimSpace(cfg.Goal); goal != "" || len(cfg.Pictures) > 0 {
+		msg := provider.Message{Role: "user", Content: goal, Images: cfg.Pictures}
+		history = append(history, msg)
+		warnDB(database.AppendMessages(chatID, []db.Message{storedMessage(msg)}))
 	}
 	var lastTurnID int64
 	var userVerifyCommand string
@@ -496,6 +500,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	reachable := activeProv
 	seesPictures := func() bool { return vision.of(ctx, model, reachable) }
+	if len(cfg.Pictures) > 0 && !seesPictures() {
+		emit(observability.VisionOffEvent(model.Model))
+	}
 	activeProv = newProvider(activeProv, model, "worker", contextWindow)
 	if routerProv != nil {
 		if routerModel, err := manifest.ResolveRole("router"); err == nil {

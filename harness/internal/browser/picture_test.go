@@ -7,6 +7,8 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/picture"
 )
 
 // picture takes a picture and returns the color at a place in it.
@@ -24,7 +26,7 @@ func (u *user) picture(ref string) (*Picture, func(x, y int) color.RGBA) {
 	if size.Dx() != view.Picture.Width || size.Dy() != view.Picture.Height {
 		u.Errorf("the picture has %v, not %d by %d", size, view.Picture.Width, view.Picture.Height)
 	}
-	if size.Dx() > maxSide || size.Dy() > maxSide || len(view.Picture.PNG) > maxPicture {
+	if size.Dx() > picture.MaxSide || size.Dy() > picture.MaxSide || len(view.Picture.PNG) > picture.MaxBytes {
 		u.Errorf("the picture has %v and %d bytes", size, len(view.Picture.PNG))
 	}
 	return view.Picture, func(x, y int) color.RGBA {
@@ -145,7 +147,7 @@ c.putImageData(d, 0, 0);</script>`,
 			u.open(newSite(t, map[string]string{"/": test.page}).URL)
 			shot, _ := u.picture("")
 			u.says(shot, "scaled down")
-			if max(shot.Width, shot.Height) < maxSide/3 {
+			if max(shot.Width, shot.Height) < picture.MaxSide/3 {
 				t.Errorf("the picture is only %d by %d", shot.Width, shot.Height)
 			}
 		})
@@ -175,9 +177,9 @@ func TestShrink(t *testing.T) {
 		{1280, 800, 1000, "1.00"},
 		{3000, 800, 1000, "0.50"},
 		{800, 6000, 1000, "0.25"},
-		{1280, 800, maxPicture + 1, "0.80"},
-		{1280, 800, 2 * maxPicture, "0.50"},
-		{1280, 800, 100 * maxPicture, "0.25"},
+		{1280, 800, picture.MaxBytes + 1, "0.80"},
+		{1280, 800, 2 * picture.MaxBytes, "0.50"},
+		{1280, 800, 100 * picture.MaxBytes, "0.25"},
 	} {
 		shot := &Picture{Width: test.width, Height: test.height, PNG: make([]byte, test.bytes)}
 		if got := fmt.Sprintf("%.2f", shrink(shot)); got != test.want {

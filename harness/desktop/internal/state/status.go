@@ -125,6 +125,8 @@ func describe(ev observability.Event) (text string, failed bool) {
 		return fmt.Sprintf("Switched to the stronger model %s: %s", ev.ToModel, strings.ToLower(Words(ev.Reason))), false
 	case "escalate.skipped":
 		return "Stayed on the same model: " + ev.Reason, false
+	case "vision.off":
+		return app.PicturesUnseen, true
 	case "vision.refused":
 		return app.PicturesRefused, true
 	case "test.record":

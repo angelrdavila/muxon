@@ -359,6 +359,12 @@ func VisionRefusedEvent(model string) Event {
 	return Event{Type: "vision.refused", ModelID: model}
 }
 
+// VisionOffEvent records that a goal came with pictures of the user, but that the model
+// is not known to see any, so it gets none.
+func VisionOffEvent(model string) Event {
+	return Event{Type: "vision.off", ModelID: model}
+}
+
 // CompactEvent records that old messages were shortened, with the estimated
 // size of the history before and after.
 func CompactEvent(tokensBefore, tokensAfter int) Event {

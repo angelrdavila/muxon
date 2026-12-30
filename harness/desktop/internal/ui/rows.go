@@ -44,11 +44,17 @@ func (c *chatView) newRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 }
 
 func (c *chatView) goalRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
-	text := row.Text
+	text, shown := row.Text, len(row.Pictures)
 	return fluidui.FlexColumn(
-		fluidui.NewBubble(text, fluidui.BubbleProps{End: true, Variant: fluidui.BubbleSecondary}).ID(row.ID+"-text"),
-		fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
-	).ID(row.ID).AccessibleName("You: " + text).Align(fluidui.AlignEnd).Gap(2), func(*state.Row) {}
+			fluidui.NewBubble(text, fluidui.BubbleProps{End: true, Variant: fluidui.BubbleSecondary}).ID(row.ID+"-text"),
+			fluidui.FlexRow(c.goalPictures(row.ID, row.Pictures)...).ID(row.ID+"-pictures").Wrap().Gap(6),
+			fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
+		).ID(row.ID).AccessibleName("You: " + text).Align(fluidui.AlignEnd).Gap(2), func(row *state.Row) {
+			for _, button := range c.goalPictures(row.ID, row.Pictures)[shown:] {
+				c.w.report("Show a picture", c.w.ui.AddChildTree(row.ID+"-pictures", button))
+			}
+			shown = len(row.Pictures)
+		}
 }
 
 func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) {

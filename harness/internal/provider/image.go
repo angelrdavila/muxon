@@ -9,6 +9,8 @@ import (
 type Image struct {
 	// Path names the file from the folder of the project, with slashes.
 	Path string `json:"path"`
+	// Name is what the user calls it. Only a picture of the user has one.
+	Name string `json:"name,omitempty"`
 	// MediaType is a type such as "image/png".
 	MediaType string `json:"media_type"`
 	// Width and Height are in pixels.

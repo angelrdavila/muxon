@@ -76,3 +76,27 @@ func TestCompactionDropsPictures(t *testing.T) {
 		t.Errorf("to fit in less, the pictures %q are left and the last text has %d bytes", pictures(got), len(got[len(got)-1].Content))
 	}
 }
+
+func TestCompactionKeepsPicturesOfTheUser(t *testing.T) {
+	msgs := looks(6)
+	msgs[0].Images = shot(1400, 1400)
+	for i := range msgs {
+		if msgs[i].Role == "assistant" {
+			msgs[i].Content = strings.Repeat("a", 3500)
+		}
+	}
+	got := CompactHistory(msgs, 12000, 32768, nil)
+	if len(got) >= len(msgs) {
+		t.Fatalf("nothing was folded: %d messages", len(got))
+	}
+	if first := got[1]; first.Content != "look" || len(first.Images) != 1 {
+		t.Errorf("the picture of the user is gone: %+v", got[:2])
+	}
+	got = CompactHistory(msgs, 9000, 32768, nil)
+	if first := got[1]; len(first.Images) != 0 || !strings.Contains(first.Content, "the conversation is too long for it") {
+		t.Errorf("without room for it, the model is not told that the picture is gone: %+v", first)
+	}
+	if NewEstimator().EstimateMessages(got) > 9000 {
+		t.Errorf("the conversation is still too long: %d", NewEstimator().EstimateMessages(got))
+	}
+}

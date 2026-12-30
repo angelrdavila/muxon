@@ -17,6 +17,10 @@ import (
 // PicturesRefused says what happened when the server of a model took no picture.
 const PicturesRefused = "The model's server refused a picture. The model gets no pictures for the rest of this session"
 
+// PicturesUnseen says what happened when a model that is not known to see pictures got some
+// from the user.
+const PicturesUnseen = "The model did not get your pictures, because it isn't known to see any. Choose another model and send them again. If this one does see pictures, set its vision to true in ~/.muxon/catalog.json"
+
 // Pictures returns the pictures that tools took in the conversation, the newest first.
 func (s *Session) Pictures() []provider.Image {
 	s.mu.Lock()

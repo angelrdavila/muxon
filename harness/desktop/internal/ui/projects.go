@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -54,7 +55,19 @@ func (w *Window) chooseProject() {
 	}()
 }
 
+// dropped opens a dropped folder, or adds dropped files to the next goal.
 func (w *Window) dropped(paths []string) error {
+	isFile := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && !info.IsDir()
+	}
+	if len(paths) > 0 && !slices.ContainsFunc(paths, func(path string) bool { return !isFile(path) }) {
+		w.ui.Post(func() { w.attachFiles(paths) })
+		return nil
+	}
+	if slices.ContainsFunc(paths, isFile) {
+		return errors.New("drop either pictures or one folder")
+	}
 	if len(paths) != 1 {
 		return errors.New("drop one folder at a time")
 	}

@@ -169,7 +169,15 @@ func (s *Session) Send(text string) error { return s.SendWith(text) }
 func (s *Session) SendWith(text string, skills ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sendLocked(text, skills)
+	return s.sendLocked(text, skills, nil)
+}
+
+// SendPictures is Send for a goal with pictures. Every way to send a goal also adds the
+// pictures whose whole path is in text. [GoalPictures] says which ones the goal has.
+func (s *Session) SendPictures(text string, pictures []Attachment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sendLocked(text, nil, pictures)
 }
 
 // readyLocked returns why no goal can start now, or nil.
@@ -187,7 +195,7 @@ func (s *Session) readyLocked() error {
 	return nil
 }
 
-func (s *Session) sendLocked(text string, loaded []string) error {
+func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment) error {
 	if err := s.readyLocked(); err != nil {
 		return err
 	}
@@ -233,7 +241,7 @@ func (s *Session) sendLocked(text string, loaded []string) error {
 		Mockup:            s.pages.currentMockup(),
 	}
 	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
-	go s.run(ctx, cfg, s.finished)
+	go s.run(ctx, cfg, slices.Clone(pictures), s.finished)
 	return nil
 }
 
@@ -258,8 +266,9 @@ func (s *Session) onTool(goal int) func(director.ToolActivity) {
 	}
 }
 
-func (s *Session) run(ctx context.Context, cfg director.Config, finished chan<- struct{}) {
+func (s *Session) run(ctx context.Context, cfg director.Config, pictures []Attachment, finished chan<- struct{}) {
 	defer close(finished)
+	cfg.Pictures = s.takePictures(cfg.Goal, pictures)
 	out, err := director.Run(ctx, cfg)
 	done := GoalFinished{Outcome: out}
 	if err != nil {

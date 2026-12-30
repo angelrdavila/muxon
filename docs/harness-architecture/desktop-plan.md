@@ -53,6 +53,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | The model's task list | Single tool calls only | Yes | Not planned yet |
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
 | Open a page of the model again that is not the last one | By its address in the chat, until the session ends | A line in the chat, also in a resumed session | Not planned yet |
+| Pictures for a goal | By their whole path in the text, which dropping one writes | The same, and dropped or chosen files are shown above the prompt, where they can be removed | On purpose |
 | Several sessions at once | No | Part 4 | On purpose |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 

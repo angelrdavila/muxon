@@ -10,7 +10,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
-// Event is one change in a session: a [GoalStarted], [AssistantDelta],
+// Event is one change in a session: a [GoalStarted], [GoalPictures], [AssistantDelta],
 // [AssistantText], [ToolActivity], [EngineEvent], [CheckFinished], [QuestionAsked],
 // [CommandAsked], [SiteAsked], [RequestClosed], [PreviewOpened] or [GoalFinished]. Events
 // are plain data and are not changed after they are sent.

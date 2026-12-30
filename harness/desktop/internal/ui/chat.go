@@ -41,6 +41,8 @@ type chatView struct {
 	status   *statusLine
 	picker   *modelPicker
 	design   *designButton
+	// attachments go with the next goal.
+	attachments *attachments
 	// auto is whether commands run and sites open without asking.
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
@@ -57,6 +59,7 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c.feed = state.NewFeed(func() { c.post(c.draw) })
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignButton(c)
+	c.attachments = newAttachments(c)
 	var past app.Snapshot
 	past, c.stop = session.Subscribe(c.feed.Add)
 	c.chat = state.NewChat(past)
@@ -108,6 +111,7 @@ func (c *chatView) element() fluidui.Element {
 		fluidui.FlexColumn(c.messages()).ID("messages-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		fluidui.FlexColumn(
 			fluidui.NewTaskList(fluidui.TaskListProps{Tasks: c.plan(), Active: c.chat.Status().Running}).ID("tasks").Into(&c.tasks).BindVisible(c.planned),
+			c.attachments.element(),
 			fluidui.NewPromptInput(fluidui.PromptInputProps{
 				Placeholder: "Ask muxon to change something",
 				Busy:        c.chat.Status().Running,
@@ -122,7 +126,7 @@ func (c *chatView) element() fluidui.Element {
 // controls are the settings and actions below the prompt. They take more lines where the
 // chat is narrow.
 func (c *chatView) controls() fluidui.Element {
-	return fluidui.FlexRow(c.picker.element(), c.design.element(), c.autoSwitch()).ID("controls").
+	return fluidui.FlexRow(c.picker.element(), c.attachments.button(), c.design.element(), c.autoSwitch()).ID("controls").
 		Wrap().GapXY(4, 8).Align(fluidui.AlignCenter).MinWidth(fluidui.Px(0))
 }
 
@@ -245,8 +249,14 @@ func (c *chatView) scrolled(at fluidui.MessageScrollerState) {
 }
 
 func (c *chatView) send(text string) {
-	err := c.session.Send(text)
+	if c.attachments.reading > 0 {
+		c.prompt.SetValue(text)
+		c.w.report("Send", errors.New("your pictures are not ready yet. Send again in a moment"))
+		return
+	}
+	err := c.session.SendPictures(text, c.attachments.pictures())
 	if err == nil {
+		c.attachments.clear()
 		c.scroller.JumpToLatest()
 		return
 	}
