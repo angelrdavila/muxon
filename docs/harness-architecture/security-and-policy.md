@@ -193,7 +193,7 @@ network = false
 file = "docs/look.md"   # relative to the workspace, default DESIGN.md
 ```
 
-User-level `~/.muxon/config.toml` adds `max_permission` and `trusted_roots`.
+User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots` and [`[browser]`](./tools/browser.md#which-browser).
 
 ## Related
 

@@ -40,6 +40,12 @@ func addFlags(cmd *exec.Cmd, flags uint32) {
 	cmd.SysProcAttr.CreationFlags |= flags
 }
 
+func passFiles(cmd *exec.Cmd, files []*os.File) {
+	for _, f := range files {
+		cmd.SysProcAttr.AdditionalInheritedHandles = append(cmd.SysProcAttr.AdditionalInheritedHandles, syscall.Handle(f.Fd()))
+	}
+}
+
 // killProcessTree force-kills p and its descendants with taskkill, falling back to p alone.
 func killProcessTree(p *os.Process) error {
 	if p == nil {

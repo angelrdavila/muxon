@@ -19,6 +19,19 @@ type UserConfig struct {
 		// MaxEscalations is nil when unset. Zero turns escalation off.
 		MaxEscalations *int `toml:"max_escalations"`
 	} `toml:"session"`
+	Browser BrowserConfig `toml:"browser"`
+}
+
+// BrowserConfig says which browser muxon drives for the model, and how it starts. A
+// project can't set it, because Path is a program that muxon runs.
+type BrowserConfig struct {
+	// Path is the program, or its name if it is in PATH. Empty means the first common
+	// browser that is found.
+	Path string `toml:"path"`
+	// Visible shows the window of the browser.
+	Visible bool `toml:"visible"`
+	// Args are extra flags for the browser.
+	Args []string `toml:"args"`
 }
 
 // LoadUserConfig reads user config when present.

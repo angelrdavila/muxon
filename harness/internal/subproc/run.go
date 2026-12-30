@@ -22,6 +22,10 @@ type Options struct {
 	Env []string
 	// Output receives stdout and stderr.
 	Output io.Writer
+	// Files are open files that the program gets as well. On Unix they are its
+	// descriptors 3, 4 and so on. On Windows they keep the handles they have here, which
+	// the program has to be told.
+	Files []*os.File
 }
 
 // Run executes argv directly with env scrubbing and process-group timeout.
@@ -68,6 +72,7 @@ func groupCommand(ctx context.Context, argv []string, opt Options) (*exec.Cmd, e
 	cmd.Dir = opt.Dir
 	cmd.Env = append(scrubEnv(os.Environ(), opt.ScrubKeys), opt.Env...)
 	setProcessGroup(cmd)
+	passFiles(cmd, opt.Files)
 	cmd.Cancel = func() error { return killProcessTree(cmd.Process) }
 	cmd.WaitDelay = waitDelay
 	cmd.Stdout = opt.Output

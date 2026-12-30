@@ -11,14 +11,14 @@ Use a web page the way a person does: open it, read it, click, type. This is mai
 | Action | Does |
 |--------|------|
 | `open` | Go to a url |
-| `read` | Return the page, or the part below a ref |
-| `find` | Return the lines of the page that contain a text, with their refs |
+| `read` | Return the page, or the part below a ref. When nothing is below it, go on from there |
+| `find` | Return the lines of the page that contain a text, each with a ref |
 | `click` | Click a ref |
 | `type` | Replace the text of a field; with `key` it then presses that key, such as `Enter` |
 | `select` | Choose an option of a list by its text |
 | `press` | Press a key, on a ref or on the page |
 | `wait` | Wait until a text is on the page |
-| `back` | Go back |
+| `back` | Go back. A tab without a page before it is closed |
 | `screenshot` | Take a picture of the page (see below) |
 | `close` | End the browser |
 
@@ -27,24 +27,28 @@ Use a web page the way a person does: open it, read it, click, type. This is mai
 An outline of the page, not its HTML and not a picture, so that it works for models without vision:
 
 ```text
-Page: Sign in — http://localhost:3000/login
+Page: "Sign in" — http://localhost:3000/login
 heading "Sign in" (level 1)
 textbox "Email" [e3] value "ada@example.com"
 textbox "Password" [e4]
 button "Continue" [e5] disabled
-link "Forgot password?" [e6]
+list
+  link "Forgot password?" [e6]
+  link "Create an account" [e7]
 Errors since the last call:
-  console: Uncaught TypeError: user is undefined (login.js:14)
+  console: "Uncaught TypeError: user is undefined" (login.js:14)
   request: POST http://localhost:3000/api/session failed with 500
 ```
 
-- It comes from the browser's accessibility tree: role, name, value and state. Elements that can be used have a **ref**. A ref counts until the page changes. An old one fails with a hint to read again, and never hits another element.
-- Every action returns what the page looks like afterwards, so the model needs no second call. When only a part changed, only that part may be returned, and the result says so.
+- It comes from the browser's accessibility tree: role, name, value and state. Elements that can be used have a **ref**, also ones that are no control but react to a click. A ref counts until the page changes at that place. An old one fails with a hint to read again, and never hits another element: when several elements have the same name, such as *Delete* in each row, the text around them has to be the same as well.
+- Every text of the page is in quotes, with control characters escaped, and addresses are one word. So a page can't write a line, a ref or an error that looks like one of muxon's.
+- Every action returns what the page looks like afterwards, so the model needs no second call. When the page is too long for one result, only what changed is returned, and the result says so.
 - Errors in the console, exceptions and failed requests since the last call are part of every result, because they are why a page that looks fine does not work.
-- What does not fit is cut, and the result says how to see the rest: `read` with a ref, or `find`. A part of the page that can't be read, such as a frame, is named and never left out silently.
-- After an action the harness waits until the page is quiet, with a limit. It does not know frameworks. When the limit is reached the result says that the page is still loading.
-- Dialogs: an `alert` is closed. A `confirm` or `prompt` is dismissed. The text of each is in the result.
-- A link that opens a new tab moves the browser to that tab, and the result says so.
+- What does not fit is cut, and the last line has a ref to read on from, or `find` finds it. A part of the page that can't be read, such as a frame, is named and never left out silently.
+- After an action the harness waits until the page is quiet: nothing is loading, no request runs, and its content did not change for half a second. It does not know frameworks. After 10 seconds the result says that the page is still loading, and what it waited for.
+- A page that a script keeps busy, or whose site does not answer, can't be read. The result says so, and `open` goes on in a new tab.
+- Dialogs: an `alert` is closed. A `confirm` or `prompt` is dismissed. The text of each is in the result. A page that asks whether to leave it is left.
+- A link that opens a new tab moves the browser to that tab, and the result says so. `open` closes all tabs but one.
 
 Clicking something that is hidden, covered or disabled fails and says why.
 
@@ -66,7 +70,11 @@ Only the user can set these, never a project, because `path` is a program that m
 
 **Lifetime.** One browser for a session. It starts with the first `open` and lives until `close` or the end of the session, over several goals. If it crashes or the user closes its window, the next call says so and `open` starts a new one.
 
-**Not allowed.** Downloads, choosing files, and permissions such as the camera. Addresses other than `http` and `https`.
+If muxon itself is killed, the browser ends too, because the pipe between them closes, but its temporary folder stays.
+
+**Control.** Over a pipe, not over a port that other programs could use. That works on Unix and on Windows.
+
+**Not allowed.** Downloads, choosing files, permissions such as the camera, tabs that a script opens without a click, and signing in with the password window of the browser (HTTP authentication). Addresses other than `http` and `https`.
 
 It is not the Browser tab of the desktop app. That one is for the user, uses the system's web view, and the model does not see it ([desktop-plan.md](../desktop-plan.md#step-314--browser)).
 
@@ -74,7 +82,15 @@ It is not the Browser tab of the desktop app. That one is for the user, uses the
 
 Page content is untrusted. It is wrapped as such in context, and it **taints** the session unless every frame of the page came from this computer ([prompt injection](../security-and-policy.md#prompt-injection)). This holds for each call, so a page that stays open taints the next goal again when it is read there.
 
-A click or redirect that leads the page to a new site is stopped until that site is approved. What a page loads by itself, such as scripts, pictures and frames, is not held back, because most apps would break.
+A click, form, script or redirect that leads the page to a new site is stopped until that site is approved. Nothing is sent to the site before, not even a connection to be faster later. When a page leaves while the model does not use it, it waits, and the next call asks. A site that is open in a tab needs no new approval. What a page loads by itself, such as scripts, pictures and frames, is not held back, because most apps would break.
+
+A service worker could answer for its site without a request that muxon sees. So it only runs while a page of its site is open, and is removed when the last one leaves.
+
+**This computer or not.** A page counts as local only when every response came over a connection to this computer, in all frames and workers. A connection to this computer can also be a proxy, so the name of the site has to belong to this computer as well. A page from the network address of this computer counts as outside.
+
+**Link-local addresses** are refused in what the page opens, and the browser can't reach them by number in what a page loads. For a name, muxon looks it up before the page goes there and checks the address that the browser really used when the answer arrives. Then it leaves the page. What is left: a request that a page sends to a name that leads to such an address is noticed only by its answer.
+
+What muxon can't see: connections between browsers (WebRTC), and data that a page from outside stored for a local site in an earlier page of the same browser.
 
 Using the browser is not verification. It never sets the verified flag ([verifier.md](../verifier.md)). `read`, `find` and `wait` are never answered from the result cache, because the page can change without a call.
 
