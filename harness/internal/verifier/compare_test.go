@@ -124,7 +124,7 @@ func TestCompareNeedsTwoFailedRunsOfOneCommand(t *testing.T) {
 		"passed before":   {Command: failed.Command, Passed: true, output: "ok"},
 		"timed out":       {Command: failed.Command, ExitCode: -1, TimedOut: true, output: goOutput},
 		"another command": {Command: []string{"other"}, ExitCode: 1, output: goOutput},
-		"no baseline":     {},
+		"no earlier run":  {},
 	} {
 		if Compare(before, failed).Same {
 			t.Errorf("%s: Compare().Same = true, want false", name)

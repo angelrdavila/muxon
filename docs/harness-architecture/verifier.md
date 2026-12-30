@@ -7,7 +7,6 @@ Verification is run **by the harness**, not by the model. The harness spawns the
 ## Responsibilities
 
 - Run the configured **verify command** when the agent calls `finish` on a changed workspace (and optionally after patch batches). [Mock-ups](#mock-ups) don't count.
-- Run a **baseline** before the first patch so pre-existing failures are not blamed on the agent.
 - Return structured **pass / fail** + a small failure bundle to the session director and model; keep full logs on disk.
 - Flag **verify gaming** (edits to tests or verify config).
 - Feed **failure signals** to the model router for escalation.
@@ -60,7 +59,7 @@ Verify is its own subprocess policy, not a special case of `shell`.
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `timeout` | 10 min | Per run, also for the baseline and the `test` and `git` tools. `[verify] timeout = "20m"` overrides it. |
+| `timeout` | 10 min | Per run, also for the `test` and `git` tools. `[verify] timeout = "20m"` overrides it. |
 | `lint_timeout` | 2 min | For `[verify] lint`. |
 | Environment | `CI=1`, `TERM=dumb`, no TTY, stdin closed | Stops watch modes and interactive prompts (jest/vitest watch, pagers). Provider API keys are scrubbed from the env. |
 | Kill | Whole process group; SIGTERM, SIGKILL after 5s | On timeout or interrupt. |
@@ -79,7 +78,6 @@ on = "finish"            # finish | patch
 filter_command = "pytest -q {filter}"   # enables the `test` tool
 test_edits = "flag"      # allow | flag | approve | deny
 test_files = ["qa/", "!src/test_mode.py"]   # adds to, or with "!" takes away from, what counts as a test
-baseline = true
 timeout = "10m"          # stop a check that hangs
 ```
 
@@ -98,23 +96,21 @@ To make the result dependable for one project, write how to run and check it in 
 
 Processes that the model runs in the background are paused while verify runs ([process](./tools/process.md)). A page that is open in the browser stays open, and finds its server again afterwards.
 
-## Baseline
+## No check before the first edit
 
-When `baseline = true`, the harness runs the full verify command once **before the first patch** (in parallel with the first model turn, so it costs no wall-clock in the common case). The result is cached by tree hash.
+muxon doesn't run the verify command before the model starts. A full suite can take minutes, and the user would wait for it on every goal, even for a question. The check runs only after a change, and the model fixes what fails.
 
-- A process from an earlier goal still runs: no baseline, because the two can disturb each other. The model is told so.
-- Baseline passes: normal strict semantics.
-- Baseline fails: the model is told so. The check still has to pass, unless the failures are the same as before.
-- Where the parser can count tests, a drop in the number of tests run versus baseline is reported as a failure reason (`tests_removed`), even if exit is 0.
+### Failures that the change did not cause
 
-### Failures that were there before
+So muxon doesn't know which failures are older than the change. A project with a test that always fails must still not trap the model:
 
-A project with a test that always fails must not trap the model. When verify fails and the baseline failed too, the harness compares their output:
+1. The check fails. The model sees the failures, and is told that muxon doesn't know how old they are.
+2. It fixes what its change broke and what the goal asks for. If what is left has nothing to do with either, it calls `finish` with `preexisting_failures: true`.
+3. The check runs again. If it shows no failure that the last check did not show, the goal ends as `done` with reason `preexisting_failures` and **exit 3**. Otherwise the model is shown the new lines and goes on.
 
-- **No new failures:** the model is told. If the goal isn't to fix those failures, it calls `finish` with `preexisting_failures: true`, and the goal ends as `done` with reason `preexisting_failures` and **exit 3**. It never counts as `verified`. Without that flag, the check has to pass, so a goal like "fix the failing test" can't end early.
-- **New failures, or it can't tell:** the check has to pass. If the model set the flag, it is shown the new lines.
+This is what the model says, not something that muxon proved: a model can be wrong about a failure that it caused. So it never counts as `verified`, and every interface says that muxon did not check it. The flag counts only after a failed check in the same goal, so a model can't use it for failures that it has not seen. Without it, the check has to pass.
 
-The comparison knows no framework. It compares the lines that look like failures, and those around them, without timings, line numbers and totals that don't count failures. It can't tell, and stays strict, when the output has no line that looks like a failure, when fewer tests passed than before, when the exit code is higher, or when the text changes from run to run. A runner that crashes hides the tests after the crash, both before and after the change.
+The comparison knows no framework. It compares the lines that look like failures, and those around them, without timings, line numbers and totals that don't count failures. It can't tell, and does not accept the flag, when the output has no line that looks like a failure, when fewer tests passed than in the last check, when the exit code is higher, when a check timed out, or when the text changes from run to run. A runner that crashes hides the tests after the crash, both times.
 
 ## Verify gaming
 
@@ -165,7 +161,6 @@ verify_result {
     { test: "parses empty input", location: "src/foo.test.ts:42", message: "expected [] got null" }
   ],
   excerpt: "... up to model_max_lines / model_max_bytes of the most relevant output ...",
-  baseline: "pass",            // pass | fail | unknown
   log_path: ".muxon/sessions/<id>/verify-3.log"
 }
 ```
@@ -185,7 +180,7 @@ The failure signature (failing test ids, or the first error line when there are 
 
 | Mode | What `done` requires |
 |------|----------------------|
-| **strict** (default) | Full verify command exit 0. Or no new failures compared with the baseline, which ends as `preexisting_failures`, not `verified` |
+| **strict** (default) | Full verify command exit 0. Or only failures that [the model says it did not cause](#failures-that-the-change-did-not-cause), which ends as `preexisting_failures`, not `verified` |
 | **lint-only** | Lint command exit 0 |
 | **manual** | User types `/verify` or approves the diff |
 | **off** | Nothing. `session.end.verified = false`. Dangerous; CI-only use |
@@ -196,7 +191,7 @@ The failure signature (failing test ids, or the first error line when there are 
 
 - `finish` handler checks: workspace unchanged, or `session.verified == true` for the current tree hash.
 - An edit after a pass clears the verified flag.
-- If agent calls `finish` before a pass, the harness runs verify; `finish` succeeds only if it passes, or if [the failures were there before](#failures-that-were-there-before).
+- If agent calls `finish` before a pass, the harness runs verify; `finish` succeeds only if it passes, or for [failures that the change did not cause](#failures-that-the-change-did-not-cause).
 - In an interactive session, a plain closing message on a changed workspace runs verify too. If verify fails and the model then replies without changing anything, the goal ends as `failed` with `verify_failed`, because running the same check again would not help.
 
 ## Influences

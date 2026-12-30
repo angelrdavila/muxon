@@ -373,7 +373,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.state = msg.out.State
 		}
 		if msg.out.State == director.StateDone || msg.out.State == director.StateFailed || msg.out.State == director.StatePaused || msg.out.State == director.StateCancelled {
-			m.appendLine(fmt.Sprintf("[%s] %s", msg.out.State, msg.out.Reason))
+			line := fmt.Sprintf("[%s] %s", msg.out.State, msg.out.Reason)
+			if caveat := msg.out.Caveat(); caveat != "" {
+				line += ": " + caveat
+			}
+			m.appendLine(line)
 		}
 		if msg.err != "" {
 			m.appendLine("[error] " + shortText(msg.err))

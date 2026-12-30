@@ -20,7 +20,6 @@ type EffectiveConfig struct {
 	// files muxon treats as tests.
 	TestFiles   []string
 	AllowCommit bool
-	Baseline    bool
 	// VerifyTimeout is how long one run of the check may take. Zero means the default.
 	VerifyTimeout time.Duration
 	// DesignFile is the path of the file that says how the project looks, relative to the
@@ -49,7 +48,6 @@ func userLayer() EffectiveConfig {
 	out := EffectiveConfig{
 		MaxPermission: "full",
 		Permission:    "edit",
-		Baseline:      true,
 	}
 	if home, err := MuxonHome(); err == nil {
 		mergeFile(&out, filepath.Join(home, "config.toml"), false)
@@ -66,7 +64,6 @@ type fileConfig struct {
 		Command       string   `toml:"command"`
 		FilterCommand string   `toml:"filter_command"`
 		TestFiles     []string `toml:"test_files"`
-		Baseline      *bool    `toml:"baseline"`
 		Timeout       string   `toml:"timeout"`
 	} `toml:"verify"`
 	Git struct {
@@ -79,7 +76,8 @@ type fileConfig struct {
 
 func mergeFile(out *EffectiveConfig, path string, project bool) {
 	var fc fileConfig
-	if _, err := toml.DecodeFile(path, &fc); err != nil {
+	meta, err := toml.DecodeFile(path, &fc)
+	if err != nil {
 		return
 	}
 	if v := fc.Security.MaxPermission; v != "" {
@@ -114,8 +112,8 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	if v := strings.TrimSpace(fc.Design.File); v != "" {
 		out.DesignFile = v
 	}
-	if fc.Verify.Baseline != nil {
-		out.Baseline = *fc.Verify.Baseline
+	if meta.IsDefined("verify", "baseline") {
+		slog.Warn("[verify] baseline has no effect any more, because muxon runs the check only after a change; remove it", "file", path)
 	}
 }
 

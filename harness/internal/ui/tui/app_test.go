@@ -658,3 +658,10 @@ func TestShutdownWaitsForRunningGoal(t *testing.T) {
 	}
 	sessionModel(t.TempDir()).shutdown()
 }
+
+func TestTheEndSaysWhatMuxonDidNotCheck(t *testing.T) {
+	updated, _ := sessionModel(t.TempDir()).Update(goalDone{out: director.Outcome{State: director.StateDone, Reason: director.ReasonPreexistingFailures}})
+	if text := updated.(Model).transcriptText(); !strings.Contains(text, "[done] preexisting_failures: "+director.PreexistingFailuresDetail) {
+		t.Errorf("transcript = %q", text)
+	}
+}

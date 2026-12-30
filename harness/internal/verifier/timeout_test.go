@@ -35,11 +35,6 @@ func TestRunTimeout(t *testing.T) {
 	if !strings.Contains(text, "within 2s") || !strings.Contains(text, "waiting for the zorp") {
 		t.Errorf("failure text = %q", text)
 	}
-	var baseline BaselineCache
-	baseline.StartBaseline(context.Background(), t.TempDir(), argv, time.Second, true)
-	if !baseline.TimedOut() || !strings.Contains(baseline.Note(), "did not finish") {
-		t.Errorf("baseline note = %q", baseline.Note())
-	}
 }
 
 func TestRunReportsCancel(t *testing.T) {

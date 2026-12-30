@@ -329,7 +329,7 @@ func TestHangingCheckEndsTheRun(t *testing.T) {
 	t.Setenv("MUXON_HOME", t.TempDir())
 	t.Setenv("MUXON_TEST_HANG", "1")
 	dir := testutil.CopyFixture(t, "go-failing-test")
-	if err := os.WriteFile(filepath.Join(dir, "muxon.toml"), []byte("[verify]\ntimeout = \"1s\"\nbaseline = false\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "muxon.toml"), []byte("[verify]\ntimeout = \"1s\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	finish := func(id string) step { return step{resp: call(t, id, "finish", map[string]any{"summary": "done"})} }

@@ -157,7 +157,7 @@ Everything the harness needs to make a small model do real work, grouped by the 
 
 | Piece | From | Spec |
 |-------|------|------|
-| Harness-run verify, baseline, failure bundle | SWE-agent, Aider test loop, zeroshot | [verifier.md](./verifier.md) |
+| Harness-run verify, failure bundle | SWE-agent, Aider test loop, zeroshot | [verifier.md](./verifier.md) |
 | Verify-gaming protection | Benchmark graders | [verifier.md](./verifier.md#verify-gaming) |
 | Loop detection with nudge, escalate, fail | Observed small-model behavior; trace data we already keep | [session-director.md](./session-director.md#loop-detection) |
 | Hard caps and budgets that end in `failed` | MartinLoop | [session-director.md](./session-director.md#caps-and-budgets) |
