@@ -6,12 +6,18 @@ Verification is run **by the harness**, not by the model. The harness spawns the
 
 ## Responsibilities
 
-- Run the configured **verify command** when the agent calls `finish` on a changed workspace (and optionally after patch batches).
+- Run the configured **verify command** when the agent calls `finish` on a changed workspace (and optionally after patch batches). [Mock-ups](#mock-ups) don't count.
 - Run a **baseline** before the first patch so pre-existing failures are not blamed on the agent.
 - Return structured **pass / fail** + a small failure bundle to the session director and model; keep full logs on disk.
 - Flag **verify gaming** (edits to tests or verify config).
 - Feed **failure signals** to the model router for escalation.
 - Block `finish` until pass (or explicit user override).
+
+## Mock-ups
+
+A goal that changed only [mock-ups](./tools/preview.md#mock-ups), the files in `.muxon/mockups/`, ends without the check, because it changed nothing that the check covers. Its reason is `only_mockups`, or `answered` if it ended with a message. One more changed file, and the check runs as always.
+
+What counts is where a file really is. A write through a link that leads out of the folder is a change of the project, and so is moving a file into the folder or out of it. If muxon can't tell what changed, the check runs.
 
 ## Trust
 

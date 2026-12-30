@@ -58,7 +58,9 @@ func (w *Workspace) Resolve(rel string) (string, error) {
 }
 
 // Changed reports whether the harness wrote, deleted, or restored any file since
-// Open. Re-reading a file does not reset it, and neither does undoing an edit.
+// Open that the project's check may cover. That is every file except mock-ups, which
+// only [Workspace.Revision] counts. Re-reading a file does not reset it, and neither
+// does undoing an edit.
 func (w *Workspace) Changed() bool {
-	return w.track.revision > 0
+	return w.track.changed
 }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -52,6 +53,8 @@ var commandDocs = []commandDoc{
 	{"/help", "show commands"},
 	{"/trust", "trust this workspace so goals can run"},
 	{"/auto", "run commands and open sites without asking (shift+tab)"},
+	{"/design", "write or update DESIGN.md: how your project looks"},
+	{"/preview", "open the last mock-up or page in your browser"},
 	{"/cost", "session cost and tokens"},
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},
@@ -73,12 +76,23 @@ var commandAliases = map[string][]string{
 	"/exit":      {"quit"},
 }
 
-func commandList(nameStyle, descStyle lipgloss.Style) string {
-	rows := make([]string, len(commandDocs))
+// commandList has one line for each command. If those are more than limit, the last line
+// says how to see the others.
+func commandList(nameStyle, descStyle lipgloss.Style, limit int) string {
+	docs := commandDocs
+	if limit < len(docs) {
+		docs = docs[:max(limit-1, 0)]
+	}
+	rows := make([]string, len(docs), len(docs)+1)
 	widest := 0
-	for i, c := range commandDocs {
+	for i, c := range docs {
 		rows[i] = nameStyle.Render(padRight(c.name, 12)) + descStyle.Render(c.desc)
-		widest = max(widest, lipgloss.Width(rows[i]))
+	}
+	if left := len(commandDocs) - len(docs); left > 0 {
+		rows = append(rows, descStyle.Render(fmt.Sprintf("%d more · /help shows all", left)))
+	}
+	for _, row := range rows {
+		widest = max(widest, lipgloss.Width(row))
 	}
 	for i := range rows {
 		rows[i] = padRight(rows[i], widest)
@@ -179,6 +193,8 @@ func lineKind(line string) string {
 		return "connected"
 	case strings.HasPrefix(line, "[question] "):
 		return "question"
+	case strings.HasPrefix(line, "[preview] "):
+		return "preview"
 	default:
 		return "info"
 	}
@@ -208,6 +224,9 @@ func renderLine(line, kind string, width int) string {
 	case "question":
 		body := strings.TrimPrefix(line, "[question] ")
 		return lipgloss.NewStyle().Foreground(colorAccent).PaddingLeft(2).Width(width).Render("? " + body)
+	case "preview":
+		address, note, _ := strings.Cut(strings.TrimPrefix(line, "[preview] "), "\n")
+		return accentStyle.PaddingLeft(2).Width(width).Render(address) + "\n" + infoStyle.Width(width).Render(note)
 	default:
 		return infoStyle.Width(width).Render(line)
 	}

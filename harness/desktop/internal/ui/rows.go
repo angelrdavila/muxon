@@ -37,6 +37,8 @@ func (c *chatView) newRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 		return c.questionRow(row)
 	case row.Kind == state.Check:
 		return c.checkRow(row)
+	case row.Kind == state.Page:
+		return c.pageRow(row)
 	default:
 		return c.noteRow(row)
 	}
@@ -208,6 +210,25 @@ func (c *chatView) checkRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 		status = fluidui.ToolCallSucceeded
 	}
 	return fluidui.NewToolCall(fluidui.ToolCallProps{Name: row.Text, Status: status, Output: row.Output, Quiet: true}).ID(row.ID), func(*state.Row) {}
+}
+
+// pageRow is the line of a page that the model showed. Its button shows the page again.
+func (c *chatView) pageRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	file := row.Text
+	return fluidui.FlexRow(
+		fluidui.Button("Show the page").Icon("app-window").ID(row.ID+"-show").AccessibleName("Show the page "+file).WithTooltip(file).
+			Variant(fluidui.Outline).Small().NoShrink().OnClick(func() { c.openPage(file) }),
+		fluidui.Text(file).FontSize(13).Muted().Truncate().Grow(1).Basis(fluidui.Px(0)),
+	).ID(row.ID).Gap(10).Align(fluidui.AlignCenter), func(*state.Row) {}
+}
+
+func (c *chatView) openPage(file string) {
+	page, err := c.session.OpenPreview(file)
+	if err != nil {
+		c.w.report("Show the page", err)
+		return
+	}
+	c.w.showPage(page, true)
 }
 
 func (c *chatView) noteRow(row *state.Row) (fluidui.Element, func(*state.Row)) {

@@ -38,6 +38,7 @@ type ToolCall struct {
 }
 
 type toolArgs struct {
+	Name      string   `json:"name"`
 	Path      string   `json:"path"`
 	Pattern   string   `json:"pattern"`
 	Glob      string   `json:"glob"`
@@ -50,7 +51,6 @@ type toolArgs struct {
 	Argv      []string `json:"argv"`
 	URL       string   `json:"url"`
 	Start     int      `json:"start"`
-	Name      string   `json:"name"`
 	Ref       string   `json:"ref"`
 	Key       string   `json:"key"`
 }
@@ -116,6 +116,8 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 		return words(toolName(act.Name), a.Action, a.Name)
 	case "browser":
 		return browserTitle(a)
+	case "skill":
+		return words("Load skill", firstLine(a.Name))
 	case "git":
 		return words("Git", a.Action, strings.Join(a.Paths, " "))
 	case "todo", "checkpoint":
@@ -221,6 +223,10 @@ func toolSummary(act director.ToolActivity, a toolArgs, text string) string {
 	case "browser":
 		line, _, _ := strings.Cut(text, "\n")
 		return strings.TrimPrefix(line, "Page: ")
+	case "skill":
+		return "loaded"
+	case "preview":
+		return "shown"
 	default:
 		return firstLine(text)
 	}

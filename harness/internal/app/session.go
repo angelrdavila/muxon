@@ -8,15 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
+	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
@@ -79,6 +82,9 @@ type Session struct {
 	verifyCommand string
 	escalate      string
 	stayOnModel   bool
+	// skipped are the problems with skills and the design file that the user knows about.
+	skipped map[string]bool
+	pages   pages
 
 	goals int
 	// reserved keeps goals from starting while undo or clear runs.
@@ -111,6 +117,8 @@ func NewSession(opt SessionOptions) *Session {
 		subscribers: map[*subscriber]struct{}{},
 		questions:   map[string]chan string{},
 		decisions:   map[string]chan tools.Answer{},
+		skipped:     map[string]bool{},
+		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
 	if opt.Past != nil {
 		s.restore(*opt.Past)
@@ -154,13 +162,18 @@ func (s *Session) Running() bool {
 
 // Send starts a goal and returns at once. Events show its progress, and
 // [GoalFinished] its end.
-func (s *Session) Send(text string) error {
+func (s *Session) Send(text string) error { return s.SendWith(text) }
+
+// SendWith is Send for a goal that starts with skills loaded. It starts nothing if there
+// is no skill with one of the names, or if there are more than [skills.MaxLoaded].
+func (s *Session) SendWith(text string, skills ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sendLocked(text)
+	return s.sendLocked(text, skills)
 }
 
-func (s *Session) sendLocked(text string) error {
+// readyLocked returns why no goal can start now, or nil.
+func (s *Session) readyLocked() error {
 	switch {
 	case s.closed:
 		return ErrClosed
@@ -170,6 +183,16 @@ func (s *Session) sendLocked(text string) error {
 		return ErrNoProvider
 	case !s.trusted:
 		return ErrUntrusted
+	}
+	return nil
+}
+
+func (s *Session) sendLocked(text string, loaded []string) error {
+	if err := s.readyLocked(); err != nil {
+		return err
+	}
+	if err := skills.Check(s.opt.Workspace, s.trusted, loaded); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -197,7 +220,8 @@ func (s *Session) sendLocked(text string) error {
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
 		ChatID:            s.chat,
-		OnEvent:           func(ev observability.Event) { s.emit(EngineEvent{ev}) },
+		Skills:            slices.Clone(loaded),
+		OnEvent:           s.onEvent,
 		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
 		OnDelta:           func(d provider.Delta) { s.emit(AssistantDelta{d}) },
 		OnTool:            s.onTool(s.goals),
@@ -205,10 +229,26 @@ func (s *Session) sendLocked(text string) error {
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,
 		AskSite:           s.askSite,
+		ShowPreview:       s.showPreview,
+		Mockup:            s.pages.currentMockup(),
 	}
 	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
 	go s.run(ctx, cfg, s.finished)
 	return nil
+}
+
+// onEvent passes on the events of the engine. Every goal reads the skills and the design
+// file again, but the user is told only once in a session what is wrong with one.
+func (s *Session) onEvent(ev observability.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ev.Type == "skill.skipped" || ev.Type == "design.skipped" {
+		if s.skipped[ev.Error] {
+			return
+		}
+		s.skipped[ev.Error] = true
+	}
+	s.emitLocked(EngineEvent{ev})
 }
 
 func (s *Session) onTool(goal int) func(director.ToolActivity) {
@@ -230,6 +270,9 @@ func (s *Session) run(ctx context.Context, cfg director.Config, finished chan<- 
 	s.cancel()
 	s.cancel = nil
 	s.outcome = out
+	if out.Changed {
+		s.pages.projectChanged(s.goals)
+	}
 	if len(out.History) > 0 {
 		s.history = out.History
 	}
@@ -253,7 +296,7 @@ func (s *Session) Cancel() {
 }
 
 // Close cancels the running goal, waits for it to end, stops the processes and the browser
-// and ends every subscription after its last event.
+// and ends every subscription after its last event. The addresses of its pages end too.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
@@ -270,6 +313,11 @@ func (s *Session) Close() {
 	stopping.Go(func() {
 		if err := s.browser.Close(); err != nil {
 			slog.Warn("could not end the browser", "err", err)
+		}
+	})
+	stopping.Go(func() {
+		if err := s.pages.server.Close(); err != nil {
+			slog.Warn("could not stop the preview server", "err", err)
 		}
 	})
 	stopping.Wait()

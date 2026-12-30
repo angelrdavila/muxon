@@ -114,7 +114,8 @@ func recordChatLog(database *db.DB, chatID, level, message, source, errText stri
 	}))
 }
 
-// toolFailureText is the stored reason for a failed model or tool-call turn.
+// toolFailureText is the stored reason for a failed model or tool-call turn. Of an address
+// in the words of the model it has only the site.
 func toolFailureText(err error, resp provider.Response) string {
 	var b strings.Builder
 	if err != nil {
@@ -132,7 +133,7 @@ func toolFailureText(err error, resp provider.Response) string {
 			b.WriteByte('\n')
 		}
 		b.WriteString("model text: ")
-		b.WriteString(text)
+		b.WriteString(security.OnlySites(text))
 	}
 	return b.String()
 }

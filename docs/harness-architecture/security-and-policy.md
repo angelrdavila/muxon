@@ -22,6 +22,7 @@ Cloning a hostile repo and running `muxon` must not be equivalent to running its
 | `test` tool | Runs repo code | Disabled |
 | Project `muxon.toml` `[security]` | Could loosen policy | Can only **tighten** (lower tier, add blocks) |
 | Project `muxon.toml` `[providers]` | Could redirect inference and leak code | Ignored |
+| Project `muxon.toml` `[design]` | Could name a file outside of the project | Ignored. Never leads out of the workspace, trusted or not |
 | `.muxon/skills/`, `.muxon/memory/` | Prompt injection | Not loaded |
 | `AGENTS.md` and source files | Prompt injection | Loaded, wrapped as untrusted content |
 
@@ -71,6 +72,7 @@ The approval of a `process` start also covers the restart after each check of th
 - The question shows the whole address and the site, with unusual characters escaped, and says when web content may have steered the model. Auto mode is not offered then.
 - A site name with letters outside a–z is shown the way it is sent to the network (`xn--…`), with a warning that it may look like another one. An IP address has to be written in its usual form.
 - A site that the user allowed for the session stays allowed when the session is tainted. One that only auto mode opened does not.
+- Only the site is remembered. The log gets only the site too, because the rest of an address can hold a secret, such as the one of a [preview](./tools/preview.md#the-page).
 - *Allow once* covers that one call. For the browser it lasts until the page leaves the site.
 - A redirect or a click that leads to another site needs that site's approval before it loads. For `fetch` a redirect is judged by what the session knew before the call, because the model has not read anything of the page yet.
 - The browser starts without the user's sign-ins, so one approval covers reading, clicking and typing on a site.
@@ -131,6 +133,7 @@ Prevention, not just redaction:
 - `search`, `list`, and `repo-map` respect `.gitignore` (also in subdirectories) and `.muxonignore` (gitignore syntax). They always skip `.git`, and by default dependencies (`node_modules`, `vendor`, `.venv`).
 - `dist`, `build` and `target` can hold source code, so they are skipped by name only in a project without a root `.gitignore`. Otherwise the project's own rules decide.
 - `.muxonignore` has the last word: `!vendor/` shows a directory again.
+- These rules don't hide [mock-ups](./tools/preview.md#mock-ups) in `.muxon/mockups/`, which are ignored only to keep them out of commits. The deny list below counts there too, and the rest of `.muxon/` is as before.
 - **Secret deny list** — contents never returned by `read`/`search`, writes need approval:
 
 ```text
@@ -190,6 +193,9 @@ pass = ["PATH", "HOME", "GOPATH"]
 enabled = "auto"     # auto (on for full tier) | true | false
 backend = "auto"     # auto | sandbox-exec | bubblewrap | landlock | docker
 network = false
+
+[design]
+file = "docs/look.md"   # relative to the workspace, default DESIGN.md
 ```
 
 User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots` and [`[browser]`](./tools/browser.md#which-browser).

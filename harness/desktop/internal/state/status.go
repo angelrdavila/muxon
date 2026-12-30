@@ -132,6 +132,10 @@ func describe(ev observability.Event) (text string, failed bool) {
 			return "Test record saved", false
 		}
 		return "Test record not saved: " + ev.Error, true
+	case "skill.skipped":
+		return "Skill left out: " + ev.Error, true
+	case "design.skipped":
+		return "Design file left out: " + ev.Error, true
 	case "loop.detected":
 		return "The model was repeating itself, so muxon told it to try something else", false
 	default:
