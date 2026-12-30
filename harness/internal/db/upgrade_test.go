@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -18,6 +19,7 @@ func oldDatabase(t *testing.T, version int, workspace string) {
 		1: schemaV2SQL + "DROP TABLE logs;" + chat,
 		2: schemaV2SQL + chat,
 		3: schemaV3SQL + `INSERT INTO chats (id, session_id, workspace, started_at) VALUES ('c1', 's1', '%s', '2026-01-01T00:00:00Z');`,
+		4: schemaV4SQL + `INSERT INTO chats (id, session_id, workspace, started_at) VALUES ('c1', 's1', '%s', '2026-01-01T00:00:00Z');`,
 	}[version]
 	path, err := File()
 	if err != nil {
@@ -96,6 +98,13 @@ func TestUpgrade(t *testing.T) {
 			}
 			if err := database.SetArchived(t.Context(), workspace, "s1", true); err != nil {
 				t.Errorf("SetArchived() after upgrade: %v", err)
+			}
+			if err := database.AppendMessages(id, []Message{{Role: "tool", Images: json.RawMessage(`[{"path":"a.png"}]`)}}); err != nil {
+				t.Errorf("AppendMessages() after upgrade: %v", err)
+			}
+			said, err := database.Transcript(workspace, "s1")
+			if err != nil || len(said.Messages) != 2 || said.Messages[0].Images != nil || string(said.Messages[1].Images) != `[{"path":"a.png"}]` {
+				t.Errorf("Transcript() after upgrade = %+v, %v", said, err)
 			}
 		})
 	}

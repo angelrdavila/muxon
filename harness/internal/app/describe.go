@@ -73,6 +73,9 @@ func DescribeTool(act director.ToolActivity) (ToolCall, bool) {
 	if act.Done {
 		call.Text = toolText(act.Output)
 		call.Summary = toolSummary(act, args, call.Text)
+		if len(act.Images) > 0 {
+			call.Summary = describePicture(act.Images, act.Unseen)
+		}
 	}
 	return call, true
 }
@@ -150,6 +153,11 @@ func browserTitle(a toolArgs) string {
 		return "Press " + key
 	case "wait":
 		return fmt.Sprintf("Wait for %q on the page", a.Text)
+	case "screenshot":
+		if a.Ref != "" {
+			return "Take a picture of the page at " + ref
+		}
+		return "Take a picture of the page"
 	case "back":
 		return "Go back to the page before"
 	case "close":

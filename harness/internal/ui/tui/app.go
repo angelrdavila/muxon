@@ -329,6 +329,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.appendLine("[harness] " + info.Name + " " + app.DescribeProcess(info) + " · /processes " + info.Name + " shows its output")
 		}
 		return m, m.processes.next
+	case pictureOpened:
+		m.appendLine(msg.line())
+		return m, nil
 	case processStopped:
 		m.appendLine("[harness] stopped " + msg.name)
 		return m, nil
@@ -486,6 +489,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.autoCommand(slash.Rest)
 		case "processes":
 			return m, m.processesCommand(slash.Rest)
+		case "picture":
+			return m, m.pictureCommand(slash.Rest)
 		}
 		return m, nil
 	}

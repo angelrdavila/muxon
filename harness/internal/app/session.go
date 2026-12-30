@@ -59,6 +59,7 @@ type Session struct {
 	// processes and browser stay until the session is closed, not only for one goal.
 	processes *process.Set
 	browser   *browser.Browser
+	vision    *director.Vision
 
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
@@ -104,6 +105,7 @@ func NewSession(opt SessionOptions) *Session {
 		approvals:   newApprovals(opt),
 		processes:   process.NewSet(),
 		browser:     browser.New(browser.Options{}),
+		vision:      director.NewVision(),
 		conn:        opt.Connection,
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
 		subscribers: map[*subscriber]struct{}{},
@@ -190,6 +192,7 @@ func (s *Session) sendLocked(text string) error {
 		Approvals:         s.approvals,
 		Processes:         s.processes,
 		Browser:           s.browser,
+		Vision:            s.vision,
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),

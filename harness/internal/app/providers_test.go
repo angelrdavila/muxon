@@ -108,6 +108,9 @@ func TestConnectedProviderKeepsParallelAcrossModelSwitch(t *testing.T) {
 	if worker.ID != choice.Model.ID || !worker.Capabilities.ParallelToolCalls {
 		t.Fatalf("worker after connect = %+v", worker)
 	}
+	if sees := worker.Capabilities.Vision; sees == nil || !*sees {
+		t.Error("the profile of the model does not say that it sees pictures")
+	}
 	installWorkerModel(manifest, choice.ID, "gpt-6-luna-next")
 	switched, err := manifest.ResolveRole("worker")
 	if err != nil {
@@ -115,6 +118,9 @@ func TestConnectedProviderKeepsParallelAcrossModelSwitch(t *testing.T) {
 	}
 	if switched.Model != "gpt-6-luna-next" || !switched.Capabilities.ParallelToolCalls {
 		t.Fatalf("worker after /model = %+v", switched)
+	}
+	if switched.Capabilities.Vision != nil {
+		t.Errorf("a model without a profile sees pictures: %t", *switched.Capabilities.Vision)
 	}
 }
 

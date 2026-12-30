@@ -63,6 +63,7 @@ models:
     output_per_m: 0.15
     capabilities:
       context_window: 262144
+      vision: true
       tool_protocol: two_step
       edit_format: search_replace
       prompt_variant: compact
@@ -86,6 +87,7 @@ models:
     output_per_m: 0.36
     capabilities:
       context_window: 131072
+      vision: true
       max_output_tokens: 16000
       tool_protocol: native
       parallel_tool_calls: true
@@ -100,6 +102,7 @@ models:
     output_per_m: 4.24
     capabilities:
       context_window: 131072
+      vision: true
       max_output_tokens: 16000
       tool_protocol: native
       parallel_tool_calls: true
@@ -113,6 +116,7 @@ models:
     output_per_m: 10
     capabilities:
       context_window: 400000
+      vision: true
       max_output_tokens: 16000
       tool_protocol: native
       edit_format: search_replace
@@ -139,6 +143,7 @@ models:
     output_per_m: 0.50
     capabilities:
       context_window: 131072
+      vision: true
       tool_protocol: native
       edit_format: search_replace
       prompt_variant: standard
@@ -154,6 +159,7 @@ models:
     output_per_m: 20.00
     capabilities:
       context_window: 200000
+      vision: true
       max_output_tokens: 16000
       tool_protocol: native
       edit_format: search_replace
@@ -168,6 +174,7 @@ models:
     output_per_m: 10.00
     capabilities:
       context_window: 200000
+      vision: true
       max_output_tokens: 16000
       tool_protocol: native
       edit_format: search_replace
@@ -183,6 +190,7 @@ models:
     output_per_m: 0.50
     capabilities:
       context_window: 100000
+      vision: true
       max_output_tokens: 16000
       tool_protocol: native
       edit_format: search_replace

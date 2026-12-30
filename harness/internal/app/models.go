@@ -214,7 +214,8 @@ func WorkerProvider(manifest *config.Manifest) string {
 
 // installWorkerModel points the worker role at modelName.
 // Capabilities are copied from the current worker on the same provider so the
-// new model keeps that endpoint's tool protocol.
+// new model keeps that endpoint's tool protocol. Whether the model sees pictures
+// has nothing to do with the endpoint, so that is left open.
 func installWorkerModel(manifest *config.Manifest, providerID, modelName string) {
 	if _, ok := manifest.Providers[providerID]; !ok {
 		manifest.Providers[providerID] = config.ProviderDef{API: "openai_chat"}
@@ -222,6 +223,7 @@ func installWorkerModel(manifest *config.Manifest, providerID, modelName string)
 	caps := config.Capabilities{}
 	if cur, err := manifest.ResolveRole("worker"); err == nil && cur.Provider == providerID {
 		caps = cur.Capabilities
+		caps.Vision = nil
 	}
 	config.ApplyDefaults(&caps)
 	for i := range manifest.Models {

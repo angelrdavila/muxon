@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -97,6 +98,8 @@ type Model struct {
 	ContextWindow int
 	// Tools reports whether the model's template supports tool calls.
 	Tools bool
+	// Vision reports whether the model sees pictures.
+	Vision bool
 }
 
 // ListModels returns the installed models that can chat.
@@ -124,12 +127,22 @@ func (c *Client) ListModels(ctx context.Context) ([]Model, error) {
 		for _, capability := range m.Capabilities {
 			chat = chat || capability == "completion"
 			model.Tools = model.Tools || capability == "tools"
+			model.Vision = model.Vision || capability == "vision"
 		}
 		if chat {
 			models = append(models, model)
 		}
 	}
 	return models, nil
+}
+
+// SeesPictures implements [provider.VisionReporter].
+func (c *Client) SeesPictures(ctx context.Context, model string) (bool, error) {
+	models, err := c.ListModels(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(models, func(m Model) bool { return m.Name == model && m.Vision }), nil
 }
 
 func (c *Client) post(ctx context.Context, path string, body, out any) (int, error) {

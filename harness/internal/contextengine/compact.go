@@ -8,9 +8,13 @@ import (
 
 const verifyFailureMarker = "verify failed"
 
+// OldPicture is why a model no longer gets a picture that it had before.
+const OldPicture = "it is an older one, which is not shown any more"
+
 // CompactHistory elides tool results outside the recent tail once history
 // passes half of budgetTokens, and folds that older span when the remainder
-// is still over the budget. The recent tail and verify failures stay verbatim.
+// is still over the budget. The recent tail and verify failures stay verbatim. Pictures
+// outside the tail are dropped.
 func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, est *Estimator) []provider.Message {
 	if budgetTokens <= 0 || len(msgs) == 0 {
 		return msgs
@@ -37,6 +41,7 @@ func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, es
 			body = body[:2000] + "\n...[truncated]"
 		}
 		out[i].Content = body
+		out[i] = WithoutPictures(out[i], OldPicture)
 	}
 	if est.EstimateMessages(out) > budgetTokens/2 {
 		for i := 0; i < tail && i < len(out); i++ {
@@ -53,14 +58,21 @@ func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, es
 }
 
 // CompactToFit shortens msgs until they are at most limit tokens, after a server
-// refused them as too long. Unlike [CompactHistory] it also cuts recent tool
-// results, oldest first. It returns the shortest it can when nothing more helps.
+// refused them as too long. Unlike [CompactHistory] it also drops recent pictures and
+// then cuts recent tool results, oldest first. It returns the shortest it can when
+// nothing more helps.
 func CompactToFit(msgs []provider.Message, limit int, est *Estimator) []provider.Message {
 	if est == nil {
 		est = NewEstimator()
 	}
 	limit = max(limit, 1)
 	out := append([]provider.Message(nil), CompactHistory(msgs, limit, limit, est)...)
+	for i := range out {
+		if est.EstimateMessages(out) <= limit {
+			return out
+		}
+		out[i] = WithoutPictures(out[i], "the conversation is too long for it")
+	}
 	for _, keep := range []int{2000, 200} {
 		for i := range out {
 			if est.EstimateMessages(out) <= limit {

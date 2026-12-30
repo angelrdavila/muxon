@@ -101,6 +101,11 @@ Once `web_search`, `fetch`, `browser`, networked `mcp`, or a command that names 
 
 The user's next message clears the taint because the user has seen the content in the transcript.
 
+**Text in pictures.** A [screenshot](./tools/browser.md#screenshots) can show text that tries to steer the model, also text that the outline does not have.
+
+- What covers it: the taint and the approvals above, which do not depend on what the model reads. The description of the tool says that text in a picture is part of the page. Where a protocol can't put a picture into a tool result, the message with the picture says that it is not from the user.
+- What does not: a picture can't be wrapped as untrusted the way text is, nothing in it is escaped or scanned for secrets, and a page from this computer does not taint, even if it shows what others wrote. A model that sees pictures can be steered by them as by any text.
+
 ## Shell guardrails
 
 - **argv only;** `sh -c` style strings denied unless `allow_shell_strings = true`.

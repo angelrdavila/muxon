@@ -30,7 +30,7 @@ import (
 var schemaSQL string
 
 const (
-	schemaVersion = 4
+	schemaVersion = 5
 
 	busyTimeout   = 10 * time.Second
 	openRetryWait = 20 * time.Millisecond
@@ -75,6 +75,8 @@ type Message struct {
 	ToolCallID string
 	Name       string
 	ToolCalls  json.RawMessage
+	// Images says where the pictures of the message are.
+	Images json.RawMessage
 }
 
 // Turn is one model call, including the context that was sent.
@@ -277,6 +279,7 @@ var upgrades = [schemaVersion - 1]string{
 	CREATE UNIQUE INDEX IF NOT EXISTS chats_session ON chats (workspace, session_id);
 	CREATE INDEX IF NOT EXISTS chats_recent ON chats (workspace, started_at DESC)`,
 	`ALTER TABLE chats ADD COLUMN archived_at TEXT`,
+	`ALTER TABLE messages ADD COLUMN images_json TEXT CHECK (images_json IS NULL OR json_valid(images_json))`,
 }
 
 // rowQuerier is the database or a transaction.
@@ -376,7 +379,7 @@ func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 	}
 	out.Outcome = outcome.String
 	rows, err := d.sql.Query(`
-		SELECT role, content, COALESCE(tool_call_id, ''), COALESCE(name, ''), COALESCE(tool_calls_json, '')
+		SELECT role, content, COALESCE(tool_call_id, ''), COALESCE(name, ''), COALESCE(tool_calls_json, ''), COALESCE(images_json, '')
 		FROM messages
 		WHERE chat_id = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = ? AND role = ?)
 		ORDER BY seq`, out.ChatID, out.ChatID, ClearedRole)
@@ -386,12 +389,15 @@ func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var msg Message
-		var calls string
-		if err := rows.Scan(&msg.Role, &msg.Content, &msg.ToolCallID, &msg.Name, &calls); err != nil {
+		var calls, images string
+		if err := rows.Scan(&msg.Role, &msg.Content, &msg.ToolCallID, &msg.Name, &calls, &images); err != nil {
 			return out, fmt.Errorf("read message: %w", err)
 		}
 		if calls != "" {
 			msg.ToolCalls = json.RawMessage(calls)
+		}
+		if images != "" {
+			msg.Images = json.RawMessage(images)
 		}
 		out.Messages = append(out.Messages, msg)
 	}
@@ -519,9 +525,9 @@ func (d *DB) AppendMessages(chatID string, msgs []Message) error {
 				calls = json.RawMessage(redact(string(calls)))
 			}
 			_, err := tx.Exec(`
-				INSERT INTO messages (chat_id, seq, role, content, tool_call_id, name, tool_calls_json, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				chatID, seq, msg.Role, redact(msg.Content), nullIfEmpty(msg.ToolCallID), nullIfEmpty(msg.Name), nullRaw(calls), now())
+				INSERT INTO messages (chat_id, seq, role, content, tool_call_id, name, tool_calls_json, images_json, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				chatID, seq, msg.Role, redact(msg.Content), nullIfEmpty(msg.ToolCallID), nullIfEmpty(msg.Name), nullRaw(calls), nullRaw(msg.Images), now())
 			if err != nil {
 				return err
 			}

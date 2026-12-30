@@ -70,6 +70,11 @@ func LoadSession(workspace, sessionID string) (PastSession, error) {
 				msg.ToolCalls[i].Arguments = originalArgs(msg.ToolCalls[i].Arguments)
 			}
 		}
+		if len(row.Images) > 0 {
+			if err := json.Unmarshal(row.Images, &msg.Images); err != nil {
+				return PastSession{}, fmt.Errorf("load session %s: pictures: %w", sessionID, err)
+			}
+		}
 		past.Messages = append(past.Messages, msg)
 	}
 	past.Messages = answerOpenCalls(past.Messages)

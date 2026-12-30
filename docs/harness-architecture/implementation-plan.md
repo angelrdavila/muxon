@@ -851,8 +851,8 @@ Done when: **Milestone W**, tried by hand in both interfaces on two unlike apps,
 ### Step 11.5 — Screenshots
 
 Depends on: 11.4  
-Read: [screenshots](./tools/browser.md#screenshots), [capability profile](./model-router.md#capability-profile)  
-Files: `internal/provider/types.go`, `internal/provider/openai/`, `internal/provider/anthropic/`, `internal/provider/ollama/`, `internal/config/manifest.go`, `internal/contextengine/`, `internal/director/`, `internal/db/`, `internal/tools/impl/browser.go`, both interfaces  
+Read: [screenshots](./tools/browser.md#screenshots), [vision](./model-router.md#vision), [pictures](./context-engine.md#pictures)  
+Files: `internal/browser/picture.go`, `internal/session/picture.go`, `internal/provider/`, `internal/provider/openai/`, `internal/provider/anthropic/`, `internal/provider/ollama/`, `internal/config/`, `internal/contextengine/`, `internal/director/`, `internal/db/`, `internal/tools/impl/browser.go`, `internal/app/`, both interfaces  
 Build: Pictures in messages, for every provider protocol. The `vision` capability, off unless it is known, which the user can set. The `screenshot` action. History keeps the path, not the picture, and only the latest pictures go to the model. A server that refuses a picture gets the message again without it, and the profile is lowered for the session.  
 Tests: The exact request of each protocol, with and without a picture. A model without vision. A server that refuses. Resuming a session whose picture is gone. Token counts and compaction with pictures.  
 Done when: A model with vision describes a layout bug that the outline does not show, and one without it is told what to do instead.

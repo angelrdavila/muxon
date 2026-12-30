@@ -21,6 +21,9 @@ func renderToolGroup(group []app.ToolCall, expanded bool, width int) string {
 			if !call.Done {
 				summary = "running…"
 			}
+			if len(call.Images) > 0 {
+				summary += " · /picture opens it"
+			}
 			rows[i] = renderToolRow(call.Title, summary, toolBullet(call.Done, call.OK), call.Done && !call.OK, width)
 		}
 		return strings.Join(rows, "\n")

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
+	"strings"
 )
 
 // ModelInfo is one entry in a provider's model list.
@@ -15,7 +17,12 @@ type ModelInfo struct {
 	// Kind is what the provider says the model does, such as "chat" or "embedding".
 	// It is empty when the provider does not say, or uses a word muxon does not know.
 	Kind string
+	// Vision is set when the provider says that the model sees pictures.
+	Vision bool
 }
+
+// maxListBytes bounds a model list. The ones of large gateways have about a megabyte.
+const maxListBytes = 16 << 20
 
 const kindChat = "chat"
 
@@ -54,6 +61,51 @@ type modelEntry struct {
 	Metadata struct {
 		Tags []string `json:"tags"`
 	} `json:"metadata"`
+	// What a model takes. The forms differ, so [modelEntry.vision] reads them.
+	Capabilities       json.RawMessage `json:"capabilities"`
+	Modalities         json.RawMessage `json:"modalities"`
+	Architecture       json.RawMessage `json:"architecture"`
+	InputModalities    json.RawMessage `json:"input_modalities"`
+	SupportsImageInput json.RawMessage `json:"supports_image_input"`
+}
+
+// vision reports whether the entry says that the model sees pictures. There is no
+// standard for this. A provider with a form that is not known here says nothing, and
+// then the user can set it.
+func (e modelEntry) vision() bool {
+	if slices.Contains(e.Metadata.Tags, "vision") || says(e.SupportsImageInput) {
+		return true
+	}
+	if says(member(e.Capabilities, "vision")) || says(member(member(e.Capabilities, "image_input"), "supported")) {
+		return true
+	}
+	for _, list := range []json.RawMessage{
+		e.Capabilities, e.InputModalities, member(e.Modalities, "input"), member(e.Architecture, "input_modalities"),
+	} {
+		var inputs []string
+		if json.Unmarshal(list, &inputs) == nil && slices.ContainsFunc(inputs, isPicture) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPicture(input string) bool {
+	return input == "vision" || input == "image" || strings.HasPrefix(input, "image/")
+}
+
+func says(raw json.RawMessage) bool {
+	var yes bool
+	return json.Unmarshal(raw, &yes) == nil && yes
+}
+
+// member returns a value of a JSON object, or nil.
+func member(raw json.RawMessage, name string) json.RawMessage {
+	var object map[string]json.RawMessage
+	if json.Unmarshal(raw, &object) != nil {
+		return nil
+	}
+	return object[name]
 }
 
 // kind reads OpenCode's type field, then DeepInfra's surface tags.
@@ -90,7 +142,7 @@ func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
 		return nil, fmt.Errorf("list models: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxListBytes))
 	if err != nil {
 		return nil, fmt.Errorf("list models: %w", err)
 	}
@@ -116,11 +168,20 @@ func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
 			continue
 		}
 		seen[id] = true
-		models = append(models, ModelInfo{ID: id, Kind: entry.kind()})
+		models = append(models, ModelInfo{ID: id, Kind: entry.kind(), Vision: entry.vision()})
 	}
 	if len(models) == 0 {
 		return nil, fmt.Errorf("list models: empty")
 	}
 	sort.Slice(models, func(i, j int) bool { return models[i].ID < models[j].ID })
 	return models, nil
+}
+
+// SeesPictures implements [provider.VisionReporter] with the model list.
+func (c *Client) SeesPictures(ctx context.Context, model string) (bool, error) {
+	models, err := c.ListModels(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(models, func(m ModelInfo) bool { return m.ID == model && m.Vision }), nil
 }

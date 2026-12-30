@@ -33,6 +33,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 | `model.call` | one attempt of a model call: role, call_id, attempt, model_id, served_model, outcome, error, usage, cost_usd, cost_known, context_window (only for calls that carry the conversation) |
 | `tool.call` | name, round, arguments (evals only), args_hash, phase, parse_ok, constrained, salvaged, salvage_step, repair_attempt |
 | `profile.downgrade` | field (`tool_protocol`, `structured_output`, `reasoning_history`, `served_context`), from, to, cause |
+| `vision.refused` | model_id. The server refused a picture, and the model gets none for the rest of the session. |
 | `loop.detected` | pattern, count, response (`nudge`, `escalate`, `fail`) |
 | `tool.result` | name, round, output (evals only), ok, truncated, duration_ms, apply_strategy (patch), trust, cancelled |
 | `approval` | tool, decision, reason (policy, taint, trust) |

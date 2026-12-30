@@ -79,6 +79,21 @@ func tracePath(workspace, id string) string {
 // TracePath is where the session's trace is written once a goal runs.
 func (s *Session) TracePath() string { return tracePath(s.opt.Workspace, s.opt.ID) }
 
+// resultOf returns the result of a call from the messages after it. The calls of models
+// without tool calls of their own all have the same id, so it looks no further than the next
+// message of the model.
+func resultOf(id string, after []director.PastMessage) provider.Message {
+	for _, msg := range after {
+		if msg.Role == "assistant" {
+			break
+		}
+		if msg.Role == "tool" && msg.ToolCallID == id {
+			return msg.Message
+		}
+	}
+	return provider.Message{}
+}
+
 // restore puts a saved conversation into a new session. The events show it like a
 // conversation that just happened.
 func (s *Session) restore(past director.PastSession) {
@@ -86,14 +101,8 @@ func (s *Session) restore(past director.PastSession) {
 	if len(past.Messages) == 0 {
 		return
 	}
-	results := map[string]string{}
-	for _, msg := range past.Messages {
-		if msg.Role == "tool" {
-			results[msg.ToolCallID] = msg.Content
-		}
-	}
 	calls := 0
-	for _, msg := range past.Messages {
+	for i, msg := range past.Messages {
 		s.history = append(s.history, msg.Message)
 		text := strings.TrimSpace(msg.Content)
 		switch {
@@ -104,8 +113,9 @@ func (s *Session) restore(past director.PastSession) {
 		}
 		for _, call := range msg.ToolCalls {
 			calls++
+			result := resultOf(call.ID, past.Messages[i+1:])
 			s.events = append(s.events, ToolActivity{director.ToolActivity{
-				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: results[call.ID],
+				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: result.Content, Images: result.Images,
 			}})
 		}
 	}

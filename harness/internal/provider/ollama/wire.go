@@ -25,6 +25,7 @@ type options struct {
 type chatMessage struct {
 	Role      string         `json:"role"`
 	Content   string         `json:"content"`
+	Images    []string       `json:"images,omitempty"`
 	Thinking  string         `json:"thinking,omitempty"`
 	ToolCalls []toolCallWire `json:"tool_calls,omitempty"`
 	ToolName  string         `json:"tool_name,omitempty"`
@@ -64,8 +65,11 @@ func (c *Client) chatRequest(req provider.Request) chatRequest {
 		Model: req.ModelID, Messages: make([]chatMessage, 0, len(req.Messages)),
 		Options: options{NumCtx: c.ContextWindow, NumPredict: req.MaxOutputTokens},
 	}
-	for _, msg := range req.Messages {
+	for _, msg := range provider.ImagesAfterResults(req.Messages) {
 		out := chatMessage{Role: msg.Role, Content: msg.Content, ToolName: msg.Name, ToolCallID: msg.ToolCallID}
+		for _, image := range msg.Sendable() {
+			out.Images = append(out.Images, image.Base64())
+		}
 		for _, call := range msg.ToolCalls {
 			wireCall := toolCallWire{ID: call.ID}
 			wireCall.Function.Name = call.Name

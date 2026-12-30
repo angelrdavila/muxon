@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
@@ -15,6 +16,9 @@ type Result struct {
 	OK            bool
 	Text          string
 	ApplyStrategy string
+	// Images are pictures that go with the text. The text has to be enough for a model
+	// that sees none.
+	Images []provider.Image
 	// Live is set when the same call can return something else next time although
 	// nothing in the workspace changed, such as the output of a running program. Such
 	// a call may be repeated and never counts as a loop.
@@ -80,6 +84,9 @@ type Env struct {
 	// CommandTimeout bounds the project's own commands. Zero means
 	// [verifier.DefaultTimeout].
 	CommandTimeout time.Duration
+	// SavePicture stores a PNG in the folder of the session and returns its path from the
+	// workspace. Nil when the caller keeps no pictures.
+	SavePicture func(png []byte) (string, error)
 	// AskUser blocks until the interactive user answers. Nil when no user is present.
 	AskUser func(ctx context.Context, question string, choices []string) (string, error)
 	// AskCommand blocks until the user decides about a command. Nil when no user is

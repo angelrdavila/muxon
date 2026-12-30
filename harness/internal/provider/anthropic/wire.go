@@ -22,14 +22,22 @@ type message struct {
 }
 
 type block struct {
-	Type         string          `json:"type"`
-	Text         string          `json:"text,omitempty"`
-	ID           string          `json:"id,omitempty"`
-	Name         string          `json:"name,omitempty"`
-	Input        json.RawMessage `json:"input,omitempty"`
-	ToolUseID    string          `json:"tool_use_id,omitempty"`
-	Content      string          `json:"content,omitempty"`
-	CacheControl *cacheControl   `json:"cache_control,omitempty"`
+	Type      string          `json:"type"`
+	Text      string          `json:"text,omitempty"`
+	ID        string          `json:"id,omitempty"`
+	Name      string          `json:"name,omitempty"`
+	Input     json.RawMessage `json:"input,omitempty"`
+	ToolUseID string          `json:"tool_use_id,omitempty"`
+	// Content is a text, or a list of blocks.
+	Content      any           `json:"content,omitempty"`
+	Source       *source       `json:"source,omitempty"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+}
+
+type source struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
 }
 
 type cacheControl struct {
@@ -97,6 +105,21 @@ func (e *encoder) addMessage(msg provider.Message) {
 		e.addToolResult(msg)
 	default:
 		e.addText("user", msg.Content)
+		e.addImages(msg)
+	}
+}
+
+func imageBlocks(msg provider.Message) []block {
+	var blocks []block
+	for _, image := range msg.Sendable() {
+		blocks = append(blocks, block{Type: "image", Source: &source{Type: "base64", MediaType: image.MediaType, Data: image.Base64()}})
+	}
+	return blocks
+}
+
+func (e *encoder) addImages(msg provider.Message) {
+	for _, image := range imageBlocks(msg) {
+		e.addBlock("user", image)
 	}
 }
 
@@ -130,9 +153,19 @@ func (e *encoder) addToolResult(msg provider.Message) {
 	id, ok := e.ids[msg.ToolCallID]
 	if !ok {
 		e.addText("user", fmt.Sprintf("Result of %s:\n%s", msg.Name, msg.Content))
+		e.addImages(msg)
 		return
 	}
-	e.addBlock("user", block{Type: "tool_result", ToolUseID: id, Content: msg.Content})
+	result := block{Type: "tool_result", ToolUseID: id}
+	switch images := imageBlocks(msg); {
+	case len(images) > 0 && strings.TrimSpace(msg.Content) != "":
+		result.Content = append([]block{{Type: "text", Text: msg.Content}}, images...)
+	case len(images) > 0:
+		result.Content = images
+	case msg.Content != "":
+		result.Content = msg.Content
+	}
+	e.addBlock("user", result)
 }
 
 // markCacheBoundaries caches the system prompt and everything before the last

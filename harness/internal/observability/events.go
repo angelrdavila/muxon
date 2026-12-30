@@ -341,6 +341,12 @@ func EscalateSkippedEvent(reason string) Event {
 	return Event{Type: "escalate.skipped", Reason: reason}
 }
 
+// VisionRefusedEvent records that the server of a model takes no pictures, so that the
+// model gets none for the rest of the session.
+func VisionRefusedEvent(model string) Event {
+	return Event{Type: "vision.refused", ModelID: model}
+}
+
 // CompactEvent records that old messages were shortened, with the estimated
 // size of the history before and after.
 func CompactEvent(tokensBefore, tokensAfter int) Event {

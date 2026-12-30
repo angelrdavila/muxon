@@ -55,12 +55,17 @@ func storedMessage(msg provider.Message) db.Message {
 	if len(msg.ToolCalls) > 0 {
 		calls, _ = json.Marshal(storableCalls(msg.ToolCalls))
 	}
+	var images json.RawMessage
+	if len(msg.Images) > 0 {
+		images, _ = json.Marshal(msg.Images)
+	}
 	return db.Message{
 		Role:       msg.Role,
 		Content:    msg.Content,
 		ToolCallID: msg.ToolCallID,
 		Name:       msg.Name,
 		ToolCalls:  calls,
+		Images:     images,
 	}
 }
 

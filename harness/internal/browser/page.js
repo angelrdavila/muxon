@@ -122,6 +122,29 @@
     calm: () => ({ since: performance.now() - changed, changes }),
     title: () => plain(document.title),
 
+    // reveal scrolls to an element, and to the start of one that is larger than the window.
+    async reveal(el) {
+      const box = el.getBoundingClientRect();
+      const to = (size, room) => (size > room ? 'start' : 'center');
+      el.scrollIntoView({ block: to(box.height, innerHeight), inline: to(box.width, innerWidth), behavior: 'instant' });
+      await still(el);
+      return boxes(el).length ? {} : { problem: 'hidden' };
+    },
+
+    // hides reports whether the document or an area in it has more than what is visible.
+    hides() {
+      const page = document.scrollingElement ?? document.documentElement;
+      if (page.scrollHeight > innerHeight + 1 || page.scrollWidth > innerWidth + 1) return true;
+      const more = (size, room, overflow) => room > 0 && size > room + 1 && /auto|scroll/.test(overflow);
+      const search = (root) => [...root.querySelectorAll('*')].some((el) => {
+        if (el.shadowRoot && search(el.shadowRoot)) return true;
+        if (el === page || (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)) return false;
+        const style = getComputedStyle(el);
+        return more(el.scrollHeight, el.clientHeight, style.overflowY) || more(el.scrollWidth, el.clientWidth, style.overflowX);
+      });
+      return search(document);
+    },
+
     async point(el) {
       const first = await spot(el);
       let place = first;

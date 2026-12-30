@@ -61,6 +61,8 @@ type View struct {
 	// Outline is the page, or the part of it that was asked for. All text of the page in
 	// it is quoted.
 	Outline string
+	// Picture is what [Browser.Screenshot] took.
+	Picture *Picture
 	// Unfinished says why the page may still change. It is empty when the page is quiet.
 	Unfinished string
 	// Missing is set when [Browser.WaitFor] gave up, because the text did not come.

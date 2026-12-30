@@ -12,6 +12,13 @@ type Provider interface {
 	Stream(ctx context.Context, req Request) (Stream, error)
 }
 
+// VisionReporter is a [Provider] that can ask its server which models see pictures.
+type VisionReporter interface {
+	// SeesPictures reports whether the server says that a model sees pictures. It is
+	// false too when the server doesn't say.
+	SeesPictures(ctx context.Context, model string) (bool, error)
+}
+
 // ResponseFormatKind selects structured output mode.
 type ResponseFormatKind string
 
@@ -104,6 +111,8 @@ type Message struct {
 	ToolCalls  []ToolCall
 	ToolCallID string
 	Name       string
+	// Images are pictures of a user message or of a tool result.
+	Images []Image `json:",omitempty"`
 	// Replay is provider output that must be sent back unchanged on the next turn.
 	Replay json.RawMessage
 }

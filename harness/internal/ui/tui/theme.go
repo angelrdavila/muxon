@@ -57,6 +57,7 @@ var commandDocs = []commandDoc{
 	{"/escalate", "stronger model on the next goal; off to never switch"},
 	{"/continue", "resume after the tool round limit"},
 	{"/processes", "what runs in the background; add a name, or stop and a name"},
+	{"/picture", "open the latest screenshot; add a name for another one"},
 	{"/undo", "undo the latest file changes; repeat to go further back"},
 	{"/abort", "cancel the running goal"},
 	{"/exit", "quit muxon"},
@@ -68,6 +69,7 @@ var commandAliases = map[string][]string{
 	"/model":     {"models"},
 	"/session":   {"id"},
 	"/processes": {"ps"},
+	"/picture":   {"screenshot"},
 	"/exit":      {"quit"},
 }
 

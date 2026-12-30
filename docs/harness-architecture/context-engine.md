@@ -143,6 +143,15 @@ The latest verify failure bundle and the open todo list are never elided. Prior 
 
 **Tiered levels** (Waveloom inspiration): level 0 = full recent window; level 1 = elided; level 2 = summarized; level 3 = plan + open tasks only.
 
+### Pictures
+
+The history has the path and the size of a picture, never its bytes. They are read from the file right before the request, so neither the database nor the trace has them.
+
+- **At most four** pictures go to the model. With the fifth, only the latest two stay. Dropping several at once keeps the start of the conversation the same for a few more rounds, which the prompt cache needs.
+- **Tokens.** A picture counts as one token for each 28 by 28 pixels, which is how Anthropic counts. Other models count differently, and the [correction ratio](#token-estimation) makes up for it.
+- **Compaction** first drops the pictures outside of the recent rounds. When that is not enough, it drops the oldest ones left before it cuts any text.
+- Where a picture is missing, its result says why: the model can't see pictures, a newer one took its place, the file is gone, or the server takes none.
+
 ## Skills
 
 Skills are **optional markdown fragments** loaded by name (Zap-style), not a giant default system prompt. Router or user selects skills per task. Only names sit in the prefix; bodies load into the tail.

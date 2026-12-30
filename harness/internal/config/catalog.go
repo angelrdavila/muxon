@@ -208,5 +208,8 @@ func mergeCaps(base, over Capabilities) Capabilities {
 	if over.MaxOutput != 0 {
 		base.MaxOutput = over.MaxOutput
 	}
+	if over.Vision != nil {
+		base.Vision = over.Vision
+	}
 	return base
 }
