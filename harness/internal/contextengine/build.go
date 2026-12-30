@@ -33,7 +33,9 @@ type TurnInput struct {
 	LoadedSkills []skills.Skill
 	// DesignFile is the path of the file that says how the project looks, or empty if
 	// there is none. Keep it the same for a whole goal, like RepoMap.
-	DesignFile        string
+	DesignFile string
+	// Mockup is the path of the mock-up that the user is looking at, or empty.
+	Mockup            string
 	Trusted           bool
 	Phase             string
 	ContextWindow     int
@@ -87,7 +89,7 @@ func BuildTurn(in TurnInput) TurnOutput {
 	instructions, repoText, note := pb.Apply(instructions, in.RepoMap)
 
 	sec3 := skillCatalog(in.Skills, budget)
-	sec4 := designNote(in.DesignFile) + instructions
+	sec4 := designNote(in.DesignFile) + mockupNote(in.Mockup, in.Skills) + instructions
 	if note != "" {
 		sec4 = note + sec4
 	}

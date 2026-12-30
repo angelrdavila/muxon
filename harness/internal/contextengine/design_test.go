@@ -129,3 +129,30 @@ func TestShippedSkillsFitASmallModelTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestMockupNote(t *testing.T) {
+	in := TurnInput{
+		Goal: "make it bigger", ToolProtocol: "native", ContextWindow: 32768, WorkspaceRoot: t.TempDir(),
+		ToolSpecs: []tools.Spec{{Name: "read", Description: "read"}}, DesignFile: "DESIGN.md",
+	}
+	without := BuildTurn(in)
+	const page = ".muxon/mockups/zorp/index.html"
+	in.Mockup = page
+	for _, tt := range []struct {
+		skills []skills.Skill
+		load   bool
+	}{
+		{nil, false},
+		{[]skills.Skill{{Name: "zorp", Description: "d"}}, false},
+		{[]skills.Skill{{Name: "mockup", Description: "d"}}, true},
+	} {
+		in.Skills = tt.skills
+		system := BuildTurn(in).Messages[0].Content
+		if strings.Count(system, page) != 1 || !strings.Contains(system, "call preview again") || strings.Contains(system, "load the skill mockup") != tt.load {
+			t.Errorf("with the skills %v the prompt should name the mock-up, and the skill %t:\n%s", tt.skills, tt.load, system)
+		}
+	}
+	if strings.Contains(without.Messages[0].Content, "mock-up") {
+		t.Errorf("the prompt has the note without a mock-up:\n%s", without.Messages[0].Content)
+	}
+}

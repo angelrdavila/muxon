@@ -13,7 +13,7 @@ Its reader has never seen the project.
 - Use the file that the goal names.
 - If the goal names none, use `file` under `[design]` in `muxon.toml`.
 - If that is not set, use `DESIGN.md` in the root of the project.
-- Change no other file.
+- Change no other file for this.
 
 ## 1. Find where the look is defined
 
@@ -63,4 +63,4 @@ Use these headings. Leave one out if this kind of interface has no such thing.
 ## Last
 
 - Search the project for five values of your file. Correct each one that is not there.
-- Say in two sentences what the file covers and what is open.
+- Is there more to do in this goal? Do that now. Else say in two sentences what the file covers and what is open.

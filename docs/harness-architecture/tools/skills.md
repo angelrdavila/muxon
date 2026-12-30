@@ -40,6 +40,7 @@ A new folder `internal/assets/skills/<name>/` with a `SKILL.md` is a built-in sk
 | Built-in skill | What it is for |
 |----------------|----------------|
 | `design-file` | Write or update the [design file](../context-engine.md#design-file) of the project. `/design` and the button of the desktop app start a goal with it. |
+| `mockup` | Make or change a [mock-up](./preview.md#mock-ups) of a screen, before any real code changes. It may load `design-file` as the second skill of the goal. |
 
 A skill that can't be used, for example because its front matter is broken, is left out. The user reads the file and the reason once per session, and `muxon run` writes them to stderr. The event is `skill.skipped` ([observability](../observability.md)).
 

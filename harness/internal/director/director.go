@@ -46,6 +46,9 @@ type Outcome struct {
 	ChatID string
 	// Skills are the names of the skills that were loaded at the end.
 	Skills []string
+	// Changed reports whether the goal changed files that the project's check may cover,
+	// which mock-ups are not.
+	Changed bool
 }
 
 // Config drives a director run.
@@ -76,6 +79,15 @@ type Config struct {
 	// DisableSkills runs the goal as if there were no skills. Evals set it, because
 	// skills change the prompt.
 	DisableSkills bool
+	// ShowPreview shows an HTML file of the workspace to the user, and returns its
+	// address. Leave it nil when no user is present.
+	ShowPreview func(ctx context.Context, path string) (url string, err error)
+	// DisablePreview leaves out the tool that shows a page. Evals set it, because each
+	// tool changes the prompt.
+	DisablePreview bool
+	// Mockup is the mock-up that the user is looking at, relative to the workspace. The
+	// model then knows what a goal such as "make it bigger" is about.
+	Mockup string
 	// Permission is the tier: read-only, edit or full. Empty means edit.
 	Permission string
 	// AutoApprove lets a headless session use the commands of the full tier.
@@ -294,6 +306,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		o.History = append([]provider.Message(nil), history...)
 		o.VerifyCommand = userVerifyCommand
 		o.ChatID = chatID
+		o.Changed = ws.Changed()
 		for _, skill := range goalSkills.Loaded() {
 			o.Skills = append(o.Skills, skill.Name)
 		}
@@ -365,6 +378,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			reg.Register(processes)
 		}
 		reg.Register(impl.NewCheckpoint())
+		if !cfg.DisablePreview {
+			reg.Register(impl.NewPreview())
+		}
 	}
 	if len(library) > 0 {
 		reg.Register(impl.NewSkill())
@@ -391,6 +407,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,
 		AskCommand:      cfg.AskCommand,
+		ShowPreview:     cfg.ShowPreview,
 		Checkpoints:     checkpoints,
 		CommandTimeout:  eff.VerifyTimeout,
 	}
@@ -632,6 +649,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				Skills:            goalSkills.All(),
 				LoadedSkills:      goalSkills.Loaded(),
 				DesignFile:        designFile,
+				Mockup:            cfg.Mockup,
 				Trusted:           trusted,
 				Phase:             phase,
 				ContextWindow:     window,
@@ -1025,8 +1043,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	if state == StateDone {
 		reason := "no_changes"
-		if session.EverVerifyPassed {
+		switch {
+		case session.EverVerifyPassed:
 			reason = "verified"
+		case ws.Revision() > 0:
+			reason = ReasonOnlyMockups
 		}
 		return finish(Outcome{State: StateDone, Reason: reason, ExitCode: 0}, ""), nil
 	}

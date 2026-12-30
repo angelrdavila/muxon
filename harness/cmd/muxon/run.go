@@ -108,6 +108,7 @@ var runCmd = &cobra.Command{
 			WorkerModelOverride: model,
 			NoPlan:              noPlan,
 			DisableSkills:       noSkills || evalPath != "",
+			DisablePreview:      evalPath != "",
 			Permission:          perm,
 			AutoApprove:         yolo,
 			Caps:                caps,

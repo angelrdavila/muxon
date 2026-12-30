@@ -175,7 +175,7 @@ func TestSkillToolRefusals(t *testing.T) {
 	}
 	last := got.last(t)
 	for _, want := range []string{
-		`unknown skill "nope"; the skills are: `, `huge, one, three, two`,
+		`unknown skill "nope"; the skills are: `, `huge, mockup, one, three, two`,
 		`skill "huge" not loaded: it has 27999 bytes`,
 		`skill "three" not loaded: a goal can load 2, and has loaded one, two`,
 		"Body of one.", "Body of two.",

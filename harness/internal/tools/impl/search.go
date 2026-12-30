@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -87,11 +88,15 @@ func ripgrep(ctx context.Context, env *tools.Env, a searchArgs, searchPath strin
 }
 
 // ripgrepArgs always asks for file names, because filterSearchLines needs them
-// to apply the deny list and rg omits them when it searches a single file.
+// to apply the deny list and rg omits them when it searches a single file. Mock-ups are
+// ignored only to keep them out of commits.
 func ripgrepArgs(a searchArgs, searchPath string, limit int) []string {
 	argv := []string{"rg", "--no-heading", "--with-filename", "--line-number", "--max-count", strconv.Itoa(limit)}
 	if a.Glob != "" {
 		argv = append(argv, "--glob", a.Glob)
+	}
+	if mockup.Named(searchPath) {
+		argv = append(argv, "--no-ignore")
 	}
 	return append(argv, "--regexp", a.Pattern, "--", searchPath)
 }

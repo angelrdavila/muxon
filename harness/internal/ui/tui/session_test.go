@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,5 +72,24 @@ func TestWelcomeFitsDefaultTerminal(t *testing.T) {
 	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true})
 	if got := strings.Count(m.View(), "\n") + 1; got > m.height {
 		t.Errorf("View() has %d lines, want at most %d", got, m.height)
+	}
+}
+
+func TestWelcomeFitsEveryHeight(t *testing.T) {
+	const more = "/help shows all"
+	for height := 12; height <= 40; height++ {
+		m := NewModel(Options{Workspace: t.TempDir(), Trusted: true})
+		updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: height})
+		view := updated.View()
+		if got := strings.Count(view, "\n") + 1; got > height {
+			t.Errorf("View() has %d lines at a height of %d", got, height)
+		}
+		all := !slices.ContainsFunc(commandDocs, func(c commandDoc) bool { return !strings.Contains(view, c.desc) })
+		if all == strings.Contains(view, more) {
+			t.Errorf("at a height of %d, all commands are there: %t, but the view is:\n%s", height, all, view)
+		}
+		if height == 40 && !all {
+			t.Errorf("a tall window leaves out commands:\n%s", view)
+		}
 	}
 }

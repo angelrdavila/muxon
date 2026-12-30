@@ -50,6 +50,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
 | Changed files and their diffs | No | Changes tab | Not planned yet |
 | Output of a check | Passed or failed only | Yes | Not planned yet |
+| Mock-ups and other pages that the model shows | Address in the chat, `/preview` | No | Step 12.5 of the [design plan](./design-plan.md) |
 | The model's task list | Single tool calls only | Yes | Not planned yet |
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
 | Several sessions at once | No | Part 4 | On purpose |
