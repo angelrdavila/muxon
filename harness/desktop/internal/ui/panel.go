@@ -46,6 +46,7 @@ func panelTabs(w *Window) []panelTab {
 	return []panelTab{
 		newChangesTab(w),
 		newFilesTab(w),
+		newTerminalTab(w),
 	}
 }
 
