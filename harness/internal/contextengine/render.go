@@ -24,7 +24,7 @@ Before you finish a change, run what you changed and read the output. A passing 
 Find out how to run it from the project instructions, README, or build files. Do not guess.
 Start a server with process, never with shell, which waits for the program to exit. Then request what you changed with shell and read the log with process.`
 	pageRule = `
-If it has pages, open them with browser, use what you changed the way a person does, and look at the errors that the page reports.`
+If that server has pages, open them with browser, use what you changed the way a person does, and look at the errors that the page reports.`
 	fixRules = `
 Fix what fails and run it again. In your summary, say what you ran and what you could not check.`
 )

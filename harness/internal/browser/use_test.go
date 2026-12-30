@@ -285,6 +285,22 @@ func TestFrames(t *testing.T) {
 	u.fails(err, `is covered by another element: div "Wall"`)
 }
 
+// TestSandboxedFrame uses a frame without an origin, which can't take the focus by itself.
+func TestSandboxedFrame(t *testing.T) {
+	t.Parallel()
+	u := newUser(t)
+	s := newSite(t, map[string]string{
+		"/": `<iframe title="Draft" sandbox="allow-scripts allow-forms" src="/draft"></iframe>`,
+		"/draft": `<form onsubmit="log.textContent = 'Sent ' + who.value + ' ' + size.value; return false"><input id="who" aria-label="Name">
+<select id="size" aria-label="Size"><option>Small<option>Large</select><button>Send</button></form><p id="log"></p>`,
+	})
+	u.open(s.URL)
+	u.must(u.b.Select(t.Context(), u.approve, u.ref(`combobox "Size"`), "Large"))
+	u.typeIn(`textbox "Name"`, "Ada", "Enter")
+	u.shows(`text "Sent Ada Large"`)
+	u.lacks("Errors since the last call")
+}
+
 // TestClickThatThePageKeepsToItself clicks on pages that stop every event before anything
 // else gets it, also one that wrote its document anew.
 func TestClickThatThePageKeepsToItself(t *testing.T) {
