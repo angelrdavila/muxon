@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -270,6 +272,11 @@ setTimeout(() => fetch('http://elsewhere.test:' + location.port + '/data', { mod
 	u.open(elsewhere)
 	check(elsewhere)
 
+	// Windows asks the user to allow each new build of a program that listens beyond this computer.
+	if runtime.GOOS == "windows" && os.Getenv("CI") == "" {
+		t.Log("the address in the network was not tried, because Windows would ask about it: set CI=1 to try it")
+		return
+	}
 	addr := ownAddress()
 	if addr == "" {
 		t.Log("this computer has no address in a network, so none was tried")
