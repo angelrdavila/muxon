@@ -51,7 +51,7 @@ var commandDocs = []commandDoc{
 	{"/clear", "clear the current chat"},
 	{"/help", "show commands"},
 	{"/trust", "trust this workspace so goals can run"},
-	{"/auto", "run commands without asking, on or off (shift+tab)"},
+	{"/auto", "run commands and open sites without asking (shift+tab)"},
 	{"/cost", "session cost and tokens"},
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},

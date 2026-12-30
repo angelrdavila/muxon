@@ -3,55 +3,47 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 const (
-	webWarning  = "The model has read content from the web, so check this command carefully."
-	autoWarning = "muxon runs every command as you, and asks again only after it read content from the web."
+	autoWarning = "muxon runs every command as you and opens any site, and asks again only after it read content from the web."
 	unanswered  = "Not answered"
 )
 
-// commandChoice is an answer to a command that waits for the user.
-type commandChoice struct {
-	value, label string
-	decision     tools.Decision
+// decisionValues name the answers on a card. FluidUI draws "decline" as a refusal.
+var decisionValues = map[tools.Decision]string{
+	tools.Deny: "decline", tools.AllowOnce: "once", tools.AllowSession: "session", tools.AllowAll: "all",
 }
 
-// commandChoices are the answers in the order of the card. FluidUI draws "decline" as
-// a refusal.
-var commandChoices = []commandChoice{
-	{value: "decline", label: "Don't run it", decision: tools.Deny},
-	{value: "once", label: "Allow once", decision: tools.AllowOnce},
-	{value: "session", label: "Allow this command for the session", decision: tools.AllowSession},
-	{value: "all", label: "Run all commands without asking", decision: tools.AllowAll},
-}
-
-// commandRow asks whether a command may run. Nothing in it takes the focus, so that
-// a key meant for the prompt box cannot approve anything.
-func (c *chatView) commandRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
-	request := row.Command
-	command, place := tools.FormatCommand(request.Argv), "in the project folder"
-	if request.Dir != "." {
-		place = "in " + tools.FormatCommand([]string{request.Dir})
-	}
-	var options []fluidui.ApprovalOption
-	for _, choice := range commandChoices {
-		if choice.decision == tools.AllowAll && !request.MayAllowAll {
-			continue
-		}
-		option := fluidui.ApprovalOption{Value: choice.value, Label: choice.label, Primary: choice.decision == tools.AllowOnce}
-		if choice.decision == tools.AllowAll {
+// approvalRow asks whether a command may run or a site may open. Nothing in it takes
+// the focus, so that a key meant for the prompt box cannot approve anything.
+func (c *chatView) approvalRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
+	request := row.Approval
+	var refuse, allow []fluidui.ApprovalOption
+	for _, choice := range request.Choices {
+		option := fluidui.ApprovalOption{Value: decisionValues[choice.Decision], Label: choice.Label, Primary: choice.Decision == tools.AllowOnce}
+		if choice.Decision == tools.AllowAll {
 			option.Warning = autoWarning
 		}
-		options = append(options, option)
+		if choice.Decision == tools.Deny {
+			refuse = append(refuse, option)
+		} else {
+			allow = append(allow, option)
+		}
+	}
+	kind := fluidui.ApprovalCommand
+	if request.Site {
+		kind = fluidui.ApprovalPermission
 	}
 	var card *fluidui.ApprovalRequest
-	decide := func(answer tools.CommandAnswer, label string) {
+	decide := func(answer tools.Answer, label string) {
 		if err := c.session.Decide(request.ID, answer); err != nil {
 			card.SetBusy(false)
 			c.w.report("Answer", err)
@@ -61,35 +53,35 @@ func (c *chatView) commandRow(row *state.Row) (fluidui.Element, func(*state.Row)
 	}
 	open := fluidui.NewProperty(row.Open)
 	parts := []fluidui.Element{
-		fluidui.Text("Run this command?").FontSize(14).Weight(600),
+		fluidui.Text(request.Question).FontSize(14).Weight(600),
 		fluidui.NewApprovalRequest(fluidui.ApprovalRequestProps{
-			Kind: fluidui.ApprovalCommand, Detail: command, Reason: place, Options: options,
+			Kind: kind, Detail: request.Detail, Reason: request.Place, Options: append(refuse, allow...),
 			OnDecide: func(value string) {
-				for _, choice := range commandChoices {
-					if choice.value == value {
-						decide(tools.CommandAnswer{Decision: choice.decision}, choice.label)
+				for _, choice := range request.Choices {
+					if decisionValues[choice.Decision] == value {
+						decide(tools.Answer{Decision: choice.Decision}, choice.Label)
 					}
 				}
 			},
 		}).ID(row.ID + "-card").Into(&card),
 		fluidui.NewPromptInput(fluidui.PromptInputProps{
 			Placeholder: "Or say what muxon should do instead", SubmitLabel: "Refuse and send", MinRows: 1, MaxRows: 4,
-			OnSubmit: func(text string) { decide(tools.CommandAnswer{Comment: text}, "Refused: "+text) },
+			OnSubmit: func(text string) { decide(tools.Answer{Comment: text}, "Refused: "+text) },
 		}).ID(row.ID + "-instead").BindVisible(open),
 	}
-	if request.WebContent {
-		parts = append(parts, fluidui.Text(webWarning).FontSize(13).Tone(fluidui.ToneWarning).Fluid())
+	for _, warning := range request.Warnings {
+		parts = append(parts, fluidui.Text(warning).FontSize(13).Tone(fluidui.ToneWarning).Fluid())
 	}
 	update := func(row *state.Row) {
 		open.Set(row.Open)
 		if !row.Open {
-			card.SetDecision(decisionValue(row.Answer), cmp.Or(row.Answer, unanswered))
+			card.SetDecision(decisionValue(request, row.Answer), cmp.Or(row.Answer, unanswered))
 		}
 	}
 	if !row.Open {
 		update(row)
 	}
-	c.announce(row, "Run this command? "+command+" "+place)
+	c.announce(row, strings.Join(append([]string{request.Question, request.Detail, request.Place}, request.Warnings...), " "))
 	return fluidui.FlexColumn(parts...).ID(row.ID).Gap(6), update
 }
 
@@ -101,13 +93,13 @@ func (c *chatView) answered(requestID, answer string) {
 }
 
 // decisionValue is the value of the choice with that label. Other answers refuse.
-func decisionValue(label string) string {
-	for _, choice := range commandChoices {
-		if choice.label == label {
-			return choice.value
+func decisionValue(request *app.Approval, label string) string {
+	for _, choice := range request.Choices {
+		if choice.Label == label {
+			return decisionValues[choice.Decision]
 		}
 	}
-	return "decline"
+	return decisionValues[tools.Deny]
 }
 
 // questionRow shows a question of the model, its choices and a field for another
@@ -165,8 +157,8 @@ func (c *chatView) announce(row *state.Row, text string) {
 // command card can also change.
 func (c *chatView) autoSwitch() fluidui.Element {
 	return fluidui.FlexRow(
-		fluidui.Switch().ID("auto").AccessibleName("Run commands without asking").BindChecked(c.auto).OnChange(c.setAuto),
-		fluidui.Text("Run commands without asking").FontSize(12).Muted(),
+		fluidui.Switch().ID("auto").AccessibleName(app.AllowAllLabel).BindChecked(c.auto).OnChange(c.setAuto),
+		fluidui.Text("Commands and sites without asking").FontSize(12).Muted(),
 		fluidui.Text("On").ID("auto-on").FontSize(12).Weight(600).Tone(fluidui.ToneWarning).BindVisible(c.auto),
 	).Gap(8).Align(fluidui.AlignCenter)
 }

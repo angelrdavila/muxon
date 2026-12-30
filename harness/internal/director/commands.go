@@ -9,16 +9,26 @@ const (
 	permissionFull = "full"
 )
 
-// commandsOffered reports whether the model gets tools that run commands. The
-// edit tier needs a user to approve each command. A headless session needs the
-// full tier and auto-approval.
+// commandsOffered reports whether the model gets tools that run commands.
 func commandsOffered(cfg Config) bool {
+	return approvedToolsOffered(cfg, cfg.AskCommand != nil)
+}
+
+// sitesOffered reports whether the model gets tools that open web addresses.
+func sitesOffered(cfg Config) bool {
+	return approvedToolsOffered(cfg, cfg.AskSite != nil)
+}
+
+// approvedToolsOffered reports whether the model gets tools whose calls need approval.
+// The edit tier needs a user to give it, which canAsk stands for. A headless session
+// needs the full tier and auto-approval.
+func approvedToolsOffered(cfg Config, canAsk bool) bool {
 	if cfg.BenchmarkPolicy.Enabled() {
 		return false
 	}
 	switch cfg.Permission {
 	case "", permissionEdit:
-		return cfg.Interactive && cfg.AskCommand != nil
+		return cfg.Interactive && canAsk
 	case permissionFull:
 		return cfg.Interactive || cfg.AutoApprove
 	default:

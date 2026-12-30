@@ -40,7 +40,7 @@ type chatView struct {
 	prompt   *fluidui.PromptInput
 	status   *statusLine
 	picker   *modelPicker
-	// auto is whether commands run without asking.
+	// auto is whether commands run and sites open without asking.
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
 	archived *fluidui.Property[bool]

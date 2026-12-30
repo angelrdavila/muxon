@@ -68,12 +68,12 @@ type Config struct {
 	NoPlan              bool
 	// Permission is the tier: read-only, edit or full. Empty means edit.
 	Permission string
-	// AutoApprove lets a headless session use the commands of the full tier.
+	// AutoApprove lets a headless session use the commands and sites of the full tier.
 	AutoApprove bool
-	// Approvals carries the user's command approvals from one goal to the next.
-	// When set, its auto mode decides whether commands run without asking, not
+	// Approvals carries what the user approved from one goal to the next. When set,
+	// its auto mode decides whether commands run and sites open without asking, not
 	// Permission, so that the user can change it while the goal runs.
-	Approvals   *tools.CommandApprovals
+	Approvals   *tools.Approvals
 	OnEvent     func(observability.Event)
 	OnAssistant func(text string)
 	// OnDelta receives a reply while the model writes it. The last piece of each
@@ -83,10 +83,11 @@ type Config struct {
 	// OnCheck receives each check of the work with its output, which the trace and
 	// OnEvent leave out.
 	OnCheck func(verifier.Result)
-	// AskUser and AskCommand block until the user answers. Leave them nil when no
-	// user is present.
+	// AskUser, AskCommand and AskSite block until the user answers. Leave them nil
+	// when no user is present.
 	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
-	AskCommand    func(context.Context, tools.CommandRequest) (tools.CommandAnswer, error)
+	AskCommand    func(context.Context, tools.CommandRequest) (tools.Answer, error)
+	AskSite       func(context.Context, tools.SiteRequest) (tools.Answer, error)
 	ForceEscalate bool
 	// TraceToolDetails adds tool arguments, tool output and the reason text of
 	// the last step to the local trace, redacted and clipped. Leave it off for
@@ -330,6 +331,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		if commandsOffered(cfg) {
 			reg.Register(impl.NewShell())
 		}
+		if sitesOffered(cfg) {
+			reg.Register(impl.NewFetch())
+		}
 		reg.Register(impl.NewCheckpoint())
 	}
 	for _, extra := range cfg.replaceTools {
@@ -338,7 +342,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 
 	approvals := cfg.Approvals
 	if approvals == nil {
-		approvals = tools.NewCommandApprovals(false)
+		approvals = tools.NewApprovals(false)
 	}
 	toolEnv := &tools.Env{
 		Workspace:       ws,
@@ -354,6 +358,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,
 		AskCommand:      cfg.AskCommand,
+		AskSite:         cfg.AskSite,
 		Checkpoints:     checkpoints,
 		CommandTimeout:  eff.VerifyTimeout,
 	}

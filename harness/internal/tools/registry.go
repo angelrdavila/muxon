@@ -64,10 +64,11 @@ type Env struct {
 	FilterCommand   string
 	// TestPaths says which files are tests. Nil uses the naming conventions.
 	TestPaths *verifier.TestPaths
-	// AutoApprove runs model commands without asking. See [Env.ApproveCommand].
+	// AutoApprove runs model commands and opens sites without asking. See
+	// [Env.ApproveCommand] and [Env.ApproveSite].
 	AutoApprove bool
-	// Approvals remembers the commands the user allowed for the session.
-	Approvals *CommandApprovals
+	// Approvals remembers the commands and sites the user allowed for the session.
+	Approvals *Approvals
 	// ScrubKeys names environment variables that hold provider keys.
 	ScrubKeys []string
 	// Checkpoints makes changes undoable. Nil when the caller doesn't need that.
@@ -79,7 +80,9 @@ type Env struct {
 	AskUser func(ctx context.Context, question string, choices []string) (string, error)
 	// AskCommand blocks until the user decides about a command. Nil when no user is
 	// present.
-	AskCommand func(context.Context, CommandRequest) (CommandAnswer, error)
+	AskCommand func(context.Context, CommandRequest) (Answer, error)
+	// AskSite blocks until the user decides about a site. Nil when no user is present.
+	AskSite func(context.Context, SiteRequest) (Answer, error)
 }
 
 // EnsureSecurity fills default policy/ignore when unset.
@@ -131,7 +134,8 @@ type SessionState struct {
 	EverVerifyPassed       bool
 	// CommandsRun counts model commands that started, whether or not they changed files.
 	CommandsRun int
-	// Tainted is set once web content enters the goal. Commands then always need approval.
+	// Tainted is set once web content enters the goal. Commands and new sites then
+	// always need approval.
 	Tainted bool
 }
 

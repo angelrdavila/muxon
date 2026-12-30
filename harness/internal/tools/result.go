@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"regexp"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 )
@@ -30,4 +31,13 @@ func OK(env *Env, toolName string, body string, maxBytes int, maxLines int) Resu
 // Fail formats a failed tool result (still wrapped for consistency).
 func Fail(env *Env, toolName string, msg string) Result {
 	return Result{OK: false, Text: FormatResult(toolName, env.Trusted, msg, 0, 0)}
+}
+
+var resultTag = regexp.MustCompile(`(?i)<(/?tool_result)`)
+
+// FromWeb formats a result whose text came from the web address source. The text can't
+// end the wrapper that marks it as untrusted.
+func FromWeb(toolName, source string, ok bool, body string) Result {
+	body = resultTag.ReplaceAllString(security.RedactSecrets(body), "&lt;$1")
+	return Result{OK: ok, Text: fmt.Sprintf("<tool_result tool=%q source=%q trust=\"untrusted\">\n%s\n</tool_result>", toolName, source, body)}
 }

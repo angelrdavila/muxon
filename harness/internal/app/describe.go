@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -43,6 +45,8 @@ type toolArgs struct {
 	EndLine   int      `json:"end_line"`
 	Paths     []string `json:"paths"`
 	Argv      []string `json:"argv"`
+	URL       string   `json:"url"`
+	Start     int      `json:"start"`
 }
 
 // DescribeTool puts a tool call in plain words. It returns false for the calls that
@@ -89,6 +93,11 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 		return "Edit " + a.Path
 	case "shell":
 		return "Run " + tools.FormatCommand(a.Argv)
+	case "fetch":
+		if a.Start > 0 {
+			return "Read on in " + webAddress(a.URL)
+		}
+		return "Read " + webAddress(a.URL)
 	case "git":
 		return words("Git", a.Action, strings.Join(a.Paths, " "))
 	case "todo", "checkpoint":
@@ -96,6 +105,14 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 	default:
 		return words(toolName(act.Name), cmp.Or(firstLine(a.Path), firstArgument(act.Args)))
 	}
+}
+
+// webAddress shows an address that the model gave the way the user is asked about it.
+func webAddress(raw string) string {
+	if address, err := security.ParseAddress(raw); err == nil {
+		return address.String()
+	}
+	return strconv.QuoteToASCII(raw)
 }
 
 func toolSummary(act director.ToolActivity, a toolArgs, text string) string {
@@ -116,6 +133,9 @@ func toolSummary(act director.ToolActivity, a toolArgs, text string) string {
 		return plural(countLines(a.Content), "line", "lines") + " written"
 	case "patch":
 		return "applied"
+	case "fetch":
+		title, _ := strings.CutPrefix(firstLine(text), "Title: ")
+		return title
 	default:
 		return firstLine(text)
 	}

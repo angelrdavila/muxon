@@ -29,8 +29,8 @@ func (c *chatView) newRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 		return c.replyRow(row)
 	case row.Kind == state.Tools:
 		return c.toolsRow(row)
-	case row.Command != nil:
-		return c.commandRow(row)
+	case row.Approval != nil:
+		return c.approvalRow(row)
 	case row.Question != nil:
 		return c.questionRow(row)
 	case row.Kind == state.Check:

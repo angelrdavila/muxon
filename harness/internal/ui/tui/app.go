@@ -97,7 +97,7 @@ type askUserMsg struct {
 	question string
 	choices  []string
 	// decisions holds the decision behind each choice when the question is about a
-	// command.
+	// command or a site.
 	decisions []tools.Decision
 }
 
@@ -122,7 +122,7 @@ func (m *Model) answerQuestion(line string) {
 
 func (m *Model) sendAnswer(line string) error {
 	if m.asking.decisions != nil {
-		return m.session.Decide(m.asking.id, m.asking.commandAnswer(line))
+		return m.session.Decide(m.asking.id, m.asking.decision(line))
 	}
 	if n, ok := chosen(line, len(m.asking.choices)); ok {
 		line = m.asking.choices[n]
@@ -530,7 +530,9 @@ func eventMsg(ev app.Event) tea.Msg {
 	case app.QuestionAsked:
 		return askUserMsg{id: ev.ID, question: ev.Text, choices: ev.Choices}
 	case app.CommandAsked:
-		return askCommand(ev)
+		return askApproval(ev.Describe())
+	case app.SiteAsked:
+		return askApproval(ev.Describe())
 	case app.GoalFinished:
 		return goalDone{out: ev.Outcome, err: ev.Error}
 	default:

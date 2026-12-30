@@ -11,6 +11,7 @@ const (
 var planningTools = map[string]bool{
 	"search":     true,
 	"web_search": true,
+	"fetch":      true,
 	"list":       true,
 	"read":       true,
 	"repo-map":   true,
@@ -22,6 +23,7 @@ var editingTools = map[string]bool{
 	"search":     true,
 	"list":       true,
 	"web_search": true,
+	"fetch":      true,
 	"patch":      true,
 	"write":      true,
 	"delete":     true,
