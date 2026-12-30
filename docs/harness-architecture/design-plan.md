@@ -60,6 +60,7 @@ The names in **Contract** are what later steps build on. If one has to change, s
 ```go
 package skills
 
+// Source is the path of the file, or BuiltIn.
 type Skill struct{ Name, Description, Body, Source string }
 
 // Load returns the skills that a session may use, and what is wrong with those left out.
@@ -68,6 +69,8 @@ func Load(workspaceRoot string, trusted bool) (all []Skill, problems []error)
 package director
 
 // Config.Skills are the names of skills that are loaded when the goal starts.
+// Config.DisableSkills runs the goal as if there were no skills. Evals set it.
+// Outcome.Skills are the names of the skills that were loaded at the end.
 
 package app
 

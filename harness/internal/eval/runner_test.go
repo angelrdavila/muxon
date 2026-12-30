@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,5 +178,35 @@ func TestTrialConfigRejectsEscapingProtectedPath(t *testing.T) {
 	cfg := trialConfig(task, TrialOptions{ModelID: "m0-worker"}, &config.Manifest{}, t.TempDir())
 	if err := cfg.BenchmarkPolicy.Validate(); err == nil {
 		t.Fatal("escaping protected path must be rejected")
+	}
+}
+
+func TestTrialsHaveNoSkills(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	path := filepath.Join(home, "skills", "zorp", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("---\ndescription: How to zorp\n---\nZorp it.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	model := scripted.New(scripted.FixtureFix())
+	task := Task{ID: "fix-test-001", Prompt: "fix the failing test", Fixture: "go-failing-test"}
+	if _, err := RunTrial(context.Background(), task, TrialOptions{Provider: model, Trusted: true, Timeout: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	if len(model.Requests()) == 0 {
+		t.Fatal("the model was not asked")
+	}
+	for _, req := range model.Requests() {
+		if system := req.Messages[0].Content; !strings.Contains(system, "\n\nSkills: (none)\n") || strings.Contains(system, "zorp") {
+			t.Errorf("the trial knows about skills:\n%s", system)
+		}
+		for _, tool := range req.Tools {
+			if tool.Name == "skill" {
+				t.Error("the trial offers the skill tool")
+			}
+		}
 	}
 }

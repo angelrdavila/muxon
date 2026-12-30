@@ -30,6 +30,8 @@ func FormatEvent(ev observability.Event) (string, bool) {
 			return "▸ test record saved", true
 		}
 		return "[error] test record not saved: " + ev.Error, true
+	case "skill.skipped":
+		return "[error] skill left out: " + ev.Error, true
 	case "loop.detected":
 		return "[harness] loop detected", true
 	default:

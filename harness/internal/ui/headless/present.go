@@ -24,6 +24,7 @@ var ndjsonTypes = map[string]bool{
 	"tool.result":      true,
 	"verify.run":       true,
 	"test.record":      true,
+	"skill.skipped":    true,
 	"session.end":      true,
 }
 
@@ -50,8 +51,11 @@ func (p *Presenter) Handle(ev observability.Event) {
 			fmt.Fprintln(p.Out, string(b))
 		}
 	case ModeHuman:
-		if ev.Type == "test.record" && !ev.OK {
+		switch {
+		case ev.Type == "test.record" && !ev.OK:
 			fmt.Fprintln(os.Stderr, "warning: the test record was not saved on the muxon-server: "+ev.Error)
+		case ev.Type == "skill.skipped":
+			fmt.Fprintln(os.Stderr, "warning: skill left out: "+ev.Error)
 		}
 	case ModeQuiet:
 		if ev.Type == "session.end" {

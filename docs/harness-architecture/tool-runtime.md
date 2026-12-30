@@ -17,7 +17,7 @@ The tool runtime executes every tool in [tools/README.md](./tools/README.md). It
 
 | Tier | Tools |
 |------|--------|
-| `read-only` | search, list, read, repo-map, lsp, git status/diff/log, todo, skills, memory read/search, ask_user, subagent (read-only child), checkpoint list |
+| `read-only` | search, list, read, repo-map, lsp, git status/diff/log, todo, skill, memory read/search, ask_user, subagent (read-only child), checkpoint list |
 | `edit` | + patch, write, delete, git commit and worktree, memory write (project), checkpoint save/restore, test, subagent (writing child) |
 | `full` | + shell and process without asking, browser, MCP servers that write or use the network |
 

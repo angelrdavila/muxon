@@ -9,6 +9,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/index"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -24,7 +25,12 @@ type TurnInput struct {
 	WorkspaceRoot string
 	// RepoMap comes from [RepoMap]. Keep it the same for a whole goal: it sits in
 	// the system prompt, so a change makes the provider re-read the conversation.
-	RepoMap           string
+	RepoMap string
+	// Skills are the ones the model can load. Keep them the same for a whole goal, like
+	// RepoMap.
+	Skills []skills.Skill
+	// LoadedSkills are sent whole on every turn, so that compaction can't lose them.
+	LoadedSkills      []skills.Skill
 	Trusted           bool
 	Phase             string
 	ContextWindow     int
@@ -77,7 +83,7 @@ func BuildTurn(in TurnInput) TurnOutput {
 	pb := PrefixBudget{TurnInputBudget: budget}
 	instructions, repoText, note := pb.Apply(instructions, in.RepoMap)
 
-	sec3 := "Skills: (none)\n"
+	sec3 := skillCatalog(in.Skills, budget)
 	sec4 := instructions
 	if note != "" {
 		sec4 = note + sec4
@@ -96,7 +102,7 @@ func BuildTurn(in TurnInput) TurnOutput {
 
 	history := in.History
 	if !in.DisableCompaction {
-		history = CompactHistory(in.History, budget, in.ContextWindow, in.Estimator)
+		history = CompactHistory(in.History, HistoryBudget(in.ContextWindow, in.LoadedSkills, in.Estimator), in.ContextWindow, in.Estimator)
 	}
 
 	phaseLine := "Active: " + activeToolsForPhase(in.Phase, in.ToolSpecs) + "\n"
@@ -115,6 +121,7 @@ func BuildTurn(in TurnInput) TurnOutput {
 	}
 
 	msgs := []provider.Message{{Role: "system", Content: system}}
+	msgs = append(msgs, skillMessages(in.LoadedSkills)...)
 	msgs = append(msgs, history...)
 	tail := phaseLine + step2
 	if tail != "" {

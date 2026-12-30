@@ -476,6 +476,7 @@ func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work st
 		// The score belongs to the arm's own model, so nothing takes over from it
 		// unless the arm asks for that.
 		DisableEscalation: true,
+		DisableSkills:     true,
 	}
 	if len(task.VerifyCmd) > 0 {
 		cfg.VerifyArgv = append([]string(nil), task.VerifyCmd...)

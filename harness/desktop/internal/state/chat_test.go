@@ -78,6 +78,7 @@ func TestChat(t *testing.T) {
 			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, TimedOut: true}},
 		}, "check: Checks failed with exit code 3 · zz check · 1.2s\ncheck: Checks did not finish in time · zz · 0s"},
 		{"a cancelled goal", []app.Event{app.GoalFinished{Outcome: director.Outcome{State: director.StateCancelled, Reason: "user_cancel"}}}, "end: Stopped"},
+		{"a skill that was left out", []app.Event{engine(observability.Event{Type: "skill.skipped", Error: "zorp/SKILL.md: no description"})}, "note: Skill left out: zorp/SKILL.md: no description"},
 		{"events that say nothing to the user", []app.Event{engine(observability.Event{Type: "zorp"}), app.RequestClosed{ID: "9"}}, ""},
 	}
 	for _, tt := range tests {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
@@ -15,6 +16,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
+	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
@@ -74,6 +76,8 @@ type Session struct {
 	verifyCommand string
 	escalate      string
 	stayOnModel   bool
+	// skippedSkills are the problems with skills that the user knows about.
+	skippedSkills map[string]bool
 
 	goals int
 	// reserved keeps goals from starting while undo or clear runs.
@@ -96,14 +100,15 @@ func NewSession(opt SessionOptions) *Session {
 		opt.Connection.ProviderID = WorkerProvider(opt.Connection.Manifest)
 	}
 	s := &Session{
-		opt:         opt,
-		approvals:   newApprovals(opt),
-		processes:   process.NewSet(),
-		conn:        opt.Connection,
-		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
-		subscribers: map[*subscriber]struct{}{},
-		questions:   map[string]chan string{},
-		commands:    map[string]chan tools.CommandAnswer{},
+		opt:           opt,
+		approvals:     newApprovals(opt),
+		processes:     process.NewSet(),
+		conn:          opt.Connection,
+		trusted:       security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
+		subscribers:   map[*subscriber]struct{}{},
+		questions:     map[string]chan string{},
+		commands:      map[string]chan tools.CommandAnswer{},
+		skippedSkills: map[string]bool{},
 	}
 	if opt.Past != nil {
 		s.restore(*opt.Past)
@@ -147,13 +152,17 @@ func (s *Session) Running() bool {
 
 // Send starts a goal and returns at once. Events show its progress, and
 // [GoalFinished] its end.
-func (s *Session) Send(text string) error {
+func (s *Session) Send(text string) error { return s.SendWith(text) }
+
+// SendWith is Send for a goal that starts with skills loaded. It starts nothing if there
+// is no skill with one of the names, or if there are more than [skills.MaxLoaded].
+func (s *Session) SendWith(text string, skills ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sendLocked(text)
+	return s.sendLocked(text, skills)
 }
 
-func (s *Session) sendLocked(text string) error {
+func (s *Session) sendLocked(text string, loaded []string) error {
 	switch {
 	case s.closed:
 		return ErrClosed
@@ -163,6 +172,9 @@ func (s *Session) sendLocked(text string) error {
 		return ErrNoProvider
 	case !s.trusted:
 		return ErrUntrusted
+	}
+	if err := skills.Check(s.opt.Workspace, s.trusted, loaded); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -188,7 +200,8 @@ func (s *Session) sendLocked(text string) error {
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
 		ChatID:            s.chat,
-		OnEvent:           func(ev observability.Event) { s.emit(EngineEvent{ev}) },
+		Skills:            slices.Clone(loaded),
+		OnEvent:           s.onEvent,
 		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
 		OnDelta:           func(d provider.Delta) { s.emit(AssistantDelta{d}) },
 		OnTool:            s.onTool(s.goals),
@@ -199,6 +212,20 @@ func (s *Session) sendLocked(text string) error {
 	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
 	go s.run(ctx, cfg, s.finished)
 	return nil
+}
+
+// onEvent passes on the events of the engine. Every goal reads the skills again, but the
+// user is told only once in a session what is wrong with one.
+func (s *Session) onEvent(ev observability.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ev.Type == "skill.skipped" {
+		if s.skippedSkills[ev.Error] {
+			return
+		}
+		s.skippedSkills[ev.Error] = true
+	}
+	s.emitLocked(EngineEvent{ev})
 }
 
 func (s *Session) onTool(goal int) func(director.ToolActivity) {

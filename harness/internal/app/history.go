@@ -141,14 +141,14 @@ func (s *Session) canContinueLocked() bool {
 	return !s.busyLocked() && (s.outcome.State == director.StatePaused || s.outcome.State == director.StateFailed)
 }
 
-// Continue takes up a goal that stopped early.
+// Continue takes up a goal that stopped early, with the skills that it had loaded.
 func (s *Session) Continue() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.canContinueLocked() {
 		return ErrNothingToContinue
 	}
-	return s.sendLocked(ContinueText)
+	return s.sendLocked(ContinueText, s.outcome.Skills)
 }
 
 // Undo reverts the newest batch of file changes and tells the model. It returns

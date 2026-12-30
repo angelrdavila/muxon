@@ -22,6 +22,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/toolcall"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools/impl"
@@ -43,6 +44,8 @@ type Outcome struct {
 	VerifyCommand string
 	// ChatID is where the conversation is stored. See [Config.ChatID].
 	ChatID string
+	// Skills are the names of the skills that were loaded at the end.
+	Skills []string
 }
 
 // Config drives a director run.
@@ -67,6 +70,12 @@ type Config struct {
 	EvalCellID          string
 	BenchmarkPolicy     *tools.BenchmarkPolicy
 	NoPlan              bool
+	// Skills are the names of skills that are loaded when the goal starts. The goal
+	// fails if one can't be loaded, also because RegisterAllTools is off.
+	Skills []string
+	// DisableSkills runs the goal as if there were no skills. Evals set it, because
+	// skills change the prompt.
+	DisableSkills bool
 	// Permission is the tier: read-only, edit or full. Empty means edit.
 	Permission string
 	// AutoApprove lets a headless session use the commands of the full tier.
@@ -270,6 +279,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		notify(ev)
 	}
 	state := StateActing
+	goalSkills := skills.NewSet(nil, nil)
 	finish := func(o Outcome, detail string) Outcome {
 		if o.State == StateFailed && errors.Is(ctx.Err(), context.Canceled) {
 			o = Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}
@@ -284,6 +294,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		o.History = append([]provider.Message(nil), history...)
 		o.VerifyCommand = userVerifyCommand
 		o.ChatID = chatID
+		for _, skill := range goalSkills.Loaded() {
+			o.Skills = append(o.Skills, skill.Name)
+		}
 		o.ProtectedFilesChanged = append([]string(nil), session.ProtectedFilesChanged...)
 		o.CandidateTestFiles = append([]string(nil), session.CandidateTestFiles...)
 		end := observability.SessionEndEvent(o.State, o.Reason, totals, session.ToolRounds, session.VerifyAttempts, session.EscalationsUsed, malformed, loopsDetected)
@@ -308,6 +321,16 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	checkpoints := checkpoint.New(ws.Root(), sid)
 	if err := checkpoints.Start(ctx); err != nil {
 		recordChatLog(database, chatID, "warn", "could not save the project at the start of the session", "checkpoint", err.Error())
+	}
+
+	var library []skills.Skill
+	if cfg.RegisterAllTools && !cfg.DisableSkills {
+		var problems []error
+		library, problems = skills.Load(ws.Root(), trusted)
+		for _, problem := range problems {
+			recordChatLog(database, chatID, "warn", "skill left out", "skills", problem.Error())
+			emit(observability.SkillSkippedEvent(problem))
+		}
 	}
 
 	editFormat := cfg.EditFormat
@@ -342,6 +365,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			reg.Register(processes)
 		}
 		reg.Register(impl.NewCheckpoint())
+	}
+	if len(library) > 0 {
+		reg.Register(impl.NewSkill())
 	}
 	for _, extra := range cfg.replaceTools {
 		reg.Register(extra)
@@ -390,6 +416,13 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		return window
 	}
+	goalSkills = skills.NewSet(library, func() int { return contextengine.SkillRoom(contextWindow()) })
+	for _, name := range cfg.Skills {
+		if _, err := goalSkills.Load(name); err != nil {
+			return finish(Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err.Error()), err
+		}
+	}
+	toolEnv.Skills = goalSkills
 	newProvider := func(p provider.Provider, md *config.ModelDef, role string, window func() int) provider.Provider {
 		return &accountingProvider{
 			base: p,
@@ -578,7 +611,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				firstTurn = false
 			}
 			window := contextWindow()
-			history = compactHistory(history, contextengine.TurnInputBudget(window), window)
+			history = compactHistory(history, contextengine.HistoryBudget(window, goalSkills.Loaded(), estimator), window)
 			turn := contextengine.BuildTurn(contextengine.TurnInput{
 				Goal:              cfg.Goal,
 				History:           history,
@@ -587,6 +620,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				ToolSpecs:         reg.Specs(),
 				WorkspaceRoot:     ws.Root(),
 				RepoMap:           repoMap,
+				Skills:            goalSkills.All(),
+				LoadedSkills:      goalSkills.Loaded(),
 				Trusted:           trusted,
 				Phase:             phase,
 				ContextWindow:     window,
