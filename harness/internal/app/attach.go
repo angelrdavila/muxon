@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,7 +24,8 @@ const MaxPictures = director.MaxGoalPictures
 
 // Attachment is a picture that the user gives to a goal.
 type Attachment struct {
-	// Name is the name of its file, and File the whole path.
+	// Name is the name of its file, and File the whole path. A picture that was pasted has a
+	// name of its own and no File.
 	Name, File string
 	picture.Picture
 }
@@ -37,6 +39,33 @@ func ReadAttachment(file string) (Attachment, error) {
 		return Attachment{}, fmt.Errorf("%s: %w", name, err)
 	}
 	return Attachment{Name: name, File: filepath.Clean(file), Picture: read}, nil
+}
+
+// ErrTooManyPictures means that some were left out because of [MaxPictures].
+var ErrTooManyPictures = fmt.Errorf("at most %d pictures go with a goal", MaxPictures)
+
+// ReadAttachments reads the pictures in files, up to [MaxPictures] of them. The error says
+// what is wrong with the others.
+func ReadAttachments(ctx context.Context, files []string) ([]Attachment, error) {
+	var (
+		pictures []Attachment
+		problems []error
+	)
+	for _, file := range files[:min(len(files), MaxPictures)] {
+		if ctx.Err() != nil {
+			return pictures, ctx.Err()
+		}
+		picture, err := ReadAttachment(file)
+		if err != nil {
+			problems = append(problems, err)
+			continue
+		}
+		pictures = append(pictures, picture)
+	}
+	if len(files) > MaxPictures {
+		problems = append(problems, ErrTooManyPictures)
+	}
+	return pictures, errors.Join(problems...)
 }
 
 // GoalPictures is sent after the [GoalStarted] of a goal that has pictures of the user.
@@ -90,7 +119,7 @@ func picturesIn(text string, known []Attachment) (found []Attachment, problems [
 			continue
 		}
 		seen[file] = true
-		named := strings.HasPrefix(mime.TypeByExtension(strings.ToLower(filepath.Ext(file))), "image/")
+		named := namesPicture(file)
 		if onOtherComputer(file) {
 			if named {
 				problems = append(problems, file+": it is on another computer. Copy it to this one first")
@@ -111,6 +140,11 @@ func picturesIn(text string, known []Attachment) (found []Attachment, problems [
 		}
 	}
 	return found, problems
+}
+
+// namesPicture reports whether a file has the name of a picture.
+func namesPicture(file string) bool {
+	return strings.HasPrefix(mime.TypeByExtension(strings.ToLower(filepath.Ext(file))), "image/")
 }
 
 // onOtherComputer reports whether Windows would connect to a server to open file, and
