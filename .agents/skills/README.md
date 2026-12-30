@@ -9,8 +9,9 @@ Vendored via [skills CLI](https://github.com/vercel-labs/skills). Cursor discove
 | Skill | Use |
 |-------|-----|
 | `general-solution-check` | Audit the code base, a design or a diff for behavior that is hard-coded for one case |
+| `interface-parity-check` | Check a design, a diff or both interfaces for differences between the CLI and the desktop app |
 
-The refresh commands below don't touch it.
+The refresh commands below don't touch them.
 
 ## spf13/go-skills
 

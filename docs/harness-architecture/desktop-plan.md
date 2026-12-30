@@ -35,6 +35,25 @@ Until the other steps are done:
 - One session at a time. The sidebar lists the saved sessions of every project, and they cannot be renamed or searched
 - Nothing stops the app and the CLI from working in the same folder at once
 
+### Differences from the CLI
+
+Both interfaces run the same harness and must behave the same ([rule](../../.agents/rules/interface-parity.mdc)). This table lists what only one of them has. A difference that is not here is a bug. A PR that adds or closes one changes this table.
+
+| Ability | CLI | Desktop app | Plan |
+|---|---|---|---|
+| Keys from the project's `.env` | Yes | No | Step 2.3 |
+| Continue a past session | `muxon resume` | No | Step 3.8 |
+| Start over with an empty chat | `/clear` | No | Not planned yet |
+| Continue a goal that paused or failed | `/continue` | No | Not planned yet |
+| Use the stronger model for the next goal, or never | `/escalate` | No | Not planned yet |
+| Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
+| Changed files and their diffs | No | Changes tab | Not planned yet |
+| Output of a check | Passed or failed only | Yes | Not planned yet |
+| The model's task list | Single tool calls only | Yes | Not planned yet |
+| Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
+| Several sessions at once | No | Part 4 | On purpose |
+| Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
+
 ---
 
 ## What it looks like

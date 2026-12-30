@@ -1,0 +1,47 @@
+---
+description: The CLI and the desktop app run one harness and must behave the same
+globs: "harness/**/*.go"
+alwaysApply: false
+---
+
+# One harness, two interfaces
+
+The CLI (`cmd/muxon`, `internal/ui`) and the desktop app (`harness/desktop`) are two ways to use one harness. The same goal, in the same folder, with the same settings, must do the same in both. They may look different. They may not behave differently.
+
+## Where code goes
+
+Ask: **would a third interface have to write this again?** If yes, it belongs in `internal/app` or below.
+
+| Code | Place |
+|------|-------|
+| Tools, prompts, verification, budgets, the loop | `internal/director` and the packages it uses |
+| Sessions, settings, providers, keys, trust, approvals, undo, resume | `internal/app` |
+| What an event, tool call, error or cost means, in plain words | `internal/app` |
+| Layout, colors, keys, flags, focus, scrolling | The interface |
+
+An interface reads input, calls `internal/app` and draws the result. When both need something that only one has, move it to `internal/app`. Never copy it.
+
+## What must be the same
+
+- Which settings, `.env`, keys, provider and model a session starts with, and what happens when one can't be read
+- When muxon asks for trust or approval, which answers it offers, and what each answer does
+- What a goal may do, when it ends, and when it counts as verified
+- Files under `~/.muxon`, so that a chat started in one can go on in the other
+- What the user must know to decide: risks, errors, unverified work, unknown cost
+
+## What may differ
+
+- Layout, shortcuts, and how short a text is, as long as it says the same
+- What only one medium can do, such as several windows or `--json`
+- `muxon run` and evals. No user is present, so they call `director.Run` themselves. Everything else that starts a goal uses `app.Session`
+
+## When you change something
+
+- **New ability, event or setting:** add it to `internal/app`, test it there without an interface, and connect both interfaces in the same PR.
+- **New field in `director.Config`:** decide its value for `app.Session`, `muxon run` and evals. Say so in the PR if they differ.
+- **Bug in one interface:** try it in the other. If the cause is shared, fix it in the shared code.
+- **Only one interface gets it:** add a row to [Differences from the CLI](../../docs/harness-architecture/desktop-plan.md#differences-from-the-cli) in the same PR. A difference that is not in that table is a bug.
+
+`harness/desktop` is a module of its own, so `go test ./...` in `harness` does not build it. After a change to `internal/app` or below, run the tests in both folders.
+
+Use the `interface-parity-check` skill to review a diff or to audit both interfaces.
