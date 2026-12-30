@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/fluidui"
-
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
@@ -94,10 +92,21 @@ func (s *systemView) showsFile(path string) string {
 	if body, err := io.ReadAll(answer.Body); err != nil || !strings.Contains(string(body), "<p>"+path) {
 		s.w.t.Errorf("the page has %q, %v", body, err)
 	}
-	if got := s.w.addressField(); got != address {
-		s.w.t.Errorf("the address field shows %q, want %q", got, address)
+	if got := s.w.widget("docs-title").Text; got != path {
+		s.w.t.Errorf("the title is %q, want %q", got, path)
 	}
 	return address
+}
+
+func (w *testWindow) docs() *docsTab {
+	w.t.Helper()
+	for _, tab := range w.panel.tabs {
+		if docs, ok := tab.(*docsTab); ok {
+			return docs
+		}
+	}
+	w.t.Fatal("the panel has no docs")
+	return nil
 }
 
 // turnedTo is the name of the tab that the panel is at.
@@ -115,7 +124,7 @@ func TestPageOpensThePanel(t *testing.T) {
 	w.drafting("my draft")
 	w.ends(1)
 	w.drafting("my draft")
-	if w.turnedTo() != "Browser" || !w.panel.pressed.Get() {
+	if w.turnedTo() != "Docs" || !w.panel.pressed.Get() {
 		t.Errorf("the panel is at %s, open: %t", w.turnedTo(), w.panel.pressed.Get())
 	}
 	w.expect("with the page", 1040-divider-panelWish, panelWish)
@@ -135,7 +144,7 @@ func TestPageOpensThePanel(t *testing.T) {
 	if got := names[w.pageLine(zorpPage)]; got != "Show the page "+zorpPage {
 		t.Errorf("the button in the chat is called %q", got)
 	}
-	if got := names[w.browser().served.id]; got != "Web page" {
+	if got := names[w.docs().view.id]; got != "Web page" {
 		t.Errorf("the page is called %q", got)
 	}
 	w.noProblems()
@@ -181,7 +190,7 @@ func TestPageWhileTheUserTypesInATerminal(t *testing.T) {
 	system.showsFile(zorpPage)
 	w.turnTo("Terminal")
 	system.until("end of the page", func() bool { return system.page == "" })
-	w.turnTo("Browser")
+	w.turnTo("Docs")
 	system.showsFile(zorpPage)
 	w.expectNoProblems()
 }
@@ -206,7 +215,7 @@ func TestPageWhileTheUserReadsAProcess(t *testing.T) {
 	}
 	w.ends(2)
 	system.showsFile(zorpPage)
-	if w.turnedTo() != "Browser" {
+	if w.turnedTo() != "Docs" {
 		t.Errorf("the panel is at %s", w.turnedTo())
 	}
 	w.expectNoProblems()
@@ -284,24 +293,23 @@ func TestSamePageTwice(t *testing.T) {
 	if lines := w.rowsOf(state.Page); len(lines) != 1 {
 		t.Errorf("one goal has %d lines for one page", len(lines))
 	}
-	loads := w.browser().served.loads
+	loads := w.docs().view.loads
 	w.submit("Make it bigger")
 	w.ends(2)
-	if second := system.showsFile(zorpPage); second != first || system.made != 1 || w.browser().served.loads != loads {
+	if second := system.showsFile(zorpPage); second != first || system.made != 1 || w.docs().view.loads != loads {
 		t.Errorf("the page was at %s and is at %s, after %d web views", first, second, system.made)
 	}
-	if lines := w.rowsOf(state.Page); len(lines) != 2 || w.enabled("browser-back") || w.enabled("browser-next") {
-		t.Errorf("two goals have %d lines, and there is another address", len(lines))
+	if lines := w.rowsOf(state.Page); len(lines) != 2 || w.enabled("docs-back") || w.enabled("docs-next") {
+		t.Errorf("two goals have %d lines, and there is another page", len(lines))
 	}
 
-	address, _ := server(t, "zorp", "127.0.0.1:0")
-	w.visit(address)
-	system.shows("zorp / 1")
+	w.turnToTab("Changes")
 	w.submit("And now?")
 	w.ends(3)
 	system.showsFile(zorpPage)
+	loads = w.docs().view.loads
 	w.click(w.pageLine(zorpPage))
-	system.until("the page to load again", func() bool { return w.browser().served.loads > loads+1 })
+	system.until("the page to load again", func() bool { return w.docs().view.loads > loads })
 	system.showsFile(zorpPage)
 	w.noProblems()
 }
@@ -311,62 +319,43 @@ func TestTheUsersOwnPageStays(t *testing.T) {
 	w.click("panel-toggle")
 	w.layout()
 	w.turnToTab("Browser")
-	one, _ := server(t, "zorp", "127.0.0.1:0")
-	two, _ := server(t, "quux", "127.0.0.1:0")
-	w.visit(one)
+	address, _ := server(t, "zorp", "127.0.0.1:0")
+	w.visit(address)
 	system.shows("zorp / 1")
-	w.visit(two)
-	system.shows("quux / 1")
-	own := w.browser().own.id
-	w.click("browser-back")
-	system.shows("zorp / 2")
+	own := system.shown()
 
 	w.submit("Mock up both pages")
 	w.ends(1)
 	system.showsFile(quuxPage)
-	if frame := system.shown(); len(frame.Props.AllowedOrigins) != 1 || strings.Contains(frame.Props.AllowedOrigins[0], one) {
-		t.Errorf("the page of the model may lead to %v", frame.Props.AllowedOrigins)
+	if frame := system.shown(); frame.ID == own.ID || len(frame.Props.AllowedOrigins) != 1 || strings.Contains(frame.Props.AllowedOrigins[0], address) {
+		t.Errorf("the page of the model is in %s and may lead to %v", frame.ID, frame.Props.AllowedOrigins)
 	}
-	w.click("browser-back")
-	system.showsFile(zorpPage)
-	w.click("browser-back")
-	system.shows("zorp / 3")
-	if frame := system.shown(); frame.ID != own || !slices.Contains(frame.Props.AllowedOrigins, "http://"+two) || len(frame.Props.AllowedOrigins) != 2 {
+	w.turnToTab("Browser")
+	system.shows("zorp / 2")
+	if frame := system.shown(); frame.ID != own.ID || !slices.Equal(frame.Props.AllowedOrigins, own.Props.AllowedOrigins) || w.enabled("browser-back") || w.enabled("browser-next") {
 		t.Errorf("the page of the user is in %s and may lead to %v", frame.ID, frame.Props.AllowedOrigins)
-	}
-	for _, next := range []func(){
-		func() { system.showsFile(zorpPage) }, func() { system.showsFile(quuxPage) }, func() { system.shows("quux / 2") },
-	} {
-		w.click("browser-next")
-		next()
-	}
-	if w.enabled("browser-next") {
-		t.Error("there is an address after the last one")
 	}
 	w.noProblems()
 }
 
-func TestPageWhileTheUserTypesAnAddress(t *testing.T) {
-	w, system := openSketching(t, mocksUp(t, zorpPage)...)
-	w.click("panel-toggle")
-	w.layout()
-	w.turnToTab("Browser")
-	w.submit("Mock up the zorp page")
-	if err := w.ui.Focus("browser-address"); err != nil {
-		t.Fatal(err)
-	}
-	address, _ := server(t, "zorp", "127.0.0.1:0")
-	w.typeText(address[:5])
+func TestStepThroughThePages(t *testing.T) {
+	w, system := openSketching(t, append(mocksUp(t, zorpPage, quuxPage), provider.Response{Text: "Bigger."})...)
+	w.submit("Mock up both pages")
 	w.ends(1)
-	system.until("page", func() bool { return strings.Contains(system.page, "<iframe") })
-	w.typeText(address[5:])
-	if got := w.addressField(); got != address || w.ui.Focused() != "browser-address" {
-		t.Errorf("the address field has %q, and the focus is on %q", got, w.ui.Focused())
+	system.showsFile(quuxPage)
+	if !w.enabled("docs-back") || w.enabled("docs-next") {
+		t.Error("only the button for the page before should work")
 	}
-	w.pressKey(fluidui.KeyEnter, fluidui.Modifiers{})
-	system.shows("zorp / 1")
-	w.click("browser-back")
+	w.click("docs-back")
 	system.showsFile(zorpPage)
+	if last, _ := w.chat.session.LastPreview(); last.Path != zorpPage {
+		t.Errorf("the next goal is about %s, but the user looks at %s", last.Path, zorpPage)
+	}
+	if w.enabled("docs-back") || !w.enabled("docs-next") {
+		t.Error("only the button for the next page should work")
+	}
+	w.click("docs-next")
+	system.showsFile(quuxPage)
 	w.noProblems()
 }
 
@@ -387,8 +376,8 @@ func TestPageOfASessionInTheBackground(t *testing.T) {
 	}
 	w.show(sketching(t))
 	system.draw()
-	if w.panel.side != 0 || system.made != 0 || w.browser().hasAddress.Get() || len(w.rowsOf(state.Page)) != 0 {
-		t.Errorf("another session shows the page: panel %v, %d pages, address %q", w.panel.side, system.made, w.addressField())
+	if w.panel.side != 0 || system.made != 0 || w.docs().hasPage.Get() || len(w.rowsOf(state.Page)) != 0 {
+		t.Errorf("another session shows the page: panel %v, %d pages, title %q", w.panel.side, system.made, w.widget("docs-title").Text)
 	}
 	w.drafting("")
 
@@ -399,7 +388,7 @@ func TestPageOfASessionInTheBackground(t *testing.T) {
 	}
 	w.click("panel-toggle")
 	w.layout()
-	w.turnToTab("Browser")
+	w.turnToTab("Docs")
 	system.showsFile(zorpPage)
 	w.noProblems()
 }
@@ -434,15 +423,15 @@ func TestPageOfAResumedSession(t *testing.T) {
 	if now == old {
 		t.Errorf("the page is still at %s", now)
 	}
-	if w.enabled("browser-back") || w.enabled("browser-next") {
-		t.Error("an address of the closed session is still there")
+	if w.enabled("docs-back") || w.enabled("docs-next") {
+		t.Error("a page of the closed session is still there")
 	}
 	if lines := w.rowsOf(state.Page); len(lines) != 2 {
 		t.Errorf("the chat has %d lines for two pages", len(lines))
 	}
 	w.click(w.pageLine(zorpPage))
 	system.showsFile(zorpPage)
-	w.click("browser-back")
+	w.click("docs-back")
 	system.showsFile(quuxPage)
 	w.noProblems()
 
@@ -462,13 +451,6 @@ func TestPageOfAnotherSessionOrProject(t *testing.T) {
 	t.Setenv("MUXON_HOME", t.TempDir())
 	w, system := openSketching(t, mocksUp(t, zorpPage)...)
 	first := w.chat.session
-	address, _ := server(t, "zorp", "127.0.0.1:0")
-	w.click("panel-toggle")
-	w.layout()
-	w.turnToTab("Browser")
-	w.visit(address)
-	system.shows("zorp / 1")
-	own := w.browser().own.id
 	w.submit("Mock up the zorp page")
 	w.ends(1)
 	system.showsFile(zorpPage)
@@ -477,20 +459,19 @@ func TestPageOfAnotherSessionOrProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	empty := func(what string) {
+		t.Helper()
+		system.draw()
+		if len(w.ui.SystemWebViews()) != 0 || w.docs().hasPage.Get() || !strings.Contains(w.text(), "Nothing to show yet") {
+			t.Errorf("%s shows the page of the first:\n%s", what, w.text())
+		}
+	}
 	w.show(app.NewSession(app.SessionOptions{Workspace: first.Workspace(), Trusted: true, Connection: app.Connection{Manifest: manifest}}))
-	system.shows("zorp / 2")
-	if w.browser().own.id != own || w.enabled("browser-back") || w.enabled("browser-next") {
-		t.Error("another session of the project has a page of the first, or lost the cookies of the user")
-	}
+	empty("another session of the project")
 	w.show(newSession(t, nil))
-	system.draw()
-	if len(w.ui.SystemWebViews()) != 0 || w.addressField() != "" {
-		t.Errorf("another project starts at %q", w.addressField())
-	}
+	empty("another project")
 	w.show(resume(t, first))
 	system.showsFile(zorpPage)
-	w.click("browser-back")
-	system.shows("zorp / 3")
 	w.noProblems()
 }
 
@@ -499,15 +480,15 @@ func TestPageInASystemWithoutAWebView(t *testing.T) {
 	system.broken = errors.New("WebKitGTK is not installed")
 	w.submit("Mock up the zorp page")
 	w.typeText("my draft")
-	system.until("message", w.browser().hasNotice.Get)
+	system.until("message", w.docs().notice.shown.Get)
 	w.ends(1)
 	w.drafting("my draft")
-	if got := w.browser().notice.Get(); !strings.Contains(got, "WebKitGTK is not installed") || !strings.Contains(got, "in your own browser") || strings.Contains(got, "muxon chose") {
+	if got := w.docs().notice.text.Get(); !strings.Contains(got, "WebKitGTK is not installed") || !strings.Contains(got, "in your own browser") || strings.Contains(got, "muxon chose") {
 		t.Errorf("the tab says %q", got)
 	}
 	var opened string
 	w.openURL = func(address string) error { opened = address; return nil }
-	w.click("browser-outside")
+	w.click("docs-outside")
 	if page, _ := w.chat.session.LastPreview(); opened != page.URL {
 		t.Errorf("opened %q outside", opened)
 	}
@@ -523,7 +504,7 @@ func TestAddressOfAPageStaysOutOfTheLog(t *testing.T) {
 	address := system.showsFile(zorpPage)
 	w.ends(1)
 	w.openURL = func(address string) error { return fmt.Errorf("no browser for %s", address) }
-	w.click("browser-outside")
+	w.click("docs-outside")
 	system.shown().Props.OnError(fmt.Errorf("no answer from %s", address))
 	w.layout()
 	parts := strings.Split(strings.Trim(address, "/"), "/")

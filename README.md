@@ -169,7 +169,7 @@ The model sees the name and description of each skill, and loads at most two per
 
 ### DESIGN.md
 
-A `DESIGN.md` in your project says how it looks: colors, type, spacing, components and the tone of the text. When there is one, muxon tells the model to read it before it changes something that you see. `/design` lets the model write the file from your code, or update it. It is yours to edit, and an update keeps what you wrote.
+A `DESIGN.md` in your project says how it looks: colors, type, spacing, components and the tone of the text. When there is one, muxon tells the model to read it before it changes something that you see. `/design` lets the model write the file from your code, or update it. When it is done, muxon shows you the file. It is yours to edit, and an update keeps what you wrote.
 
 To use another file, name it in `muxon.toml`:
 
@@ -180,7 +180,7 @@ file = "docs/look.md"
 
 ### Mock-ups
 
-Ask for one before you change real code: "Mock up a new settings page". The model reads how your app looks and writes an HTML page that looks like it. In the terminal, muxon prints the address, and `/preview` opens it in your browser. The desktop app shows it beside the chat. Say what to change, and the open page follows. Without a `DESIGN.md`, muxon offers once to write it first.
+Ask for one before you change real code: "Mock up a new settings page". The model reads how your app looks and writes an HTML page that looks like it. In the terminal, muxon prints the address, and `/preview` opens it in your browser. The desktop app shows it beside the chat, in the Docs tab. Say what to change, and the open page follows. Without a `DESIGN.md`, muxon offers once to write it first.
 
 A mock-up looks like your app but does not run its code. It works for any project, also for one without a web page. The files are in `.muxon/mockups/`, stay out of your commits, and `/undo` covers them. The page can't load anything from the internet. See [the details](docs/harness-architecture/tools/preview.md).
 

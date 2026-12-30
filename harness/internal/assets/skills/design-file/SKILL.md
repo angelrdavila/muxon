@@ -63,4 +63,5 @@ Use these headings. Leave one out if this kind of interface has no such thing.
 ## Last
 
 - Search the project for five values of your file. Correct each one that is not there.
+- Call `preview` with the path of the file. That shows it to the user.
 - Is there more to do in this goal? Do that now. Else say in two sentences what the file covers and what is open.

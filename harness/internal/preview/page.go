@@ -155,6 +155,7 @@ func (s *Server) serveFrame(w http.ResponseWriter, p *page) {
 // serveFile answers with a file of the folder of p. The origin that the sandbox gives the
 // page is "null", and fonts, modules and requests of scripts need a permission for it. A
 // browser that wants to show the file without the frame page is sent to that instead.
+// Markdown is drawn when it is the page, or when a link leads there. A script gets its text.
 func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p *page, name string) {
 	if r.Header.Get("Sec-Fetch-Dest") == "document" {
 		redirect(w, p.url)
@@ -187,7 +188,8 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p *page, name
 		refuse(w, p, name, err)
 		return
 	}
-	if !isHTML(kind) {
+	draw := isMarkdown(kind) && (file == p.file || r.Header.Get("Sec-Fetch-Dest") == "iframe")
+	if !isHTML(kind) && !draw {
 		w.Header().Set("Content-Type", kind)
 		http.ServeContent(w, r, "", time.Time{}, opened)
 		return
@@ -198,6 +200,12 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p *page, name
 		return
 	}
 	text, charset := decode(source)
+	if draw {
+		if text, err = markdownPage(name, text); err != nil {
+			refuse(w, p, name, err)
+			return
+		}
+	}
 	serveBytes(w, r, "text/html"+charset, withScript(text, p.url+"page.js"))
 }
 

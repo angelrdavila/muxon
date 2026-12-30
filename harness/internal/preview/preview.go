@@ -1,4 +1,5 @@
-// Package preview shows an HTML file of a workspace to a browser on this computer.
+// Package preview shows an HTML or Markdown file of a workspace to a browser on this
+// computer. Markdown becomes a page like any other, and follows the same rules.
 //
 // The page is untrusted: a model wrote it, and it may hold text from anywhere. The
 // address therefore leads to a frame page of muxon's own, and the file is shown in a
@@ -61,9 +62,9 @@ func New(root string, policy *security.Policy) *Server {
 	return &Server{root: root, policy: policy, pages: map[string]*page{}}
 }
 
-// Open returns the address that shows an HTML file, or the index.html of a folder. path is
-// relative to the workspace. The same path keeps its address until Close, after which Open
-// fails.
+// Open returns the address that shows an HTML or Markdown file, or the index.html of a
+// folder. path is relative to the workspace. The same path keeps its address until Close,
+// after which Open fails.
 func (s *Server) Open(path string) (string, error) {
 	file, err := s.Find(path)
 	if err != nil {
@@ -132,14 +133,14 @@ func (s *Server) listen() error {
 // Find returns the name of the file that Open shows for path, relative to the workspace
 // and with slashes. It fails if Open would refuse the file, and it does not listen.
 func (s *Server) Find(path string) (string, error) {
-	file, err := s.htmlFile(path)
+	file, err := s.pageFile(path)
 	if err != nil {
 		return "", fmt.Errorf("preview %q: %w", path, err)
 	}
 	return file, nil
 }
 
-func (s *Server) htmlFile(name string) (string, error) {
+func (s *Server) pageFile(name string) (string, error) {
 	if !filepath.IsLocal(name) {
 		return "", errors.New("the path has to be relative to the workspace, and inside it")
 	}
@@ -156,8 +157,8 @@ func (s *Server) htmlFile(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !isHTML(kind) {
-		return "", fmt.Errorf("this is not an HTML file, but %s", kind)
+	if !isHTML(kind) && !isMarkdown(kind) {
+		return "", fmt.Errorf("this is not an HTML or Markdown file, but %s", kind)
 	}
 	return file, nil
 }
