@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -229,10 +230,13 @@ func (c *fileChanges) note() (created, changed []string, err error) {
 	}
 	all := slices.Concat(changed, created)
 	if len(all) > 0 {
-		c.env.Workspace.NoteMutation()
+		c.env.Workspace.NoteMutation(all...)
 	}
 	sort.Strings(all)
 	for _, name := range all {
+		if mockup.Named(name) {
+			continue
+		}
 		_, existed := c.before[name]
 		test := c.env.TestPaths.Match(name)
 		switch {

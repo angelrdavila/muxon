@@ -96,10 +96,18 @@ func Run(opt Options) error {
 	})
 	shown.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
 		if ui := attached.Load(); ui != nil {
-			ui.Post(w.projects.refresh)
+			ui.Post(w.focused)
 		}
 	})
 	return desktop.Run()
+}
+
+// focused shows what may have changed while the user was in another program.
+func (w *Window) focused() {
+	w.projects.refresh()
+	if w.chat != nil {
+		w.chat.design.refresh()
+	}
 }
 
 // attach connects the window to the UI that shows its content.

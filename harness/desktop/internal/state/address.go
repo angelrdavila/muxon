@@ -80,6 +80,13 @@ func (a Address) Scheme() (scheme string, guessed bool) {
 	return scheme, a.guessed
 }
 
+// site returns the scheme, the host and the port.
+func (a Address) site() string {
+	scheme, rest, _ := strings.Cut(a.text, "://")
+	host, _, _ := strings.Cut(rest, "/")
+	return scheme + "://" + host
+}
+
 // Origins returns the sites that the page at a may lead to: its own site, and the same
 // name with https and with or without "www.", where many sites send their visitors.
 func (a Address) Origins() []string {

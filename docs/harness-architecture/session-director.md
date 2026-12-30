@@ -23,7 +23,7 @@ The router classifies each goal (see [model-router.md](./model-router.md#task-cl
 | `change` | "fix the failing test", "add a flag" | `finish` requires a verifier pass |
 | `question` | "where is X configured?", "explain this function" | `finish` allowed without verify; the answer must cite `path:line` |
 
-The rule that actually gates `finish` is **"did the session change the workspace?"**, not the label. A `question` session that applies a patch becomes a `change` session and must verify. A misclassified `change` that never edits a file cannot fake a pass, because there is nothing to pass.
+The rule that actually gates `finish` is **"did the session change the workspace?"**, not the label. A `question` session that applies a patch becomes a `change` session and must verify. A misclassified `change` that never edits a file cannot fake a pass, because there is nothing to pass. [Mock-ups](./verifier.md#mock-ups) are not a change of the workspace in this sense.
 
 ## State machine
 
@@ -149,7 +149,7 @@ Thresholds are in `[session.loop]`. Each firing is a `loop.detected` event so pe
 
 ## Workspace state at start
 
-- Before the first goal, the director saves all files that git doesn't ignore into muxon's own snapshot repository, `.muxon/shadow/git`. The user's repository, index, branch and stash stay as they are. Later goals of the session keep that first snapshot.
+- Before the first goal, the director saves all files that git doesn't ignore, and the mock-ups, into muxon's own snapshot repository, `.muxon/shadow/git`. The user's repository, index, branch and stash stay as they are. Later goals of the session keep that first snapshot.
 - **Dirty tree.** Allowed. Uncommitted work is part of the snapshot and is never stashed or reset.
 - **Not a git repo.** Allowed, and the same, as long as the `git` program is installed.
 - **The snapshot fails.** The session continues and its log has a warning. The list of changes then comes from the undo checkpoints and says that it may be incomplete.

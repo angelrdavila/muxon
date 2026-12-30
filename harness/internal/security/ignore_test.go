@@ -38,6 +38,11 @@ func TestSkippedDirectories(t *testing.T) {
 		{name: "ignored in a subdirectory", files: map[string]string{".gitignore": "", "web/.gitignore": "/dist\n"}, dir: "web/dist", want: true},
 		{name: "same name elsewhere", files: map[string]string{".gitignore": "", "web/.gitignore": "/dist\n"}, dir: "api/dist", want: false},
 		{name: "git", files: map[string]string{".muxonignore": "!.git\n"}, dir: ".git", want: true},
+		{name: "mock-ups of a project that ignores .muxon", files: map[string]string{".gitignore": ".muxon/\n"}, dir: ".muxon/mockups/build", want: false},
+		{name: "mock-ups with an ignore file of their own", files: map[string]string{".muxon/mockups/.gitignore": "*\n"}, dir: ".muxon/mockups", want: false},
+		{name: "the rest of .muxon", files: map[string]string{".gitignore": ".muxon/\n"}, dir: ".muxon/sessions", want: true},
+		{name: "git in a mock-up", dir: ".muxon/mockups/zorp/.git", want: true},
+		{name: "mock-ups of another folder", files: map[string]string{".gitignore": ".muxon/\n"}, dir: "web/.muxon/mockups", want: true},
 		{name: "root", dir: ".", want: false},
 	}
 	for _, tt := range tests {
@@ -56,6 +61,16 @@ func TestSkippedDirectories(t *testing.T) {
 				t.Errorf("SkipInSearchList(%s/a.txt) = %t, want %t", tt.dir, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSecretInAMockupStaysHidden(t *testing.T) {
+	rules, err := LoadIgnore(t.TempDir(), NewPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rules.SkipInSearchList(".muxon/mockups/zorp/.env") {
+		t.Error("search shows a secret file of a mock-up")
 	}
 }
 

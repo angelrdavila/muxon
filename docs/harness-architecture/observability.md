@@ -13,7 +13,7 @@ Observability makes the harness **debuggable**, **cost-transparent**, and **regr
 
 - Path: `.muxon/sessions/<session-id>/trace.jsonl` (gitignored by default).
 - Verify logs: `.muxon/sessions/<session-id>/verify-<n>.log`, redacted, referenced by path from `verify.run`.
-- Chat history: `$MUXON_HOME/muxon.sqlite` (default `~/.muxon/muxon.sqlite`), one SQLite database for every workspace on the machine. It holds messages, model calls with the context sent, tool calls, and logs, with secrets redacted, and only the owner can read it (on Windows, it takes the permissions of the folder). It runs in WAL mode, so several muxon processes can write at once; `MUXON_HOME` must be on a local disk, not a network share. Earlier versions wrote `.muxon/muxon.sqlite` in each workspace; muxon leaves those files alone and does not read them.
+- Chat history: `$MUXON_HOME/muxon.sqlite` (default `~/.muxon/muxon.sqlite`), one SQLite database for every workspace on the machine. It holds messages, model calls with the context sent, tool calls, and logs, with secrets redacted, and only the owner can read it (on Windows, it takes the permissions of the folder). Of a web address in a failed tool call, the logs have only the [site](./security-and-policy.md#site-approval). It runs in WAL mode, so several muxon processes can write at once; `MUXON_HOME` must be on a local disk, not a network share. Earlier versions wrote `.muxon/muxon.sqlite` in each workspace; muxon leaves those files alone and does not read them.
 - **No remote upload** in ZDR mode.
 - Optional export: user runs `muxon export-trace` for bug reports (redact secrets).
 
@@ -38,6 +38,8 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 | `approval` | tool, decision, reason (policy, taint, trust) |
 | `verify.run` | kind (baseline, full, lint, test), command, exit_code, passed, duration_ms, failure_count, tests_run, log_path |
 | `test.record` | ok, error. Whether the company's muxon-server stored the result of the check. Only with a muxon-server. |
+| `skill.skipped` | error. A [skill](./tools/skills.md) that is not offered, and why. |
+| `design.skipped` | error. The settings name a [design file](./context-engine.md#design-file) that can't be used, and why. |
 | `compact.run` | level, tokens_before, tokens_after |
 | `escalate` | from_model, to_model, reason, escalation_generation |
 | `interrupt` | during (stream, tool), action (pause, cancel) |
@@ -45,7 +47,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 
 An interactive session with several goals emits `goal.end` (same fields) per goal; `session.end` repeats the last goal's outcome plus session totals. A headless run has one goal.
 
-`reason` on `session.end` is one of: `verified`, `unverified` (no verify command ran: the user chose that, or a headless run knew none), `answered`, `verify_exhausted`, `tool_rounds_exhausted`, `tool_parse_exhausted`, `loop_detected`, `budget_exhausted` (with `budget`: tokens, usd, wall_clock), `approval_required`, `user_cancel`, `workspace_untrusted`, `no_verify_command`.
+`reason` on `session.end` is one of: `verified`, `unverified` (no verify command ran: the user chose that, or a headless run knew none), `answered`, `only_mockups` (the goal changed nothing but [mock-ups](./verifier.md#mock-ups)), `verify_exhausted`, `tool_rounds_exhausted`, `tool_parse_exhausted`, `loop_detected`, `budget_exhausted` (with `budget`: tokens, usd, wall_clock), `approval_required`, `user_cancel`, `workspace_untrusted`, `no_verify_command`.
 
 Strict ZDR profile: omit message bodies from events; keep hashes and sizes only.  
 Dev profile: optional full prompt logging locally (required for trace replay fixtures).

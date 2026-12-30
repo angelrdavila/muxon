@@ -192,7 +192,8 @@ class Muxon(BaseInstalledAgent):
         if self.options.script:
             env["MUXON_SCRIPTED_PROVIDER_FILE"] = f"{_REMOTE_HOME}/script.json"
 
-        flags = ["--json", "--trust", "--yolo", "--model", model_id]
+        # Skills change the prompt, and scores have to stay comparable.
+        flags = ["--json", "--trust", "--yolo", "--no-skills", "--model", model_id]
         if self.options.max_tool_rounds:
             flags += ["--max-tool-rounds", str(self.options.max_tool_rounds)]
         if self.options.cost_budget_usd:

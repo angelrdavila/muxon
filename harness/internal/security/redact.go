@@ -17,6 +17,21 @@ func RedactSecrets(s string) string {
 	return s
 }
 
+var webAddress = regexp.MustCompile(`(?i)https?://[^\s"<>]+`)
+
+// OnlySites shortens each web address in text to its site, for a log. The rest of an
+// address can hold a secret, such as the one of a preview.
+func OnlySites(text string) string {
+	return webAddress.ReplaceAllStringFunc(text, func(address string) string {
+		plain := strings.TrimRight(address, ".,:;")
+		scheme, rest, _ := strings.Cut(plain, "://")
+		if i := strings.IndexAny(rest, `/\?#`); i >= 0 {
+			rest = rest[:i]
+		}
+		return scheme + "://" + rest[strings.LastIndexByte(rest, '@')+1:] + address[len(plain):]
+	})
+}
+
 // RedactLines applies RedactSecrets per line.
 func RedactLines(lines []string) []string {
 	out := make([]string, len(lines))
