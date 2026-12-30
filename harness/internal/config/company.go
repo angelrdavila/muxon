@@ -63,17 +63,18 @@ func withoutProvider(models []ModelDef, id string) []ModelDef {
 	return slices.DeleteFunc(models, func(m ModelDef) bool { return m.Provider == id })
 }
 
-// catalogEdits keeps two edits in this process from losing each other's changes.
-var catalogEdits sync.Mutex
+// catalogFile keeps two edits in this process from losing each other's changes, and
+// keeps a reader from seeing a file that is half written.
+var catalogFile sync.RWMutex
 
 func editCatalog(edit func(*Catalog) error) error {
-	catalogEdits.Lock()
-	defer catalogEdits.Unlock()
+	catalogFile.Lock()
+	defer catalogFile.Unlock()
 	path, err := CatalogPath()
 	if err != nil {
 		return err
 	}
-	cat, err := LoadCatalog()
+	cat, err := readCatalog()
 	if err != nil {
 		return err
 	}

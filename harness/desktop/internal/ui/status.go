@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 
@@ -54,25 +53,11 @@ func (l *statusLine) draw() {
 	if widget, ok := l.c.w.ui.Lookup("status"); ok {
 		widget.Tone = tones[tone]
 	}
-	model, price := l.model(status)
-	l.usage.Set(usageText(model, status.Usage))
-	l.details.Set(usageDetails(model, price, status.Usage))
-}
-
-// model names the model that works, or says why there is none, and describes its price.
-func (l *statusLine) model(status state.Status) (name, price string) {
-	conn := l.c.session.Connection()
-	switch {
-	case l.c.connecting != "":
-		return "Connecting to " + l.c.connecting, ""
-	case conn.Provider == nil:
-		return "No model is connected", ""
-	case conn.Model == "" || status.Running && status.Usage.Model != "":
-		name = cmp.Or(status.Usage.Model, "Default model")
-	default:
-		name = conn.Model
-	}
-	return name, cmp.Or(conn.ModelPrice(name), "unknown")
+	use := state.InUse(status, l.c.session.Connection(), l.c.connecting)
+	l.usage.Set(usageText(use.Status(), status.Usage))
+	l.details.Set(usageDetails(use, status.Usage))
+	l.c.picker.draw(use)
+	l.c.w.models.using.Set(use.Sentence())
 }
 
 // usageText is the model, and what the session used once it has used something.
@@ -88,10 +73,13 @@ func usageText(model string, usage app.Usage) string {
 }
 
 // usageDetails explains the parts of [usageText].
-func usageDetails(model, price string, usage app.Usage) string {
-	lines := []string{model}
-	if price != "" {
-		lines = append(lines, "Price of the model: "+price)
+func usageDetails(use state.ModelInUse, usage app.Usage) string {
+	lines := []string{use.Status()}
+	if use.Connecting == "" && use.Name != "" {
+		lines = append(lines, "Price of the model: "+use.Price)
+	}
+	if use.Next != "" {
+		lines = append(lines, "The next goal uses "+use.Next+".")
 	}
 	if usage.ContextWindow > 0 {
 		lines = append(lines, fmt.Sprintf("The conversation takes %s of the %s tokens that the model can read.",

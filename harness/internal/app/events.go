@@ -16,7 +16,12 @@ import (
 type Event interface{ sessionEvent() }
 
 // GoalStarted is sent when a goal begins to run.
-type GoalStarted struct{ Text string }
+type GoalStarted struct {
+	Text string
+	// ProviderID and Model are what the goal starts with. They are empty for a goal of
+	// an earlier session.
+	ProviderID, Model string
+}
 
 // AssistantText is one complete text from the model.
 type AssistantText struct{ Text string }

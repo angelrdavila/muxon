@@ -34,6 +34,10 @@ type ProviderInfo struct {
 	KeyErr   error
 }
 
+// Ready reports whether the provider can be connected without asking for a key. Unlike
+// [ProviderChoice.Ready], it uses what [LoadSettings] found and reads no key.
+func (p ProviderInfo) Ready() bool { return p.Local || p.KeyFrom != config.KeyNotFound }
+
 // Settings are the providers and models of muxon and of the user's catalog.json.
 type Settings struct {
 	// Path is the catalog.json that holds what the user set.

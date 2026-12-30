@@ -141,7 +141,7 @@ func (w *Window) stopFirst(stop string, do func()) {
 func (w *Window) load(to target, then func()) {
 	w.opening++
 	number, left := w.opening, w.leaving[to]
-	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.settings.connection()}
+	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.models.connection()}
 	go func() {
 		if left != nil {
 			<-left
@@ -336,6 +336,7 @@ func (w *Window) reconnect(session *app.Session, provider string) {
 		if err != nil {
 			w.chat.note("Could not connect to "+provider+": "+err.Error(), true)
 		}
+		w.settings.follow()
 	})
 }
 

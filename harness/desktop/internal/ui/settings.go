@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
@@ -29,42 +28,27 @@ type page struct{ provider, name string }
 // settingsView shows every provider and changes what the user set for it. Its fields
 // belong to the UI thread.
 type settingsView struct {
-	w      *Window
-	ctx    context.Context
-	cancel context.CancelFunc
-	work   sync.WaitGroup
+	*models
 
 	open, closed *fluidui.Property[bool]
-	// ready is unset while work runs, and loaded is set once found is filled.
-	ready  *fluidui.Property[bool]
-	loaded bool
-	found  app.Settings
-	at     page
+	// ready is unset while work runs.
+	ready *fluidui.Property[bool]
+	at    page
 	// typed holds what the user filled in on each page and did not save.
 	typed map[page]map[string]*fluidui.Property[string]
 
 	list    *fluidui.VirtualList
 	said    *fluidui.Property[string]
 	hasSaid *fluidui.Property[bool]
-
-	// conn is the connection made here while no chat is open.
-	conn app.Connection
-	// names are the models that the provider listedBy says it has.
-	names     []string
-	listedBy  string
-	listing   bool
-	modelNote *fluidui.Property[string]
 }
 
-func newSettingsView(w *Window) *settingsView {
-	v := &settingsView{
-		w:    w,
-		open: fluidui.NewProperty(false), closed: fluidui.NewProperty(true), ready: fluidui.NewProperty(true),
-		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false), modelNote: fluidui.NewProperty(""),
+func newSettingsView(m *models) *settingsView {
+	return &settingsView{
+		models: m,
+		open:   fluidui.NewProperty(false), closed: fluidui.NewProperty(true), ready: fluidui.NewProperty(true),
+		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false),
 		typed: map[page]map[string]*fluidui.Property[string]{},
 	}
-	v.ctx, v.cancel = context.WithCancel(context.Background())
-	return v
 }
 
 func (v *settingsView) element() fluidui.Element {
@@ -124,11 +108,6 @@ func (v *settingsView) leave() {
 	})
 }
 
-func (v *settingsView) close() {
-	v.cancel()
-	v.work.Wait()
-}
-
 // run does work away from the UI thread, reads the settings again and shows them.
 // One piece of work runs at a time. After success it says what done returns.
 func (v *settingsView) run(doing string, work func(context.Context) error, done func() string) {
@@ -139,26 +118,18 @@ func (v *settingsView) run(doing string, work func(context.Context) error, done 
 	if doing != "" {
 		v.say(doing, state.Plain)
 	}
-	v.work.Go(func() {
-		var err error
-		if work != nil {
-			err = work(v.ctx)
+	v.load(work, func(err, loadErr error) {
+		v.ready.Set(true)
+		switch {
+		case err != nil:
+			v.fail(err)
+		case done != nil:
+			v.say(done(), state.Good)
 		}
-		found, loadErr := app.LoadSettings()
-		v.w.ui.Post(func() {
-			v.found, v.loaded = found, true
-			v.ready.Set(true)
-			switch {
-			case err != nil:
-				v.fail(err)
-			case done != nil:
-				v.say(done(), state.Good)
-			}
-			if loadErr != nil {
-				v.fail(errors.Join(err, fmt.Errorf("some settings are missing here: %w", loadErr)))
-			}
-			v.refresh()
-		})
+		if loadErr != nil {
+			v.fail(errors.Join(err, fmt.Errorf("some settings are missing here: %w", loadErr)))
+		}
+		v.refresh()
 	})
 }
 
@@ -182,27 +153,17 @@ func (v *settingsView) say(text string, tone state.Tone) {
 	}
 }
 
-// connection is what the open chat uses, or what was connected here without one.
-func (v *settingsView) connection() app.Connection {
-	if v.w.chat != nil {
-		return v.w.chat.session.Connection()
-	}
-	return v.conn
-}
-
-func (v *settingsView) setConnection(conn app.Connection) {
-	if v.w.chat == nil {
-		v.conn = conn
+// follow shows a connection that was not made here. The field that the user types in
+// keeps the focus.
+func (v *settingsView) follow() {
+	if !v.open.Get() || !v.loaded || !v.ready.Get() {
 		return
 	}
-	v.w.chat.session.SetConnection(conn)
-	v.w.chat.status.draw()
-}
-
-// connected reports whether p is the provider in use.
-func (v *settingsView) connected(p app.ProviderInfo) bool {
-	conn := v.connection()
-	return conn.Provider != nil && conn.ProviderID == p.ID
+	focused := v.w.ui.Focused()
+	v.draw(false)
+	if _, ok := v.w.ui.Lookup(focused); ok {
+		v.w.report("Focus", v.w.ui.Focus(focused))
+	}
 }
 
 // refresh shows the list and the page again after the settings changed.
@@ -280,7 +241,9 @@ func (v *settingsView) draw(top bool) {
 		v.w.report("Show the settings", v.w.ui.AddChildTree("settings-scroll", v.page()))
 	}
 	forgetRemoved(v.w.ui)
-	v.listModels()
+	if p, ok := state.FindProvider(v.found, v.at.provider); ok && v.connected(p) {
+		v.readModels()
+	}
 }
 
 // input is what the user typed for a field of the page, which starts as value.

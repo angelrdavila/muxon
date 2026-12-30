@@ -4,7 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 )
+
+// stateFile keeps two changes in this process from losing each other, and keeps a
+// reader from seeing a file that is half written.
+var stateFile sync.RWMutex
 
 type uiState struct {
 	LastProvider string `json:"last_provider,omitempty"`
@@ -55,6 +60,8 @@ func saveUIState(s uiState) error {
 
 // LastProvider returns the provider id the interactive session last connected.
 func LastProvider() string {
+	stateFile.RLock()
+	defer stateFile.RUnlock()
 	s, err := loadUIState()
 	if err != nil {
 		return ""
@@ -64,6 +71,8 @@ func LastProvider() string {
 
 // LastModel returns the worker model last selected for LastProvider.
 func LastModel() string {
+	stateFile.RLock()
+	defer stateFile.RUnlock()
 	s, err := loadUIState()
 	if err != nil {
 		return ""
@@ -74,6 +83,8 @@ func LastModel() string {
 // SaveLastProvider records the connected provider id. It never stores a key.
 // Switching to a different provider clears the saved model.
 func SaveLastProvider(id string) error {
+	stateFile.Lock()
+	defer stateFile.Unlock()
 	s, err := loadUIState()
 	if err != nil {
 		return err
@@ -87,6 +98,8 @@ func SaveLastProvider(id string) error {
 
 // SaveLastModel records the worker model for the current provider.
 func SaveLastModel(model string) error {
+	stateFile.Lock()
+	defer stateFile.Unlock()
 	s, err := loadUIState()
 	if err != nil {
 		return err

@@ -39,6 +39,7 @@ type chatView struct {
 	planned  *fluidui.Property[bool]
 	prompt   *fluidui.PromptInput
 	status   *statusLine
+	picker   *modelPicker
 	// auto is whether commands run without asking.
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
@@ -54,7 +55,7 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c := &chatView{w: w, session: session, views: map[string]*fluidui.MarkdownView{}}
 	c.feed = state.NewFeed(func() { c.post(c.draw) })
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	c.status = newStatusLine(c)
+	c.status, c.picker = newStatusLine(c), newModelPicker(c)
 	var past app.Snapshot
 	past, c.stop = session.Subscribe(c.feed.Add)
 	c.chat = state.NewChat(past)
@@ -111,7 +112,7 @@ func (c *chatView) element() fluidui.Element {
 				Busy:        c.chat.Status().Running,
 				OnSubmit:    c.send,
 				OnStop:      c.session.Cancel,
-				Footer:      []fluidui.Element{c.autoSwitch()},
+				Footer:      []fluidui.Element{c.picker.element(), c.autoSwitch()},
 			}).ID("prompt").Into(&c.prompt),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 20, 24),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))

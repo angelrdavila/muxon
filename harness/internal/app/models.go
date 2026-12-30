@@ -137,8 +137,14 @@ func (c Connection) ModelPrice(name string) string {
 	if c.Manifest == nil {
 		return ""
 	}
-	for _, md := range c.Manifest.Models {
-		if md.Provider != c.ProviderID || md.Model != name {
+	return ModelPrice(c.Manifest.Models, c.ProviderID, name)
+}
+
+// ModelPrice describes the price that models have for a model of a provider. It is
+// empty when they have none.
+func ModelPrice(models []config.ModelDef, providerID, name string) string {
+	for _, md := range models {
+		if md.Provider != providerID || md.Model != name {
 			continue
 		}
 		if md.Free {
@@ -241,25 +247,45 @@ func installWorkerModel(manifest *config.Manifest, providerID, modelName string)
 // together with the provider's name. An exact name comes first, then names that
 // contain every word, then those that need the provider's name.
 func (c Connection) FilterModels(names []string, query string) []string {
-	terms := strings.Fields(strings.ToLower(query))
-	if len(terms) == 0 {
+	if strings.TrimSpace(query) == "" {
 		return names
 	}
-	exact := strings.TrimSpace(query)
-	providerText := strings.ToLower(" " + c.ProviderTitle() + " " + c.ProviderID)
-	var first, byName, byProvider []string
+	provider := c.ProviderTitle() + " " + c.ProviderID
+	found := map[ModelMatch][]string{}
 	for _, name := range names {
-		lower := strings.ToLower(name)
-		switch {
-		case strings.EqualFold(name, exact):
-			first = append(first, name)
-		case containsAll(lower, terms):
-			byName = append(byName, name)
-		case containsAll(lower+providerText, terms):
-			byProvider = append(byProvider, name)
-		}
+		match := MatchModelName(name, provider, query)
+		found[match] = append(found[match], name)
 	}
-	return append(append(first, byName...), byProvider...)
+	return append(append(found[ExactMatch], found[NameMatch]...), found[ProviderMatch]...)
+}
+
+// ModelMatch says how well a model fits what the user typed. A higher one is better.
+type ModelMatch int
+
+// The matches, from none to the exact name.
+const (
+	NoMatch ModelMatch = iota
+	// ProviderMatch needs the names of the provider to contain every word.
+	ProviderMatch
+	// NameMatch has every word in the name of the model.
+	NameMatch
+	ExactMatch
+)
+
+// MatchModelName compares a model with query. provider holds every name of its provider.
+func MatchModelName(name, provider, query string) ModelMatch {
+	terms := strings.Fields(strings.ToLower(query))
+	lower := strings.ToLower(name)
+	switch {
+	case strings.EqualFold(name, strings.TrimSpace(query)):
+		return ExactMatch
+	case containsAll(lower, terms):
+		return NameMatch
+	case containsAll(lower+" "+strings.ToLower(provider), terms):
+		return ProviderMatch
+	default:
+		return NoMatch
+	}
 }
 
 // ProviderTitle is the provider's name for people.

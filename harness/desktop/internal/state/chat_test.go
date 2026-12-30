@@ -93,6 +93,21 @@ func TestChat(t *testing.T) {
 	}
 }
 
+func TestNoteKeepsAnUnfinishedReply(t *testing.T) {
+	chat := NewChat(app.Snapshot{})
+	chat.Apply(piece("Hel", "hm"))
+	chat.Note("The next goal uses zz", false)
+	chat.Apply(piece("lo", ""))
+	if got, want := transcript(chat), "note: The next goal uses zz\nreply: Hello… (hm)"; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	chat.Apply(reset)
+	chat.Apply(app.AssistantText{Text: "Hello"})
+	if got, want := transcript(chat), "note: The next goal uses zz\nreply: Hello"; got != want {
+		t.Errorf("after the final text:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestChangesRaiseTheRevision(t *testing.T) {
 	chat := NewChat(app.Snapshot{})
 	chat.Apply(piece("a", ""))

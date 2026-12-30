@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -188,6 +189,100 @@ func TestConnectNeedsAKey(t *testing.T) {
 	setupProviders(t, "")
 	if _, err := Connect(context.Background(), findProvider(t, "anthropic"), "", ConnectOptions{}); err == nil {
 		t.Error("Connect() without a key = nil")
+	}
+}
+
+// asked is a provider that takes every model but "org/gone", and the models that it was
+// asked to use.
+func asked(t *testing.T) (url string, models *[]string) {
+	t.Helper()
+	models = new([]string)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("%s: %v", r.URL.Path, err)
+		}
+		*models = append(*models, body.Model)
+		if body.Model == "org/gone" {
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"error":{"message":"no such model"}}`)
+			return
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, models
+}
+
+func TestConnectWithAModel(t *testing.T) {
+	url, models := asked(t)
+	setupProviders(t, fmt.Sprintf(`{"providers":{"zorp":{"base_url":%q}},"models":[{"id":"zorp-1","provider":"zorp","model":"org/one"}]}`, url))
+	remember(t, "zorp", "org/last")
+	conn, err := Connect(context.Background(), findProvider(t, "zorp"), "key", ConnectOptions{Model: "org/new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conn.Model != "org/new" || conn.ModelGuessed || !slices.Equal(*models, []string{"org/new"}) {
+		t.Errorf("connected with %q, guessed %t, and asked for %q; want only the wanted model", conn.Model, conn.ModelGuessed, *models)
+	}
+	if worker, err := conn.Manifest.ResolveRole("worker"); err != nil || worker.Model != "org/new" || worker.Provider != "zorp" {
+		t.Errorf("worker = %+v, %v", worker, err)
+	}
+	if got := config.LastModel(); got != "org/new" {
+		t.Errorf("the next session starts with %q", got)
+	}
+
+	if _, err := Connect(context.Background(), findProvider(t, "zorp"), "key", ConnectOptions{Model: "org/gone"}); err == nil {
+		t.Error("Connect() with a model that the provider does not have = nil")
+	}
+	if provider, model := config.LastProvider(), config.LastModel(); provider != "zorp" || model != "org/new" {
+		t.Errorf("after a failure the next session starts with %q of %q", model, provider)
+	}
+}
+
+func TestLocalModels(t *testing.T) {
+	setupProviders(t, "")
+	t.Setenv("OLLAMA_HOST", serve(t, http.StatusOK, `{"models":[{"name":"zorp:3b"},{"name":"zorp:8b"}]}`))
+	local := findProvider(t, "ollama")
+	names, err := local.LocalModels(context.Background())
+	if err != nil || !slices.Equal(names, []string{"zorp:3b", "zorp:8b"}) {
+		t.Errorf("LocalModels() = %q, %v", names, err)
+	}
+	conn, err := Connect(context.Background(), local, "", ConnectOptions{Model: "zorp:8b"})
+	if err != nil || conn.Model != "zorp:8b" {
+		t.Errorf("connected with %q, %v", conn.Model, err)
+	}
+	if _, err := Connect(context.Background(), local, "", ConnectOptions{Model: "gone:1b"}); err == nil || !strings.Contains(err.Error(), "gone:1b is not installed") {
+		t.Errorf("with a model that is not installed: %v", err)
+	}
+	if got := config.LastModel(); got != "zorp:8b" {
+		t.Errorf("after a failure the next session starts with %q", got)
+	}
+	if _, err := findProvider(t, "openai").LocalModels(context.Background()); err == nil {
+		t.Error("LocalModels() of a provider in the cloud = nil")
+	}
+}
+
+func TestMatchModelName(t *testing.T) {
+	for _, tt := range []struct {
+		query string
+		want  ModelMatch
+	}{
+		{"ORG/Zorp-1 ", ExactMatch},
+		{"1 org", NameMatch},
+		{"", NameMatch},
+		{"office zorp", ProviderMatch},
+		{"lan", ProviderMatch},
+		{"zorp-2", NoMatch},
+	} {
+		if got := MatchModelName("org/zorp-1", "Office lan", tt.query); got != tt.want {
+			t.Errorf("MatchModelName(%q) = %d, want %d", tt.query, got, tt.want)
+		}
+	}
+	conn := Connection{ProviderID: "lan", Title: "Office"}
+	names := []string{"a", "my-office", "b", "office"}
+	if got := conn.FilterModels(names, "office"); !slices.Equal(got, []string{"office", "my-office", "a", "b"}) {
+		t.Errorf("FilterModels() = %q, want the best matches first", got)
 	}
 }
 

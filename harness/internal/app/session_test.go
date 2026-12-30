@@ -120,6 +120,27 @@ func (p blockingProvider) Complete(ctx context.Context, _ provider.Request) (pro
 	return provider.Response{}, ctx.Err()
 }
 
+func TestGoalTellsItsModel(t *testing.T) {
+	s := testSession(t)
+	events := watch(t, s)
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuck := blockingProvider{asked: make(chan struct{}, 1)}
+	s.SetConnection(Connection{ProviderID: "zorp", Provider: stuck, Manifest: manifest, Model: "org/one"})
+	if err := s.Send("wait"); err != nil {
+		t.Fatal(err)
+	}
+	<-stuck.asked
+	s.SetConnection(Connection{ProviderID: "lan", Provider: stuck, Manifest: manifest, Model: "org/two"})
+	s.Cancel()
+	seen := until(t, events, isKind[GoalFinished])
+	if want := (GoalStarted{Text: "wait", ProviderID: "zorp", Model: "org/one"}); seen[0] != Event(want) {
+		t.Errorf("first event = %#v, want %#v", seen[0], want)
+	}
+}
+
 func TestCancelMidRun(t *testing.T) {
 	s := testSession(t)
 	events := watch(t, s)

@@ -33,6 +33,8 @@ type Window struct {
 	opt  Options
 	ui   *fluidui.UI
 	chat *chatView
+	// models are shared by the settings and the chat.
+	models *models
 	// settings covers the chat while it is open.
 	settings *settingsView
 	projects *projectsView
@@ -59,7 +61,8 @@ type Window struct {
 // NewWindow returns a window that is not on screen yet.
 func NewWindow(opt Options) *Window {
 	w := &Window{opt: opt, openSession: app.Open, leaving: map[target]<-chan struct{}{}}
-	w.settings, w.projects = newSettingsView(w), newProjectsView(w)
+	w.models = newModels(w)
+	w.settings, w.projects = newSettingsView(w.models), newProjectsView(w)
 	w.panel = newPanel(w, panelTabs(w))
 	return w
 }
@@ -103,7 +106,7 @@ func (w *Window) attach(ui *fluidui.UI) {
 }
 
 func (w *Window) close() {
-	w.settings.close()
+	w.models.close()
 	w.panel.close()
 	if w.chat != nil {
 		w.chat.close()
@@ -175,13 +178,14 @@ func (w *Window) showPrompt() {
 // closeChat goes back to the window without a session.
 func (w *Window) closeChat() {
 	w.closeQuestion()
-	w.settings.conn = w.chat.session.Connection()
+	w.models.conn = w.chat.session.Connection()
 	w.leave(w.chat)
 	w.chat = nil
 	w.report("Close the chat", w.ui.RemoveTree("session"))
 	w.report("Close the chat", w.ui.RemoveTree("status-line"))
 	forgetRemoved(w.ui)
 	w.report("Close the chat", w.ui.AddChildTree("main", w.welcome()))
+	w.models.draw()
 	w.panel.uncover()
 	w.panel.follow(nil)
 }
