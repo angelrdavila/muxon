@@ -57,18 +57,18 @@ func TestPictureCommand(t *testing.T) {
 		}
 	}
 	next, open := enter(t, m, "/picture zorp")
-	if text := next.transcriptText(); open != nil || !strings.Contains(text, "no picture named zorp\n"+app.PictureName(newer)+"\n"+app.PictureName(older)) {
+	if text := next.transcriptText(); open != nil || !strings.Contains(text, "no screenshot named zorp\n"+app.PictureName(newer)+"\n"+app.PictureName(older)) {
 		t.Errorf("a wrong name gives:\n%s", text)
 	}
-	testutil.FakeOpener(t, "echo no program >&2; exit 1")
+	testutil.FakeOpener(t, "exit 1")
 	next, open = enter(t, m, "/picture")
 	updated, _ := next.Update(open())
-	if text := updated.(Model).transcriptText(); !strings.Contains(text, "[error] could not open the picture") || !strings.Contains(text, "no program") {
+	if text := updated.(Model).transcriptText(); !strings.Contains(text, "[error] could not open the picture") || !strings.Contains(text, "exit status 1") {
 		t.Errorf("a failure gives:\n%s", text)
 	}
 
 	list, _ := m.pictureSuggestions("/picture ")
-	if len(list) != 2 || list[0].insert != "/picture "+app.PictureName(newer) || list[0].desc != "the latest" || list[1].desc != "" {
+	if len(list) != 2 || list[0].insert != "/picture "+app.PictureName(newer) || list[0].desc != "the last one" || list[1].desc != "" {
 		t.Errorf("suggestions = %+v", list)
 	}
 	if list, _ := m.pictureSuggestions("/picture " + app.PictureName(older)); len(list) != 1 {
@@ -81,7 +81,7 @@ func TestPictureCommand(t *testing.T) {
 
 func TestPictureCommandWithoutPictures(t *testing.T) {
 	m, open := enter(t, sessionModel(t.TempDir()), "/picture")
-	if text := m.transcriptText(); text != "this chat has no pictures" || open != nil {
+	if text := m.transcriptText(); text != "no screenshot to open yet · ask the model to look at a page" || open != nil {
 		t.Errorf("transcript = %q", text)
 	}
 }

@@ -166,7 +166,6 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/abort` | Cancel goal (`cancelled`). |
 | `/exit` | Quit muxon. `/quit` is the same command. |
 | `/processes [name]` | List what the model runs in the background, or show the latest output of one. `/processes stop [name]` ends one ([process](./tools/process.md)). The footer shows how many run. Also `/ps`. |
-| `/picture [name]` | Open the latest picture that the model took of a page, or the one with that name, in the system's program for pictures ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |
 | `/undo` | Undo the latest file changes; repeat to go further back ([session-director](./session-director.md#checkpoints--resume)). |
 | `/escalate [on\|off]` | Use the stronger model for the next goal, or say why there is none ([model-router](./model-router.md#escalation-triggers)). The footer shows `next goal: <model>` until that goal starts. A second `/escalate`, `/model`, `/providers` or `/clear` cancels it. `off` also stops automatic escalation for the session, and `on` allows it again. |
 | `/continue` | After `paused`, `failed` or a crash, resume the same history with a fresh tool-round budget. |
@@ -177,6 +176,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run and sites open without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |
 | `/design` | Start a goal that writes the [design file](./context-engine.md#design-file) of the project, or updates it if there is one. In a workspace that is not trusted it asks for trust first. Refused while a goal runs, and without a provider. |
 | `/preview` | Open the page that the model [showed](./tools/preview.md) last in the user's browser, also after `muxon resume`. Prints the address, also if no browser can be started. |
+| `/picture [name]` | Open the picture that the model took last of a page, or the one with that name, in the user's program for pictures, also after `muxon resume` ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
 When the model shows a page, its address is a line of its own in the chat. It ends with muxon.

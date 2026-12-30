@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -15,11 +14,11 @@ type pictureOpened struct {
 	err  error
 }
 
-// pictureCommand opens the latest picture of the chat, or the one with a name.
+// pictureCommand opens the last picture of the chat, or the one with a name.
 func (m *Model) pictureCommand(arg string) tea.Cmd {
 	all := m.session.Pictures()
 	if len(all) == 0 {
-		m.appendLine("this chat has no pictures")
+		m.appendLine("no screenshot to open yet · ask the model to look at a page")
 		return nil
 	}
 	arg = strings.TrimSpace(arg)
@@ -30,13 +29,13 @@ func (m *Model) pictureCommand(arg string) tea.Cmd {
 			return openPicture(m.session, picture)
 		}
 	}
-	m.appendLine("no picture named " + arg + "\n" + strings.Join(names, "\n"))
+	m.appendLine("no screenshot named " + arg + "\n" + strings.Join(names, "\n"))
 	return nil
 }
 
 func openPicture(session *app.Session, picture provider.Image) tea.Cmd {
 	return func() tea.Msg {
-		return pictureOpened{name: app.PictureName(picture), err: session.OpenPicture(context.Background(), picture)}
+		return pictureOpened{name: app.PictureName(picture), err: session.OpenPicture(picture)}
 	}
 }
 
@@ -57,7 +56,7 @@ func (m Model) pictureSuggestions(raw string) ([]suggestion, bool) {
 	for i, picture := range m.session.Pictures() {
 		name, desc := app.PictureName(picture), ""
 		if i == 0 {
-			desc = "the latest"
+			desc = "the last one"
 		}
 		if strings.HasPrefix(name, strings.TrimLeft(slash.Rest, " ")) {
 			list = append(list, suggestion{label: name, desc: desc, insert: "/picture " + name})
