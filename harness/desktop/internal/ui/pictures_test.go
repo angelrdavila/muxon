@@ -36,7 +36,7 @@ func TestOpenAPictureOfTheChat(t *testing.T) {
 	act.Done, act.OK, act.Output, act.Unseen = true, true, "Took a picture.", true
 	act.Images = []provider.Image{{Path: name, Width: 800, Height: 600}}
 	w.feed(app.ToolActivity{ToolActivity: act}, reading("2", "a.zz", true))
-	if text := w.text(); !button() || !strings.Contains(text, name) || !strings.Contains(text, "800 × 600 pixels · not shown to the model, because its vision is off") {
+	if text := w.text(); !button() || !strings.Contains(text, app.PictureName(act.Images[0])) || !strings.Contains(text, "800 × 600 pixels · not shown to the model, because its vision is off") {
 		t.Errorf("after the call:\n%s", text)
 	}
 	if _, ok := w.ui.Lookup("call-2-picture"); ok && strings.Count(w.text(), "Open the picture") != 1 {
