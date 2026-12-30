@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
@@ -61,12 +62,31 @@ func (s *Session) TrustOnce() {
 // trusted even when saving fails.
 func (s *Session) Trust() error {
 	s.TrustOnce()
+	return TrustProject(s.opt.Workspace)
+}
+
+// TrustProject saves that the user trusts a folder.
+func TrustProject(folder string) error {
 	store, err := security.LoadTrust()
 	if err != nil {
 		return err
 	}
-	store.AddRootWithConfigHash(s.opt.Workspace, security.HashMuxonToml(s.opt.Workspace))
+	store.AddRootWithConfigHash(folder, security.HashMuxonToml(folder))
 	return security.SaveTrust(store)
+}
+
+// TrustNotice is [TrustNotice] for this session. It also says why trust in the project is not
+// enough for its worktree.
+func (s *Session) TrustNotice() string {
+	w := s.opt.Worktree
+	if w == nil || w.trusted {
+		return TrustNotice
+	}
+	differs := trustDiffers(w.Project, w.Folder)
+	if len(differs) == 0 {
+		return TrustNotice
+	}
+	return TrustNotice + "\n\nThis worktree differs from its project " + w.Project + " in " + strings.Join(differs, ", ") + "."
 }
 
 // TrustNotice is what a user must know before trusting a workspace.

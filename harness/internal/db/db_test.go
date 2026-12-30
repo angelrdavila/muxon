@@ -34,6 +34,10 @@ var (
 	//
 	//go:embed testdata/schema_v4.sql
 	schemaV4SQL string
+	// schemaV5SQL is the schema before there were worktrees.
+	//
+	//go:embed testdata/schema_v5.sql
+	schemaV5SQL string
 )
 
 func TestMain(m *testing.M) {

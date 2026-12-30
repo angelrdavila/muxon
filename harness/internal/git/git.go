@@ -1,5 +1,5 @@
 // Package git reads the git repository that a project is in. It changes nothing, takes
-// no locks and does not use the network.
+// no locks and does not use the network. Only [Run] can do more, if its command does.
 //
 // A repository can name programs in its settings. This package turns off those that
 // only watch or display files. Git still runs the filters that a repository sets for
@@ -12,12 +12,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
@@ -41,9 +43,9 @@ var settings = []string{
 	"-c", "core.longpaths=true", "-c", "core.safecrlf=false", "-c", "diff.suppressBlankEmpty=false",
 }
 
-// inRepository reports whether git would find a repository for folder. Git looks for
+// InRepository reports whether git would find a repository for folder. Git looks for
 // the same name in the folder and in those above it.
-func inRepository(folder string) bool {
+func InRepository(folder string) bool {
 	dir, err := filepath.EvalSymlinks(folder)
 	if err != nil {
 		return false
@@ -60,14 +62,37 @@ func inRepository(folder string) bool {
 	}
 }
 
-// run runs git in folder. An empty index means the one of the repository. The second
-// result is what git warned about.
+// Command is a git command for [Run].
+type Command struct {
+	// Folder is where git runs.
+	Folder string
+	// Index is a file to use as the index. Empty means the one of the repository.
+	Index string
+	// Input is what git reads.
+	Input io.Reader
+	Args  []string
+}
+
+// Run runs a git command with the settings of this package, so no hook and no other program
+// that only watches the repository runs. The command may change the repository, and may fetch
+// objects that a partial clone left out.
+func Run(ctx context.Context, c Command) ([]byte, error) {
+	out, _, err := start(ctx, c)
+	return out, err
+}
+
+// run runs a command that only reads. An empty index means the one of the repository. The
+// second result is what git warned about.
 func run(ctx context.Context, folder, index string, args ...string) (out []byte, warnings string, err error) {
-	cmd := subproc.Command(ctx, "git", append(settings[:len(settings):len(settings)], args...)...)
-	cmd.Dir = folder
-	cmd.Env = append(subproc.WithoutGit(os.Environ()), "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0")
-	if index != "" {
-		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+index)
+	return start(ctx, Command{Folder: folder, Index: index, Args: args}, "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
+}
+
+func start(ctx context.Context, c Command, env ...string) (out []byte, warnings string, err error) {
+	cmd := subproc.Command(ctx, "git", append(settings[:len(settings):len(settings)], c.Args...)...)
+	cmd.Dir, cmd.Stdin = c.Folder, c.Input
+	cmd.Env = append(append(subproc.WithoutGit(os.Environ()), "GIT_TERMINAL_PROMPT=0"), env...)
+	if c.Index != "" {
+		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+c.Index)
 	}
 	cmd.WaitDelay = outputDelay
 	var stderr bytes.Buffer
@@ -84,4 +109,46 @@ func run(ctx context.Context, folder, index string, args ...string) (out []byte,
 	default:
 		return nil, "", fmt.Errorf("git: %w: %s", err, warnings)
 	}
+}
+
+// Place says where a folder is in its repository.
+type Place struct {
+	// Top is the top folder of the repository.
+	Top string
+	// Inside is the path from Top to the folder, with slashes. It is empty for Top itself.
+	Inside string
+}
+
+// Locate finds the repository that folder is in. It returns [ErrNoRepository] if there is none.
+func Locate(ctx context.Context, folder string) (Place, error) {
+	if !InRepository(folder) {
+		return Place{}, ErrNoRepository
+	}
+	out, _, err := run(ctx, folder, "", "rev-parse", "--show-prefix")
+	if err != nil {
+		return Place{}, err
+	}
+	top, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return Place{}, err
+	}
+	prefix := strings.TrimSuffix(string(out), "\n")
+	for range strings.Count(prefix, "/") {
+		top = filepath.Dir(top)
+	}
+	return Place{Top: top, Inside: strings.TrimSuffix(prefix, "/")}, nil
+}
+
+// CopyIndex copies the index of the repository that folder is in to a file, which a command
+// can then change. The error wraps [fs.ErrNotExist] when the repository has none yet.
+func CopyIndex(ctx context.Context, folder, file string) error {
+	out, _, err := run(ctx, folder, "", "rev-parse", "--git-path", "index")
+	if err != nil {
+		return err
+	}
+	original := filepath.FromSlash(strings.TrimSuffix(string(out), "\n"))
+	if !filepath.IsAbs(original) {
+		original = filepath.Join(folder, original)
+	}
+	return checkpoint.CopyIndex(original, file)
 }

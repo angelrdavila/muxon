@@ -56,6 +56,8 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Pictures for a goal | By their whole path in the text, which dropping one writes | The same, and dropped or chosen files are shown above the prompt, where they can be removed | On purpose |
 | Several sessions at once | One in each terminal | Yes, up to six goals at a time | On purpose |
 | A goal in a folder where another session works | Warns and starts | Refuses, and names the session | On purpose |
+| Offer a worktree when another session works in the folder | Names `muxon --worktree` in the warning | Asks, and takes the text and pictures along | On purpose |
+| A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
 ---
@@ -286,7 +288,7 @@ Reasoning is separated from the answer while it streams, even when a tag is spli
 
 **Built so far:** `app.Sessions` lists the sessions of a project, newest activity first, with title and last activity. It reads the database that the CLI and the desktop app share. `app.Open` opens one of them, also when `muxon gc` has removed its folder. Step 3.15 added the archived state, `app.Archive` and `app.Restore`, and step 3.17 added `app.Delete`.
 
-**Still open:** Rename, search, the worktree of a session and the `muxon sessions` command.
+**Still open:** Rename, search and the `muxon sessions` command.
 
 An older database goes through one upgrade for each version, in order. An upgrade only adds tables, or columns that may stay empty or have a default, so the released CLI can go on using the database.
 
@@ -475,7 +477,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 **Built so far:** Opening another session, a new one or another project asks nothing. A session with a goal, a background process or a browser goes on, and one with nothing running is closed. Choosing it again shows the same session, with its reply so far, its open question, its terminals and the text that was not sent.
 
 - A dot in the list says that a session works, waits for the user, has ended a goal that the user has not seen, or only has something running in the background. A collapsed project shows the most urgent one.
-- Up to six goals run at once (`app.MaxGoals`). One more is refused with a message, as is a second goal in a busy folder ([Step 2.6](#step-26--safe-beside-the-cli)).
+- Up to six goals run at once (`app.MaxGoals`). One more is refused with a message, as is a second goal in a busy folder ([Step 2.6](#step-26--safe-beside-the-cli)). In a git repository, the app then offers a worktree ([Step 4.2](#step-42--worktrees-start)).
 - Archiving or deleting a session asks before it stops something, also when the session is in the background. So does removing a project whose sessions run in the background, because that ends them.
 - Closing the app ends all sessions at the same time, without a question.
 - A panic in a goal ends that goal with an error in its chat, and the other sessions go on.
@@ -487,9 +489,23 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 4.2 — Worktrees: start
 **Depends on:** 4.1
 
-**Files:** `internal/worktree/`, `internal/app/`
+**Files:** `internal/worktree/`, `internal/app/worktree.go`, `internal/db/worktree.go`, `internal/git/`, `desktop/internal/ui/worktrees.go`, `cmd/muxon/chat.go`
 
 **Build:** "New session in a worktree" from the current branch, optionally with uncommitted changes. It is trusted only if its trust-related files match the trusted project's. Keys come from the project's `.env`. An optional setup command in `muxon.toml` installs dependencies, and runs only in a trusted project.
+
+**Built so far:** In the desktop app, the menu of a project has "New session in a worktree…". When a goal is refused because another session works in the folder, the app offers a worktree, and starts the goal there with the same text and pictures. In the CLI, `muxon --worktree` does it, with `--uncommitted` for the changes.
+
+- **Where:** The worktree is in `~/.muxon/worktrees/<project>/<session>`, on a new branch `muxon/<session>` that starts at the current commit. If that name can't be used, the branch gets a similar one. The files, index, stash and branches of the project stay as they are.
+- **Uncommitted changes:** Changed, deleted and new files come along and are uncommitted there too. Files that git ignores do not. With an unfinished merge, only a start from the last commit is possible.
+- **Submodules:** Those that the project has are there, as worktrees of their own repositories. Nothing is downloaded.
+- **Errors:** A folder outside of a repository, one without a commit and a computer without git get a message that says so. Nothing of the worktree is left then.
+- **Trust:** A worktree is made only of a trusted project. It is trusted too if `muxon.toml`, the check command, the instructions and the skills are the same. It may lack instructions and skills. Otherwise the usual question names what differs. When the user no longer trusts the project, the worktree is not trusted either.
+- **Setup:** `[worktree] setup` in `muxon.toml` runs before the first goal ([config](./security-and-policy.md#worktree-setup)). If it fails, the chat shows its output, the model is told, and it runs again with the next goal.
+- **`.env`:** In the CLI, a worktree without its own `.env` uses that of its project. The desktop app does not read `.env` at all yet ([differences](#differences-from-the-cli)).
+- **History:** The project lists the session, marked with a branch. It opens again in its worktree, also with `muxon resume`. The chat starts with the branch and the folder, so the user can merge by hand.
+- **Nothing is lost:** Archiving or deleting the session keeps the worktree and its branch. Only a worktree in which no goal ran, no terminal was opened and nothing changed is removed when its session closes.
+
+**Still open:** Worktrees are not removed by `muxon gc`. The hook `post-checkout` of the repository does not run, because muxon runs no hooks.
 
 **Tests:** Submodules, a repo with no commits, a branch already in use, and long paths on Windows.
 

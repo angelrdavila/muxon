@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
 var rootCmd = &cobra.Command{
@@ -18,8 +18,7 @@ var rootCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		_, err = config.LoadDotEnv(wd)
-		return err
+		return app.LoadDotEnv(cmd.Context(), wd)
 	},
 }
 

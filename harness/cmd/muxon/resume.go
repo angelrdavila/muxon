@@ -24,7 +24,12 @@ var resumeCmd = &cobra.Command{
 		if len(args) == 1 {
 			id = args[0]
 		}
-		id, past, err := app.LoadPast(dir, id)
+		saved, err := app.FindSession(cmd.Context(), dir, id)
+		if err != nil {
+			return err
+		}
+		dir = saved.Workspace
+		id, past, err := app.LoadPast(dir, saved.ID)
 		var newer *app.NewerSessionError
 		if errors.As(err, &newer) {
 			return exitError{code: 3, msg: err.Error()}
@@ -60,6 +65,7 @@ var resumeCmd = &cobra.Command{
 			AutoConnect:   start.Reconnect,
 			Resumed:       &past,
 			Claim:         claim,
+			Worktree:      saved.Worktree,
 		})
 	},
 }

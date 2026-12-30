@@ -57,6 +57,7 @@ func (b *designButton) start() {
 	switch {
 	case errors.Is(err, app.ErrUntrusted):
 		c.w.askTrust(c.session, b.start)
+	case c.w.offerWorktree(c, err, func(c *chatView, _ string) { c.design.start() }):
 	case err != nil:
 		c.w.report(b.label.Get(), err)
 	default:

@@ -43,6 +43,8 @@ type Options struct {
 	Resumed *director.PastSession
 	// Claim is that of the session to continue. See [app.ClaimSession].
 	Claim *claims.Held
+	// Worktree is set when Workspace is the folder of one. See [app.SessionOptions].
+	Worktree *app.Worktree
 }
 
 // Model is the Bubble Tea session UI.
@@ -169,6 +171,16 @@ type replyPiece struct {
 // the whole transcript.
 const replyInterval = 80 * time.Millisecond
 
+// worktreeSetup tells about the setup command of a worktree.
+type worktreeSetup struct{ app.WorktreeSetup }
+
+func (e worktreeSetup) line() string {
+	if e.Error == "" {
+		return "[harness] " + e.Describe()
+	}
+	return strings.TrimSpace("[error] " + e.Describe() + "\n" + e.Output)
+}
+
 // folderShared warns that another session works in the same folder.
 type folderShared struct{ text string }
 
@@ -182,7 +194,7 @@ func NewModel(opt Options) Model {
 	sess := app.NewSession(app.SessionOptions{
 		Workspace: opt.Workspace, ID: opt.SessionID, Past: opt.Resumed, Version: opt.Version,
 		Connection: opt.Connection, Trusted: opt.Trusted, Permission: opt.Permission, MaxPermission: opt.MaxPermission,
-		Claim: opt.Claim, ShareFolder: true,
+		Claim: opt.Claim, Worktree: opt.Worktree, ShareFolder: true,
 	})
 	opt.SessionID = sess.ID()
 	ti := textarea.New()
@@ -220,16 +232,33 @@ func NewModel(opt Options) Model {
 		processes:   watchProcesses(sess),
 	}
 	m.layout()
+	m.showWorktree()
 	if opt.Resumed != nil {
 		m.resume()
 	}
-	if m.conn().Provider == nil && opt.AutoConnect != "" {
+	switch {
+	case m.conn().Provider != nil:
+	case opt.AutoConnect != "":
 		m.startCmd = m.autoConnect(opt.AutoConnect)
+	case len(m.transcript) > 0:
+		m.needsProvider()
 	}
 	if !m.session.Trusted() {
-		m.modal = NewTrustModal(opt.Workspace)
+		m.askTrust()
 	}
 	return m
+}
+
+// showWorktree says in which worktree the session works, if it does.
+func (m *Model) showWorktree() {
+	if w := m.session.Worktree(); w != nil {
+		m.appendLine("[harness] " + w.Describe())
+	}
+}
+
+func (m *Model) askTrust() {
+	m.modal = NewTrustModal(m.opt.Workspace)
+	m.modal.Notice = m.session.TrustNotice()
 }
 
 func (m Model) conn() app.Connection { return m.session.Connection() }
@@ -371,6 +400,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case folderShared:
 		m.appendLine("[harness] warning: " + msg.text)
 		return m, listen(m.events)
+	case worktreeSetup:
+		m.appendLine(msg.line())
+		return m, listen(m.events)
 	case askUserMsg:
 		m.asking = &msg
 		m.state = director.StateBlocked
@@ -463,7 +495,7 @@ func (m *Model) whenTrusted(start func(*Model) tea.Cmd) tea.Cmd {
 		return start(m)
 	}
 	m.pending = start
-	m.modal = NewTrustModal(m.opt.Workspace)
+	m.askTrust()
 	return nil
 }
 
@@ -506,6 +538,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.appendLine(HelpText())
 		case "clear":
 			m.transcript = nil
+			m.showWorktree()
 			m.session.CancelEscalation()
 			if err := m.session.Clear(); err != nil && !errors.Is(err, app.ErrBusy) {
 				m.appendLine("[error] cleared, but muxon resume will bring the chat back: " + shortError(err))
@@ -544,7 +577,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		case "session":
 			return m, copyText(m.opt.SessionID)
 		case "trust":
-			m.modal = NewTrustModal(m.opt.Workspace)
+			m.askTrust()
 		case "auto":
 			m.autoCommand(slash.Rest)
 		case "processes":
@@ -635,7 +668,9 @@ func eventMsg(ev app.Event) tea.Msg {
 	case app.PreviewOpened:
 		return pageShown{page: ev}
 	case app.FolderShared:
-		return folderShared{text: ev.Describe()}
+		return folderShared{text: ev.Describe() + ": muxon --worktree"}
+	case app.WorktreeSetup:
+		return worktreeSetup{ev}
 	case app.GoalFinished:
 		return goalDone{out: ev.Outcome, err: ev.Error}
 	default:
@@ -939,9 +974,18 @@ func (m Model) footerView(width int) string {
 	if room < 8 {
 		return brand + textStyle.Render(model)
 	}
-	left := brand + mutedStyle.Render(truncateLeft(shortPath(m.opt.Workspace), room))
+	left := brand + mutedStyle.Render(truncateLeft(m.place(), room))
 	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
 	return left + strings.Repeat(" ", max(gap, 2)) + right
+}
+
+// place says which project the session works on, and on which branch if it has a worktree.
+func (m Model) place() string {
+	text := shortPath(m.session.Project())
+	if w := m.session.Worktree(); w != nil {
+		text += " · " + w.Branch
+	}
+	return text
 }
 
 // Run starts the interactive program. It returns when the user quits or ctx is done, and

@@ -62,7 +62,7 @@ func newChatView(l *liveSession) *chatView {
 
 // archivedNote says that the session is archived, and what brings it back.
 func (c *chatView) archivedNote() fluidui.Element {
-	on := target{folder: c.session.Workspace(), session: c.session.ID()}
+	on := c.target()
 	return fluidui.FlexRow(
 		fluidui.Text("This session is archived. It goes back to the list when you send a goal.").FontSize(13).Grow(1).Basis(fluidui.Px(0)),
 		fluidui.Button("Restore").Icon("archive-restore").ID("restore").AccessibleName("Restore this session").Variant(fluidui.Outline).Small().NoShrink().
@@ -240,6 +240,12 @@ func (c *chatView) send(text string) {
 			c.prompt.SetValue("")
 			c.send(text)
 		})
+		return
+	}
+	if c.w.offerWorktree(c, err, func(c *chatView, text string) {
+		c.prompt.SetValue("")
+		c.send(text)
+	}) {
 		return
 	}
 	c.w.report("Send", err)

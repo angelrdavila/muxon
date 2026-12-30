@@ -34,6 +34,13 @@ Global flags (all subcommands that touch a workspace):
 | `-q`, `--quiet` | Errors and final outcome only. |
 | `-v`, `--verbose` | Extra harness logging (`slog` to stderr). |
 
+Flags of `muxon` and `muxon chat`:
+
+| Flag | Effect |
+|------|--------|
+| `--worktree` | Start in a new git worktree on a branch of its own ([below](#two-sessions-in-one-folder)). |
+| `--uncommitted` | With `--worktree`: take the uncommitted changes along, without the files that git ignores. |
+
 Environment mirrors flags where noted: `MUXON_TRUST`, `MUXON_*` per [security-and-policy.md](./security-and-policy.md#config-precedence).
 
 ---
@@ -45,7 +52,7 @@ muxon                          # → chat (interactive)
 muxon chat [path]
 
 muxon run -p PROMPT [flags]    # headless goal
-muxon resume [session-id]      # interactive; latest in cwd if id omitted
+muxon resume [session-id]      # interactive; latest in cwd or its worktrees if id omitted
 
 muxon doctor                   # keys, providers, rg, optional LSP, tool-parser hints
 muxon cost [--last]            # session totals from trace
@@ -94,6 +101,8 @@ Interactive session inherits the same caps from `muxon.toml` and `~/.muxon/confi
 ### Two sessions in one folder
 
 When another session, also one of the desktop app, works in the same folder, `muxon` and `muxon run` print a warning that names it and continue. Two goals there can overwrite each other's changes. `/undo` is refused until the other goal ends. `muxon resume` does not open a session that is already open somewhere else, and ends with exit code 3. [How folders are compared](./desktop-plan.md#step-26--safe-beside-the-cli).
+
+`muxon --worktree` avoids this. It makes a git worktree of the project and works there, so both sessions can go on at the same time. The project must be a trusted git repository with a commit. The branch and the folder are at the top of the chat, in `/session` and in what muxon prints at the end. `muxon resume` in the project finds the session and continues in the worktree. To get its changes, commit them there and merge the branch. [Details](./desktop-plan.md#step-42--worktrees-start).
 
 ---
 
@@ -174,7 +183,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/escalate [on\|off]` | Use the stronger model for the next goal, or say why there is none ([model-router](./model-router.md#escalation-triggers)). The footer shows `next goal: <model>` until that goal starts. A second `/escalate`, `/model`, `/providers` or `/clear` cancels it. `off` also stops automatic escalation for the session, and `on` allows it again. |
 | `/continue` | After `paused`, `failed` or a crash, resume the same history with a fresh tool-round budget. |
 | `/cost` | Print session totals (same as status bar, more detail). |
-| `/session` | Copy the session id to the clipboard and print it with the trace path, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
+| `/session` | Copy the session id to the clipboard and print it with the trace path, and the branch and folder of its worktree, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |
 | `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run and sites open without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |

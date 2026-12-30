@@ -245,7 +245,7 @@ func TestRemoveACollapsedProject(t *testing.T) {
 	w.click("collapse-0")
 	w.click("collapse-1")
 	w.lists("0: ▸ 1: ▸")
-	w.click("forget-0")
+	w.forgets(0)
 	w.lists("0: ▸")
 	if collapsed, err := recent.Collapsed(); err != nil || !slices.Equal(collapsed, []string{other}) {
 		t.Errorf("collapsed: %v, %v", collapsed, err)

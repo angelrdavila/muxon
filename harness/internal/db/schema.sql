@@ -96,3 +96,22 @@ CREATE TABLE IF NOT EXISTS logs (
     created_at TEXT NOT NULL,
     UNIQUE (chat_id, seq)
 );
+
+-- Git worktrees that muxon made for sessions. The workspace of such a session is the folder of its worktree.
+CREATE TABLE IF NOT EXISTS worktrees (
+    -- Where the session works. It is below root if the project is a part of a repository.
+    folder TEXT PRIMARY KEY,
+    root TEXT NOT NULL,
+    -- The folder of the project that the session belongs to.
+    project TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    -- The commit that the branch started at.
+    commit_id TEXT NOT NULL,
+    -- 1 if trust in the project holds here too, because both had the same trust-related files.
+    trusted INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    -- When the setup command had its turn, or NULL.
+    setup_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS worktrees_project ON worktrees (project);

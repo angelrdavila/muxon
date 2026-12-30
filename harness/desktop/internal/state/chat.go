@@ -163,6 +163,10 @@ func (c *Chat) Apply(ev app.Event) {
 			tone = Bad
 		}
 		c.add(Row{Kind: Check, Text: describeCheck(ev.Result), Output: checkOutput(ev.Result), Tone: tone})
+	case app.WorktreeOpened:
+		c.Note(ev.Worktree.Describe(), len(ev.Worktree.Problems) > 0)
+	case app.WorktreeSetup:
+		c.Note(strings.TrimSpace(ev.Describe()+"\n"+failedOutput(ev)), ev.Error != "")
 	case app.PreviewOpened:
 		if !c.pages[ev.Path] {
 			c.pages[ev.Path] = true
@@ -182,6 +186,14 @@ func (c *Chat) Apply(ev app.Event) {
 	case app.GoalFinished:
 		c.finish(ev)
 	}
+}
+
+// failedOutput is what a setup command wrote, if that says why it failed.
+func failedOutput(ev app.WorktreeSetup) string {
+	if ev.Error == "" {
+		return ""
+	}
+	return ev.Output
 }
 
 // addPictures shows the pictures of the goal that has just started.
