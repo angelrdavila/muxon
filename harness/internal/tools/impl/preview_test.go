@@ -42,7 +42,7 @@ func TestPreviewShowsAPageToTheUser(t *testing.T) {
 
 func TestPreviewWithoutAUserNamesThePath(t *testing.T) {
 	env := toolEnv(t, map[string]string{
-		"docs/index.html": "<p>zorp", "notes.txt": "zorp", ".env": "<html>", mockupPage: "<p>zorp",
+		"docs/index.html": "<p>zorp", "docs/zorp.md": "# Zorp", "notes.txt": "zorp", ".env": "<html>", mockupPage: "<p>zorp",
 	})
 	for _, tt := range []struct {
 		path, want string
@@ -51,9 +51,10 @@ func TestPreviewWithoutAUserNamesThePath(t *testing.T) {
 		{"docs/index.html", "docs/index.html", true},
 		{"./docs/", "docs/index.html", true},
 		{mockupPage, mockupPage, true},
+		{"docs/zorp.md", "docs/zorp.md", true},
 		{"gone.html", "gone.html", false},
 		{"../zorp.html", "inside it", false},
-		{"notes.txt", "not an HTML file", false},
+		{"notes.txt", "not an HTML or Markdown file", false},
 		{".env", "", false},
 		{"", "", false},
 	} {

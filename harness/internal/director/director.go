@@ -81,7 +81,7 @@ type Config struct {
 	// DisableSkills runs the goal as if there were no skills. Evals set it, because
 	// skills change the prompt.
 	DisableSkills bool
-	// ShowPreview shows an HTML file of the workspace to the user, and returns its
+	// ShowPreview shows an HTML or Markdown file of the workspace to the user, and returns its
 	// address. Leave it nil when no user is present.
 	ShowPreview func(ctx context.Context, path string) (url string, err error)
 	// DisablePreview leaves out the tool that shows a page. Evals set it, because each

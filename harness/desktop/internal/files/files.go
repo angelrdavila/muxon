@@ -288,6 +288,18 @@ func (p Project) stat(name string) (fs.FileInfo, error) {
 	return os.Lstat(p.full(real))
 }
 
+// Stamp tells two states of a file apart. The zero value is a file that can't be read.
+type Stamp struct{ size, modified int64 }
+
+// Stamp returns the present state of a file.
+func (p Project) Stamp(name string) Stamp {
+	info, err := p.stat(name)
+	if err != nil {
+		return Stamp{}
+	}
+	return Stamp{size: info.Size(), modified: info.ModTime().UnixNano()}
+}
+
 // Spelled returns a path as [Project.Folders] lists it. A file system can accept other
 // spellings, such as another case. What does not exist stays as it is.
 func (p Project) Spelled(ctx context.Context, name string) string {

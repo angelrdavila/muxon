@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
@@ -119,7 +120,7 @@ func (s *Session) restore(past director.PastSession) {
 				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: result.Content, Images: result.Images,
 			}})
 			if page := s.pages.restoreCall(call, goal); page != "" {
-				s.events = append(s.events, PreviewOpened{Path: page})
+				s.events = append(s.events, PreviewOpened{Path: page, Markdown: preview.IsMarkdown(page)})
 			}
 		}
 	}

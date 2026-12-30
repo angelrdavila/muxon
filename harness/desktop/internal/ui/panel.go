@@ -13,10 +13,11 @@ import (
 const (
 	// minChat is the narrowest chat that is comfortable to use.
 	minChat = 400
-	// minPanel has room for a row of four tabs with short names. FluidUI does not wrap
-	// such a row.
+	// minPanel has room for the row of tabs without their names, and minNames also for the
+	// names. FluidUI does not wrap such a row.
 	minPanel  = 400
-	panelWish = 440
+	minNames  = 470
+	panelWish = 480
 	// divider is the line between the chat and the panel.
 	divider = 1
 )
@@ -52,6 +53,7 @@ func panelTabs(w *Window) []panelTab {
 	return []panelTab{
 		newChangesTab(w),
 		newFilesTab(w),
+		newDocsTab(w),
 		newTerminalTab(w),
 		newBrowserTab(w),
 	}
@@ -108,6 +110,9 @@ func (p *panel) beside(chat fluidui.Element) fluidui.Element {
 	}
 	tabs := fluidui.NewTabs(fluidui.TabsProps{Items: items, OnChange: p.turnTo}).ID("panel-tabs").
 		Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+	for i, trigger := range tabs.Children[0].Children {
+		tabs.Children[0].Children[i] = trigger.AccessibleName(items[i].Text)
+	}
 	for i, child := range tabs.Children {
 		if child.Widget.Kind == fluidui.TabsContentKind {
 			tabs.Children[i] = child.Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
@@ -147,6 +152,7 @@ func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
 		return
 	}
 	p.space, p.chat, p.side = space, chat, side
+	p.nameTabs(ui)
 	share := func(width float64) float64 { return 100 * width / (chat + side) }
 	shares := map[string]float64{}
 	for id, width := range map[string]float64{"main": chat, "panel": side} {
@@ -165,6 +171,22 @@ func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
 		ui.Post(func() { p.w.report("Show the panel", err) })
 	}
 	ui.Post(p.tell)
+}
+
+// nameTabs shows the names of the tabs if there is room for them, and else only their icons.
+func (p *panel) nameTabs(ui *fluidui.UI) {
+	for _, tab := range p.tabs {
+		name, _ := tab.label()
+		trigger, ok := ui.Lookup("panel-tabs::tab:" + name)
+		if !ok {
+			continue
+		}
+		if p.side < minNames {
+			trigger.Text, trigger.Tooltip = "", name
+			continue
+		}
+		trigger.Text, trigger.Tooltip = name, ""
+	}
 }
 
 // apply shows what changed in the panel at once, so that what comes next can use it.

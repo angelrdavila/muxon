@@ -20,7 +20,7 @@ The idea comes from [Open Design](https://github.com/nexu-io/open-design) (Apach
 | G4 | Only a note that `DESIGN.md` exists goes into the prompt. The model reads the file when it needs it. | Open Design puts about 68 KB of rules in front of a prototype. That does not fit a small model. |
 | G5 | The guidance for both tasks is a **skill**, loaded only when needed. | The [skills](./tools/skills.md) tool is specified and general, and only names cost tokens. |
 | G6 | Mock-ups live in `.muxon/mockups/<name>/index.html`. | They are throwaway, and must not end up in a commit, the repo map or the test run. |
-| G7 | muxon shows a page over a small server on this computer, for any HTML file of the workspace. | The Browser tab and every browser can open it, so both interfaces work the same way. |
+| G7 | muxon shows a page over a small server on this computer, for any HTML or Markdown file of the workspace. | The Docs tab and every browser can open it, so both interfaces work the same way. |
 | G8 | The page has no connection to muxon and none to the internet. | It is written by a model, and may hold text from anywhere. |
 | G9 | When there is no `DESIGN.md`, muxon offers to write one at the first mock-up. The user may decline. | Mock-ups without it are less consistent, but must work. |
 
@@ -28,10 +28,10 @@ The idea comes from [Open Design](https://github.com/nexu-io/open-design) (Apach
 
 ## Steps
 
-Each step is one pull request, based on the one before it, in this order. PR title: `[12.N] short description`. The rules, the allowed dependencies and the step template of the [implementation plan](./implementation-plan.md) apply. No step adds a dependency.
+Each step is one pull request, based on the one before it, in this order. PR title: `[12.N] short description`. The rules, the allowed dependencies and the step template of the [implementation plan](./implementation-plan.md) apply. Only 12.6 adds a dependency.
 
 ```text
-main ← plan ← 12.1 ← 12.2 ← 12.3 ← 12.4 ← 12.5
+main ← plan ← 12.1 ← 12.2 ← 12.3 ← 12.4 ← 12.5 ← 12.6
 ```
 
 12.1 and 12.2 can be built at the same time, because they share no files. 12.2 is then rebased onto 12.1.
@@ -239,10 +239,47 @@ func (s *Session) OpenPreview(path string) (PreviewOpened, error)
 
 **Done when:** **The goal of this plan**, tried by hand in both interfaces on two unlike projects, one of them not a web app.
 
+### Step 12.6 — Docs tab
+
+**Depends on:** 12.5
+
+**Read:** [preview](./tools/preview.md), [desktop plan](./desktop-plan.md), step 3.14 (Browser)
+
+**Files:** `internal/preview/`, `internal/app/preview.go`, `internal/tools/impl/preview.go`, `internal/assets/skills/design-file/SKILL.md`, `desktop/internal/ui/docs.go`, `desktop/internal/ui/browser.go`, `desktop/internal/ui/panel.go`, `desktop/internal/state/`, docs
+
+**Build:** What the model shows gets a tab of its own, Docs. It replaces the part of 12.5 that put pages in the Browser tab.
+
+- *Pages.* Mock-ups and other HTML pages open in Docs, by their path and without an address field. "Previous page" and "Next page" go through what the session showed. The page that the user goes to counts as the one that was shown last. The rest of 12.5 stays: when the panel opens, what keeps the keyboard, and what happens in a narrow window. The Browser tab has only what the user opened.
+- *Markdown.* The tool `preview` also takes a Markdown file. The app draws it like the chat, without a web view, and follows changes to the file. For a browser, as in the CLI, the server turns it into a page under the same rules as HTML. New dependency: `yuin/goldmark`, which Wails already uses.
+- *The design file.* The skill `design-file` calls `preview` at the end, so both interfaces show the file.
+- *The mock-up in work.* A Markdown file that is shown does not end the work on a mock-up. "Make the buttons bigger" still changes the mock-up after a look at `DESIGN.md`.
+- *The row of tabs.* Five names do not fit in the narrowest panel. It shows only icons there, with the name as a tooltip.
+
+**Contract:**
+
+```go
+package app
+
+// PreviewOpened.Markdown is set for a Markdown file, which an interface may draw itself.
+type PreviewOpened struct {
+	Path, URL string
+	Markdown  bool
+}
+
+package preview
+
+// IsMarkdown reports whether a file is Markdown, by its name.
+func IsMarkdown(name string) bool
+```
+
+**Tests:** Those of 12.5 in the new tab. A Markdown file that changes, goes away and comes back, is empty, too large or not text. Its links to another page, to another file, to the web and out of the project. A mock-up and a document in one session. The page of the user in the Browser tab, before and after a page of the model.
+
+**Done when:** `/design` ends with the design file on the screen, and a mock-up opens beside it without a trace in the Browser tab.
+
 ---
 
 ## Not in this plan
 
-- **Click an element and comment on it.** The best part of Open Design, but the page would need a way back to muxon, which the Browser tab rules out on purpose. It needs a decision of its own.
+- **Click an element and comment on it.** The best part of Open Design, but the page would need a way back to muxon, which the Docs tab rules out on purpose. It needs a decision of its own.
 - **The model checks its own mock-up without being asked.** It can: [`browser`](./tools/browser.md) opens the address of a preview and returns its content and errors, also what the page could not load, and a [picture](./tools/browser.md#screenshots) of it. The skill does not ask for it, because the user would have to approve the site first, and sees the page anyway.
 - A catalog of brands, slides, video, exports, and a panel of reviewers.

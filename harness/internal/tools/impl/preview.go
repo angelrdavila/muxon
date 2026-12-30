@@ -12,7 +12,7 @@ import (
 
 type previewTool struct{}
 
-// NewPreview returns the tool that shows an HTML file to the user.
+// NewPreview returns the tool that shows an HTML or Markdown file to the user.
 func NewPreview() tools.Tool { return &previewTool{} }
 
 func (previewTool) Name() string { return "preview" }
@@ -20,7 +20,7 @@ func (previewTool) Name() string { return "preview" }
 func (previewTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:        "preview",
-		Description: "Show the user an HTML file of the project, such as a mock-up that you wrote",
+		Description: "Show the user an HTML or Markdown file of the project, such as a mock-up or a document that you wrote",
 		Parameters:  schema.FromStruct(previewArgs{}),
 	}
 }

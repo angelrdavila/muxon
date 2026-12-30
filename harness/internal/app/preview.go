@@ -15,11 +15,15 @@ import (
 // again by itself when its files change. Path is relative to the workspace. The URL ends
 // with the session and has a secret part, so keep it out of logs. It is empty for a page of
 // an earlier session. [Session.OpenPreview] returns one that works.
-type PreviewOpened struct{ Path, URL string }
+type PreviewOpened struct {
+	Path, URL string
+	// Markdown is set for a Markdown file, which an interface may draw itself.
+	Markdown bool
+}
 
 func (PreviewOpened) sessionEvent() {}
 
-// pages are the HTML files that a session showed.
+// pages are the files that a session showed.
 type pages struct {
 	server *preview.Server
 	// shown has the paths, the newest last.
@@ -31,8 +35,13 @@ type pages struct {
 	goal int
 }
 
+// note remembers that a page was shown. A Markdown file is something to read, such as the
+// design file, so the user is still working on the same mock-up after it.
 func (p *pages) note(path string, goal int) {
 	p.shown = append(slices.DeleteFunc(p.shown, func(old string) bool { return old == path }), path)
+	if preview.IsMarkdown(path) {
+		return
+	}
 	p.mockup, p.goal = "", goal
 	if mockup.Named(path) {
 		p.mockup = path
@@ -111,7 +120,7 @@ func (s *Session) openPage(path string) (PreviewOpened, error) {
 		return PreviewOpened{}, err
 	}
 	url, err := s.pages.server.Open(file)
-	return PreviewOpened{Path: file, URL: url}, err
+	return PreviewOpened{Path: file, URL: url, Markdown: preview.IsMarkdown(file)}, err
 }
 
 // LastPreview returns the page that was shown last and can still be shown. It opens it

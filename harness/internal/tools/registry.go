@@ -97,7 +97,7 @@ type Env struct {
 	AskCommand func(context.Context, CommandRequest) (Answer, error)
 	// AskSite blocks until the user decides about a site. Nil when no user is present.
 	AskSite func(context.Context, SiteRequest) (Answer, error)
-	// ShowPreview shows an HTML file of the workspace to the user, and returns its
+	// ShowPreview shows an HTML or Markdown file of the workspace to the user, and returns its
 	// address. Nil when no user is present.
 	ShowPreview func(ctx context.Context, path string) (url string, err error)
 }

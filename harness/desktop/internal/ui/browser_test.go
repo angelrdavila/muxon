@@ -208,10 +208,10 @@ func TestNothingLoadsBeforeAnAddress(t *testing.T) {
 		"http://me:hunter2@example.com": "user name or a password",
 	} {
 		w.visit(typed)
-		if text := w.text(); !strings.Contains(strings.ToLower(text), strings.ToLower(want)) || strings.Contains(w.browser().notice.Get(), "hunter2") {
+		if text := w.text(); !strings.Contains(strings.ToLower(text), strings.ToLower(want)) || strings.Contains(w.browser().notice.text.Get(), "hunter2") {
 			t.Errorf("%q: the tab does not say %q:\n%s", typed, want, text)
 		}
-		if w.addressField() != typed || w.browser().canRetry.Get() {
+		if w.addressField() != typed || w.browser().notice.canRetry.Get() {
 			t.Errorf("%q: the user can't correct the address %q", typed, w.addressField())
 		}
 	}
@@ -219,7 +219,7 @@ func TestNothingLoadsBeforeAnAddress(t *testing.T) {
 		t.Error("a refused address made a web view")
 	}
 	w.click("browser-hide-notice")
-	if w.browser().hasNotice.Get() {
+	if w.browser().notice.shown.Get() {
 		t.Error("the message does not go away")
 	}
 }
@@ -289,23 +289,23 @@ func TestServerThatIsDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.visit(address)
-	system.until("message", w.browser().hasNotice.Get)
+	system.until("message", w.browser().notice.shown.Get)
 	for _, want := range []string{"This page did not load: Could not connect to the server.\n", "muxon chose http,"} {
-		if got := w.browser().notice.Get(); !strings.Contains(got, want) {
+		if got := w.browser().notice.text.Get(); !strings.Contains(got, want) {
 			t.Errorf("the tab does not say %q: %q", want, got)
 		}
 	}
 	w.click("browser-retry")
-	if w.browser().hasNotice.Get() {
+	if w.browser().notice.shown.Get() {
 		t.Error("the message stays while the page loads again")
 	}
-	system.until("message again", w.browser().hasNotice.Get)
+	system.until("message again", w.browser().notice.shown.Get)
 
 	server(t, "zorp", address)
 	w.click("browser-retry")
 	system.shows("zorp / 1")
-	if w.browser().hasNotice.Get() || system.made != 1 {
-		t.Errorf("after %d web views the tab says %q", system.made, w.browser().notice.Get())
+	if w.browser().notice.shown.Get() || system.made != 1 {
+		t.Errorf("after %d web views the tab says %q", system.made, w.browser().notice.text.Get())
 	}
 }
 
@@ -319,21 +319,21 @@ func TestLateErrorOfAPage(t *testing.T) {
 	w.click("browser-load")
 	fail(errors.New("stopped"))
 	w.layout()
-	if w.browser().hasNotice.Get() {
-		t.Errorf("the end of the last page is an error: %q", w.browser().notice.Get())
+	if w.browser().notice.shown.Get() {
+		t.Errorf("the end of the last page is an error: %q", w.browser().notice.text.Get())
 	}
 	system.shows("zorp / 2")
 	fail(errors.New("broke\n"))
 	w.layout()
-	if got := w.browser().notice.Get(); !strings.HasPrefix(got, "This page did not load: broke.") || strings.Contains(got, "muxon chose") {
+	if got := w.browser().notice.text.Get(); !strings.HasPrefix(got, "This page did not load: broke.") || strings.Contains(got, "muxon chose") {
 		t.Errorf("the tab says %q", got)
 	}
 	w.visit(second)
 	system.shows("quux / 1")
 	fail(errors.New("too late"))
 	w.layout()
-	if w.browser().hasNotice.Get() {
-		t.Errorf("an earlier web view reports %q", w.browser().notice.Get())
+	if w.browser().notice.shown.Get() {
+		t.Errorf("an earlier web view reports %q", w.browser().notice.text.Get())
 	}
 }
 
@@ -404,8 +404,8 @@ func TestSystemWithoutAWebView(t *testing.T) {
 	w, system := openBrowser(t)
 	system.broken = errors.New("WebKitGTK is not installed")
 	w.visit("example.com")
-	system.until("message", w.browser().hasNotice.Get)
-	if got := w.browser().notice.Get(); !strings.Contains(got, "WebKitGTK is not installed") {
+	system.until("message", w.browser().notice.shown.Get)
+	if got := w.browser().notice.text.Get(); !strings.Contains(got, "WebKitGTK is not installed") {
 		t.Errorf("the tab says %q", got)
 	}
 	var opened string
@@ -424,7 +424,7 @@ func TestOpenOutside(t *testing.T) {
 
 	w, system := openBrowser(t)
 	w.click("browser-outside")
-	if got := w.browser().notice.Get(); !strings.Contains(got, "nter an address") {
+	if got := w.browser().notice.text.Get(); !strings.Contains(got, "nter an address") {
 		t.Errorf("without an address the tab says %q", got)
 	}
 	address, _ := server(t, "zorp", "127.0.0.1:0")
@@ -432,7 +432,7 @@ func TestOpenOutside(t *testing.T) {
 	system.shows("zorp / 1")
 	w.openURL = func(address string) error { return fmt.Errorf("no browser for %s", address) }
 	w.click("browser-outside")
-	if got := w.browser().notice.Get(); !strings.HasPrefix(got, "Your browser did not open:") {
+	if got := w.browser().notice.text.Get(); !strings.HasPrefix(got, "Your browser did not open:") {
 		t.Errorf("the tab says %q", got)
 	}
 	w.ui.SystemWebViews()[0].Props.OnError(errors.New("no answer from ?token=hunter2"))
@@ -502,7 +502,7 @@ func TestNamesInTheBrowser(t *testing.T) {
 	}
 	for id, want := range map[string]string{
 		"browser-back": "Previous address", "browser-next": "Next address", "browser-load": "Load the address again",
-		"browser-address": "Address of a web page", "browser-outside": "Open in your browser", w.browser().own.id: "Web page",
+		"browser-address": "Address of a web page", "browser-outside": "Open in your browser", w.browser().view.id: "Web page",
 	} {
 		if names[id] != want {
 			t.Errorf("%s is called %q, want %q", id, names[id], want)

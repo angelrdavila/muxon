@@ -291,13 +291,39 @@ func TestPreviewOfOtherPages(t *testing.T) {
 	}
 	wantPage(t, pages[0], "docs/index.html", "docs")
 	last := prompt(sent[len(sent)-1])
-	for _, want := range []string{`preview "gone.html"`, "inside it", "this is not an HTML file"} {
+	for _, want := range []string{`preview "gone.html"`, "inside it", "this is not an HTML or Markdown file"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("the model did not learn %q:\n%s", want, last)
 		}
 	}
 	if _, sent := goal(t, s, events, "native", "Thanks", nil, step{text: "Sure."}); strings.Contains(prompt(sent[0]), mockupNote) {
 		t.Error("a page of the project counts as a mock-up")
+	}
+}
+
+// TestMarkdownIsShownNextToAMockup shows a document while the user works on a mock-up, by the
+// model and by the user. The next goal is still about the mock-up.
+func TestMarkdownIsShownNextToAMockup(t *testing.T) {
+	s, events := mockupSession(t)
+	writeFile(t, s, "docs/zorp.md", "# Zorp notes")
+	seen, _ := goal(t, s, events, "native", "Mock up the zorp page", nil,
+		writeStep(zorpPage, "<p>zorp"), previewStep(zorpPage), previewStep("docs/zorp.md"), step{text: "There."})
+	pages := opened(seen)
+	if len(pages) != 2 || pages[0].Markdown || !pages[1].Markdown || pages[1].Path != "docs/zorp.md" {
+		t.Fatalf("pages = %+v", pages)
+	}
+	if text, err := get(t, pages[1].URL+"files/zorp.md"); err != nil || !strings.Contains(text, ">Zorp notes</h1>") {
+		t.Errorf("the document is shown as %q, %v", text, err)
+	}
+	if last, ok := s.LastPreview(); !ok || last != pages[1] {
+		t.Errorf("the last page is %+v, want %+v", last, pages[1])
+	}
+	if again, err := s.OpenPreview("docs/zorp.md"); err != nil || again != pages[1] {
+		t.Errorf("OpenPreview = %+v, %v", again, err)
+	}
+	_, sent := goal(t, s, events, "native", "Make it bigger", nil, step{text: "Done."})
+	if !strings.Contains(prompt(sent[0]), mockupNote+zorpPage) {
+		t.Error("the mock-up is forgotten after a document was shown")
 	}
 }
 

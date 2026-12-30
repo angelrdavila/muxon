@@ -118,7 +118,7 @@ Results stay shaped and capped: a hit list, a diff stat, an exit code and the la
 | [todo](./todo.md) | Keep a task list for the session |
 | [ask_user](./ask_user.md) | Ask the user one question and wait |
 | [skill](./skills.md) | Load one procedure by name |
-| [preview](./preview.md) | Show the user an HTML file, such as a mock-up |
+| [preview](./preview.md) | Show the user an HTML or Markdown file, such as a mock-up |
 | [memory](./memory.md) | Read and write notes that outlive the turn |
 | [subagent](./subagent.md) | Spawn a read-only or writing child agent and take back its result |
 | [mcp](./mcp.md) | Call a tool from an attached MCP server |

@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -23,12 +24,14 @@ var (
 	errMissing = fmt.Errorf("the file does not exist: %w", fs.ErrNotExist)
 )
 
-// webTypes are the types that a browser insists on for scripts, styles and vector images.
-// The system may know them under another name, or not at all. It is asked for the rest.
+// webTypes are the types that a browser insists on for scripts, styles and vector images,
+// and those that muxon shows. The system may know them under another name, or not at all. It
+// is asked for the rest.
 var webTypes = map[string]string{
 	".html": "text/html", ".htm": "text/html", ".css": "text/css",
 	".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
 	".svg": "image/svg+xml", ".wasm": "application/wasm",
+	".md": "text/markdown", ".markdown": "text/markdown",
 }
 
 // open opens a file for reading, if it really lies in the folder dir and is not secret.
@@ -157,11 +160,7 @@ func plain(err error) error {
 
 // contentType returns the media type of a file by its name, or else by its first bytes.
 func contentType(name string, file io.ReadSeeker) (string, error) {
-	extension := strings.ToLower(path.Ext(name))
-	if kind := webTypes[extension]; kind != "" {
-		return kind, nil
-	}
-	if kind := mime.TypeByExtension(extension); kind != "" {
+	if kind := typeByName(name); kind != "" {
 		return kind, nil
 	}
 	head := make([]byte, 512)
@@ -175,6 +174,16 @@ func contentType(name string, file io.ReadSeeker) (string, error) {
 	return http.DetectContentType(head[:n]), nil
 }
 
-func isHTML(kind string) bool {
-	return strings.HasPrefix(kind, "text/html")
+// typeByName returns the media type that belongs to the extension of name, or "" if neither
+// muxon nor the system knows one.
+func typeByName(name string) string {
+	extension := strings.ToLower(path.Ext(name))
+	return cmp.Or(webTypes[extension], mime.TypeByExtension(extension))
 }
+
+func isHTML(kind string) bool { return strings.HasPrefix(kind, "text/html") }
+
+func isMarkdown(kind string) bool { return strings.HasPrefix(kind, "text/markdown") }
+
+// IsMarkdown reports whether a file is Markdown, by its name.
+func IsMarkdown(name string) bool { return isMarkdown(typeByName(name)) }
