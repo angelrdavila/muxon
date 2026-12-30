@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/url"
@@ -28,8 +29,6 @@ const (
 	shellModelBytes     = 8 << 10
 	shellModelLines     = 100
 )
-
-var ansiEscape = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-Z\\\\-_])")
 
 type shellTool struct{}
 
@@ -86,7 +85,7 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	case ctx.Err() != nil:
 		return tools.Fail(env, "shell", "cancelled\n"+text), nil
 	case errors.Is(err, context.DeadlineExceeded):
-		return tools.Fail(env, "shell", fmt.Sprintf("stopped after %s without exiting; set timeout_seconds (at most %d) if it needs longer\n%s",
+		return tools.Fail(env, "shell", fmt.Sprintf("stopped after %s because it did not exit, so it is no longer running. If it is a server or watcher, start it with process instead. Otherwise set timeout_seconds (at most %d)\n%s",
 			timeout, int(shellMaxTimeout.Seconds()), text)), nil
 	case err != nil:
 		return tools.Fail(env, "shell", err.Error()+"\n"+text), nil
@@ -147,7 +146,7 @@ func fetchesWeb(argv []string) bool {
 	return false
 }
 
-func commandOptions(env *tools.Env, dir string, output *subproc.Tail) subproc.Options {
+func commandOptions(env *tools.Env, dir string, output io.Writer) subproc.Options {
 	return subproc.Options{Dir: dir, ScrubKeys: env.ScrubKeys, Env: []string{"TERM=dumb", "NO_COLOR=1"}, Output: output}
 }
 
@@ -160,8 +159,7 @@ func startError(argv []string, err error) string {
 
 // commandOutput returns the end of a command's output, where errors usually are.
 func commandOutput(text string) string {
-	text = strings.ReplaceAll(ansiEscape.ReplaceAllString(text, ""), "\r\n", "\n")
-	text = strings.TrimSpace(strings.ReplaceAll(text, "\r", "\n"))
+	text = strings.TrimSpace(subproc.PlainText(text))
 	lines := strings.Split(text, "\n")
 	cut := len(lines) > shellModelLines
 	if cut {
@@ -190,17 +188,27 @@ func watchFiles(env *tools.Env) *fileChanges {
 	return &fileChanges{env: env, before: before, err: err}
 }
 
-// record compares the workspace with the last look and notes the difference. A
-// workspace that can't be read counts as changed.
+// record notes what changed since the last look and makes it undoable. It is for a
+// command that was the only one to change files since then.
 func (c *fileChanges) record(ctx context.Context) {
+	created, changed, err := c.note()
+	if err == nil && slices.ContainsFunc(slices.Concat(changed, created), security.IsIgnoreFile) {
+		// Files that only stopped being ignored look created. Undo must not delete them.
+		created, changed = nil, slices.Concat(changed, created)
+	}
+	c.saveCheckpoint(ctx, created, changed, err)
+}
+
+// note compares the workspace with the last look and notes the difference. A
+// workspace that can't be read counts as changed.
+func (c *fileChanges) note() (created, changed []string, err error) {
 	after, err := c.env.Workspace.Files()
 	if err != nil || c.err != nil {
 		c.env.Workspace.NoteMutation()
-		c.saveCheckpoint(ctx, nil, nil, errors.Join(c.err, err))
+		unread := errors.Join(c.err, err)
 		c.before, c.err = after, err
-		return
+		return nil, nil, unread
 	}
-	var created, changed []string
 	for name, stamp := range after {
 		switch old, existed := c.before[name]; {
 		case !existed:
@@ -215,18 +223,11 @@ func (c *fileChanges) record(ctx context.Context) {
 		}
 	}
 	all := slices.Concat(changed, created)
-	if slices.ContainsFunc(all, security.IsIgnoreFile) {
-		// Files that only stopped being ignored look created. Undo must not delete them.
-		c.saveCheckpoint(ctx, nil, all, nil)
-	} else {
-		c.saveCheckpoint(ctx, created, changed, nil)
-	}
-	changed = all
-	if len(changed) > 0 {
+	if len(all) > 0 {
 		c.env.Workspace.NoteMutation()
 	}
-	sort.Strings(changed)
-	for _, name := range changed {
+	sort.Strings(all)
+	for _, name := range all {
 		_, existed := c.before[name]
 		test := c.env.TestPaths.Match(name)
 		switch {
@@ -240,6 +241,7 @@ func (c *fileChanges) record(ctx context.Context) {
 		}
 	}
 	c.before = after
+	return created, changed, nil
 }
 
 // saveCheckpoint makes the command's changes undoable. The command already ran,

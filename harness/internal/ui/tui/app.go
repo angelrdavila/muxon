@@ -82,6 +82,25 @@ type Model struct {
 	height              int
 	session             *app.Session
 	events              <-chan tea.Msg
+	processes           *processWatch
+}
+
+// quitWait bounds how long muxon waits at exit for the running goal and the processes
+// to stop.
+const quitWait = 8 * time.Second
+
+// shutdown cancels the running goal, waits for it to end and stops the processes, so
+// that no command outlives muxon.
+func (m Model) shutdown() {
+	closed := make(chan struct{})
+	go func() {
+		m.session.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(quitWait):
+	}
 }
 
 type liveEvent struct {
@@ -189,6 +208,7 @@ func NewModel(opt Options) Model {
 		width:       80,
 		height:      24,
 		session:     sess,
+		processes:   watchProcesses(sess),
 	}
 	m.layout()
 	if opt.Resumed != nil {
@@ -207,7 +227,7 @@ func (m Model) conn() app.Connection { return m.session.Connection() }
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.startCmd)
+	return tea.Batch(m.input.Focus(), m.startCmd, m.processes.next)
 }
 
 // LastOutcome is the most recent goal result.
@@ -303,6 +323,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, m.noteInputChange())
 		}
 		return m, cmd
+	case processesChanged:
+		for _, info := range msg.ended {
+			m.appendLine("[harness] " + info.Name + " " + app.DescribeProcess(info) + " · /processes " + info.Name + " shows its output")
+		}
+		return m, m.processes.next
+	case processStopped:
+		m.appendLine("[harness] stopped " + msg.name)
+		return m, nil
 	case liveEvent:
 		m.applyEvent(msg.ev)
 		return m, listen(m.events)
@@ -455,6 +483,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.modal = NewTrustModal(m.opt.Workspace)
 		case "auto":
 			m.autoCommand(slash.Rest)
+		case "processes":
+			return m, m.processesCommand(slash.Rest)
 		}
 		return m, nil
 	}
@@ -821,6 +851,9 @@ func (m Model) footerView(width int) string {
 	} else {
 		right += mutedStyle.Render(m.session.Permission())
 	}
+	if n := len(m.session.LiveProcesses()); n > 0 {
+		right += mutedStyle.Render(" · ") + accentStyle.Render(fmt.Sprintf("%d running", n))
+	}
 	right += mutedStyle.Render(" · " + m.usage.Cost())
 	if !m.session.Trusted() {
 		right += mutedStyle.Render(" · ") + warnStyle.Render("untrusted")
@@ -836,8 +869,10 @@ func (m Model) footerView(width int) string {
 
 // Run starts the interactive program.
 func Run(opt Options) error {
-	p := tea.NewProgram(NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	m := NewModel(opt)
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	final, err := p.Run()
+	m.shutdown()
 	if m, ok := final.(Model); ok {
 		if text := m.exitText(); text != "" {
 			fmt.Println(text)

@@ -47,6 +47,7 @@ type toolArgs struct {
 	Argv      []string `json:"argv"`
 	URL       string   `json:"url"`
 	Start     int      `json:"start"`
+	Name      string   `json:"name"`
 }
 
 // DescribeTool puts a tool call in plain words. It returns false for the calls that
@@ -98,6 +99,11 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 			return "Read on in " + webAddress(a.URL)
 		}
 		return "Read " + webAddress(a.URL)
+	case "process":
+		if a.Action == "start" {
+			return "Start " + tools.FormatCommand(a.Argv)
+		}
+		return words(toolName(act.Name), a.Action, a.Name)
 	case "git":
 		return words("Git", a.Action, strings.Join(a.Paths, " "))
 	case "todo", "checkpoint":

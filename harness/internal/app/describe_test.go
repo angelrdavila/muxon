@@ -31,6 +31,8 @@ func TestDescribeTool(t *testing.T) {
 		{"patch", `{"path":"a.txt","diff":"x"}`, true, "patched a.txt (exact)", "Edit a.txt", "applied"},
 		{"delete", `{"path":"a.txt"}`, true, "deleted a.txt", "Delete a.txt", "deleted a.txt"},
 		{"shell", `{"argv":["make","all targets"]}`, true, "exit code 0\nbuilt", `Run make "all targets"`, "exit code 0 …"},
+		{"process", `{"action":"start","name":"web","argv":["make","serve"]}`, true, "web is running\nready", "Start make serve", "web is running …"},
+		{"process", `{"action":"stop","name":"web"}`, true, "web stopped", "Process stop web", "web stopped"},
 		{"git", `{"action":"commit","message":"m","paths":["a","b"]}`, true, "ok", "Git commit a b", "ok"},
 		{"todo", `{"action":"add","text":"write tests"}`, true, "added", "Todo add write tests", "added"},
 		{"fetch", `{"url":"HTTPS://Docs.example/a b"}`, true, "Title: Guide\n\n# Start", "Read https://docs.example/a%20b", "Guide …"},

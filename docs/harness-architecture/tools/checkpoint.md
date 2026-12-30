@@ -17,7 +17,7 @@ The versions that undo replaces or removes are kept in `.muxon/sessions/<id>/sna
 ## Storage
 
 - **Edit tools.** `write`, `patch` and `delete` copy the files they are about to change to `.muxon/sessions/<id>/snapshots/cp/<n>/`. `checkpoint.json` there lists each path with its state before and after. If the copy fails, the edit does not happen.
-- **Commands.** A command can change any file, so the harness snapshots the workspace before each `shell` call. The snapshot is a git tree in a private repository, `.muxon/shadow/git`, with its own index. It works in a folder that is not a git repository, keeps exact bytes whatever `.gitattributes` says, and never touches the user's repository. The earlier versions of the changed files then go into the checkpoint.
+- **Commands.** A command can change any file, so the harness snapshots the workspace before each `shell` call and `process` start. The snapshot is a git tree in a private repository, `.muxon/shadow/git`, with its own index. It works in a folder that is not a git repository, keeps exact bytes whatever `.gitattributes` says, and never touches the user's repository. The earlier versions of the changed files then go into the checkpoint.
 - **What can't be restored.** Files that `.gitignore` excludes are not in the snapshot, nor are files that git can't read. Sockets and Windows junctions are left alone. Without git, or when a snapshot takes over a minute, no file that a command changed is. Undo restores the rest and names these files. It leaves folders that a command created, now empty.
 
 `muxon gc` removes snapshots older than 14 days. The session base (`refs/muxon/sessions/<id>/base`) is taken at start in a git repository, including a dirty tree.
