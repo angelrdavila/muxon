@@ -54,3 +54,10 @@ func killProcessTree(p *os.Process) error {
 	}
 	return nil
 }
+
+// askToEnd does nothing, because only programs in the same console can be asked.
+func askToEnd(*os.Process) bool { return false }
+
+// killLeftBehind does nothing, because the children of a process that ended can't be
+// found any more.
+func killLeftBehind(*os.Process) {}

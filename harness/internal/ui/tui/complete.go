@@ -50,7 +50,7 @@ func matchSuggestions(raw string) []suggestion {
 
 func commandInsert(name string) string {
 	switch name {
-	case "/providers", "/model":
+	case "/providers", "/model", "/processes":
 		return name + " "
 	default:
 		return name
@@ -99,6 +99,9 @@ func (m Model) currentSuggestions() []suggestion {
 		return nil
 	}
 	if list, ok := m.modelSuggestions(m.input.Value()); ok {
+		return list
+	}
+	if list, ok := m.processSuggestions(m.input.Value()); ok {
 		return list
 	}
 	return matchSuggestions(m.input.Value())

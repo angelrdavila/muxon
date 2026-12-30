@@ -69,6 +69,10 @@ Never vary `tools[]` per phase to "show fewer tools." Phase restriction lives in
 
 Use `prompt_cache_key` = `session_id` (or user+session) when the model's `prompt_cache` is `key` (DeepInfra) so multi-turn growth still hits cache on the prefix. Escalation changes the bound model and therefore starts a new prefix; that is expected and counted.
 
+## Running the work
+
+When `shell` and `process` are offered, section 1 also asks the model to run what it changed before it finishes ([verifier.md](./verifier.md#running-the-program)). The text is the same in both variants and names no language or framework.
+
 ## Project instructions
 
 The engine auto-loads, in order of precedence, the first that exists at the workspace root:

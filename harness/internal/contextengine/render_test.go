@@ -97,3 +97,32 @@ func TestStandardRendersWithoutExample(t *testing.T) {
 		t.Fatal("empty render")
 	}
 }
+
+func TestRunRulesNeedCommandTools(t *testing.T) {
+	const rule = "run what you changed"
+	read := tools.Spec{Name: "read"}
+	shell := tools.Spec{Name: "shell"}
+	process := tools.Spec{Name: "process"}
+	tests := []struct {
+		name  string
+		specs []tools.Spec
+		want  bool
+	}{
+		{"no command tools", []tools.Spec{read}, false},
+		{"shell only", []tools.Spec{read, shell}, false},
+		{"shell and process", []tools.Spec{read, shell, process}, true},
+	}
+	for _, tt := range tests {
+		for _, variant := range []string{VariantCompact, VariantStandard} {
+			t.Run(tt.name+" "+variant, func(t *testing.T) {
+				r, err := RenderVariant(variant, tt.specs, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Contains(r.SystemRules, rule); got != tt.want {
+					t.Errorf("run rules present = %t, want %t", got, tt.want)
+				}
+			})
+		}
+	}
+}

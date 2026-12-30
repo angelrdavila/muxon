@@ -14,7 +14,7 @@ The argv is exec'd directly, not through a shell. `sh -c "..."` and similar are 
 
 **Auto mode.** *Run all commands without asking*, `/auto` or Shift+Tab switches the session to the `full` tier. It works while a goal runs, from the next command on. Trust, the refused commands and taint gating still apply. It is not offered when `max_permission` is below `full`, and it ends with the session; `permission = "full"` in `~/.muxon/config.toml` starts every session in it.
 
-**Changed files.** The harness compares the workspace before and after the command. If files changed, the goal needs a verify pass like any edit, and changed test or config files are listed as protected edits. Ignored files and installed packages don't count. `/undo` does not cover files that a command changed.
+**Changed files.** The harness compares the workspace before and after the command. If files changed, the goal needs a verify pass like any edit, and changed test or config files are listed as protected edits. Ignored files and installed packages don't count. `/undo` puts back what a command changed, with the limits in [checkpoint](./checkpoint.md#storage).
 
 ## Comparison
 

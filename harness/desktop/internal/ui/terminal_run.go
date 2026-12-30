@@ -13,6 +13,18 @@ import (
 // still drawn after the user stops them, which must not take long.
 const maxWaiting = 128 << 10
 
+// terminalRun is what runs in a terminal.
+type terminalRun interface {
+	// take returns the next output to draw, up to limit bytes. Once there is none left, it
+	// returns how the program ended, or nil while it runs.
+	take(limit int) ([]byte, *shellEnd)
+	// send gives the program text as if it was typed.
+	send(text string) error
+	resize(columns, rows int) error
+	// close ends the program if it belongs to the terminal. It can take a few seconds.
+	close() error
+}
+
 // shellRun is a shell from its start to its end, with the output that waits to be drawn.
 // It is safe for concurrent use.
 type shellRun struct {
@@ -103,8 +115,6 @@ func (r *shellRun) finish(end shellEnd) {
 	r.wake()
 }
 
-// take returns the next output to draw, up to limit bytes. Once there is none left, it
-// returns how the shell ended, or nil while it runs.
 func (r *shellRun) take(limit int) ([]byte, *shellEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -118,7 +128,6 @@ func (r *shellRun) take(limit int) ([]byte, *shellEnd) {
 	return next, nil
 }
 
-// send gives the programs text as if it was typed.
 func (r *shellRun) send(text string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -139,8 +148,7 @@ func (r *shellRun) resize(columns, rows int) error {
 	return r.shell.Resize(columns, rows)
 }
 
-// close ends the shell and its programs, and drops their output. It can take a few
-// seconds.
+// close ends the shell and its programs, and drops their output.
 func (r *shellRun) close() error {
 	r.mu.Lock()
 	r.closed = true

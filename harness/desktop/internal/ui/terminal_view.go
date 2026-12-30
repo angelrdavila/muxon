@@ -10,6 +10,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/platform"
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 )
 
 const (
@@ -28,15 +30,18 @@ const (
 	settled = 100 * time.Millisecond
 )
 
-// terminalView is one terminal and its shell. Its fields belong to the UI thread.
+// terminalView is one terminal with a shell of the user or a process of the agent. Its
+// fields belong to the UI thread.
 type terminalView struct {
 	tab     *terminalTab
 	project *terminalProject
 	id      string
 	number  int
 	screen  *fluidui.Terminal
-	// run is the shell. It is nil until the size of the screen is known.
-	run *shellRun
+	// proc is the process of the agent, or nil for a shell.
+	proc *process.Process
+	// run is what the terminal shows. It is nil until the size of the screen is known.
+	run terminalRun
 	// line is the height of a line of text. columns and rows are the present size.
 	line          float64
 	columns, rows int
@@ -51,8 +56,9 @@ type terminalView struct {
 	// copied is set after a Ctrl+C that copied, so that the next one ends the program.
 	copied bool
 
-	title, notice               *fluidui.Property[string]
-	listed, front, picked, over *fluidui.Property[bool]
+	title, notice *fluidui.Property[string]
+	// live is whether the process of the agent runs.
+	listed, front, picked, over, live *fluidui.Property[bool]
 }
 
 // terminalPlace is what the size of a terminal depends on.
@@ -68,7 +74,7 @@ func newTerminalView(tab *terminalTab, project *terminalProject, id string, numb
 	t := &terminalView{
 		tab: tab, project: project, id: id, number: number,
 		title: fluidui.NewProperty(""), notice: fluidui.NewProperty(""),
-		listed: flag(), front: flag(), picked: flag(), over: flag(),
+		listed: flag(), front: flag(), picked: flag(), over: flag(), live: flag(),
 	}
 	t.settling = time.AfterFunc(settled, func() { tab.w.ui.Post(t.fit) })
 	t.settling.Stop()
@@ -76,19 +82,36 @@ func newTerminalView(tab *terminalTab, project *terminalProject, id string, numb
 }
 
 // name is what the user calls the terminal.
-func (t *terminalView) name() string { return fmt.Sprintf("Terminal %d", t.number) }
+func (t *terminalView) name() string {
+	if t.proc != nil {
+		return t.proc.Info().Name
+	}
+	return fmt.Sprintf("Terminal %d", t.number)
+}
 
 // button returns the button that shows the terminal.
 func (t *terminalView) button() fluidui.Element {
-	return fluidui.Toggle(t.name()).BindText(t.title).ID(t.id + "-button").Small().NoShrink().
+	icon := "terminal"
+	if t.proc != nil {
+		icon = "bot"
+	}
+	return fluidui.Toggle(t.name()).Icon(icon).BindText(t.title).ID(t.id + "-button").Small().NoShrink().
 		BindChecked(t.picked).OnChange(func(bool) { t.tab.w.ui.Post(func() { t.tab.pick(t) }) }).BindVisible(t.listed)
 }
 
 func (t *terminalView) element() fluidui.Element {
 	fill := fluidui.FlexStyle{Width: fluidui.Percent(100), Grow: 1, Basis: fluidui.Px(0), MinHeight: fluidui.Px(0)}
+	actions := []fluidui.SelectOption{{Value: "copy", Label: "Copy"}, {Value: "paste", Label: "Paste"}}
+	button := fluidui.Button("Start a new one").ID(t.id + "-again").OnClick(t.again)
+	below := t.over
+	if t.proc != nil {
+		actions = actions[:1]
+		button = fluidui.Button("Stop").Icon("square").ID(t.id + "-stop").AccessibleName("Stop " + t.name()).OnClick(t.stop).BindVisible(t.live)
+		below = t.listed
+	}
 	return fluidui.FlexColumn(
 		fluidui.NewContextMenu(fluidui.ContextMenuProps{
-			Options: []fluidui.SelectOption{{Value: "copy", Label: "Copy"}, {Value: "paste", Label: "Paste"}}, OnAction: t.act,
+			Options: actions, OnAction: t.act,
 		}, fluidui.NewTerminal(fluidui.TerminalOptions{
 			Flex: &fill, FontSize: terminalFont, Scrollback: scrollback, Rows: 1,
 			OnInput: t.input, OnResponse: t.reply, OnResize: t.resized, OnLink: t.tab.w.openLink,
@@ -96,8 +119,8 @@ func (t *terminalView) element() fluidui.Element {
 			ID(t.id+"-menu").WithTabStop(func() bool { return false }).WithFlex(fill),
 		fluidui.FlexRow(
 			fluidui.Text("").BindText(t.notice).ID(t.id+"-notice").FontSize(13).Grow(1).Basis(fluidui.Px(0)),
-			fluidui.Button("Start a new one").ID(t.id+"-again").Variant(fluidui.Outline).Small().NoShrink().OnClick(t.again),
-		).Gap(8).Align(fluidui.AlignCenter).NoShrink().BindVisible(t.over),
+			button.Variant(fluidui.Outline).Small().NoShrink(),
+		).Gap(8).Align(fluidui.AlignCenter).NoShrink().BindVisible(below),
 	).ID(t.id + "-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).Gap(8).BindVisible(t.front).WithBeforeLayout(t.arrange)
 }
 
@@ -108,10 +131,14 @@ func (t *terminalView) mounted() {
 	keys := root.OnKey
 	root.OnKey = func(key fluidui.Key, mods fluidui.Modifiers) bool { return t.key(key, mods, keys) }
 	root.EditCommands = func() fluidui.EditCommand {
-		if t.selection() == "" {
-			return fluidui.EditPaste
+		var can fluidui.EditCommand
+		if t.selection() != "" {
+			can |= fluidui.EditCopy
 		}
-		return fluidui.EditCopy | fluidui.EditPaste
+		if t.proc == nil {
+			can |= fluidui.EditPaste
+		}
+		return can
 	}
 }
 
@@ -124,8 +151,14 @@ func (t *terminalView) removed() {
 
 // draw shows whether the terminal belongs to the open project and is the one to see.
 func (t *terminalView) draw(open bool) {
-	title := t.name()
-	if t.over.Get() {
+	title, ended := t.name(), t.over.Get()
+	if t.proc != nil {
+		info := t.proc.Info()
+		ended = !info.Live()
+		t.live.Set(info.Live())
+		t.notice.Set(app.ProcessCommand(info) + " · " + app.DescribeProcess(info))
+	}
+	if ended {
 		title += " (ended)"
 	}
 	t.title.Set(title)
@@ -176,6 +209,10 @@ func (t *terminalView) fit() {
 			t.tab.w.report("Resize the terminal", t.run.resize(columns, rows))
 		}
 	}
+	if t.run == nil && t.proc != nil {
+		t.run = &processRun{proc: t.proc}
+		t.tab.wake()
+	}
 	if t.run == nil && t.tab.c.session.Trusted() {
 		t.run = runShell(t.tab.start, platform.ShellOptions{
 			Dir: t.project.folder, Columns: columns, Rows: rows,
@@ -209,6 +246,12 @@ func (t *terminalView) again() {
 	t.tab.focus()
 }
 
+// stop ends the process of the agent.
+func (t *terminalView) stop() {
+	t.tab.closing.Go(t.proc.StopByUser)
+	t.tab.focus()
+}
+
 // drawOutput shows a part of the output, and reports whether there was some.
 func (t *terminalView) drawOutput() bool {
 	if t.run == nil || t.over.Get() {
@@ -226,10 +269,13 @@ func (t *terminalView) drawOutput() bool {
 	return false
 }
 
-// ended says how the shell ended.
+// ended says how the shell or the process ended.
 func (t *terminalView) ended(end shellEnd) {
 	notice := fmt.Sprintf("%s ended with exit code %d.", end.name, end.code)
-	if end.err != nil {
+	switch {
+	case t.proc != nil:
+		notice = end.name + " " + app.DescribeProcess(t.proc.Info())
+	case end.err != nil:
 		notice = "There is no shell: " + end.err.Error()
 	}
 	t.notice.Set(notice)
@@ -294,7 +340,7 @@ func (t *terminalView) key(key fluidui.Key, mods fluidui.Modifiers, next func(fl
 	switch {
 	case t.tab.w.key(key, mods):
 		return true
-	case key == fluidui.KeyTab && mods.Control:
+	case key == fluidui.KeyTab && (mods.Control || t.proc != nil):
 		return false
 	case copies(key, mods):
 		t.copy()
@@ -401,6 +447,9 @@ func (t *terminalView) unselect() {
 }
 
 func (t *terminalView) paste() {
+	if t.proc != nil {
+		return
+	}
 	t.tab.w.ui.ReadClipboardText(func(text string, err error) {
 		if err != nil {
 			t.tab.w.report("Paste", err)
