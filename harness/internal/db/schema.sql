@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS messages (
     name TEXT,
     tool_calls_json TEXT CHECK (tool_calls_json IS NULL OR json_valid(tool_calls_json)),
     created_at TEXT NOT NULL,
+    -- Where the pictures of the message are, without their content.
+    images_json TEXT CHECK (images_json IS NULL OR json_valid(images_json)),
     UNIQUE (chat_id, seq)
 );
 

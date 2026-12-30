@@ -56,8 +56,17 @@ type outcome struct {
 	Count   int      `json:"count"`
 }
 
-// element finds what a reference names on the page as it is now.
+// element finds what a reference names, to do something with it.
 func (a *action) element(now *outline, ref string) (*element, error) {
+	el, err := a.named(now, ref)
+	if err == nil && el.line.disabled {
+		return nil, el.fail("is disabled")
+	}
+	return el, err
+}
+
+// named finds what a reference names on the page as it is now.
+func (a *action) named(now *outline, ref string) (*element, error) {
 	l, was, err := now.find(ref)
 	if err != nil {
 		return nil, err
@@ -67,9 +76,6 @@ func (a *action) element(now *outline, ref string) (*element, error) {
 		return nil, fmt.Errorf("%s is only a place to read on from. Use a reference of an element", ref)
 	}
 	el := &element{a: a, line: l, ref: ref, doc: l.doc}
-	if l.disabled {
-		return nil, el.fail("is disabled")
-	}
 	el.object, err = a.resolve(l.doc, l.key.node)
 	if err != nil {
 		return nil, err

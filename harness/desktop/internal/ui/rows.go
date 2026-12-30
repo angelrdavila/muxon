@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
 // shownRow is a row of the chat that is on the screen.
@@ -84,11 +86,10 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 
 func (c *chatView) toolsRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 	var group *fluidui.WorkGroup
-	shown := map[string]*fluidui.ToolCall{}
+	shown := map[string]*callRow{}
 	entry := func(call app.ToolCall) fluidui.Element {
-		view := new(*fluidui.ToolCall)
-		element := fluidui.NewToolCall(callProps(call)).ID("call-" + call.ID).Into(view)
-		shown[call.ID] = *view
+		view, element := c.newCall(call)
+		shown[call.ID] = view
 		return element
 	}
 	var entries []fluidui.Element
@@ -103,15 +104,48 @@ func (c *chatView) toolsRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 				c.w.report("Show a tool", group.Append(entry(call)))
 				continue
 			}
-			view.SetSummary(call.Summary)
-			view.SetOutput(call.Text)
-			view.SetStatus(callStatus(call))
+			view.update(call)
 		}
 		props := groupProps(row.Calls)
 		group.SetSummary(props.Summary)
 		group.SetActive(props.Active)
 		group.SetFailed(props.Failed)
 	}
+}
+
+// callRow shows a tool call, with a button for the picture that it took.
+type callRow struct {
+	view       *fluidui.ToolCall
+	pictures   []provider.Image
+	hasPicture *fluidui.Property[bool]
+}
+
+func (c *chatView) newCall(call app.ToolCall) (*callRow, fluidui.Element) {
+	row := &callRow{pictures: call.Images, hasPicture: fluidui.NewProperty(len(call.Images) > 0)}
+	id := "call-" + call.ID
+	open := func() {
+		if len(row.pictures) > 0 {
+			c.openPicture(row.pictures[len(row.pictures)-1])
+		}
+	}
+	return row, fluidui.FlexColumn(
+		fluidui.NewToolCall(callProps(call)).ID(id).Into(&row.view),
+		fluidui.FlexRow(
+			fluidui.Button("Open the picture").Icon("image").ID(id+"-picture").Variant(fluidui.Ghost).Small().OnClick(open),
+		).BindVisible(row.hasPicture),
+	).ID(id + "-row").Fluid()
+}
+
+func (r *callRow) update(call app.ToolCall) {
+	r.view.SetSummary(call.Summary)
+	r.view.SetOutput(call.Text)
+	r.view.SetStatus(callStatus(call))
+	r.pictures = call.Images
+	r.hasPicture.Set(len(call.Images) > 0)
+}
+
+func (c *chatView) openPicture(picture provider.Image) {
+	go func() { c.w.report("Open the picture", c.session.OpenPicture(context.Background(), picture)) }()
 }
 
 func groupProps(calls []app.ToolCall) fluidui.WorkGroupProps {

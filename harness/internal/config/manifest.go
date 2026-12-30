@@ -77,6 +77,9 @@ type Capabilities struct {
 	StructuredOut     string `yaml:"structured_output" json:"structured_output"`
 	MaxOutput         int    `yaml:"max_output_tokens" json:"max_output_tokens"`
 	ParallelToolCalls bool   `yaml:"parallel_tool_calls" json:"parallel_tool_calls"`
+	// Vision says whether the model sees pictures. Nil means that nobody said so, and
+	// then muxon asks the provider and sends no pictures unless that says yes.
+	Vision *bool `yaml:"vision" json:"vision,omitempty"`
 }
 
 // LoadEmbeddedManifest parses the shipped models.yaml.

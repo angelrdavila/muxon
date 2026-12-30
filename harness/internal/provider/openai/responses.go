@@ -120,13 +120,13 @@ func encodeResponses(req provider.Request) ([]byte, error) {
 				})
 			}
 		case "tool":
-			input = append(input, map[string]string{
+			input = append(input, map[string]any{
 				"type":    "function_call_output",
 				"call_id": msg.ToolCallID,
-				"output":  msg.Content,
+				"output":  responsesContent(msg),
 			})
 		default:
-			input = append(input, map[string]string{"role": "user", "content": msg.Content})
+			input = append(input, map[string]any{"role": "user", "content": responsesContent(msg)})
 		}
 	}
 	if len(input) == 0 {
@@ -154,6 +154,21 @@ func encodeResponses(req provider.Request) ([]byte, error) {
 		Store:           false,
 	}
 	return json.Marshal(wire)
+}
+
+func responsesContent(msg provider.Message) any {
+	images := msg.Sendable()
+	if len(images) == 0 {
+		return msg.Content
+	}
+	var parts []map[string]string
+	if msg.Content != "" {
+		parts = append(parts, map[string]string{"type": "input_text", "text": msg.Content})
+	}
+	for _, image := range images {
+		parts = append(parts, map[string]string{"type": "input_image", "image_url": image.DataURL()})
+	}
+	return parts
 }
 
 type responsesUsageWire struct {

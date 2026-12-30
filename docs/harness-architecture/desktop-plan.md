@@ -343,7 +343,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.3 — Chat
 **Depends on:** 3.2, 2.1
 
-**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. A goal that cannot be sent stays in the prompt box; 3.8 keeps unsent text for each session. Each message has a copy button. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded.
+**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. A goal that cannot be sent stays in the prompt box; 3.8 keeps unsent text for each session. Each message has a copy button. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded. A call that took a picture of a page has a button that opens it.
 
 ### Step 3.4 — Open a project
 **Depends on:** 3.1, 1.4

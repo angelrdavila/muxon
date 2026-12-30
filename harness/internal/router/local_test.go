@@ -30,7 +30,7 @@ func TestOllamaURL(t *testing.T) {
 
 func TestAddLocalModels(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"models":[{"name":"big:30b","details":{"context_length":262144},"capabilities":["completion","tools"]},{"name":"tiny:1b","details":{"context_length":4096},"capabilities":["completion"]}]}`))
+		_, _ = w.Write([]byte(`{"models":[{"name":"big:30b","details":{"context_length":262144},"capabilities":["completion","tools","vision"]},{"name":"tiny:1b","details":{"context_length":4096},"capabilities":["completion"]}]}`))
 	}))
 	t.Setenv("OLLAMA_HOST", srv.URL)
 	manifest, err := config.LoadEmbeddedManifest()
@@ -53,6 +53,9 @@ func TestAddLocalModels(t *testing.T) {
 	}
 	if tiny.Capabilities.ContextWindow != 4096 || tiny.Capabilities.ToolProtocol != "two_step" {
 		t.Errorf("tiny = %+v", tiny)
+	}
+	if big.Capabilities.Vision == nil || !*big.Capabilities.Vision || tiny.Capabilities.Vision != nil {
+		t.Errorf("big sees pictures: %v, and tiny: %v", big.Capabilities.Vision, tiny.Capabilities.Vision)
 	}
 	srv.Close()
 	manifest, err = config.LoadEmbeddedManifest()

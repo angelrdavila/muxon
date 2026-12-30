@@ -28,14 +28,26 @@ func ApproxTokens(text string) int {
 	return int(n)
 }
 
-// EstimateMessages sums message content with the current ratio.
+// tokenSide is the side, in pixels, of the square that models count as about one token of
+// a picture.
+const tokenSide = 28
+
+func imageTokens(images []provider.Image) int {
+	total := 0
+	for _, image := range images {
+		total += ((image.Width + tokenSide - 1) / tokenSide) * ((image.Height + tokenSide - 1) / tokenSide)
+	}
+	return total
+}
+
+// EstimateMessages sums message content and pictures with the current ratio.
 func (e *Estimator) EstimateMessages(msgs []provider.Message) int {
 	if e == nil {
 		e = NewEstimator()
 	}
 	total := 0
 	for _, m := range msgs {
-		total += ApproxTokens(m.Content)
+		total += ApproxTokens(m.Content) + imageTokens(m.Images)
 		for _, tc := range m.ToolCalls {
 			total += ApproxTokens(string(tc.Arguments))
 		}

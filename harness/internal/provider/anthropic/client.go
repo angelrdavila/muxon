@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -120,8 +121,7 @@ func (c *Client) send(ctx context.Context, body []byte, record *provider.CallRec
 		return attemptResult{}, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("X-Api-Key", c.APIKey)
-	httpReq.Header.Set("Anthropic-Version", apiVersion)
+	c.authorize(httpReq)
 	resp, err := c.HTTPClient.Do(httpReq)
 	if err != nil {
 		return attemptResult{retry: ctx.Err() == nil}, fmt.Errorf("anthropic messages: %w", err)
@@ -141,6 +141,43 @@ func (c *Client) send(ctx context.Context, body []byte, record *provider.CallRec
 	}
 	out, err := decodeResponse(data)
 	return attemptResult{resp: out}, err
+}
+
+func (c *Client) authorize(req *http.Request) {
+	req.Header.Set("X-Api-Key", c.APIKey)
+	req.Header.Set("Anthropic-Version", apiVersion)
+}
+
+// SeesPictures implements [provider.VisionReporter].
+func (c *Client) SeesPictures(ctx context.Context, model string) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/v1/models/"+url.PathEscape(model), nil)
+	if err != nil {
+		return false, err
+	}
+	c.authorize(req)
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("anthropic models: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return false, fmt.Errorf("anthropic models: %w", err)
+	}
+	if resp.StatusCode >= http.StatusBadRequest {
+		return false, httpError(resp.StatusCode, data)
+	}
+	var info struct {
+		Capabilities struct {
+			ImageInput struct {
+				Supported bool `json:"supported"`
+			} `json:"image_input"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(data, &info); err != nil {
+		return false, fmt.Errorf("decode anthropic model: %w", err)
+	}
+	return info.Capabilities.ImageInput.Supported, nil
 }
 
 func httpError(code int, data []byte) error {

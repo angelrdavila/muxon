@@ -23,6 +23,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	sessionstore "github.com/PLACEHOLDER/muxon/harness/internal/session"
 	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/toolcall"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
@@ -112,6 +113,9 @@ type Config struct {
 	// Browser shows the pages that the model opens, which stay after the goal. Nil ends
 	// the browser of the goal with it.
 	Browser *browser.Browser
+	// Vision carries which models see pictures from one goal to the next. Nil means that
+	// nothing is known yet.
+	Vision *Vision
 	// AskUser, AskCommand and AskSite block until the user answers. Leave them nil
 	// when no user is present.
 	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
@@ -153,6 +157,9 @@ type ToolActivity struct {
 	Done   bool
 	OK     bool
 	Output string
+	// Images are pictures that the tool took. Unseen is set when the model can't see them.
+	Images []provider.Image
+	Unseen bool
 }
 
 // Run executes the session state machine. A goal that the user cancels ends as
@@ -424,6 +431,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		AskSite:         cfg.AskSite,
 		ShowPreview:     cfg.ShowPreview,
 		Checkpoints:     checkpoints,
+		SavePicture:     func(png []byte) (string, error) { return sessionstore.SavePicture(ws.Root(), sid, png) },
 		CommandTimeout:  eff.VerifyTimeout,
 	}
 	estimator := contextengine.NewEstimator()
@@ -457,6 +465,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		return window
 	}
+	vision := cfg.Vision
+	if vision == nil {
+		vision = NewVision()
+	}
 	goalSkills = skills.NewSet(library, func() int { return contextengine.SkillRoom(contextWindow()) })
 	for _, name := range cfg.Skills {
 		if _, err := goalSkills.Load(name); err != nil {
@@ -465,7 +477,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	toolEnv.Skills = goalSkills
 	newProvider := func(p provider.Provider, md *config.ModelDef, role string, window func() int) provider.Provider {
-		return &accountingProvider{
+		accounted := &accountingProvider{
 			base: p,
 			accounting: &callAccounting{
 				rates: router.RatesFromModel(md), served: servedRates(manifest, md.Provider), budget: &budget, totals: &totals,
@@ -476,7 +488,14 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			},
 			sequence: &callSeq,
 		}
+		return &pictureProvider{base: accounted, workspace: ws.Root(), refused: func(err error) {
+			vision.refuse(md)
+			recordChatLog(database, chatID, "warn", "the server refused a picture", "provider", err.Error())
+			emit(observability.VisionRefusedEvent(md.Model))
+		}}
 	}
+	reachable := activeProv
+	seesPictures := func() bool { return vision.of(ctx, model, reachable) }
 	activeProv = newProvider(activeProv, model, "worker", contextWindow)
 	if routerProv != nil {
 		if routerModel, err := manifest.ResolveRole("router"); err == nil {
@@ -562,7 +581,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		emit(observability.EscalateEvent(from, escalatedModel.Model, dec.Reason, session.EscalationsUsed+1))
 		emit(observability.StateTransitionEvent(state, StateEscalating, dec.Reason))
 		session.EscalationsUsed++
-		model = escalatedModel
+		model, reachable = escalatedModel, escalatedProv
 		activeProv = newProvider(escalatedProv, escalatedModel, "escalated", contextWindow)
 		servedWindow, outputFloor, overflowRetries = 0, 0, 0
 		emit(observability.StateTransitionEvent(StateEscalating, StateActing, "model_swapped"))
@@ -593,6 +612,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		if err := ctx.Err(); err != nil && errors.Is(err, context.Canceled) {
 			return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
 		}
+		history = currentPictures(history, ws.Root(), seesPictures)
 		msgs := append(append([]provider.Message(nil), history...), provider.Message{Role: "user", Content: toolRoundLimitSummary})
 		if maxOutput := maxOutputTokens(); budget.FitsModelCall(estimator.EstimateMessages(msgs), maxOutput) {
 			history = msgs
@@ -652,6 +672,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				firstTurn = false
 			}
 			window := contextWindow()
+			history = currentPictures(history, ws.Root(), seesPictures)
 			history = compactHistory(history, contextengine.HistoryBudget(window, goalSkills.Loaded(), estimator), window)
 			turn := contextengine.BuildTurn(contextengine.TurnInput{
 				Goal:              cfg.Goal,
@@ -879,10 +900,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				}
 				emit(ev)
 				if cfg.OnTool != nil {
-					cfg.OnTool(ToolActivity{ID: callID(i), Name: call.Name, Args: call.Arguments, Done: true, OK: res.OK, Output: res.Text})
+					cfg.OnTool(ToolActivity{ID: callID(i), Name: call.Name, Args: call.Arguments, Done: true, OK: res.OK, Output: res.Text, Images: res.Images, Unseen: len(res.Images) > 0 && !seesPictures()})
 				}
-				history = contextengine.AppendToolResult(history, call.ID, call.Name, res.Text)
-				appendMsg(provider.Message{Role: "tool", Content: res.Text, ToolCallID: call.ID, Name: call.Name})
+				history = contextengine.AppendToolResult(history, call.ID, call.Name, res.Text, res.Images...)
+				appendMsg(history[len(history)-1])
 				errText := ""
 				if !res.OK {
 					errText = res.Text

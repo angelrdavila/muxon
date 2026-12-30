@@ -28,7 +28,7 @@ Each model entry carries capability fields (schema in [providers.md](./providers
 | `text_tool_dialect` | `none` · `hermes` · `qwen_xml` · `json_block` · `auto` | Which in-text tool-call shapes the salvage parser looks for ([Salvage before repair](./tools/README.md#salvage-before-repair)) |
 | `parallel_tool_calls` | bool | Whether the prompt invites up to 8 native calls per reply. Several calls are run in order as one tool round either way. Off unless set. Native models connected through `/providers` default it on. |
 | `edit_format` | `udiff` · `search_replace` | Which `patch` schema the model sees ([patch](./tools/patch.md)) |
-| `vision` | bool | Whether `browser` screenshots are sent as images |
+| `vision` | bool, or unset | Whether pictures, such as `browser` screenshots, are sent to the model ([Vision](#vision)) |
 | `reasoning` | `none` · `tokens` · `effort` | Reasoning params sent; reasoning tokens metered |
 | `reasoning_history` | `strip` · `keep` · `keep_signed` | What happens to prior reasoning in later requests ([Reasoning content](./providers.md#reasoning-content)) |
 | `prompt_variant` | `compact` · `standard` | Which system prompt and tool catalog wording the model gets ([Prompt variants](./context-engine.md#prompt-variants)) |
@@ -37,7 +37,25 @@ Each model entry carries capability fields (schema in [providers.md](./providers
 | `prompt_cache` | `auto` · `key` · `explicit` · `none` | Whether `prompt_cache_key` / cache markers are sent |
 | `action_space` | `tools` · `bash` | Tool surface (see below) |
 
-Unknown models get conservative defaults: `two_step`, `structured_output: none`, `text_tool_dialect: auto`, `search_replace`, `prompt_variant: compact`, `reasoning_history: strip`, no parallel calls, no vision, 32k context, temperature 0.2. Conservative means a small model works out of the box; a strong model on defaults works too, just with more model calls than it needs.
+Unknown models get conservative defaults: `two_step`, `structured_output: none`, `text_tool_dialect: auto`, `search_replace`, `prompt_variant: compact`, `reasoning_history: strip`, no parallel calls, no pictures unless the provider says so, 32k context, temperature 0.2. Conservative means a small model works out of the box; a strong model on defaults works too, just with more model calls than it needs.
+
+### Vision
+
+No name of a model says whether it sees pictures, so muxon goes by the first of these that says something:
+
+1. What the server did in this session. One that refused a picture gets no more.
+2. `vision` in the profile, from the user's `catalog.json` or the shipped manifest. `true` and `false` both count.
+3. What the provider reports about the model: its list of models, the page of the model at Anthropic, or the list of the installed models in Ollama. It is asked when there is a picture for the first time.
+
+If none does, the model gets no pictures, and it is told so. To turn them on for a model whose provider reports nothing:
+
+```json
+{ "models": [{ "id": "my-model", "provider": "my-gateway", "model": "vendor/model", "capabilities": { "vision": true } }] }
+```
+
+**A server that refuses.** Servers word this in many ways and use different status codes. So when a request with pictures fails and the reason is not a wrong key, a missing payment, too many calls, the length of the context or the connection, the same request is sent again without pictures. If that works, pictures are off for this model until the session ends, the user is told once, and the goal goes on. If it fails as well, the pictures were not the reason and the second error counts. A server that had an unrelated problem for just that moment looks the same, and then a new session tries again.
+
+What muxon can't notice: a server that takes a picture and drops it without a word.
 
 ### Probe
 

@@ -75,11 +75,22 @@ type jsonSchemaWire struct {
 }
 
 type chatMessage struct {
-	Role       string         `json:"role"`
-	Content    string         `json:"content,omitempty"`
+	Role string `json:"role"`
+	// Content is a text, or a list of [contentPart].
+	Content    any            `json:"content,omitempty"`
 	ToolCalls  []toolCallWire `json:"tool_calls,omitempty"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 	Name       string         `json:"name,omitempty"`
+}
+
+type contentPart struct {
+	Type     string        `json:"type"`
+	Text     string        `json:"text,omitempty"`
+	ImageURL *imageURLWire `json:"image_url,omitempty"`
+}
+
+type imageURLWire struct {
+	URL string `json:"url"`
 }
 
 type toolWire struct {
@@ -295,8 +306,8 @@ func (c *Client) authorize(req *http.Request) {
 
 func (c *Client) encodeRequest(req provider.Request, field limitField, stream bool) ([]byte, error) {
 	msgs := make([]chatMessage, 0, len(req.Messages))
-	for _, m := range req.Messages {
-		cm := chatMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID, Name: m.Name}
+	for _, m := range provider.ImagesAfterResults(req.Messages) {
+		cm := chatMessage{Role: m.Role, Content: chatContent(m), ToolCallID: m.ToolCallID, Name: m.Name}
 		for _, tc := range m.ToolCalls {
 			cm.ToolCalls = append(cm.ToolCalls, toolCallWire{
 				ID:   tc.ID,
@@ -349,6 +360,24 @@ func (c *Client) encodeRequest(req provider.Request, field limitField, stream bo
 		}
 	}
 	return json.Marshal(wire)
+}
+
+func chatContent(m provider.Message) any {
+	images := m.Sendable()
+	if len(images) == 0 {
+		if m.Content == "" {
+			return nil
+		}
+		return m.Content
+	}
+	var parts []contentPart
+	if m.Content != "" {
+		parts = append(parts, contentPart{Type: "text", Text: m.Content})
+	}
+	for _, image := range images {
+		parts = append(parts, contentPart{Type: "image_url", ImageURL: &imageURLWire{URL: image.DataURL()}})
+	}
+	return parts
 }
 
 func classifyHTTPError(resp *http.Response, body string) error {

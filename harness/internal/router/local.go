@@ -67,6 +67,9 @@ func LocalModels(ctx context.Context) ([]config.ModelDef, error) {
 		if local.Tools {
 			model.Capabilities.ToolProtocol = "native"
 		}
+		if local.Vision {
+			model.Capabilities.Vision = &local.Vision
+		}
 		config.ApplyDefaults(&model.Capabilities)
 		models = append(models, model)
 	}

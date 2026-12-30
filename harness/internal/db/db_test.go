@@ -30,6 +30,10 @@ var (
 	//
 	//go:embed testdata/schema_v3.sql
 	schemaV3SQL string
+	// schemaV4SQL is the schema before messages had pictures.
+	//
+	//go:embed testdata/schema_v4.sql
+	schemaV4SQL string
 )
 
 func TestMain(m *testing.M) {

@@ -1,9 +1,11 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -168,6 +170,29 @@ func TestResumeShowsAndContinuesTheConversation(t *testing.T) {
 	}
 	if _, past, err = LoadPast(s.Workspace(), id); err != nil || len(past.Messages) != 0 || len(s.History()) != 0 {
 		t.Errorf("after Clear: %d messages stored, %d in memory, %v", len(past.Messages), len(s.History()), err)
+	}
+}
+
+func TestResumedCallsKeepTheirResults(t *testing.T) {
+	call := func(args string) director.PastMessage {
+		return director.PastMessage{Message: provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "same", Name: "read", Arguments: json.RawMessage(args)}}}}
+	}
+	result := func(text string) director.PastMessage {
+		return director.PastMessage{Message: provider.Message{Role: "tool", ToolCallID: "same", Name: "read", Content: text}}
+	}
+	past := director.PastSession{Messages: []director.PastMessage{
+		{Message: provider.Message{Role: "user", Content: "read them"}}, call(`{"path":"a"}`), result("A"), call(`{"path":"b"}`), result("B"), call(`{"path":"c"}`),
+	}}
+	snapshot, stop := emptySession(t, SessionOptions{Past: &past, Trusted: true}).Subscribe(func(Event) {})
+	stop()
+	var got []string
+	for _, ev := range snapshot.Events {
+		if act, ok := ev.(ToolActivity); ok {
+			got = append(got, act.Output)
+		}
+	}
+	if want := []string{"A", "B", ""}; !slices.Equal(got, want) {
+		t.Errorf("the calls have the results %q, want %q", got, want)
 	}
 }
 

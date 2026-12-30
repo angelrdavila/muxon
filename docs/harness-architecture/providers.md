@@ -123,6 +123,17 @@ CompletionResponse {
 }
 ```
 
+**Pictures.** A message can carry pictures, and each adapter puts them where its protocol takes them. A request without pictures is the same as before muxon knew them, byte for byte.
+
+| `api` | Picture of a tool result |
+|-------|--------------------------|
+| `openai_chat` | A tool message takes only text. So the pictures come in a user message after all results of the reply, as `image_url` parts with a data URL. Its text says to which result they belong and that they are not from the user. |
+| `openai_responses` | `input_image` in the `output` of the function call |
+| `anthropic_messages` | `image` block in the `tool_result` |
+| `ollama_chat` | `images` of a user message after all results, like in `openai_chat` |
+
+With `two_step`, results are text for the model, and the pictures go the same way.
+
 A model reached through a gateway keeps the capability profile of the model, not the gateway. If a gateway translates Anthropic into OpenAI-compatible chat, the entry uses `openai_chat` and the profile records what survives the translation (usually: no explicit caching, `reasoning_history: strip`).
 
 ## Reasoning content
@@ -221,6 +232,7 @@ Request `stream_options.include_usage` when streaming on `openai_chat`. Cost for
 | Provider rejects `max_tokens` | Send `max_completion_tokens`, else no limit, and remember it for the model |
 | Tool parse error | Salvage, then return error to model; do not crash session (rules in [tools/README.md](./tools/README.md#salvage-before-repair)) |
 | Provider rejects `tools` | Mark the model `tool_protocol: two_step` for the session and retry once |
+| Provider refuses a picture | Send the request again without pictures. If that works, no more pictures for this model in the session ([Vision](./model-router.md#vision)) |
 | Provider rejects `response_format` or grammar | Downgrade `structured_output` one step for the session and retry once |
 | Provider rejects reasoning in history | Switch `reasoning_history` to `strip` for the session and retry once |
 | Reply truncated by the server (usage far below estimate) | Treat as `served_context` too small; compact to the measured size and retry once |
@@ -322,6 +334,7 @@ If `input_per_m` / `output_per_m` are omitted, **observability** still records t
 What each field drives is in [model-router.md](./model-router.md#capability-profile). Rules:
 
 - Missing fields take conservative defaults, so an unknown model works, just less efficiently. `parallel_tool_calls` stays off.
+- A missing `vision` means that muxon asks the provider ([Vision](./model-router.md#vision)).
 - Native models connected through `/providers` are the exception: they are created with `tool_protocol: native` and `parallel_tool_calls: true`. A later `/model` switch on that provider keeps the flag. One reply may then contain up to 8 calls, run in order.
 - `catalog.json` entries can carry the same `capabilities` block; user values override the shipped manifest.
 - `muxon models probe <id>` measures served context, structured-output support, tool protocols, edit formats, and reasoning behavior against the real endpoint, and writes a suggested block to the catalog ([Probe](./model-router.md#probe)).

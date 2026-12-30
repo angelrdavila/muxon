@@ -19,7 +19,7 @@ Use a web page the way a person does: open it, read it, click, type. This is mai
 | `press` | Press a key, on a ref or on the page |
 | `wait` | Wait until a text is on the page |
 | `back` | Go back. A tab without a page before it is closed |
-| `screenshot` | Take a picture of the page (see below) |
+| `screenshot` | Take a [picture](#screenshots) of what is visible, or of the part at a ref |
 | `close` | End the browser |
 
 ## What the model sees
@@ -100,11 +100,23 @@ What muxon can't see: connections between browsers (WebRTC), and data that a pag
 
 Using the browser is not verification. It never sets the verified flag ([verifier.md](../verifier.md)).
 
-**Repeating a call.** `read`, `find` and `wait` are never answered from the result cache, because the page can change without a call. When they succeed they don't count for [loop detection](../session-director.md#loop-detection). The other actions don't count either when the page looks different afterwards than the last time the model saw it: clicking *+* three times is no loop. A click that changes nothing counts, and so does every call that fails.
+**Repeating a call.** `read`, `find`, `wait` and `screenshot` are never answered from the result cache, because the page can change without a call. When they succeed they don't count for [loop detection](../session-director.md#loop-detection). The other actions don't count either when the page looks different afterwards than the last time the model saw it: clicking *+* three times is no loop. A click that changes nothing counts, and so does every call that fails.
 
 ## Screenshots
 
-`screenshot` saves a PNG in the folder of the session and returns its path. The model gets the picture itself only when its profile has `vision: true` ([model-router.md](../model-router.md#capability-profile)). Otherwise the result says that this model can't see pictures and that `read` returns the page as text. Pictures cost many tokens, so only the latest ones stay in context.
+`screenshot` shows what the outline does not: overlaps, sizes, colors, what is cut off. It takes a picture of what is visible in the browser. With a ref, the page scrolls there first. The result has the path of the PNG, its size and the title and address of the page, but no outline.
+
+**Size.** A picture has at most 1500 pixels on each side and 3 MiB, also on a screen with a high resolution or with a page full of photos. A larger one is scaled down, and the result says so. A long page is never put in one picture: the result says which part is shown and that a ref shows another one.
+
+**Who sees it.** The model gets the picture only when it is known to see pictures ([Vision](../model-router.md#vision)). Otherwise the result says that it can't, and that `read` returns the page as text. The picture is saved in both cases, for the user.
+
+**In context.** The history keeps the path, not the picture. It is read from the file for each request ([Pictures](../context-engine.md#pictures)). If the file is gone or was changed, for example in a session that is resumed, the model is told so and the goal goes on.
+
+**On disk.** `.muxon/sessions/<id>/screenshots/`, which only the user can read, like other private files of muxon, and which git ignores in every project. It goes with the session: `muxon gc` removes it, and so does deleting the session. A picture can show private things that are on the page. It is sent to the provider of the model like all other content.
+
+**For the user.** Both interfaces say that a picture was taken, how large it is, and whether the model could see it. They open it in the system's program for pictures: the CLI with `/picture`, the desktop app with a button at the call.
+
+A screenshot taints like every other call. What text in a picture can do: [prompt injection](../security-and-policy.md#prompt-injection).
 
 ## Comparison
 

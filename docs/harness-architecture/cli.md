@@ -166,6 +166,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/abort` | Cancel goal (`cancelled`). |
 | `/exit` | Quit muxon. `/quit` is the same command. |
 | `/processes [name]` | List what the model runs in the background, or show the latest output of one. `/processes stop [name]` ends one ([process](./tools/process.md)). The footer shows how many run. Also `/ps`. |
+| `/picture [name]` | Open the latest picture that the model took of a page, or the one with that name, in the system's program for pictures ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |
 | `/undo` | Undo the latest file changes; repeat to go further back ([session-director](./session-director.md#checkpoints--resume)). |
 | `/escalate [on\|off]` | Use the stronger model for the next goal, or say why there is none ([model-router](./model-router.md#escalation-triggers)). The footer shows `next goal: <model>` until that goal starts. A second `/escalate`, `/model`, `/providers` or `/clear` cancels it. `off` also stops automatic escalation for the session, and `on` allows it again. |
 | `/continue` | After `paused`, `failed` or a crash, resume the same history with a fresh tool-round budget. |
