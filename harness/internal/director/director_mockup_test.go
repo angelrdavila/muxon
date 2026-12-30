@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
@@ -68,7 +69,7 @@ func TestOnlyMockupsNeedNoCheck(t *testing.T) {
 						last = useTool(t, protocol, "end", "finish", map[string]any{"summary": "there it is"})
 					}
 					got := skillRun{protocol: protocol, calls: append(calls, last...), edit: func(cfg *Config) {
-						cfg.Workspace, cfg.VerifyArgv = dir, []string{"go", "zorp"}
+						cfg.Workspace, cfg.VerifyArgv, cfg.DisablePreview = dir, []string{"go", "zorp"}, true
 					}}.run(t)
 					if checks(got) > 0 != tt.check || got.out.Changed != tt.check {
 						t.Errorf("%d checks, Changed %t, want a check %t; outcome %+v, %v", checks(got), got.out.Changed, tt.check, got.out, got.err)
@@ -110,7 +111,7 @@ func TestPreviewInTheDirector(t *testing.T) {
 		{"in an eval", func(cfg *Config) { cfg.Interactive, cfg.DisablePreview = false, true }, false, "unknown tool"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
+			testutil.HomeWithoutBrowser(t)
 			calls := useTool(t, "native", "1", "write", page)
 			calls = append(calls, useTool(t, "native", "2", "preview", map[string]any{"path": mockupPage})...)
 			calls = append(calls, useTool(t, "native", "3", "finish", map[string]any{"summary": "it is in " + mockupPage})...)
@@ -131,10 +132,63 @@ func TestPreviewInTheDirector(t *testing.T) {
 	}
 }
 
+// TestGoalEndsAfterTheReviewOfItsMockup lets a model end its goal too early.
+func TestGoalEndsAfterTheReviewOfItsMockup(t *testing.T) {
+	write := map[string]any{"path": mockupPage, "content": "<p>zorp"}
+	for _, tt := range []struct {
+		name string
+		// looks is whether the model calls preview, and browser whether muxon has one.
+		looks, browser bool
+		rounds         int
+		// asks is what the model reads when it ends, if the goal goes on.
+		asks string
+	}{
+		{"without a look", false, false, 0, "you did not look at .muxon/mockups/zorp"},
+		{"after the first look", true, true, 0, "three worst faults, as someone"},
+		{"without a browser", true, false, 0, ""},
+		{"with hardly any rounds left", false, false, 4, ""},
+	} {
+		for protocol, ends := range map[string][]string{"native": {"finish", "text"}, "two_step": {"finish"}} {
+			for _, end := range ends {
+				t.Run(tt.name+" "+protocol+" "+end, func(t *testing.T) {
+					if tt.browser {
+						testutil.NeedBrowser(t, browser.Find)
+						t.Setenv("MUXON_HOME", t.TempDir())
+					} else {
+						testutil.HomeWithoutBrowser(t)
+					}
+					ending := func(id string) []provider.Response {
+						if end == "text" {
+							return []provider.Response{{Text: "There it is."}}
+						}
+						return useTool(t, protocol, id, "finish", map[string]any{"summary": "there it is"})
+					}
+					calls := useTool(t, protocol, "1", "write", write)
+					if tt.looks {
+						calls = append(calls, useTool(t, protocol, "2", "preview", map[string]any{"path": mockupPage})...)
+					}
+					calls = append(calls, ending("3")...)
+					if tt.asks != "" {
+						calls = append(calls, ending("4")...)
+					}
+					got := skillRun{protocol: protocol, calls: calls, edit: func(cfg *Config) { cfg.MaxRounds = tt.rounds }}.run(t)
+					if got.err != nil || got.out.State != StateDone {
+						t.Fatalf("outcome = %+v, %v", got.out, got.err)
+					}
+					text := historyText(got.out.History)
+					if asked := strings.Count(text, "Not done yet: "); asked > 1 || (asked == 1) != (tt.asks != "") || !strings.Contains(text, tt.asks) {
+						t.Errorf("the model was kept %d times, want %q:\n%s", asked, tt.asks, text)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestMockupInThePromptStaysTheSameForAGoal(t *testing.T) {
 	t.Setenv("MUXON_HOME", t.TempDir())
 	calls := useTool(t, "native", "1", "write", map[string]any{"path": mockupPage, "content": "<p>zorp"})
-	calls = append(calls, provider.Response{Text: "Done."})
+	calls = append(calls, provider.Response{Text: "Done."}, provider.Response{Text: "Done."})
 	got := skillRun{protocol: "native", calls: calls, edit: func(cfg *Config) { cfg.Mockup = mockupPage }}.run(t)
 	for i, req := range got.requests {
 		if system := req.Messages[0].Content; system != got.requests[0].Messages[0].Content || strings.Count(system, "The user is looking at your mock-up "+mockupPage+". If they want a change to it, load the skill mockup, ") != 1 {
@@ -146,7 +200,7 @@ func TestMockupInThePromptStaysTheSameForAGoal(t *testing.T) {
 // TestPreviewAddressStaysOutOfTheTraceAndTheLog lets the model read the page that it
 // showed, whose address has a secret part.
 func TestPreviewAddressStaysOutOfTheTraceAndTheLog(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	testutil.HomeWithoutBrowser(t)
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(mockupPage)), 0o755); err != nil {
 		t.Fatal(err)
@@ -181,8 +235,8 @@ func TestPreviewAddressStaysOutOfTheTraceAndTheLog(t *testing.T) {
 		}
 	}}.run(t)
 
-	if got.err != nil || got.out.Reason != "answered" || !slices.Equal(asked, []string{site}) {
-		t.Errorf("outcome = %+v, %v; asked about %v, want once about %s", got.out, got.err, asked, site)
+	if got.err != nil || got.out.Reason != "answered" || len(asked) > 0 {
+		t.Errorf("outcome = %+v, %v; asked about %v, want no question about a page of muxon", got.out, got.err, asked)
 	}
 	if text := historyText(got.out.History); !strings.Contains(text, "Zorp it.") || !strings.Contains(text, "HTTP 404") {
 		t.Errorf("the model did not read the page and the missing one:\n%s", text)

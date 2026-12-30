@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 )
@@ -22,12 +21,16 @@ type changeTracker struct {
 	ranges   map[string]readRange
 	revision int
 	changed  bool
+	// mockups has the revision of the last change to each mock-up.
+	mockups map[string]int
 }
 
 func newChangeTracker() *changeTracker {
 	return &changeTracker{
 		seen:   make(map[string][]byte),
 		ranges: make(map[string]readRange),
+
+		mockups: make(map[string]int),
 	}
 }
 
@@ -112,9 +115,26 @@ func (w *Workspace) Revision() int {
 // known what changed. See [Workspace.Changed].
 func (w *Workspace) NoteMutation(paths ...string) {
 	w.track.revision++
-	if len(paths) == 0 || slices.ContainsFunc(paths, func(p string) bool { return !mockup.Contains(w.root, p) }) {
-		w.track.changed = true
+	w.track.changed = w.track.changed || len(paths) == 0
+	for _, p := range paths {
+		if mockup.Contains(w.root, p) {
+			w.track.mockups[mockup.Name(p)] = w.track.revision
+		} else {
+			w.track.changed = true
+		}
 	}
+}
+
+// ChangedMockups returns the names of the mock-ups that changed since Open and still exist,
+// each with the [Workspace.Revision] of its last change.
+func (w *Workspace) ChangedMockups() map[string]int {
+	changed := map[string]int{}
+	for name, revision := range w.track.mockups {
+		if _, err := os.Stat(filepath.Join(w.root, filepath.FromSlash(mockup.Dir), name)); err == nil {
+			changed[name] = revision
+		}
+	}
+	return changed
 }
 
 // ReadFile reads a workspace-relative file.

@@ -32,6 +32,17 @@ func Named(rel string) bool {
 	return rel == Dir || strings.HasPrefix(rel, Dir+"/")
 }
 
+// Name returns the name of the mock-up that a path of the workspace belongs to, which is the
+// first folder or file below [Dir]. It is empty for every other path.
+func Name(rel string) string {
+	rest, ok := strings.CutPrefix(path.Clean(filepath.ToSlash(rel)), Dir+"/")
+	if !ok {
+		return ""
+	}
+	name, _, _ := strings.Cut(rest, "/")
+	return name
+}
+
 // Contains reports whether whoever creates, replaces or removes a path of the workspace
 // changes only [Dir]. It follows the links on the way to the path, not one at the path
 // itself. It is false if that can't be told.

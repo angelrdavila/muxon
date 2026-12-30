@@ -145,6 +145,134 @@
       return search(document);
     },
 
+    // below returns how much of the document is under the window.
+    below() {
+      const page = document.scrollingElement ?? document.documentElement;
+      return Math.max(0, page.scrollHeight - innerHeight);
+    },
+
+    // layout finds what sticks out of its box, is cut off, or makes the page scroll
+    // sideways. It leaves out what a page places or hides there on purpose.
+    layout() {
+      const slack = 1, found = [], styles = new Map();
+      const style = (el) => {
+        if (!styles.has(el)) styles.set(el, getComputedStyle(el));
+        return styles.get(el);
+      };
+      const name = (el) => ({
+        tag: el.localName, id: el.id || '', classes: [...el.classList].join(' '), text: plain(el.innerText ?? el.textContent).slice(0, 60),
+      });
+      const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+      const clips = (overflow) => overflow === 'hidden' || overflow === 'clip';
+      const add = (kind, el, size, room, by) => found.push({ kind, on: name(el), size: Math.round(size), room: Math.round(room), by: by && name(by) });
+
+      // inside returns where the content of an element belongs: in its box without the border.
+      const inside = (el) => {
+        const box = el.getBoundingClientRect(), s = style(el);
+        const scaleX = box.width / el.offsetWidth || 1, scaleY = box.height / el.offsetHeight || 1;
+        return {
+          left: box.left + parseFloat(s.borderLeftWidth) * scaleX, right: box.right - parseFloat(s.borderRightWidth) * scaleX,
+          top: box.top + parseFloat(s.borderTopWidth) * scaleY, bottom: box.bottom - parseFloat(s.borderBottomWidth) * scaleY,
+        };
+      };
+      const placed = (el) => {
+        const s = style(el);
+        const moved = s.position === 'relative' && [s.left, s.right, s.top, s.bottom].some((v) => parseFloat(v));
+        const pulled = [s.marginLeft, s.marginRight, s.marginTop, s.marginBottom].some((v) => parseFloat(v) < 0);
+        return moved || pulled || s.position === 'absolute' || s.position === 'fixed' || s.transform !== 'none' || s.translate !== 'none';
+      };
+      const textBoxes = (node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      };
+      const isText = (node) => node.nodeType === 3 && plain(node.data) !== '';
+      const hasBox = (s) => parseFloat(s.borderBottomWidth) > 0 || s.boxShadow !== 'none' || !/^(transparent|rgba\(.*, 0\)|.*\/ 0\))$/.test(s.backgroundColor);
+      const isPage = (el) => el === document.documentElement || el === document.body;
+
+      // held reports whether something around el scrolls or clips what sticks out of it.
+      const held = (el) => {
+        for (let node = parent(el); node; node = parent(node)) {
+          if (isPage(node)) return false;
+          if (node instanceof Element && style(node).overflowX !== 'visible') return true;
+        }
+        return false;
+      };
+
+      const spills = (el) => {
+        const s = style(el);
+        const wide = s.overflowX === 'visible' && el.scrollWidth > el.clientWidth + slack;
+        const tall = s.overflowY === 'visible' && el.scrollHeight > el.clientHeight + slack && hasBox(s);
+        if (!el.clientWidth || !el.clientHeight || !(wide || tall) || !shown(el) || held(el)) return;
+        const room = inside(el);
+        let across = 0, down = 0, wideBy, tallBy;
+        for (const child of el.childNodes) {
+          const isElement = child.nodeType === 1;
+          if (isElement ? !shown(child) || placed(child) : !isText(child)) continue;
+          for (const box of isElement ? [child.getBoundingClientRect()] : textBoxes(child)) {
+            if (!box.width || !box.height) continue;
+            const x = Math.max(box.right - room.right, room.left - box.left), y = box.bottom - room.bottom;
+            if (wide && x > across) [across, wideBy] = [x, isElement ? child : undefined];
+            // The box of a text can be taller than its line, which nobody sees.
+            if (tall && isElement && style(child).display !== 'inline' && y > down) [down, tallBy] = [y, child];
+          }
+        }
+        if (across > slack) add('wide', el, across, room.right - room.left, wideBy);
+        if (down > slack) add('tall', el, down, room.bottom - room.top, tallBy);
+      };
+
+      const cuts = (node) => {
+        const holder = node.parentElement;
+        if (!holder || holder.closest('script,style,noscript,template,textarea,select,title,svg') || !shown(holder)) return;
+        const lines = textBoxes(node);
+        let block, position = 'static';
+        for (let el = holder; el && lines.length; el = parent(el)) {
+          if (isPage(el)) return;
+          if (!(el instanceof Element)) continue;
+          // Hardly anything clips what stays in its place in the window.
+          if (position === 'fixed') return;
+          const s = style(el);
+          if (!block && s.display !== 'inline' && s.display !== 'contents') block = el;
+          // What is taken out of the flow is only clipped by what it is placed in.
+          const free = position === 'absolute' && s.position === 'static' && s.transform === 'none';
+          if (!free && s.display !== 'inline') {
+            if (/auto|scroll/.test(s.overflowX + s.overflowY)) return;
+            const room = inside(el), width = room.right - room.left, height = room.bottom - room.top;
+            const x = clips(s.overflowX), y = clips(s.overflowY);
+            if ((x || y) && (width <= 2 || height <= 2)) return;
+            for (const line of lines) {
+              const across = Math.min(line.right, room.right) - Math.max(line.left, room.left);
+              const down = Math.min(line.bottom, room.bottom) - Math.max(line.top, room.top);
+              if ((x && across <= 0) || (y && down <= 0)) continue;
+              const dots = el === block && s.textOverflow !== 'clip';
+              if (x && !dots && across < line.width - slack) return found.push({ kind: 'cut', on: { ...name(holder), text: plain(node.data).slice(0, 60) }, size: Math.round(line.width), room: Math.round(across) });
+              if (y && down > line.height * 0.2 && down < line.height * 0.8) return found.push({ kind: 'cut', on: { ...name(holder), text: plain(node.data).slice(0, 60) }, size: Math.round(line.height), room: Math.round(down) });
+            }
+          }
+          if (s.position !== 'static' || !free) position = s.position;
+        }
+      };
+
+      const page = document.scrollingElement ?? document.documentElement;
+      const stays = [document.documentElement, document.body].some((el) => el && clips(style(el).overflowX));
+      if (page.scrollWidth > innerWidth + slack && !stays) {
+        const out = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.right > innerWidth + slack; };
+        const by = [...document.body.querySelectorAll('*')].find((el) => shown(el) && out(el) && (isPage(el.parentElement) || !out(el.parentElement)));
+        add('sideways', page, page.scrollWidth, innerWidth, by);
+      }
+      const walk = (root) => {
+        const nodes = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        for (let node = nodes.nextNode(); node && found.length < 200; node = nodes.nextNode()) {
+          if (isText(node)) cuts(node);
+          if (node.nodeType !== 1) continue;
+          if (node.shadowRoot) walk(node.shadowRoot);
+          if (node instanceof HTMLElement && !isPage(node)) spills(node);
+        }
+      };
+      walk(document);
+      return found;
+    },
+
     async point(el) {
       const first = await spot(el);
       let place = first;

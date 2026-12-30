@@ -61,9 +61,12 @@ func (s *Session) OpenPicture(picture provider.Image) error {
 // describePicture is the result of a call that took pictures, in one line.
 func describePicture(pictures []provider.Image, unseen bool) string {
 	last := pictures[len(pictures)-1]
-	text := fmt.Sprintf("%d × %d pixels", last.Width, last.Height)
+	return fmt.Sprintf("%d × %d pixels", last.Width, last.Height) + unseenNote(unseen)
+}
+
+func unseenNote(unseen bool) string {
 	if unseen {
-		text += " · not shown to the model, because its vision is off"
+		return " · not shown to the model, because its vision is off"
 	}
-	return text
+	return ""
 }

@@ -413,7 +413,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		reg.Register(impl.NewCheckpoint())
 		if !cfg.DisablePreview {
-			reg.Register(impl.NewPreview())
+			reg.Register(impl.NewPreview(browserOptions))
 		}
 	}
 	if len(library) > 0 {
@@ -539,6 +539,14 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	records := newTestRecorder(workerBind, ws.Root(), sid, cfg.MuxonVersion, emit)
 
 	askedForProposal := false
+	// missingReview keeps a goal from ending before the model looked at its mock-ups. That
+	// takes rounds, so it does not start when hardly any are left.
+	missingReview := func(round int) string {
+		if cfg.DisablePreview || !cfg.RegisterAllTools || round+1+minReviewRounds > caps.MaxToolRounds {
+			return ""
+		}
+		return toolEnv.MissingReview()
+	}
 	failedRevision, failedCommands := -1, 0
 	var lastFailed *verifier.Result
 	openingNote := runningNote(background.Live())
@@ -813,6 +821,13 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					if ws.Revision() == failedRevision && session.CommandsRun == failedCommands {
 						return finish(Outcome{State: StateFailed, Reason: "verify_failed", ExitCode: 1}, "the model stopped without fixing the failed check"), nil
 					}
+					if missing := missingReview(round); missing != "" {
+						msg := provider.Message{Role: "user", Content: missing}
+						history = append(history, msg)
+						appendMsg(msg)
+						emit(observability.StateTransitionEvent(state, StateActing, "mockup_review"))
+						continue
+					}
 					if ws.Changed() {
 						emit(observability.StateTransitionEvent(state, StateVerifying, "answered"))
 						state = StateVerifying
@@ -958,6 +973,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				if err != nil {
 					rejectCall(i, err.Error())
 					continue
+				}
+				if call.Name == "finish" {
+					if missing := missingReview(round); missing != "" {
+						rejectCall(i, missing)
+						continue
+					}
 				}
 				startTool(i)
 				toolStarted := time.Now()
@@ -1112,6 +1133,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 // maxOverflowRetries is how often in a row a request that the server refused as
 // too long is shortened and sent again.
 const maxOverflowRetries = 2
+
+// minReviewRounds is what a review of a mock-up needs: a change, a look and the end.
+const minReviewRounds = 3
 
 // cutOff reports whether the reply hit the output limit before it held a usable
 // tool call.

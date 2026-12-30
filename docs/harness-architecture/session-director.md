@@ -23,7 +23,7 @@ The router classifies each goal (see [model-router.md](./model-router.md#task-cl
 | `change` | "fix the failing test", "add a flag" | `finish` requires a verifier pass |
 | `question` | "where is X configured?", "explain this function" | `finish` allowed without verify; the answer must cite `path:line` |
 
-The rule that actually gates `finish` is **"did the session change the workspace?"**, not the label. A `question` session that applies a patch becomes a `change` session and must verify. A misclassified `change` that never edits a file cannot fake a pass, because there is nothing to pass. [Mock-ups](./verifier.md#mock-ups) are not a change of the workspace in this sense.
+The rule that actually gates `finish` is **"did the session change the workspace?"**, not the label. A `question` session that applies a patch becomes a `change` session and must verify. A misclassified `change` that never edits a file cannot fake a pass, because there is nothing to pass. [Mock-ups](./verifier.md#mock-ups) are not a change of the workspace in this sense. They have a gate of their own: the model has to [look at them](./tools/preview.md#mock-ups) first. When it is sent back, the reason of the transition is `mockup_review`, or the call to `finish` fails.
 
 ## State machine
 
