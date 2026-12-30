@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -115,37 +114,43 @@ func (c *chatView) toolsRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 
 // callRow shows a tool call, with a button for the picture that it took.
 type callRow struct {
-	view       *fluidui.ToolCall
-	pictures   []provider.Image
+	view    *fluidui.ToolCall
+	picture provider.Image
+	// file is the path of the picture.
+	file       *fluidui.Property[string]
 	hasPicture *fluidui.Property[bool]
 }
 
 func (c *chatView) newCall(call app.ToolCall) (*callRow, fluidui.Element) {
-	row := &callRow{pictures: call.Images, hasPicture: fluidui.NewProperty(len(call.Images) > 0)}
+	row := &callRow{file: fluidui.NewProperty(""), hasPicture: fluidui.NewProperty(false)}
+	row.show(call.Images)
 	id := "call-" + call.ID
-	open := func() {
-		if len(row.pictures) > 0 {
-			c.openPicture(row.pictures[len(row.pictures)-1])
-		}
-	}
 	return row, fluidui.FlexColumn(
 		fluidui.NewToolCall(callProps(call)).ID(id).Into(&row.view),
-		fluidui.FlexRow(
-			fluidui.Button("Open the picture").Icon("image").ID(id+"-picture").Variant(fluidui.Ghost).Small().OnClick(open),
+		openRow(
+			fluidui.Button("Open the picture").Icon("image").ID(id+"-picture").OnClick(func() { c.openPicture(row.picture) }),
+			fluidui.Text("").BindText(row.file),
 		).BindVisible(row.hasPicture),
 	).ID(id + "-row").Fluid()
+}
+
+func (r *callRow) show(pictures []provider.Image) {
+	if len(pictures) > 0 {
+		r.picture = pictures[len(pictures)-1]
+		r.file.Set(r.picture.Path)
+	}
+	r.hasPicture.Set(len(pictures) > 0)
 }
 
 func (r *callRow) update(call app.ToolCall) {
 	r.view.SetSummary(call.Summary)
 	r.view.SetOutput(call.Text)
 	r.view.SetStatus(callStatus(call))
-	r.pictures = call.Images
-	r.hasPicture.Set(len(call.Images) > 0)
+	r.show(call.Images)
 }
 
 func (c *chatView) openPicture(picture provider.Image) {
-	go func() { c.w.report("Open the picture", c.session.OpenPicture(context.Background(), picture)) }()
+	go func() { c.w.report("Open the picture", c.session.OpenPicture(picture)) }()
 }
 
 func groupProps(calls []app.ToolCall) fluidui.WorkGroupProps {
@@ -215,11 +220,19 @@ func (c *chatView) checkRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 // pageRow is the line of a page that the model showed. Its button shows the page again.
 func (c *chatView) pageRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 	file := row.Text
-	return fluidui.FlexRow(
+	return openRow(
 		fluidui.Button("Show the page").Icon("app-window").ID(row.ID+"-show").AccessibleName("Show the page "+file).WithTooltip(file).
-			Variant(fluidui.Outline).Small().NoShrink().OnClick(func() { c.openPage(file) }),
-		fluidui.Text(file).FontSize(13).Muted().Truncate().Grow(1).Basis(fluidui.Px(0)),
-	).ID(row.ID).Gap(10).Align(fluidui.AlignCenter), func(*state.Row) {}
+			OnClick(func() { c.openPage(file) }),
+		fluidui.Text(file),
+	).ID(row.ID), func(*state.Row) {}
+}
+
+// openRow is a line with a button that shows a file to the user, and the path of the file.
+func openRow(button, file fluidui.Element) fluidui.Element {
+	return fluidui.FlexRow(
+		button.Variant(fluidui.Outline).Small().NoShrink(),
+		file.FontSize(13).Muted().Truncate().Grow(1).Basis(fluidui.Px(0)),
+	).Gap(10).Align(fluidui.AlignCenter)
 }
 
 func (c *chatView) openPage(file string) {
