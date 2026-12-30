@@ -19,6 +19,8 @@ func (m *Model) resume() {
 		switch ev := ev.(type) {
 		case app.GoalStarted:
 			m.transcript = append(m.transcript, entry{line: "> " + ev.Text})
+		case app.GoalPictures:
+			m.showTaken(ev)
 		case app.AssistantText:
 			m.transcript = append(m.transcript, entry{line: "[assistant] " + ev.Text})
 		case app.ToolActivity:

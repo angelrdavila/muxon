@@ -339,6 +339,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case processStopped:
 		m.appendLine("[harness] stopped " + msg.name)
 		return m, nil
+	case picturesTaken:
+		m.showTaken(msg.GoalPictures)
+		return m, listen(m.events)
 	case liveEvent:
 		m.applyEvent(msg.ev)
 		return m, listen(m.events)
@@ -599,6 +602,8 @@ func (m *Model) start(send func() error) tea.Cmd {
 // events that change nothing on screen.
 func eventMsg(ev app.Event) tea.Msg {
 	switch ev := ev.(type) {
+	case app.GoalPictures:
+		return picturesTaken{ev}
 	case app.EngineEvent:
 		return liveEvent{ev: ev.Event}
 	case app.AssistantText:

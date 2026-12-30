@@ -13,8 +13,9 @@ const OldPicture = "it is an older one, which is not shown any more"
 
 // CompactHistory elides tool results outside the recent tail once history
 // passes half of budgetTokens, and folds that older span when the remainder
-// is still over the budget. The recent tail and verify failures stay verbatim. Pictures
-// outside the tail are dropped.
+// is still over the budget. The recent tail, verify failures and messages with a picture of
+// the user stay verbatim. Pictures of tools outside the tail are dropped, and all others,
+// the oldest first, when nothing else makes the conversation short enough.
 func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, est *Estimator) []provider.Message {
 	if budgetTokens <= 0 || len(msgs) == 0 {
 		return msgs
@@ -52,9 +53,20 @@ func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, es
 		}
 	}
 	if est.EstimateMessages(out) > budgetTokens {
-		return foldOlder(out, tail)
+		out = foldOlder(out, tail)
+		dropPictures(out, budgetTokens, est)
 	}
 	return out
+}
+
+// dropPictures takes the oldest pictures out of msgs until they are at most limit tokens.
+func dropPictures(msgs []provider.Message, limit int, est *Estimator) {
+	for i := range msgs {
+		if est.EstimateMessages(msgs) <= limit {
+			return
+		}
+		msgs[i] = WithoutPictures(msgs[i], "the conversation is too long for it")
+	}
 }
 
 // CompactToFit shortens msgs until they are at most limit tokens, after a server
@@ -67,12 +79,7 @@ func CompactToFit(msgs []provider.Message, limit int, est *Estimator) []provider
 	}
 	limit = max(limit, 1)
 	out := append([]provider.Message(nil), CompactHistory(msgs, limit, limit, est)...)
-	for i := range out {
-		if est.EstimateMessages(out) <= limit {
-			return out
-		}
-		out[i] = WithoutPictures(out[i], "the conversation is too long for it")
-	}
+	dropPictures(out, limit, est)
 	for _, keep := range []int{2000, 200} {
 		for i := range out {
 			if est.EstimateMessages(out) <= limit {
@@ -144,7 +151,7 @@ func foldOlder(msgs []provider.Message, tail int) []provider.Message {
 	wrote := false
 	var kept []provider.Message
 	for _, m := range msgs[:tail] {
-		if isVerifyFailure(m) {
+		if isVerifyFailure(m) || m.Role == "user" && len(m.Images) > 0 {
 			kept = append(kept, m)
 			continue
 		}

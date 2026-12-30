@@ -179,6 +179,8 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/picture [name]` | Open the picture that the model took last of a page, or the one with that name, in the user's program for pictures, also after `muxon resume` ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
+To show the model a picture, drop it on the terminal, which writes its path, or type the whole path in the goal. The transcript names each picture that goes with it ([pictures](./context-engine.md#pictures)).
+
 When the model shows a page, its address is a line of its own in the chat. It ends with muxon.
 
 On exit, muxon stops what runs in the background, also the browser of the model, and prints the session id and trace path when the session ran a goal, so both can be selected in the terminal. SIGTERM and a closed terminal end it in the same way.

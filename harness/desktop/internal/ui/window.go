@@ -55,6 +55,8 @@ type Window struct {
 	showFile func(string) error
 	// pickFolder asks for a folder. It returns "" when the user picks none.
 	pickFolder func() (string, error)
+	// pickFiles asks for files. It returns none when the user picks none.
+	pickFiles func() ([]string, error)
 	// openSession is [app.Open], except in tests.
 	openSession func(app.OpenOptions) (*app.Session, app.Start, error)
 }
@@ -86,6 +88,7 @@ func Run(opt Options) error {
 	w.openURL = desktop.Browser.OpenURL
 	w.showFile = func(file string) error { return desktop.Env.OpenFileManager(file, true) }
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
+	w.pickFiles = desktop.Dialog.OpenFile().SetTitle("Add pictures").CanChooseFiles(true).PromptForMultipleSelection
 	var attached atomic.Pointer[fluidui.UI]
 	shown := desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
 		Title: "muxon", Width: 1280, Height: 820, MinWidth: minWindow, MinHeight: 480, EnableFileDrop: true,

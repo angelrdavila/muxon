@@ -26,6 +26,8 @@ func FormatEvent(ev observability.Event) (string, bool) {
 		return fmt.Sprintf("[harness] escalating to %s (%s)", ev.ToModel, ev.Reason), true
 	case "escalate.skipped":
 		return "[harness] not escalated: " + ev.Reason, true
+	case "vision.off":
+		return "[harness] " + app.PicturesUnseen, true
 	case "vision.refused":
 		return "[harness] " + app.PicturesRefused, true
 	case "test.record":

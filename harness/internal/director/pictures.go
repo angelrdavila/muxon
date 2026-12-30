@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,7 +21,11 @@ import (
 )
 
 const (
-	// maxPictures is how many pictures of a conversation go to the model. When there are
+	// MaxGoalPictures is how many pictures of the user go to the model. Those of earlier
+	// goals make room for new ones.
+	MaxGoalPictures = 8
+
+	// maxPictures is how many pictures that tools took go to the model. When there are
 	// more, only the latest keptPictures stay, so that the start of the conversation does
 	// not change with every new one and the provider can keep it in its cache.
 	maxPictures  = 4
@@ -89,7 +95,9 @@ func hasPictures(msgs []provider.Message) bool {
 }
 
 // currentPictures returns msgs with only the pictures that the model gets now. The
-// others leave a note. sees is asked only when there is a picture.
+// others leave a note. Pictures of the user and of tools are counted apart, so that what
+// the user wants a page to look like is not lost when the model looks at the page. sees is
+// asked only when there is a picture.
 func currentPictures(msgs []provider.Message, workspace string, sees func() bool) []provider.Message {
 	if !hasPictures(msgs) {
 		return msgs
@@ -98,23 +106,36 @@ func currentPictures(msgs []provider.Message, workspace string, sees func() bool
 	if !sees() {
 		return withoutPictures(out, blindModel)
 	}
-	count := 0
+	fromUser, fromTools := 0, 0
 	for i := range out {
 		if slices.ContainsFunc(out[i].Images, func(image provider.Image) bool { return pictureData(workspace, image) == nil }) {
 			out[i] = contextengine.WithoutPictures(out[i], goneForever)
 		}
-		count += len(out[i].Images)
-	}
-	if count <= maxPictures {
-		return out
-	}
-	for i := range out {
-		if count > keptPictures {
-			count -= len(out[i].Images)
-			out[i] = contextengine.WithoutPictures(out[i], contextengine.OldPicture)
+		if out[i].Role == "user" {
+			fromUser += len(out[i].Images)
+		} else {
+			fromTools += len(out[i].Images)
 		}
 	}
+	dropOldest(out, true, fromUser, MaxGoalPictures)
+	if fromTools > maxPictures {
+		dropOldest(out, false, fromTools, keptPictures)
+	}
 	return out
+}
+
+// dropOldest takes the oldest pictures of the user, or those of tools, out of msgs until
+// at most keep of count are left.
+func dropOldest(msgs []provider.Message, ofUser bool, count, keep int) {
+	for i := range msgs {
+		if count <= keep {
+			return
+		}
+		if (msgs[i].Role == "user") == ofUser {
+			count -= len(msgs[i].Images)
+			msgs[i] = contextengine.WithoutPictures(msgs[i], contextengine.OldPicture)
+		}
+	}
 }
 
 func withoutPictures(msgs []provider.Message, why string) []provider.Message {
@@ -158,8 +179,23 @@ func (p *pictureProvider) load(req provider.Request) provider.Request {
 			images[j].Data = pictureData(p.workspace, images[j])
 		}
 		req.Messages[i].Images = images
+		req.Messages[i].Content += pictureNames(images)
 	}
 	return req
+}
+
+// pictureNames tells the model how the user calls the pictures of a message.
+func pictureNames(images []provider.Image) string {
+	var names []string
+	for _, image := range images {
+		if image.Name != "" {
+			names = append(names, strconv.Quote(image.Name))
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "\n[Pictures from the user, in this order: " + strings.Join(names, ", ") + "]"
 }
 
 func (p *pictureProvider) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {

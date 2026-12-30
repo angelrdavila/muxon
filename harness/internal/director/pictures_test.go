@@ -25,6 +25,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
@@ -556,6 +557,88 @@ func TestModelLooksAtItsOwnMockup(t *testing.T) {
 			}
 			if text := string(written) + logged.String() + fmt.Sprint(logs); len(secret) < 20 || strings.Contains(text, secret) {
 				t.Errorf("the secret part %q is in the trace or a log:\n%s", secret, text)
+			}
+		})
+	}
+}
+
+// reference saves a picture of the user for a goal in dir.
+func reference(t *testing.T, dir, name string) provider.Image {
+	t.Helper()
+	path, err := session.SavePicture(dir, "s1", pngOf(56, 28))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return provider.Image{Path: path, Name: name, MediaType: "image/png", Width: 56, Height: 28}
+}
+
+func TestPicturesOfTheUserStay(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	dir := t.TempDir()
+	prov := &stepProvider{steps: shots(t, 6, answer)}
+	cfg := pictureConfig(t, dir, prov, yes(true))
+	cfg.Pictures = []provider.Image{reference(t, dir, "a.jpg"), reference(t, dir, "b\n.jpg")}
+	cfg.OnEvent = func(ev observability.Event) {
+		if ev.Type == "vision.off" {
+			t.Error("the user is told that the model sees nothing")
+		}
+	}
+	out, err := Run(t.Context(), cfg)
+	if err != nil || out.State != StateDone {
+		t.Fatalf("Run() = %+v, %v", out, err)
+	}
+	goalOf := func(req provider.Request) provider.Message {
+		i := slices.IndexFunc(req.Messages, func(m provider.Message) bool { return m.Role == "user" && len(m.Images) > 0 })
+		if i < 0 {
+			t.Fatalf("the request has no picture of the user:\n%s", historyText(req.Messages))
+		}
+		return req.Messages[i]
+	}
+	for i, req := range prov.requests {
+		if msg := goalOf(req); len(msg.Sendable()) != 2 || !strings.HasSuffix(msg.Content, `[Pictures from the user, in this order: "a.jpg", "b\n.jpg"]`) {
+			t.Errorf("request %d has %+v", i, msg)
+		}
+	}
+	if strings.Contains(historyText(out.History), "Pictures from the user") {
+		t.Error("the names became a part of what the user wrote")
+	}
+
+	next := &stepProvider{steps: []step{answer}}
+	cfg.Provider, cfg.History, cfg.ChatID = next, out.History, out.ChatID
+	cfg.Pictures = nil
+	for i := range MaxGoalPictures - 1 {
+		cfg.Pictures = append(cfg.Pictures, reference(t, dir, fmt.Sprint(i)))
+	}
+	if _, err := Run(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	if msg := goalOf(next.requests[0]); len(msg.Images) != MaxGoalPictures-1 || !strings.Contains(historyText(next.requests[0].Messages), "it is an older one") {
+		t.Errorf("the next goal has %d pictures", len(msg.Images))
+	}
+}
+
+func TestUserHearsThatTheModelSeesNoPictures(t *testing.T) {
+	for name, vision := range map[string]*bool{"off": yes(false), "unknown": nil} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("MUXON_HOME", t.TempDir())
+			dir := t.TempDir()
+			prov := &stepProvider{steps: []step{answer}}
+			cfg := pictureConfig(t, dir, prov, vision)
+			cfg.Pictures = []provider.Image{reference(t, dir, "a.jpg")}
+			var told []string
+			cfg.OnEvent = func(ev observability.Event) {
+				if ev.Type == "vision.off" {
+					told = append(told, ev.ModelID)
+				}
+			}
+			if _, err := Run(t.Context(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{workerOf(t, cfg.Manifest).Model}; !slices.Equal(told, want) {
+				t.Errorf("the user hears about %q, want %q", told, want)
+			}
+			if text := historyText(prov.requests[0].Messages); !strings.Contains(text, "[No picture here: you can't see pictures]") {
+				t.Errorf("the model is not told:\n%s", text)
 			}
 		})
 	}

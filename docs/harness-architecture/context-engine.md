@@ -147,10 +147,18 @@ The latest verify failure bundle and the open todo list are never elided. Prior 
 
 The history has the path and the size of a picture, never its bytes. They are read from the file right before the request, so neither the database nor the trace has them.
 
-- **At most four** pictures go to the model. With the fifth, only the latest two stay. Dropping several at once keeps the start of the conversation the same for a few more rounds, which the prompt cache needs.
+- **At most four** pictures of tools go to the model. With the fifth, only the latest two stay. Dropping several at once keeps the start of the conversation the same for a few more rounds, which the prompt cache needs.
 - **Tokens.** A picture counts as one token for each 28 by 28 pixels, which is how Anthropic counts. Other models count differently, and the [correction ratio](#token-estimation) makes up for it.
-- **Compaction** first drops the pictures outside of the recent rounds. When that is not enough, it drops the oldest ones left before it cuts any text.
+- **Pictures of the user** are counted apart, so that a reference stays while the model takes screenshots to compare with it. Up to eight go to the model, and those of earlier goals make room for new ones.
+- **Compaction** first drops the pictures of tools outside of the recent rounds. When that is not enough, it drops the oldest ones left before it cuts any text.
 - Where a picture is missing, its result says why: the model can't see pictures, a newer one took its place, the file is gone, or the server takes none.
+
+**From the user.** A goal can come with up to eight pictures (`Session.SendPictures`). The desktop app takes dropped or chosen files. In both interfaces, every picture whose whole path is in the text of a goal goes with it, because a terminal writes the path of a dropped file. `muxon run` and answers to a question take text only.
+
+- What counts is the content of the file, not its name: PNG, JPEG, GIF (the first frame), WebP, BMP or TIFF. muxon turns photos upright, scales them to at most 1500 pixels a side and 3 MiB, and saves a PNG copy in the folder of the session, like a [screenshot](./tools/browser.md#screenshots). The original can change or go.
+- A path to something else stays text. A file that is named like a picture but can't be read is left out, and the user is told. On Windows, a path to another computer is not opened, because Windows would sign in there.
+- The request names the files in their order, so that "like board.png" works. The stored text of the user does not change.
+- If the model is not known to see pictures, the user is told when the goal starts (`vision.off`), and the goal goes on without them.
 
 ## Skills
 

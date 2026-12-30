@@ -110,6 +110,9 @@ func (s *Session) restore(past director.PastSession) {
 		case msg.Role == "user" && !msg.FromHarness:
 			goal--
 			s.events = append(s.events, GoalStarted{Text: text})
+			if len(msg.Images) > 0 {
+				s.events = append(s.events, GoalPictures{Images: msg.Images})
+			}
 		case msg.Role == "assistant" && text != "":
 			s.events = append(s.events, AssistantText{Text: text})
 		}
@@ -163,7 +166,7 @@ func (s *Session) Continue() error {
 	if !s.canContinueLocked() {
 		return ErrNothingToContinue
 	}
-	return s.sendLocked(ContinueText, s.outcome.Skills)
+	return s.sendLocked(ContinueText, s.outcome.Skills, nil)
 }
 
 // Undo reverts the newest batch of file changes and tells the model. It returns

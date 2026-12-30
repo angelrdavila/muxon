@@ -91,3 +91,20 @@ func TestRefusedPictureInTheTranscript(t *testing.T) {
 		t.Errorf("FormatEvent() = %q, %t", line, ok)
 	}
 }
+
+func TestDroppedPictureInTheTranscript(t *testing.T) {
+	picture := provider.Image{Path: "x.png", Name: "board.jpg", Width: 80, Height: 60}
+	past := director.PastSession{Messages: []director.PastMessage{{Message: provider.Message{Role: "user", Content: "like this", Images: []provider.Image{picture}}}}}
+	m := NewModel(Options{Workspace: t.TempDir(), SessionID: "s1", Trusted: true, Resumed: &past})
+	t.Cleanup(m.session.Close)
+	if text := m.transcriptText(); !strings.HasPrefix(text, "> like this\n[harness] with the picture board.jpg · 80 × 60 pixels") {
+		t.Errorf("a resumed goal with a picture is shown as:\n%s", text)
+	}
+	updated, _ := m.Update(eventMsg(app.GoalPictures{Problems: []string{"a.heic: zorp"}}))
+	if text := updated.(Model).transcriptText(); !strings.HasSuffix(text, "[error] picture left out: a.heic: zorp") {
+		t.Errorf("a picture that was left out is shown as:\n%s", text)
+	}
+	if line, ok := FormatEvent(observability.VisionOffEvent("zorp")); !ok || line != "[harness] "+app.PicturesUnseen {
+		t.Errorf("FormatEvent() = %q, %t", line, ok)
+	}
+}

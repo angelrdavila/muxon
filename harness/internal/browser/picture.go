@@ -11,13 +11,11 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/picture"
 )
 
 const (
-	// maxSide bounds the width and the height of a picture in pixels, and maxPicture its
-	// size in bytes. Models scale a larger one down or refuse it.
-	maxSide    = 1500
-	maxPicture = 3 << 20
 	// maxShots is how often a picture is taken until it is small enough.
 	maxShots = 4
 	// pictureLimit bounds taking a picture.
@@ -136,9 +134,9 @@ func (a *action) capture(ctx context.Context, t sight, clip page.Viewport) (*Pic
 
 // shrink returns by how much a picture has to be scaled to be small enough, or 1.
 func shrink(shot *Picture) float64 {
-	scale := min(1, maxSide/float64(max(shot.Width, shot.Height, 1)))
-	if over := float64(maxPicture) / float64(max(len(shot.PNG), 1)); over < 1 {
-		scale = min(scale, max(over, 0.25), 0.8)
+	scale := min(1, picture.MaxSide/float64(max(shot.Width, shot.Height, 1)))
+	if len(shot.PNG) > picture.MaxBytes {
+		scale = min(scale, picture.Shrink(len(shot.PNG)))
 	}
 	return scale
 }

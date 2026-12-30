@@ -14,6 +14,18 @@ type pictureOpened struct {
 	err  error
 }
 
+// picturesTaken are the pictures of the user that go with the goal.
+type picturesTaken struct{ app.GoalPictures }
+
+func (m *Model) showTaken(taken app.GoalPictures) {
+	for _, image := range taken.Images {
+		m.appendLine("[harness] with the picture " + app.DescribeAttached(image))
+	}
+	for _, problem := range taken.Problems {
+		m.appendLine("[error] picture left out: " + problem)
+	}
+}
+
 // pictureCommand opens the last picture of the chat, or the one with a name.
 func (m *Model) pictureCommand(arg string) tea.Cmd {
 	all := m.session.Pictures()
