@@ -5,8 +5,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
@@ -52,11 +54,15 @@ type MutationApproval struct {
 }
 
 // ApproveMutation resolves a mutation target and applies benchmark protections.
-// Outside benchmark mode, protected existing files are allowed and journaled.
+// Outside benchmark mode, protected existing files are allowed and journaled. A mock-up
+// is neither protected nor a test, whatever its name is.
 func (e *Env) ApproveMutation(name string) (MutationApproval, error) {
 	approval, err := e.resolveMutation(name)
 	if err != nil {
 		return MutationApproval{}, err
+	}
+	if !e.BenchmarkPolicy.Enabled() && !slices.ContainsFunc(approval.paths, func(p string) bool { return !mockup.Named(p) }) {
+		return approval, nil
 	}
 	existed, err := pathExists(approval.AbsPath)
 	if err != nil {

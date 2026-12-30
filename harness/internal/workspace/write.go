@@ -4,8 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 )
 
 type readRange struct {
@@ -17,6 +21,7 @@ type changeTracker struct {
 	seen     map[string][]byte
 	ranges   map[string]readRange
 	revision int
+	changed  bool
 }
 
 func newChangeTracker() *changeTracker {
@@ -89,7 +94,12 @@ func (w *Workspace) WriteFile(rel string, data []byte) error {
 		return err
 	}
 	w.track.seen[rel] = append([]byte(nil), data...)
-	w.NoteMutation()
+	w.NoteMutation(rel)
+	if mockup.Contains(w.root, rel) {
+		if err := mockup.KeepOutOfCommits(w.root); err != nil {
+			slog.Warn("git may show the mock-ups as new files", "err", err)
+		}
+	}
 	return nil
 }
 
@@ -98,9 +108,13 @@ func (w *Workspace) Revision() int {
 	return w.track.revision
 }
 
-// NoteMutation records a successful write or delete.
-func (w *Workspace) NoteMutation() {
+// NoteMutation records a successful write or delete of paths. Without paths it is not
+// known what changed. See [Workspace.Changed].
+func (w *Workspace) NoteMutation(paths ...string) {
 	w.track.revision++
+	if len(paths) == 0 || slices.ContainsFunc(paths, func(p string) bool { return !mockup.Contains(w.root, p) }) {
+		w.track.changed = true
+	}
 }
 
 // ReadFile reads a workspace-relative file.

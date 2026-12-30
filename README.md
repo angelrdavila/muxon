@@ -10,6 +10,7 @@ Monorepo for **muxon**: a free, open-source, CLI-first coding agent harness that
 |------|------------|
 | [`harness/`](harness/) | Go module — `muxon` CLI and all runtime code |
 | [`docs/harness-architecture/desktop-plan.md`](docs/harness-architecture/desktop-plan.md) | Plan for the desktop app, which is being built |
+| [`docs/harness-architecture/design-plan.md`](docs/harness-architecture/design-plan.md) | Plan for `DESIGN.md` and mock-ups of the user's app |
 | [`docs/`](docs/) | Architecture specs, research, benchmarks |
 
 **Status:** Milestones **M0**, **A** (headless), **B** (TUI), **C** (replay and local eval report), and **D** (release stubs) are in the tree. Scripted `muxon run` and `muxon chat` can fix [`go-failing-test`](harness/testdata/fixtures/go-failing-test). Live model-matrix scoring, probe thresholds, and a tagged release are still open. See [implementation plan](docs/harness-architecture/implementation-plan.md). The module path is still `github.com/PLACEHOLDER/muxon/harness`.
@@ -105,6 +106,8 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
 | `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
 | `/auto` or Shift+Tab in a session | Auto mode: run commands, and open web addresses, also in a browser, without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
+| `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
+| `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |
@@ -125,7 +128,7 @@ Global flags: `-C` / `--directory`, `--json`, `-q` / `--quiet`, `-v` / `--verbos
 ```text
 muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-rounds N]
          [--cost-budget-usd X] [--permission edit|full|read-only] [--yolo] [--no-plan]
-         [--eval <task.json>]
+         [--no-skills] [--eval <task.json>]
 ```
 
 | Flag | Description |
@@ -137,6 +140,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `--max-tool-rounds`, `--cost-budget-usd` | Per-run caps |
 | `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands, open web addresses and use them in a browser |
 | `--no-plan` | Skip planning (v1 records only; no planning state) |
+| `--no-skills` | Don't offer [skills](#skills) to the model |
 | `--eval` | Append a row to `.muxon/eval/results.jsonl` after the run |
 
 **Exit codes:** `0` done · `1` failed (verify/budget/caps) · `2` approval required · `3` setup, or done but not verified · `130` cancelled (SIGINT).
@@ -146,6 +150,38 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 **Stronger model:** when the worker is stuck, muxon switches once per goal to a stronger model, which costs more. Set `"escalated": "<model id>"` in `~/.muxon/catalog.json` to choose it, or `max_escalations = 0` under `[session]` in `~/.muxon/config.toml` to never switch. In a chat, `/escalate` uses it for the next goal, a second `/escalate` cancels that, and `/escalate off` stops all switching for the session.
 
 **Browser:** the model can try the app that it builds, in a Chromium browser that is installed on your machine, such as Chrome, Edge or Brave. It gets an empty profile, without your sign-ins, and no window. In `~/.muxon/config.toml`, `visible = true` under `[browser]` shows the window, and `path = "<program>"` names another browser. See [browser](docs/harness-architecture/tools/browser.md).
+
+### Skills
+
+A skill is a procedure that the model loads when a task needs it, such as how to cut a release of your project. Put it in `~/.muxon/skills/<name>/SKILL.md` for all your projects, or in `.muxon/skills/<name>/SKILL.md` of one project that you trust:
+
+```markdown
+---
+name: release
+description: How to cut a release of this project
+---
+
+1. Run the checks ...
+```
+
+The model sees the name and description of each skill, and loads at most two per goal. See [the details](docs/harness-architecture/tools/skills.md).
+
+### DESIGN.md
+
+A `DESIGN.md` in your project says how it looks: colors, type, spacing, components and the tone of the text. When there is one, muxon tells the model to read it before it changes something that you see. `/design` lets the model write the file from your code, or update it. It is yours to edit, and an update keeps what you wrote.
+
+To use another file, name it in `muxon.toml`:
+
+```toml
+[design]
+file = "docs/look.md"
+```
+
+### Mock-ups
+
+Ask for one before you change real code: "Mock up a new settings page". The model reads how your app looks and writes an HTML page that looks like it. In the terminal, muxon prints the address, and `/preview` opens it in your browser. The desktop app shows it beside the chat. Say what to change, and the open page follows. Without a `DESIGN.md`, muxon offers once to write it first.
+
+A mock-up looks like your app but does not run its code. It works for any project, also for one without a web page. The files are in `.muxon/mockups/`, stay out of your commits, and `/undo` covers them. The page can't load anything from the internet. See [the details](docs/harness-architecture/tools/preview.md).
 
 ### Scripted M0 demo (fix the sample fixture)
 

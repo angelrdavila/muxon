@@ -3,50 +3,41 @@ package ui
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
-const (
-	// blankPage takes the place of a page that has to stop.
-	blankPage = `<!doctype html><meta name="color-scheme" content="light dark">`
-	// pageGap is how long blankPage stays before the next page. The window hands the content
-	// of a view to the system once per frame, so without a gap the system can miss blankPage.
-	pageGap = 100 * time.Millisecond
-)
-
-// browserTab shows web pages, mainly the one that the user is building. It is the only
-// part of the app that is a web view: the system draws it above the window.
+// browserTab shows web pages: mainly the one that the user is building, and those that the
+// model shows. It has the only parts of the app that are web views.
 //
-// The page is untrusted. It has no connection to muxon, and it ends when it is no longer
+// Every page is untrusted. It has no connection to muxon, and it ends when it is no longer
 // on the screen, because even a hidden page can take the keyboard, and with it a key that
 // the user types in the settings.
 type browserTab struct {
 	w        *Window
 	onScreen bool
 
-	// folder is the open project, or "", and visits is what the user opened in each.
+	// c is the open session, or nil. folder is its project, or "", and visits is what was
+	// opened in each.
+	c      *chatView
 	folder string
 	visits map[string]*state.Visits
 
-	// page is the ID of the web view, or "" if there is none. It has the cookies, and
-	// its pages may lead to origins. pages counts the views.
-	page    string
-	origins []string
-	pages   int
-	// loads counts what the view was told to show. resting is set while that is blankPage.
-	loads   int
-	resting bool
+	// own has the pages that the user opened, and served those of the server of c. They are
+	// apart so that neither may lead to the other, and so that the user is still logged in
+	// to their own page after the model showed one. At most one of them is on the screen.
+	own, served *webView
 
-	// address is the text in the address field, and notice says what went wrong.
+	// address is the text in the address field. written is what muxon put there last, and
+	// notice says what went wrong.
 	address, notice                                          *fluidui.Property[string]
+	written                                                  string
 	hasNotice, canRetry, hasAddress, isNew, hasBack, hasNext *fluidui.Property[bool]
 }
 
@@ -54,10 +45,12 @@ func newBrowserTab(w *Window) *browserTab {
 	flag := func() *fluidui.Property[bool] { return fluidui.NewProperty(false) }
 	address := fluidui.NewProperty("")
 	address.MarkSecret()
-	return &browserTab{
+	v := &browserTab{
 		w: w, visits: map[string]*state.Visits{}, address: address, notice: fluidui.NewProperty(""), isNew: fluidui.NewProperty(true),
 		hasNotice: flag(), canRetry: flag(), hasAddress: flag(), hasBack: flag(), hasNext: flag(),
 	}
+	v.own, v.served = newWebView(w, "browser-own", v.failed), newWebView(w, "browser-served", v.failed)
+	return v
 }
 
 func (v *browserTab) label() (string, lucide.Icon) { return "Browser", lucide.Globe }
@@ -91,7 +84,7 @@ func (v *browserTab) element() fluidui.Element {
 			fluidui.Text("Enter an address, such as the one that your dev server prints. A link to a site that you did not open here does nothing.").
 				FontSize(13).Muted().TextAlign(fluidui.TextAlignCenter).MaxWidth(fluidui.Px(320)),
 		).Center().Gap(8)).BindVisible(v.isNew),
-		fill(fluidui.FlexColumn().ID("browser-page")).BindVisible(v.hasAddress),
+		fill(fluidui.FlexColumn(v.own.element(), v.served.element())).BindVisible(v.hasAddress),
 	).ID("browser")).Gap(8)
 }
 
@@ -117,28 +110,46 @@ func (v *browserTab) shown() {
 
 func (v *browserTab) hidden() {
 	v.onScreen = false
-	v.rest()
+	v.own.rest()
+	v.served.rest()
 }
 
-// close has nothing to do: the web view closes with the window.
+// close has nothing to do: the web views close with the window.
 func (v *browserTab) close() {}
 
-// follow shows the page of the project of c. The projects have no cookies in common,
-// because their servers often have the same address.
+// follow shows the page that c showed last, or else the one that the user opened in its
+// project. The addresses of other sessions no longer lead anywhere. The projects have no
+// cookies in common, because their servers often have the same address.
 func (v *browserTab) follow(c *chatView) {
+	if c == v.c {
+		return
+	}
+	v.c = c
 	folder := ""
 	if c != nil {
 		folder = c.session.Workspace()
 	}
-	if folder == v.folder {
+	before, _ := v.here().Current()
+	moved := folder != v.folder
+	if moved {
+		v.own.remove()
+	}
+	v.served.remove()
+	v.folder = folder
+	v.here().EndServer()
+	if c != nil {
+		if page, ok := c.session.LastPreview(); ok {
+			v.add(page)
+		}
+	}
+	if now, _ := v.here().Current(); moved || now != before {
+		v.load()
 		return
 	}
-	v.folder = folder
-	v.removePage()
-	v.load()
+	v.draw()
 }
 
-// here is what the user opened in the present project.
+// here is what was opened in the present project.
 func (v *browserTab) here() *state.Visits {
 	if v.visits[v.folder] == nil {
 		v.visits[v.folder] = &state.Visits{}
@@ -161,85 +172,76 @@ func (v *browserTab) step(steps int) {
 	v.load()
 }
 
-// load loads the address where the user is, also if it is there already.
-func (v *browserTab) load() {
-	address, ok := v.here().Current()
-	v.say("", false)
-	v.hasAddress.Set(ok)
-	v.isNew.Set(!ok)
-	v.hasBack.Set(v.here().Has(-1))
-	v.hasNext.Set(v.here().Has(1))
-	v.write(address.String())
-	if !ok || !v.onScreen {
-		return
-	}
-	isNew := func(origin string) bool { return !slices.Contains(v.origins, origin) }
-	if v.page == "" || slices.ContainsFunc(v.here().Origins(), isNew) {
-		v.newPage(address)
-		return
-	}
-	v.rest()
-	load := v.loads
-	time.AfterFunc(pageGap, func() {
-		v.w.ui.Post(func() {
-			if load == v.loads {
-				v.resting = false
-				v.fill(address.String(), "")
-			}
-		})
-	})
-}
-
-// rest ends the page, and leaves the web view with its cookies for the next one. What
-// the page still reports does not count.
-func (v *browserTab) rest() {
-	v.loads++
-	v.resting = true
-	v.fill("", blankPage)
-}
-
-func (v *browserTab) fill(address, html string) {
-	if v.page != "" {
-		v.w.report("Show the page", v.w.ui.SetSystemWebViewContent(v.page, address, html))
-	}
-}
-
-// newPage replaces the web view, because the sites that it may lead to can't be changed.
-func (v *browserTab) newPage(address state.Address) {
-	v.removePage()
-	v.pages++
-	v.loads++
-	v.resting = false
-	v.origins = v.here().Origins()
-	page := fmt.Sprintf("browser-page-%d", v.pages)
-	err := v.w.ui.AddChildTree("browser-page", fluidui.NewSystemWebView(fluidui.SystemWebViewProps{
-		URL: address.String(), JavaScript: true, AllowedOrigins: v.origins,
-		OnError: func(err error) { v.w.ui.Post(func() { v.failed(page, err) }) },
-	}).ID(page).AccessibleName("Web page").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)))
+// add makes a page of the session the current address.
+func (v *browserTab) add(page app.PreviewOpened) {
+	address, err := state.ParseAddress(page.URL)
 	if err != nil {
 		v.w.report("Show the page", err)
 		return
 	}
-	v.page = page
+	v.here().Show(address)
 }
 
-func (v *browserTab) removePage() {
-	if v.page == "" {
+// show goes to a page of the session. If the user did not ask for it, a page that is there
+// already stays as it is, because it loads again by itself, and so does what the user is
+// typing in the address field.
+func (v *browserTab) show(page app.PreviewOpened, asked bool) {
+	before, _ := v.here().Current()
+	v.add(page)
+	now, _ := v.here().Current()
+	switch {
+	case !asked && now == before && !v.canRetry.Get():
+	case !asked && v.w.ui.Focused() == "browser-address" && v.address.Get() != v.written:
+		v.open()
+	default:
+		v.load()
+	}
+}
+
+// load loads the address where the user is, also if it is there already.
+func (v *browserTab) load() {
+	address, _ := v.here().Current()
+	v.write(address.String())
+	v.open()
+}
+
+// open is load without a change in the address field.
+func (v *browserTab) open() {
+	v.say("", false)
+	v.draw()
+	address, ok := v.here().Current()
+	if !ok || !v.onScreen {
 		return
 	}
-	v.w.report("Close the page", v.w.ui.RemoveTree(v.page))
-	forgetRemoved(v.w.ui)
-	v.page = ""
+	view, other := v.own, v.served
+	if v.here().Served(address) {
+		view, other = other, view
+	}
+	other.leave()
+	view.open(address.String(), v.here().Origins())
+}
+
+// draw shows where the user can go from here.
+func (v *browserTab) draw() {
+	_, ok := v.here().Current()
+	v.hasAddress.Set(ok)
+	v.isNew.Set(!ok)
+	v.hasBack.Set(v.here().Has(-1))
+	v.hasNext.Set(v.here().Has(1))
 }
 
 // failed says why the system does not show the page. It gives the same kind of error for
 // a page that does not load and for a web view that it can't make.
-func (v *browserTab) failed(page string, err error) {
+func (v *browserTab) failed(err error) {
 	address, ok := v.here().Current()
-	if page != v.page || v.resting || !ok {
+	if !ok {
 		return
 	}
 	lines := []string{"This page did not load: " + strings.TrimSuffix(strings.TrimSpace(err.Error()), ".") + "."}
+	if v.here().Served(address) {
+		v.say(lines[0]+"\nThe button beside the address shows it in your own browser.", true)
+		return
+	}
 	if scheme, guessed := address.Scheme(); guessed {
 		lines = append(lines, fmt.Sprintf("muxon chose %s, because you did not write http:// or https://.", scheme))
 	}
@@ -256,6 +258,7 @@ func (v *browserTab) say(text string, canRetry bool) {
 // write puts text in the address field. FluidUI keeps a new value back while the user is in
 // the field, so it also replaces what is there.
 func (v *browserTab) write(text string) {
+	v.written = text
 	v.address.Set(text)
 	if v.w.ui.Focused() == "browser-address" {
 		v.w.report("Show the address", v.w.ui.ReplaceText("browser-address", 0, math.MaxInt, text))
@@ -272,5 +275,16 @@ func (v *browserTab) openOutside() {
 	}
 	if err := v.w.openURL(address.String()); err != nil {
 		v.say("Your browser did not open: "+err.Error(), false)
+	}
+}
+
+// showPage turns the panel to a page of the open session. asked says that the user wants to
+// see it now.
+func (w *Window) showPage(page app.PreviewOpened, asked bool) {
+	for _, tab := range w.panel.tabs {
+		if v, ok := tab.(*browserTab); ok {
+			v.show(page, asked)
+			w.panel.bring(v, asked)
+		}
 	}
 }

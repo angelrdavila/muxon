@@ -52,6 +52,40 @@ func TestNothingIsLeftAtTheEnd(t *testing.T) {
 	}
 }
 
+// TestLaunchedProgramOutlivesTheOthers ends programs in both ways, and then asks the
+// launched one for an answer.
+func TestLaunchedProgramOutlivesTheOthers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	asked, answered := filepath.Join(dir, "asked"), filepath.Join(dir, "answered")
+	if err := Launch(script(t, "while [ ! -e '"+asked+"' ]; do sleep 0.02; done\necho yes > '"+answered+"'\n"), 50*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{"sleep 60 &\necho up\n", "echo up\nsleep 60\n"} {
+		out := NewTail(1000)
+		p, err := Start(script(t, body), Options{Output: out})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitOutput(t, out, "up")
+		if err := p.Stop(); err != nil {
+			t.Errorf("Stop() = %v", err)
+		}
+		<-p.Done()
+	}
+	if err := os.WriteFile(asked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(answered); err == nil {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the launched program was ended too")
+		}
+	}
+}
+
 // stuckOutput keeps the end of a program from being noticed, as one that the system can't
 // end does.
 type stuckOutput struct{ reached, release chan struct{} }

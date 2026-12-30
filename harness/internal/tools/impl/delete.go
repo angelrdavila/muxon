@@ -56,7 +56,7 @@ func (deleteTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 		}
 		source.Record(env.Session)
 		destination.Record(env.Session)
-		return deleted(env, "moved "+a.Path+" to "+a.Dest), nil
+		return deleted(env, "moved "+a.Path+" to "+a.Dest, a.Path, a.Dest), nil
 	}
 	st, err := os.Stat(source.AbsPath)
 	if err != nil {
@@ -77,7 +77,7 @@ func (deleteTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 			return tools.Fail(env, "delete", err.Error()), nil
 		}
 		source.Record(env.Session)
-		return deleted(env, "removed directory "+a.Path), nil
+		return deleted(env, "removed directory "+a.Path, a.Path), nil
 	}
 	if err := env.SaveCheckpoint(a.Path); err != nil {
 		return tools.Fail(env, "delete", err.Error()), nil
@@ -86,12 +86,12 @@ func (deleteTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage)
 		return tools.Fail(env, "delete", err.Error()), nil
 	}
 	source.Record(env.Session)
-	return deleted(env, "removed "+a.Path), nil
+	return deleted(env, "removed "+a.Path, a.Path), nil
 }
 
-func deleted(env *tools.Env, msg string) tools.Result {
+func deleted(env *tools.Env, msg string, paths ...string) tools.Result {
 	if env.Workspace != nil {
-		env.Workspace.NoteMutation()
+		env.Workspace.NoteMutation(paths...)
 	}
 	return tools.OK(env, "delete", msg, 0, 0)
 }
