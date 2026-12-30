@@ -10,6 +10,7 @@ Monorepo for **muxon**: a free, open-source, CLI-first coding agent harness that
 |------|------------|
 | [`harness/`](harness/) | Go module — `muxon` CLI and all runtime code |
 | [`docs/harness-architecture/desktop-plan.md`](docs/harness-architecture/desktop-plan.md) | Plan for the desktop app, which is being built |
+| [`docs/harness-architecture/design-plan.md`](docs/harness-architecture/design-plan.md) | Plan for `DESIGN.md` and mock-ups of the user's app |
 | [`docs/`](docs/) | Architecture specs, research, benchmarks |
 
 **Status:** Milestones **M0**, **A** (headless), **B** (TUI), **C** (replay and local eval report), and **D** (release stubs) are in the tree. Scripted `muxon run` and `muxon chat` can fix [`go-failing-test`](harness/testdata/fixtures/go-failing-test). Live model-matrix scoring, probe thresholds, and a tagged release are still open. See [implementation plan](docs/harness-architecture/implementation-plan.md). The module path is still `github.com/PLACEHOLDER/muxon/harness`.
