@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -21,10 +22,10 @@ type SessionFilter struct {
 	Archived bool
 	// Limit is how many sessions to return at most. 0 means all of them.
 	Limit int
-	// Include is the id of a session that is returned even if it is older than the
-	// others, such as the one that is open. It is not returned if it is archived and the
-	// filter asks for the others, or the other way round.
-	Include string
+	// Include are the ids of sessions that are returned even if they are older than the
+	// others, or more than Limit, such as those that are open. One is not returned if it is
+	// archived and the filter asks for the others, or the other way round.
+	Include []string
 }
 
 // SessionInfo describes a saved session.
@@ -60,8 +61,9 @@ func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 	}
 	defer func() { _ = database.Close() }()
 	query := db.SessionQuery{Workspace: f.Workspace, Archived: f.Archived, Include: f.Include}
+	limit := max(f.Limit, len(f.Include))
 	if f.Limit > 0 {
-		query.Limit = f.Limit + 1
+		query.Limit = limit + 1
 	}
 	saved, err := database.Sessions(ctx, query)
 	if err != nil {
@@ -71,11 +73,11 @@ func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 	if err != nil {
 		return SessionList{}, err
 	}
-	list := SessionList{More: f.Limit > 0 && len(saved) > f.Limit, Archived: archived}
+	list := SessionList{More: f.Limit > 0 && len(saved) > limit, Archived: archived}
 	extra := -1
 	if list.More {
 		extra = len(saved) - 1
-		if saved[extra].SessionID == f.Include {
+		for slices.Contains(f.Include, saved[extra].SessionID) {
 			extra--
 		}
 	}
@@ -164,6 +166,10 @@ func DeleteWithoutFiles(ctx context.Context, workspace, id string) error {
 func (s *Session) Title() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.titleLocked()
+}
+
+func (s *Session) titleLocked() string {
 	for _, ev := range s.events {
 		if goal, ok := ev.(GoalStarted); ok {
 			return title(goal.Text)

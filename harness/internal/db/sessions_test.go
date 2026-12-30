@@ -58,8 +58,8 @@ func TestSessions(t *testing.T) {
 		{"another workspace", SessionQuery{Workspace: other}, []string{"a=elsewhere"}},
 		{"unknown workspace", SessionQuery{Workspace: filepath.Join(other, "gone")}, nil},
 		{"limit", SessionQuery{Workspace: workspace, Limit: 2}, []string{"a=first of a", "e="}},
-		{"limit with an old one", SessionQuery{Workspace: workspace, Limit: 2, Include: "b"}, []string{"a=first of a", long}},
-		{"limit with one that is not stored", SessionQuery{Workspace: workspace, Limit: 2, Include: "new"}, []string{"a=first of a", "e="}},
+		{"limit with an old one", SessionQuery{Workspace: workspace, Limit: 2, Include: []string{"b"}}, []string{"a=first of a", long}},
+		{"limit with one that is not stored", SessionQuery{Workspace: workspace, Limit: 2, Include: []string{"new"}}, []string{"a=first of a", "e="}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,9 +136,9 @@ func TestArchive(t *testing.T) {
 		want []string
 	}{
 		{SessionQuery{Limit: 2}, []string{"d=d", "a=a"}},
-		{SessionQuery{Limit: 1, Include: "c"}, []string{"d=d"}},
-		{SessionQuery{Limit: 1, Include: "b", Archived: true}, []string{"b=b"}},
-		{SessionQuery{Limit: 1, Include: "d", Archived: true}, []string{"c=c"}},
+		{SessionQuery{Limit: 1, Include: []string{"c"}}, []string{"d=d"}},
+		{SessionQuery{Limit: 1, Include: []string{"b"}, Archived: true}, []string{"b=b"}},
+		{SessionQuery{Limit: 1, Include: []string{"d"}, Archived: true}, []string{"c=c"}},
 	} {
 		tt.q.Workspace = workspace
 		if got := listed(t, database, tt.q); !slices.Equal(got, tt.want) {

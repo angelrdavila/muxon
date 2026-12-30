@@ -195,7 +195,7 @@ func TestCollapseAProjectWithArchivedSessions(t *testing.T) {
 	}
 }
 
-func TestKeepARunningGoalOverACollapsedProject(t *testing.T) {
+func TestOpenACollapsedProjectWhileAGoalRuns(t *testing.T) {
 	w := openProjects(t, Options{})
 	folder, other := trustedFolder(t), trustedFolder(t)
 	saveSession(t, other, "2", "Two")
@@ -206,10 +206,14 @@ func TestKeepARunningGoalOverACollapsedProject(t *testing.T) {
 	running := w.runForever()
 	w.lists("0: *Think forever 1: ▸")
 	w.click("project-1")
-	w.wait("question", w.shows("Stop the running goal?"))
-	w.click("ask-0")
-	if w.lists("0: *Think forever 1: ▸"); w.chat.session != running || !running.Running() {
+	w.lists("0: *" + state.Untitled + " Two 1: Think forever")
+	if !running.Running() {
 		t.Error("the goal was stopped")
+	}
+	w.click("collapse-1")
+	w.lists("0: *" + state.Untitled + " Two 1: ▸")
+	if text := w.text(); !strings.Contains(text, "where a session is working") {
+		t.Errorf("the collapsed project does not say that a session works:\n%s", text)
 	}
 }
 

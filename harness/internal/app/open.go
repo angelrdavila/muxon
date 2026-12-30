@@ -19,11 +19,14 @@ type OpenOptions struct {
 	// Connection is one that the interface uses already, if there is one. The session
 	// gets the same without a new check, unless the settings say otherwise by now.
 	Connection Connection
+	// Goals is [SessionOptions.Goals].
+	Goals *Goals
 }
 
 // Open returns a new or saved session with the settings of the user and the project.
-// If [Start.Reconnect] is set, call [Session.Reconnect] with it next.
-func Open(opt OpenOptions) (*Session, Start, error) {
+// If [Start.Reconnect] is set, call [Session.Reconnect] with it next. A saved session that is
+// open already, here or in another muxon program, is refused with [claims.ErrOpen].
+func Open(opt OpenOptions) (opened *Session, start Start, err error) {
 	manifest, err := config.LoadMergedManifest()
 	if err != nil {
 		return nil, Start{}, err
@@ -34,16 +37,25 @@ func Open(opt OpenOptions) (*Session, Start, error) {
 	}
 	next := SessionOptions{
 		Workspace: opt.Workspace, ID: cmp.Or(opt.ID, session.NewID()), Version: opt.Version,
-		Permission: settings.Permission, MaxPermission: settings.MaxPermission,
+		Permission: settings.Permission, MaxPermission: settings.MaxPermission, Goals: opt.Goals,
 	}
 	if opt.ID != "" {
+		next.Claim, err = ClaimSession(opt.Workspace, opt.ID)
+		if err != nil {
+			return nil, Start{}, err
+		}
+		defer func() {
+			if err != nil {
+				next.Claim.Release()
+			}
+		}()
 		_, past, err := LoadPast(opt.Workspace, opt.ID)
 		if err != nil {
 			return nil, Start{}, err
 		}
 		next.Past = &past
 	}
-	start, err := StartConnection(manifest)
+	start, err = StartConnection(manifest)
 	if err != nil {
 		return nil, Start{}, err
 	}

@@ -31,18 +31,25 @@ type Options struct {
 
 // Window is the app's window. Its fields belong to the UI thread.
 type Window struct {
-	opt  Options
-	ui   *fluidui.UI
+	opt Options
+	ui  *fluidui.UI
+	// chat shows one of the live sessions, or is nil. The others go on without a view, and the
+	// one that the user left last is at the end.
 	chat *chatView
+	live []*liveSession
+	// goals limits how many of them work at once.
+	goals *app.Goals
 	// models are shared by the settings and the chat.
 	models *models
 	// settings covers the chat while it is open.
 	settings *settingsView
 	projects *projectsView
-	// opening counts the sessions that the user chose to open. leaving holds those that
-	// are still being closed or changed, and closing waits for them.
+	// opening counts the sessions that the user chose to open, and loading has the number of
+	// each saved one that is still being read. leaving holds the IDs of those that are still
+	// being closed or changed, and closing waits for them.
 	opening int
-	leaving map[target]<-chan struct{}
+	loading map[target]int
+	leaving map[string]<-chan struct{}
 	closing sync.WaitGroup
 	// panel is beside the chat.
 	panel *panel
@@ -63,7 +70,10 @@ type Window struct {
 
 // NewWindow returns a window that is not on screen yet.
 func NewWindow(opt Options) *Window {
-	w := &Window{opt: opt, openSession: app.Open, leaving: map[target]<-chan struct{}{}}
+	w := &Window{
+		opt: opt, openSession: app.Open, goals: app.NewGoals(app.MaxGoals),
+		loading: map[target]int{}, leaving: map[string]<-chan struct{}{},
+	}
 	w.models = newModels(w)
 	w.settings, w.projects = newSettingsView(w.models), newProjectsView(w)
 	w.panel = newPanel(w, panelTabs(w))
@@ -123,9 +133,13 @@ func (w *Window) attach(ui *fluidui.UI) {
 	}
 }
 
+// close ends every session, all at the same time.
 func (w *Window) close() {
 	w.models.close()
 	w.panel.close()
+	for _, l := range w.live {
+		w.closing.Go(l.close)
+	}
 	if w.chat != nil {
 		w.chat.close()
 	}
@@ -166,7 +180,7 @@ func (w *Window) welcome() fluidui.Element {
 	).ID("welcome").Fluid().Grow(1).Center()
 }
 
-// show replaces the main area with the chat of session.
+// show replaces the main area with the chat of session, which may be a live one.
 func (w *Window) show(session *app.Session) {
 	w.closeQuestion()
 	w.settings.hide()
@@ -178,12 +192,17 @@ func (w *Window) show(session *app.Session) {
 	}
 	w.report("Close the last chat", w.ui.RemoveTree(old))
 	forgetRemoved(w.ui)
-	w.chat = newChatView(w, session)
+	l := w.follow(session)
+	w.chat = newChatView(l)
+	l.unseen = false
 	w.report("Show the chat", w.ui.AddChildTree("main", w.chat.element()))
 	w.report("Show the status", w.ui.AddChildTree("status-holder", w.chat.status.element()))
 	w.chat.status.draw()
 	w.panel.follow(w.chat)
+	w.chat.takeBack()
 	w.showPrompt()
+	l.showPages()
+	l.mark()
 }
 
 // showPrompt goes to the prompt box of the open session. If the panel is in its place,

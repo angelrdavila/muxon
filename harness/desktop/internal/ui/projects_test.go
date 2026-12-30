@@ -157,16 +157,16 @@ func TestOpenAnotherProjectWhileAGoalRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.openProject(second)
-	w.wait("question", w.shows("Stop the running goal?"))
+	w.wait("second project", func() bool { return w.chat.session != first })
 	w.click("ask-0")
-	w.layout()
-	if w.chat.session != first || !first.Running() {
-		t.Fatal("the goal was stopped")
+	if !first.Running() {
+		t.Error("the goal was stopped")
 	}
-	w.openProject(second)
-	w.wait("question", w.shows("Stop the running goal?"))
-	w.click("ask-1")
-	w.wait("second project", func() bool { return w.chat.session != first && !first.Running() })
+	w.openProject(first.Workspace())
+	w.layout()
+	if w.chat.session != first || !first.Running() || !w.chat.prompt.Busy() {
+		t.Error("opening the project again does not show the running session")
+	}
 	if len(w.problems()) > 0 {
 		t.Errorf("errors: %v", w.problems())
 	}

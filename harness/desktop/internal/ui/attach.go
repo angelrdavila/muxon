@@ -24,6 +24,7 @@ type attachments struct {
 type attachment struct {
 	id string
 	app.Attachment
+	look *fluidui.Bitmap
 }
 
 func newAttachments(c *chatView) *attachments {
@@ -103,7 +104,7 @@ func (a *attachments) add(files []string) {
 
 func (a *attachments) show(picture app.Attachment, look *fluidui.Bitmap) {
 	a.added++
-	item := attachment{id: fmt.Sprintf("attachment-%d", a.added), Attachment: picture}
+	item := attachment{id: fmt.Sprintf("attachment-%d", a.added), Attachment: picture, look: look}
 	a.items = append(a.items, item)
 	a.any.Set(true)
 	a.c.w.report("Add pictures", a.c.w.ui.AddChildTree("attachments", fluidui.NewAttachment(picture.Name, fluidui.AttachmentProps{

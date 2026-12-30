@@ -453,6 +453,7 @@ func TestAskUserShowsQuestionAndSendsAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := sessionModel(testutil.CopyFixture(t, "go-failing-test"))
+	t.Cleanup(m.session.Close)
 	prov := scripted.New([]provider.Response{
 		{ToolCalls: []provider.ToolCall{{ID: "1", Name: "ask_user", Arguments: askArgs}}, FinishReason: "tool_calls"},
 		{ToolCalls: []provider.ToolCall{{ID: "2", Name: "finish", Arguments: finishArgs}}, FinishReason: "tool_calls"},
@@ -556,6 +557,7 @@ func setConn(m Model, change func(*app.Connection)) {
 
 func drainGoal(t *testing.T, model Model, cmd tea.Cmd) Model {
 	t.Helper()
+	t.Cleanup(model.session.Close)
 	sawTool := false
 	for i := 0; i < 200; i++ {
 		if cmd == nil {

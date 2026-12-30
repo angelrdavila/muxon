@@ -177,21 +177,32 @@ func TestProcessBesideTheTerminalsOfTheUser(t *testing.T) {
 }
 
 func TestLeaveASessionWithAProcess(t *testing.T) {
-	const question = "Stop what runs in the background?"
-	model, _ := starting(t, "web")
+	model, _ := starting(t, "web", "api")
 	session, other := newSession(t, model), newSession(t, nil)
 	w := openTerminals(t, session)
+	w.turnTo("Terminal")
 	w.runGoal()
+	w.runGoal()
+	w.wait("the processes", func() bool { return slices.Equal(w.processTerminals(), []string{"web", "api"}) })
+	for w.at() == nil || w.at().title.Get() != "api" {
+		w.click(w.tab.open.all[len(w.tab.open.all)-1].id + "-button")
+	}
+	w.click("terminal-close")
+	w.wait("the stop", func() bool { return len(session.LiveProcesses()) == 1 })
+	for w.at() == nil || w.at().title.Get() != "web" {
+		w.click(w.tab.open.all[len(w.tab.open.all)-1].id + "-button")
+	}
+
+	w.show(other)
+	w.layout()
+	if names := w.processTerminals(); len(names) != 0 || strings.Contains(w.text(), "1 running") {
+		t.Errorf("the other session shows %q:\n%s", names, w.text())
+	}
+	if len(session.LiveProcesses()) != 1 || w.shows("Stop what runs in the background?")() {
+		t.Error("leaving the session stopped the process, or asked about it")
+	}
+
 	on := target{folder: session.Workspace(), session: session.ID()}
-	w.open(target{folder: other.Workspace()})
-	w.wait("question", w.shows(question))
-	if text := w.text(); !strings.Contains(text, "it ends with the session: web") {
-		t.Errorf("the question is:\n%s", text)
-	}
-	w.click("ask-0")
-	if w.chat.session != session || len(session.LiveProcesses()) != 1 {
-		t.Fatal("the process was stopped")
-	}
 	w.remove(on, "Run it")
 	w.layout()
 	if text := w.text(); !strings.Contains(text, "Deleting it stops what runs in the background: web") || !strings.Contains(text, "Stop and delete") {
@@ -199,12 +210,13 @@ func TestLeaveASessionWithAProcess(t *testing.T) {
 	}
 	w.click("ask-0")
 
-	w.show(other)
-	w.layout()
-	if names := w.processTerminals(); len(names) != 0 || strings.Contains(w.text(), "1 running") {
-		t.Errorf("the other session shows %q:\n%s", names, w.text())
+	w.openSaved(on.folder, on.session)
+	w.wait("the process again", func() bool { return slices.Equal(w.processTerminals(), []string{"web"}) })
+	w.expectScreen("ready")
+	if w.chat.session != session || !w.shows("1 running")() {
+		t.Errorf("after coming back the window shows:\n%s", w.text())
 	}
-	w.wait("the end of the process", func() bool { return len(session.LiveProcesses()) == 0 })
+	w.openSaved(other.Workspace(), other.ID())
 	w.expectNoProblems()
 }
 

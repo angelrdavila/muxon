@@ -22,6 +22,8 @@ type Project struct {
 	Collapsed bool
 	// HidesOpen is set when the open session is one of the hidden ones.
 	HidesOpen bool
+	// Hidden is the most urgent activity of the hidden sessions.
+	Hidden Activity
 	// Unread is set until the saved sessions are read. Sessions is not complete then.
 	Unread   bool
 	Sessions []Session
@@ -35,7 +37,7 @@ type Archive struct {
 	// Count is how many sessions are archived.
 	Count int
 	// Expanded is set while the archived sessions are listed. Otherwise Sessions only
-	// has the open one, if it is archived.
+	// has those that are live.
 	Expanded bool
 	Sessions []Session
 	// More is set when older archived sessions are not listed.
@@ -51,13 +53,35 @@ type Session struct {
 	Active time.Time
 	// Open is set for the session that the window shows.
 	Open bool
+	// Activity is what the session does, also while the window shows another one.
+	Activity Activity
 	// Deleted is set for a session of which only files are left. It can't be opened.
 	Deleted bool
 }
 
-// OpenSession is the session that the window shows. Its zero value means that there is
-// none.
-type OpenSession struct{ Folder, ID, Title string }
+// Activity is what a live session does. A higher one is more urgent for the user.
+type Activity int
+
+// What a live session does.
+const (
+	Idle Activity = iota
+	// HasProcesses means that programs of the session run in the background, or its browser.
+	HasProcesses
+	// Works means that a goal runs.
+	Works
+	// HasEnded means that a goal ended and the user has not looked at the session since.
+	HasEnded
+	// WaitsForUser means that a goal waits for an answer or a decision.
+	WaitsForUser
+)
+
+// LiveSession is a session that the app has open, in the window or in the background.
+type LiveSession struct {
+	Folder, ID, Title string
+	// Open is set for the one that the window shows.
+	Open     bool
+	Activity Activity
+}
 
 // Saved is what was read about the sessions of a project.
 type Saved struct {
@@ -67,12 +91,18 @@ type Saved struct {
 
 // Projects lists the sessions of each folder that is not collapsed, the last used one
 // first. saved holds what was read for a folder, and expanded has the folders whose
-// archived sessions are listed. The open session is listed even if it is not saved yet.
-func Projects(folders, collapsed []string, saved map[string]Saved, expanded map[string]bool, open OpenSession) []Project {
+// archived sessions are listed. The live sessions are listed even if they are not saved yet.
+func Projects(folders, collapsed []string, saved map[string]Saved, expanded map[string]bool, live []LiveSession) []Project {
 	projects := make([]Project, len(folders))
 	for i, folder := range folders {
 		if slices.Contains(collapsed, folder) {
-			projects[i] = Project{Folder: folder, Collapsed: true, HidesOpen: open.ID != "" && open.Folder == folder}
+			projects[i] = Project{Folder: folder, Collapsed: true}
+			for _, s := range live {
+				if s.Folder == folder {
+					projects[i].HidesOpen = projects[i].HidesOpen || s.Open
+					projects[i].Hidden = max(projects[i].Hidden, s.Activity)
+				}
+			}
 			continue
 		}
 		read, isRead := saved[folder]
@@ -80,11 +110,13 @@ func Projects(folders, collapsed []string, saved map[string]Saved, expanded map[
 			Folder: folder, Unread: !isRead, Sessions: sessions(read.Active, false), More: read.Active.More,
 			Archive: Archive{Count: read.Active.Archived, Expanded: expanded[folder], Sessions: sessions(read.Archived, true), More: read.Archived.More},
 		}
-		if open.ID != "" && open.Folder == folder && !mark(p.Sessions, open) && !mark(p.Archive.Sessions, open) {
-			p.Sessions = slices.Insert(p.Sessions, 0, Session{ID: open.ID, Title: cmp.Or(open.Title, Untitled), Open: true})
+		for _, s := range live {
+			if s.Folder == folder && !mark(p.Sessions, s) && !mark(p.Archive.Sessions, s) {
+				p.Sessions = slices.Insert(p.Sessions, 0, Session{ID: s.ID, Title: cmp.Or(s.Title, Untitled), Open: s.Open, Activity: s.Activity})
+			}
 		}
 		if !p.Archive.Expanded {
-			p.Archive.Sessions, p.Archive.More = onlyOpen(p.Archive.Sessions), false
+			p.Archive.Sessions, p.Archive.More = onlyLive(p.Archive.Sessions, live), false
 		}
 		projects[i] = p
 	}
@@ -103,21 +135,24 @@ func sessions(list app.SessionList, archived bool) []Session {
 	return out
 }
 
-// mark marks the open session, and reports whether it is one of sessions.
-func mark(sessions []Session, open OpenSession) bool {
-	at := slices.IndexFunc(sessions, func(s Session) bool { return s.ID == open.ID })
+// mark says in sessions what a live one does, and reports whether it is one of them.
+func mark(sessions []Session, live LiveSession) bool {
+	at := slices.IndexFunc(sessions, func(s Session) bool { return s.ID == live.ID })
 	if at < 0 {
 		return false
 	}
-	sessions[at].Open, sessions[at].Title = true, cmp.Or(open.Title, Untitled)
+	s := &sessions[at]
+	s.Open, s.Activity, s.Title = live.Open, live.Activity, cmp.Or(live.Title, Untitled)
 	return true
 }
 
-func onlyOpen(sessions []Session) []Session {
+// onlyLive returns those of sessions that are live.
+func onlyLive(sessions []Session, live []LiveSession) []Session {
+	var out []Session
 	for _, s := range sessions {
-		if s.Open {
-			return []Session{s}
+		if slices.ContainsFunc(live, func(l LiveSession) bool { return l.ID == s.ID }) {
+			out = append(out, s)
 		}
 	}
-	return nil
+	return out
 }

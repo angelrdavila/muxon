@@ -95,6 +95,11 @@ var runCmd = &cobra.Command{
 
 		start := time.Now()
 		sid := session.NewID()
+		shared, release := app.WorkIn(dir, sid, prompt)
+		defer release()
+		if shared != nil {
+			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+shared.Describe())
+		}
 		out, err := director.Run(ctx, director.Config{
 			Goal:                prompt,
 			Workspace:           dir,

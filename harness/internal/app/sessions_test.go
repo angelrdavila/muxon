@@ -19,6 +19,7 @@ import (
 )
 
 // chatIn has a short conversation in a new session of workspace.
+// chatIn returns a closed session in which the model answered goal.
 func chatIn(t *testing.T, workspace, goal string) *Session {
 	t.Helper()
 	s := emptySession(t, SessionOptions{Workspace: workspace, Trusted: true})
@@ -27,6 +28,7 @@ func chatIn(t *testing.T, workspace, goal string) *Session {
 		t.Fatal(err)
 	}
 	finished(t, events)
+	s.Close()
 	return s
 }
 
@@ -55,7 +57,12 @@ func TestSessionsOfTwoProjects(t *testing.T) {
 	}
 	one := chatIn(t, first, "one")
 	chatIn(t, second, "elsewhere")
-	two := chatIn(t, first, "\n  two\twords \x1b[1m \nand more")
+	two := emptySession(t, SessionOptions{Workspace: first, Trusted: true})
+	events := watch(t, two)
+	if err := send(t, two, "\n  two\twords \x1b[1m \nand more", scripted.New([]provider.Response{{Text: "Hello."}})); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, events)
 	emptySession(t, SessionOptions{Workspace: first})
 	list := sessionsOf(t, SessionFilter{Workspace: first})
 	if got := titles(list); !slices.Equal(got, []string{"two words [1m", "one"}) || list.More {
@@ -94,9 +101,26 @@ func TestSessionsLimit(t *testing.T) {
 		{0, "", "3 2 1", false}, {3, "", "3 2 1", false}, {2, "", "3 2", true}, {2, oldest, "3 1", true},
 		{1, oldest, "1", true}, {3, oldest, "3 2 1", false}, {2, "not saved", "3 2", true},
 	} {
-		list := sessionsOf(t, SessionFilter{Workspace: folder, Limit: tt.limit, Include: tt.include})
+		list := sessionsOf(t, SessionFilter{Workspace: folder, Limit: tt.limit, Include: []string{tt.include}})
 		if got := strings.Join(titles(list), " "); got != tt.want || list.More != tt.more {
 			t.Errorf("limit %d with %q = %q, more %t, want %q, %t", tt.limit, tt.include, got, list.More, tt.want, tt.more)
+		}
+	}
+}
+
+func TestSessionsIncludeSeveral(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	folder := t.TempDir()
+	first, second := chatIn(t, folder, "1").ID(), chatIn(t, folder, "2").ID()
+	chatIn(t, folder, "3")
+	chatIn(t, folder, "4")
+	for _, tt := range []struct {
+		limit int
+		want  string
+	}{{1, "2 1"}, {2, "2 1"}, {3, "4 2 1"}, {4, "4 3 2 1"}} {
+		list := sessionsOf(t, SessionFilter{Workspace: folder, Limit: tt.limit, Include: []string{first, second}})
+		if got := strings.Join(titles(list), " "); got != tt.want || list.More != (tt.limit < 4) {
+			t.Errorf("limit %d = %q, more %t, want %q", tt.limit, got, list.More, tt.want)
 		}
 	}
 }
@@ -130,7 +154,7 @@ func TestArchive(t *testing.T) {
 		{true, 0, "", "4 2", false}, {true, 2, "", "4 2", false}, {true, 1, "", "4", true},
 		{true, 1, "2", "2", true}, {true, 1, "5", "4", true}, {true, 2, "5", "4 2", false},
 	} {
-		list := sessionsOf(t, SessionFilter{Workspace: folder, Archived: tt.archived, Limit: tt.limit, Include: ids[tt.include]})
+		list := sessionsOf(t, SessionFilter{Workspace: folder, Archived: tt.archived, Limit: tt.limit, Include: []string{ids[tt.include]}})
 		if got := strings.Join(titles(list), " "); got != tt.want || list.More != tt.more || list.Archived != 2 {
 			t.Errorf("archived %t, limit %d with %q = %q, more %t, %d archived, want %q, %t, 2",
 				tt.archived, tt.limit, tt.include, got, list.More, list.Archived, tt.want, tt.more)
@@ -197,6 +221,7 @@ func TestOpenASavedSession(t *testing.T) {
 		if s.ID() != past.ID() || s.Title() != "remember this" || len(s.History()) != 2 || s.LastOutcome().State != director.StateDone {
 			t.Errorf("%s: session %s, title %q, %d messages, outcome %+v", name, s.ID(), s.Title(), len(s.History()), s.LastOutcome())
 		}
+		s.Close()
 		if _, err := session.GC(folder, time.Now().Add(30*24*time.Hour)); err != nil {
 			t.Fatal(err)
 		}

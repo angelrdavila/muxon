@@ -411,10 +411,10 @@ type SessionQuery struct {
 	Archived bool
 	// Limit is how many sessions to return at most. 0 means all of them.
 	Limit int
-	// Include is the id of a session that is returned even if [SessionQuery.Limit]
-	// others are newer. It takes the place of one of them. It does not bring back one
-	// that [SessionQuery.Archived] leaves out.
-	Include string
+	// Include are the ids of sessions that are returned even if [SessionQuery.Limit]
+	// others are newer. They take the place of those. It does not bring back one that
+	// [SessionQuery.Archived] leaves out.
+	Include []string
 }
 
 // SavedSession describes a stored session without its transcript.
@@ -438,12 +438,16 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 	if limit <= 0 {
 		limit = -1
 	}
+	include, err := json.Marshal(append([]string{}, q.Include...))
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
 	rows, err := d.sql.QueryContext(ctx, `
 		WITH listed AS (
 			SELECT id, session_id, outcome IS ? AS deleted, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
 				SELECT created_at FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
 			FROM chats WHERE workspace = ? AND (archived_at IS NOT NULL) = ?
-			ORDER BY session_id = ? DESC, active DESC, session_id DESC LIMIT ?
+			ORDER BY session_id IN (SELECT value FROM json_each(?)) DESC, active DESC, session_id DESC LIMIT ?
 		)
 		SELECT session_id, active, deleted, COALESCE((
 			SELECT substr(content, 1, ?) FROM messages
@@ -451,7 +455,7 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
 			ORDER BY seq LIMIT 1), '')
 		FROM listed ORDER BY active DESC, session_id DESC`,
-		DeletedOutcome, canonicalPath(q.Workspace), q.Archived, q.Include, limit, goalStart, ClearedRole)
+		DeletedOutcome, canonicalPath(q.Workspace), q.Archived, string(include), limit, goalStart, ClearedRole)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}

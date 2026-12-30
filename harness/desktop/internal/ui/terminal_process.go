@@ -68,6 +68,10 @@ func (v *terminalTab) syncProcesses() {
 		if _, known := v.known[p]; known {
 			continue
 		}
+		if v.c.dismissed[p] {
+			v.known[p] = nil
+			continue
+		}
 		v.made++
 		t := newTerminalView(v, v.open, fmt.Sprintf("process-%d", v.made), 0)
 		t.proc = p
@@ -76,7 +80,7 @@ func (v *terminalTab) syncProcesses() {
 			continue
 		}
 		v.known[p] = t
-		if v.open.at == nil || info.Name == replaced {
+		if v.open.at == nil || info.Name == replaced || p == v.c.watched {
 			v.open.at = t
 		}
 		v.states = nil
@@ -93,6 +97,9 @@ func (v *terminalTab) forgetProcesses() {
 	if v.unwatch != nil {
 		v.unwatch()
 		v.unwatch = nil
+	}
+	if v.open != nil && v.open.at != nil {
+		v.c.watched = v.open.at.proc
 	}
 	for _, t := range v.known {
 		if t != nil {

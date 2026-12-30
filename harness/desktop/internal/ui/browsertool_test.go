@@ -13,7 +13,7 @@ import (
 )
 
 // TestModelUsesThePage lets the model sign in on a page: the user is asked for the site
-// once, no row shows the password, and leaving the session ends the browser.
+// once, no row shows the password, and the browser stays until the session ends.
 func TestModelUsesThePage(t *testing.T) {
 	testutil.NeedBrowser(t, browser.Find)
 	_, left := testutil.TempFolder(t)
@@ -46,8 +46,13 @@ func TestModelUsesThePage(t *testing.T) {
 	}
 	w.show(newSession(t, nil))
 	w.closing.Wait()
+	if !page.Shown() || w.find(target{folder: session.Workspace(), session: session.ID()}) == nil {
+		t.Error("the page is gone after leaving the session")
+	}
+	w.end(w.live[0], nil)
+	w.closing.Wait()
 	if page.Shown() || len(left()) > 0 {
-		t.Errorf("after leaving the session the page is still shown, or files are left: %v", left())
+		t.Errorf("after the end of the session the page is still shown, or files are left: %v", left())
 	}
 	if len(w.problems()) > 0 {
 		t.Errorf("errors: %v", w.problems())

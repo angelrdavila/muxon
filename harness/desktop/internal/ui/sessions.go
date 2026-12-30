@@ -134,14 +134,17 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 	open := fluidui.Button(name).ID(fmt.Sprintf("project-%d", i)).AccessibleName(action).
 		Variant(variant).Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.w.openProject(folder) })
 	open.Widget.LabelStart = true
-	return fluidui.FlexRow(
-		v.collapseButton(i, project),
-		open,
+	parts := []fluidui.Element{v.collapseButton(i, project), open}
+	if look, ok := activityLooks[project.Hidden]; ok {
+		open = open.AccessibleName(action + ", where a session " + look.says)
+		parts = append(parts[:1], open, look.dot(fmt.Sprintf("activity-%d", i)))
+	}
+	return fluidui.FlexRow(append(parts,
 		fluidui.Button("").Icon("plus").ID(fmt.Sprintf("new-session-%d", i)).AccessibleName("New session in "+folder).WithTooltip("New session").
 			Variant(fluidui.Ghost).Small().OnClick(func() { v.w.newSession(folder) }),
 		fluidui.Button("").Icon("x").ID(fmt.Sprintf("forget-%d", i)).AccessibleName("Remove "+folder+" from this list").
 			Variant(fluidui.Ghost).Small().OnClick(func() { v.w.forget(folder) }),
-	).Align(fluidui.AlignCenter).Gap(2).NoShrink()
+	)...).Align(fluidui.AlignCenter).Gap(2).NoShrink()
 }
 
 // sessionRow is the line of a session, under its project: a button that opens it, and
@@ -155,6 +158,15 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 	if session.Open {
 		name, variant = "The open "+kind+": "+session.Title, fluidui.Secondary
 	}
+	look, active := activityLooks[session.Activity]
+	weight := 400
+	if session.Activity == state.WaitsForUser {
+		weight = 600
+	}
+	if active {
+		name += ", which " + look.says
+		hint += " · " + look.says
+	}
 	if !session.Active.IsZero() {
 		hint += " · " + session.Active.Local().Format("January 2, 2006, 15:04")
 	}
@@ -164,9 +176,13 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 		name, click = "Delete the rest of the "+kind+": "+session.Title, func() { v.w.erase(on) }
 	}
 	open := fluidui.Button(session.Title).ID(sessionRowID(i, session.ID)).AccessibleName(name).WithTooltip(hint).
-		Variant(variant).Small().Weight(400).Grow(1).Basis(fluidui.Px(0)).OnClick(click)
+		Variant(variant).Small().Weight(weight).Grow(1).Basis(fluidui.Px(0)).OnClick(click)
 	open.Widget.LabelStart = true
-	row := fluidui.FlexRow(open).Align(fluidui.AlignCenter).Gap(2).NoShrink().Padding(0, 0, 0, indent)
+	row := fluidui.FlexRow(open)
+	if active {
+		row = row.WithChildren(look.dot(fmt.Sprintf("session-activity-%d-%s", i, session.ID)))
+	}
+	row = row.Align(fluidui.AlignCenter).Gap(2).NoShrink().Padding(0, 0, 0, indent)
 	actions := v.sessionActions(session)
 	if len(actions) == 0 {
 		return row
@@ -184,6 +200,26 @@ func actionArea(id string, menu fluidui.ContextMenuProps, content fluidui.Elemen
 	area := fluidui.NewContextMenu(menu, content).ID(id).WithTabStop(func() bool { return false }).NoShrink()
 	area.Widget.Accessibility = &fluidui.AccessibilityOptions{Role: fluidui.AccessibilityGroup}
 	return area
+}
+
+// activityLook is how the list shows what a session does.
+type activityLook struct {
+	tone fluidui.Tone
+	// says completes a sentence that starts with the session.
+	says string
+}
+
+// activityLooks has no entry for [state.Idle].
+var activityLooks = map[state.Activity]activityLook{
+	state.HasProcesses: {fluidui.ToneMuted, "has a program running in the background"},
+	state.Works:        {fluidui.ToneInfo, "is working"},
+	state.HasEnded:     {fluidui.ToneSuccess, "has ended a goal that you have not seen"},
+	state.WaitsForUser: {fluidui.ToneWarning, "waits for you"},
+}
+
+// dot does not pulse, because a moving one makes the window draw all the time.
+func (l activityLook) dot(id string) fluidui.Element {
+	return fluidui.NewStatusDot(fluidui.StatusDotProps{Tone: l.tone, Label: "This session " + l.says}).ID(id)
 }
 
 func sessionRowID(project int, session string) string {
@@ -291,14 +327,28 @@ func (v *projectsView) setCollapsed(folder string, collapsed bool) {
 
 // expandOpen shows the open session in the list if its project is collapsed.
 func (v *projectsView) expandOpen() {
-	open := v.w.shownSession().Folder
+	open := v.w.chat.session.Workspace()
 	if slices.ContainsFunc(v.collapsed, func(folder string) bool { return recent.Same(folder, open) }) {
 		v.reveal = true
 		v.setCollapsed(open, false)
 	}
 }
 
-// refresh shows the projects as they are now, and their sessions once they are read.
+// live returns the sessions that are open, each under the folder of its project in the list.
+func (v *projectsView) live() []state.LiveSession {
+	var out []state.LiveSession
+	for _, l := range v.w.live {
+		folder := l.session.Workspace()
+		if at := slices.IndexFunc(v.folders, func(other string) bool { return recent.Same(folder, other) }); at >= 0 {
+			folder = v.folders[at]
+		}
+		out = append(out, state.LiveSession{Folder: folder, ID: l.session.ID(), Title: l.session.Title(), Open: l.view() != nil, Activity: l.activity()})
+	}
+	return out
+}
+
+// refresh shows the projects as they are now, and their sessions once they are read. A
+// project with a session in the background is listed even if the user opened many others since.
 // Don't call it from a click on the list, because it removes the widgets there.
 func (v *projectsView) refresh() {
 	folders, err := recent.Projects()
@@ -309,12 +359,18 @@ func (v *projectsView) refresh() {
 	if err != nil {
 		slog.Error("read which projects are collapsed", "err", err)
 	}
+	for _, l := range v.w.live {
+		folder := l.session.Workspace()
+		if l.view() == nil && !slices.ContainsFunc(folders, func(other string) bool { return recent.Same(folder, other) }) {
+			folders = append(folders, folder)
+		}
+	}
 	v.folders, v.collapsed = folders, collapsed
 	v.draw()
 	v.read()
 }
 
-// follow keeps the list up to date with the open session. A session is saved before its
+// follow keeps the list up to date with the live sessions. A session is saved before its
 // goal reports the start, and its end is saved before the goal reports that.
 func (v *projectsView) follow(ev app.Event) {
 	switch ev := ev.(type) {
@@ -329,28 +385,29 @@ func (v *projectsView) follow(ev app.Event) {
 
 // read reads the sessions of the projects that are not collapsed away from the UI thread
 // and shows them. The CLI adds sessions too, so what was read before may be old, and
-// nothing is kept of the collapsed ones. It always reads those of the open project, also
-// the archived ones, because the open session may be one of them.
+// nothing is kept of the collapsed ones. It always reads those of a project with a live
+// session, also the archived ones, because that session may be one of them.
 func (v *projectsView) read() {
 	v.again = v.reading
 	if v.reading || v.ctx.Err() != nil {
 		return
 	}
 	v.reading = true
-	open := v.w.shownSession()
+	live := map[string][]string{}
+	for _, session := range v.live() {
+		live[session.Folder] = append(live[session.Folder], session.ID)
+	}
 	var filters []app.SessionFilter
 	for _, folder := range v.folders {
-		isOpen := folder == open.Folder
-		if slices.Contains(v.collapsed, folder) && !isOpen {
+		isLive := len(live[folder]) > 0
+		if slices.Contains(v.collapsed, folder) && !isLive {
 			continue
 		}
 		active := app.SessionFilter{Workspace: folder, Limit: limit(v.limits, folder)}
 		archived := app.SessionFilter{Workspace: folder, Limit: limit(v.archiveLimits, folder), Archived: true}
-		if isOpen {
-			active.Include, archived.Include = open.ID, open.ID
-		}
+		active.Include, archived.Include = live[folder], live[folder]
 		filters = append(filters, active)
-		if v.expanded[folder] || isOpen {
+		if v.expanded[folder] || isLive {
 			filters = append(filters, archived)
 		}
 	}
@@ -405,11 +462,13 @@ func (v *projectsView) show(saved map[string]state.Saved, err error) {
 // draw makes the list again if it changed. The focus stays where it is, or goes to the
 // next session if its session has left the list.
 func (v *projectsView) draw() {
-	open := v.w.shownSession()
-	if saved, ok := v.saved[open.Folder]; ok && v.w.chat != nil {
-		v.w.chat.archived.Set(slices.ContainsFunc(saved.Archived.Sessions, func(s app.SessionInfo) bool { return s.ID == open.ID }))
+	live := v.live()
+	for _, open := range live {
+		if saved, ok := v.saved[open.Folder]; ok && open.Open {
+			v.w.chat.archived.Set(slices.ContainsFunc(saved.Archived.Sessions, func(s app.SessionInfo) bool { return s.ID == open.ID }))
+		}
 	}
-	next := projectsContent{projects: state.Projects(v.folders, v.collapsed, v.saved, v.expanded, open), problem: breakLong(v.problem, problemColumns)}
+	next := projectsContent{projects: state.Projects(v.folders, v.collapsed, v.saved, v.expanded, live), problem: breakLong(v.problem, problemColumns)}
 	if reflect.DeepEqual(next, v.shown) {
 		return
 	}

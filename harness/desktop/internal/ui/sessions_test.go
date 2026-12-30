@@ -286,43 +286,6 @@ func (w *testWindow) runForever() *app.Session {
 	return session
 }
 
-func TestLeaveASessionThatRuns(t *testing.T) {
-	const question = "Stop the running goal?"
-	w := openProjects(t, Options{})
-	folder := trustedFolder(t)
-	saveSession(t, folder, "1", "One")
-	w.openProject(folder)
-	w.lists("0: *" + state.Untitled + " One")
-	running := w.runForever()
-	w.lists("0: *Think forever One")
-
-	for _, button := range []string{sessionRowID(0, "1"), "new-session-0"} {
-		w.click(button)
-		w.wait("question", w.shows(question))
-		w.click("ask-0")
-		if w.chat.session != running || !running.Running() || strings.Contains(w.text(), question) {
-			t.Fatalf("%s: the goal was stopped", button)
-		}
-	}
-	w.click(sessionRowID(0, "1"))
-	w.wait("question", w.shows(question))
-	if text := w.text(); !strings.Contains(text, "Stop and open the other session") {
-		t.Errorf("the question is:\n%s", text)
-	}
-	w.click("ask-1")
-	w.wait("the other session", func() bool { return w.chat.session.ID() == "1" })
-
-	w.click(sessionRowID(0, running.ID()))
-	w.wait("the stopped session", func() bool { return w.chat.session.ID() == running.ID() })
-	if running.Running() || w.chat.session == running || w.chat.session.LastOutcome().State != "cancelled" {
-		t.Errorf("the session was opened again before it stopped: outcome %+v", w.chat.session.LastOutcome())
-	}
-	w.lists("0: *Think forever One")
-	if len(w.problems()) > 0 {
-		t.Errorf("errors: %v", w.problems())
-	}
-}
-
 func TestTheLastChoiceWins(t *testing.T) {
 	w := openProjects(t, Options{})
 	folder := trustedFolder(t)

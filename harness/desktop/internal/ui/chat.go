@@ -19,17 +19,13 @@ const loadAbove = 400
 
 // chatView shows a session and sends goals to it.
 type chatView struct {
-	w       *Window
-	session *app.Session
-	stop    func()
-	// ctx ends when the session is closed.
+	*liveSession
+	// ctx ends when the user leaves the session.
 	ctx    context.Context
 	cancel context.CancelFunc
 	work   sync.WaitGroup
 
-	chat   *state.Chat
 	loaded *state.Window
-	feed   *state.Feed
 	shown  []shownRow
 	// views are the texts of the loaded replies, by widget ID.
 	views map[string]*fluidui.MarkdownView
@@ -47,25 +43,19 @@ type chatView struct {
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
 	archived *fluidui.Property[bool]
-	// connecting is the provider that is being connected, or empty.
-	connecting string
 	// loading is set while earlier messages are about to be added.
 	loading bool
 }
 
-// newChatView follows session. The caller adds [chatView.element] to the window.
-func newChatView(w *Window, session *app.Session) *chatView {
-	c := &chatView{w: w, session: session, views: map[string]*fluidui.MarkdownView{}}
-	c.feed = state.NewFeed(func() { c.post(c.draw) })
+// newChatView shows l. The caller adds [chatView.element] to the window.
+func newChatView(l *liveSession) *chatView {
+	c := &chatView{liveSession: l, views: map[string]*fluidui.MarkdownView{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignButton(c)
 	c.attachments = newAttachments(c)
-	var past app.Snapshot
-	past, c.stop = session.Subscribe(c.feed.Add)
-	c.chat = state.NewChat(past)
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
-	c.auto = fluidui.NewProperty(session.Auto())
+	c.auto = fluidui.NewProperty(l.session.Auto())
 	c.archived = fluidui.NewProperty(false)
 	return c
 }
@@ -91,7 +81,7 @@ func (c *chatView) showRequest() {
 	c.w.report("Show the question", c.scroller.ScrollToMessage(row.ID))
 }
 
-// background runs work that [chatView.close] waits for. It must end when c.ctx does.
+// background runs work that the window waits for before it closes. It must end when c.ctx does.
 func (c *chatView) background(work func()) {
 	c.work.Go(work)
 }
@@ -158,22 +148,6 @@ func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
 		c.shown = append(added, c.shown...)
 	}
 	return elements
-}
-
-// draw shows the events that arrived since the last call.
-func (c *chatView) draw() {
-	var pages []app.PreviewOpened
-	for _, ev := range c.feed.Take() {
-		c.chat.Apply(ev)
-		c.w.projects.follow(ev)
-		if page, ok := ev.(app.PreviewOpened); ok {
-			pages = append(pages, page)
-		}
-	}
-	c.sync()
-	for _, page := range pages {
-		c.w.showPage(page, false)
-	}
 }
 
 // sync makes the screen match the chat.
@@ -271,12 +245,6 @@ func (c *chatView) send(text string) {
 	c.w.report("Send", err)
 }
 
-// note adds a line of the app itself to the chat.
-func (c *chatView) note(text string, failed bool) {
-	c.chat.Note(text, failed)
-	c.sync()
-}
-
 // copySelection copies a selection that includes a table. FluidUI moves the focus to
 // the table, where its own shortcut does nothing.
 func (c *chatView) copySelection() bool {
@@ -289,9 +257,25 @@ func (c *chatView) copySelection() bool {
 	return true
 }
 
+// giveBack leaves what the user has in the prompt box with the session, for the next view.
+func (c *chatView) giveBack() {
+	c.draft, c.pictures = c.prompt.Value(), c.attachments.items
+}
+
+// takeBack fills the prompt box with what the user had there before.
+func (c *chatView) takeBack() {
+	if c.draft != "" {
+		c.prompt.SetValue(c.draft)
+	}
+	for _, picture := range c.pictures {
+		c.attachments.show(picture.Attachment, picture.look)
+	}
+	c.draft, c.pictures = "", nil
+}
+
+// close ends the view and its session.
 func (c *chatView) close() {
 	c.cancel()
-	c.stop()
-	c.session.Close()
+	c.liveSession.close()
 	c.work.Wait()
 }

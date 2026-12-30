@@ -9,6 +9,11 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 )
 
 func TestSlashSession(t *testing.T) {
@@ -91,5 +96,27 @@ func TestWelcomeFitsEveryHeight(t *testing.T) {
 		if height == 40 && !all {
 			t.Errorf("a tall window leaves out commands:\n%s", view)
 		}
+	}
+}
+
+func TestWarnAboutASharedFolder(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	_, release := app.WorkIn(dir, "other", "Paint it blue")
+	defer release()
+	m := NewModel(Options{Workspace: dir, Trusted: true, Connection: app.Connection{
+		Model: "m0", Manifest: manifest, Provider: scripted.New([]provider.Response{{Text: "Hi."}}),
+	}})
+	t.Cleanup(m.session.Close)
+	for cmd := m.start(func() error { return m.session.Send("Hello") }); m.LastOutcome().State == ""; {
+		updated, next := m.Update(cmd())
+		m, cmd = updated.(Model), next
+	}
+	if text := m.transcriptText(); !strings.Contains(text, "warning") || !strings.Contains(text, "Paint it blue") || !strings.Contains(text, "Hi.") {
+		t.Errorf("the transcript is:\n%s", text)
 	}
 }
