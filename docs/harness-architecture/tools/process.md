@@ -1,6 +1,6 @@
 # process
 
-Start a process that outlives one tool call, then read its output later. This is for dev servers and watchers. Tests that should finish stay on [shell](./shell.md).
+Start a process that outlives one tool call, then read its output later. This is for servers, watchers and the app that the user works on. Tests that should finish stay on [shell](./shell.md).
 
 | | |
 |--|--|
@@ -10,7 +10,17 @@ Start a process that outlives one tool call, then read its output later. This is
 
 `start` returns once the first output has gone quiet, the process has exited, or 10 seconds have passed, so a crash at startup shows up in the result.
 
-Processes are killed when the goal ends, when muxon exits, and before the harness verifies the work, because a dev server can hold the port or build directory that the check needs. If muxon itself is killed, a process can stay behind. Output is redacted the same way as shell output. The same argv-only, env-scrubbing, and sandbox rules as `shell` apply ([tool-runtime.md](../tool-runtime.md#subprocesses)).
+**How long it runs.** In a session with a user, a process goes on after the goal, so that the user can try the app. It ends when the model or the user stops it, or when the session ends. The next goal starts with a note of what still runs. In a headless run, all processes end with the goal.
+
+**While the work is checked.** muxon stops the processes before it verifies, because a server can hold the port or build directory that the check needs, and starts them again after it with the same command. The approval of the first start covers this. A process that the user stops in the meantime stays stopped. The baseline check is left out while a process of an earlier goal runs, and the model is told so.
+
+**How it stops.** On macOS and Linux the process group first gets SIGTERM, and SIGKILL two seconds later. Windows has no polite way for these programs, so they are ended at once. What a process leaves behind in its group when it ends is killed too, except on Windows. If muxon itself is killed, a process can stay behind.
+
+**What the user sees.** Both interfaces show how many processes run, and can show the output and stop one: the CLI with `/processes` ([cli.md](../cli.md)), the desktop app in its Terminal tab. The model learns when the user stopped a process. The last 256 KiB of output are kept for each, and the last four that ended stay in the list.
+
+**Not a terminal.** The output goes through a pipe and nothing can be typed, so a program that needs a keyboard or a full screen does not work here. Some programs print less, or later, than in a terminal.
+
+Output is redacted the same way as shell output. The same argv-only, env-scrubbing, and sandbox rules as `shell` apply ([tool-runtime.md](../tool-runtime.md#subprocesses)).
 
 **Changed files.** What a process changes while it starts is noted, verified and undone like the changes of a [shell](./shell.md) command. Changes that it makes later are noted at the next `read` or `stop` and verified, but not undone, because muxon can't tell them from its own edits in the meantime.
 
@@ -18,7 +28,7 @@ Processes are killed when the goal ends, when muxon exits, and before the harnes
 
 | Harness | What it does | Closer to |
 |---------|--------------|-----------|
-| **muxon** | Named start, read, and stop. Log reads are capped. The goal stops leftovers. Tests stay on shell. |  |
+| **muxon** | Named start, read, and stop. Log reads are capped. The user sees and stops them too. The session stops leftovers. Tests stay on shell. |  |
 | **OpenCode** | Long commands are usually a shell call. |  |
 | **Aider** | `/run` is one-shot. |  |
 | **Ante** | The daemon can hold a turn. Background processes are not the published model. |  |

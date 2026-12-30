@@ -253,9 +253,10 @@ func TestSeveralTerminals(t *testing.T) {
 		t.Errorf("after closing one, terminal %d is there, and the focus is on %q", at.number, w.ui.Focused())
 	}
 	check("left", "first")
-	second.run.mu.Lock()
-	shell := second.run.shell
-	second.run.mu.Unlock()
+	run := second.run.(*shellRun)
+	run.mu.Lock()
+	shell := run.shell
+	run.mu.Unlock()
 	if code := shell.Wait(); code == 0 {
 		t.Errorf("the closed shell ended with %d", code)
 	}
@@ -634,14 +635,15 @@ func TestEndlessOutput(t *testing.T) {
 	w.turnTo("Terminal")
 	w.expectScreen("line 100")
 	terminal := w.at()
+	run := terminal.run.(*shellRun)
 	var longest time.Duration
 	for end := time.Now().Add(time.Second); time.Now().Before(end); {
 		begin := time.Now()
 		w.ui.Flush()
 		longest = max(longest, time.Since(begin))
-		terminal.run.mu.Lock()
-		waiting := len(terminal.run.output)
-		terminal.run.mu.Unlock()
+		run.mu.Lock()
+		waiting := len(run.output)
+		run.mu.Unlock()
 		if waiting > 2*maxWaiting {
 			t.Fatalf("%d bytes wait to be drawn", waiting)
 		}

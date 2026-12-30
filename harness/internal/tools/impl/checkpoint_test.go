@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
+	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -37,7 +38,7 @@ func TestCheckpointRestoresEveryKindOfChange(t *testing.T) {
 		{"delete", NewDelete(), map[string]any{"path": "src/a.zz"}},
 		{"move", NewDelete(), map[string]any{"path": "src/a.zz", "dest": "src/moved.zz"}},
 		{"shell", NewShell(), map[string]any{"argv": helperArgv(t, "edit")}},
-		{"process", NewProcess(), map[string]any{"action": "start", "argv": helperArgv(t, "edit")}},
+		{"process", NewProcess(process.NewSet(), false), map[string]any{"action": "start", "argv": helperArgv(t, "edit")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

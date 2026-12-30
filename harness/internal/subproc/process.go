@@ -7,17 +7,23 @@ import (
 	"time"
 )
 
-// stopWait bounds how long Stop waits for a killed process to be reaped.
-const stopWait = 5 * time.Second
+const (
+	// politeWait is how long Stop waits for a process that was asked to end.
+	politeWait = 2 * time.Second
+	// stopWait bounds how long Stop waits for a killed process to be reaped.
+	stopWait = 5 * time.Second
+)
 
 // Process is a command that keeps running after [Start] returns. The caller must
-// call Stop.
+// call Stop. It is safe for concurrent use.
 type Process struct {
 	cmd  *exec.Cmd
 	done chan struct{}
 }
 
-// Start runs argv in the background with the same rules as [Run].
+// Start runs argv in the background with the same rules as [Run]. When the command
+// ends, the programs that it left behind are ended too, except on Windows and except
+// those that detached themselves, as a service does.
 func Start(argv []string, opt Options) (*Process, error) {
 	if err := validateArgv(argv); err != nil {
 		return nil, err
@@ -36,6 +42,7 @@ func Start(argv []string, opt Options) (*Process, error) {
 	go func() {
 		defer close(p.done)
 		_ = cmd.Wait() // The exit code is read from ProcessState.
+		killLeftBehind(cmd.Process)
 	}()
 	return p, nil
 }
@@ -56,15 +63,24 @@ func (p *Process) Exited() (code int, exited bool) {
 	}
 }
 
-// Stop kills the process and its children. It does nothing after the process
-// has exited.
+// Stop ends the process and its children: first politely, where the system has a way
+// to, then by force. It does nothing after the process has exited.
 func (p *Process) Stop() {
 	if _, exited := p.Exited(); exited {
 		return
 	}
+	if askToEnd(p.cmd.Process) && p.wait(politeWait) {
+		return
+	}
 	_ = killProcessTree(p.cmd.Process) // It fails only when the process is already gone.
+	p.wait(stopWait)
+}
+
+func (p *Process) wait(limit time.Duration) (exited bool) {
 	select {
 	case <-p.done:
-	case <-time.After(stopWait):
+		return true
+	case <-time.After(limit):
+		return false
 	}
 }

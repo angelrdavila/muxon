@@ -19,6 +19,9 @@ type statusLine struct {
 	c                        *chatView
 	headline, usage, details *fluidui.Property[string]
 	waiting, calm            *fluidui.Property[bool]
+	// running counts the processes in the background, and some is whether there are any.
+	running *fluidui.Property[string]
+	some    *fluidui.Property[bool]
 }
 
 func newStatusLine(c *chatView) *statusLine {
@@ -26,6 +29,7 @@ func newStatusLine(c *chatView) *statusLine {
 		c:        c,
 		headline: fluidui.NewProperty(""), usage: fluidui.NewProperty(""), details: fluidui.NewProperty(""),
 		waiting: fluidui.NewProperty(false), calm: fluidui.NewProperty(true),
+		running: fluidui.NewProperty(""), some: fluidui.NewProperty(false),
 	}
 }
 
@@ -36,6 +40,8 @@ func (l *statusLine) element() fluidui.Element {
 		fluidui.Text("").BindText(l.headline).ID("status").FontSize(13).Weight(600).NoShrink().BindVisible(l.calm),
 		fluidui.Button("Waiting for you").Icon("message-circle-question").ID("status-waiting").Tone(fluidui.ToneWarning).
 			Small().NoShrink().OnClick(l.c.showRequest).BindVisible(l.waiting),
+		fluidui.Button("").BindText(l.running).Icon("terminal").ID("status-running").WithTooltip("Show what runs in the background").
+			Variant(fluidui.Ghost).Small().NoShrink().OnClick(l.c.w.showProcess).BindVisible(l.some),
 		usage,
 		fluidui.NewPopover(fluidui.PopoverProps{Title: "Model and cost", Options: fluidui.PopoverOptions{AnchorID: "usage", Align: fluidui.PopoverStart}},
 			fluidui.Text("").BindText(l.details).ID("usage-text").FontSize(13).Fluid(),
@@ -50,6 +56,9 @@ func (l *statusLine) draw() {
 	l.headline.Set(text)
 	l.waiting.Set(status.Waiting)
 	l.calm.Set(!status.Waiting)
+	live := len(l.c.session.LiveProcesses())
+	l.running.Set(fmt.Sprintf("%d running", live))
+	l.some.Set(live > 0)
 	if widget, ok := l.c.w.ui.Lookup("status"); ok {
 		widget.Tone = tones[tone]
 	}

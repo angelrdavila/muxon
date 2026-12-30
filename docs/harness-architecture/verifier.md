@@ -90,10 +90,13 @@ The model does it, with the generic [shell](./tools/shell.md) and [process](./to
 
 To make the result dependable for one project, write how to run and check it in `AGENTS.md`, or put the check in a script and set it as `[verify] command`.
 
+Processes that the model runs in the background are paused while verify runs ([process](./tools/process.md)).
+
 ## Baseline
 
 When `baseline = true`, the harness runs the full verify command once **before the first patch** (in parallel with the first model turn, so it costs no wall-clock in the common case). The result is cached by tree hash.
 
+- A process from an earlier goal still runs: no baseline, because the two can disturb each other. The model is told so.
 - Baseline passes: normal strict semantics.
 - Baseline fails: the model is told so. The check still has to pass, unless the failures are the same as before.
 - Where the parser can count tests, a drop in the number of tests run versus baseline is reported as a failure reason (`tests_removed`), even if exit is 0.
