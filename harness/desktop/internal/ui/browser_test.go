@@ -18,11 +18,10 @@ import (
 // with a real request what the window tells it to show.
 type systemView struct {
 	w *testWindow
-	// made counts the web views, and got is what the present one was given, oldest first.
-	made     int
-	instance uint64
-	got      []string
-	// page is what the present view shows.
+	// made counts the web views, and got is what each was given, oldest first.
+	made int
+	got  map[uint64][]string
+	// page is what the view on the screen shows.
 	page string
 	// broken is the error of a system that can't make a web view.
 	broken error
@@ -32,34 +31,47 @@ type systemView struct {
 func (s *systemView) draw() {
 	s.w.t.Helper()
 	s.w.layout()
-	frames := s.w.ui.SystemWebViews()
-	if len(frames) == 0 {
-		s.instance, s.got, s.page = 0, nil, ""
-		return
+	frames, last := s.w.ui.SystemWebViews(), s.got
+	s.got = map[uint64][]string{}
+	onScreen := 0
+	for _, frame := range frames {
+		id, visible := uint64(frame.Instance), len(frame.VisibleRegions) > 0
+		got, known := last[id]
+		if !known && !visible {
+			continue
+		}
+		if !known {
+			s.made++
+		}
+		content := frame.Props.URL + frame.Props.HTML
+		isNew := len(got) == 0 || got[len(got)-1] != content
+		if isNew {
+			got = append(got, content)
+		}
+		s.got[id] = got
+		if visible {
+			onScreen++
+		} else if frame.Props.HTML == "" && s.w.asking == 0 {
+			s.w.t.Errorf("the page %s is not on the screen, but did not end", frame.ID)
+		}
+		if isNew && (visible || frame.Props.HTML == "") {
+			s.load(frame)
+		}
 	}
-	if len(frames) > 1 {
-		s.w.t.Fatalf("there are %d web views", len(frames))
+	if onScreen > 1 {
+		s.w.t.Errorf("there are %d web views on the screen", onScreen)
 	}
-	frame := frames[0]
-	isNew := s.instance != uint64(frame.Instance)
-	if isNew && len(frame.VisibleRegions) == 0 {
-		return
+	if onScreen == 0 && s.w.asking == 0 {
+		s.page = ""
 	}
-	if isNew {
-		s.made++
-		s.instance, s.got, s.page = uint64(frame.Instance), nil, ""
-	}
-	content := frame.Props.URL + frame.Props.HTML
-	if len(s.got) > 0 && s.got[len(s.got)-1] == content {
-		return
-	}
-	s.got = append(s.got, content)
+}
+
+func (s *systemView) load(frame fluidui.SystemWebViewFrame) {
+	s.page = ""
 	switch {
 	case s.broken != nil:
 		frame.Props.OnError(s.broken)
-	case frame.Props.HTML != "":
-		s.page = ""
-	default:
+	case frame.Props.HTML == "":
 		answer, err := http.Get(frame.Props.URL)
 		if err != nil {
 			frame.Props.OnError(errors.New("Could not connect to the server."))
@@ -72,6 +84,18 @@ func (s *systemView) draw() {
 		}
 		s.page = body.String()
 	}
+}
+
+// shown is the web view on the screen.
+func (s *systemView) shown() fluidui.SystemWebViewFrame {
+	s.w.t.Helper()
+	for _, frame := range s.w.ui.SystemWebViews() {
+		if len(frame.VisibleRegions) > 0 {
+			return frame
+		}
+	}
+	s.w.t.Fatal("no web view is on the screen")
+	return fluidui.SystemWebViewFrame{}
 }
 
 func (s *systemView) until(what string, done func() bool) {
@@ -345,11 +369,11 @@ func TestPageEndsWhenItIsNotOnTheScreen(t *testing.T) {
 func TestEveryProjectHasItsOwnPage(t *testing.T) {
 	w, system := openBrowser(t)
 	first := w.chat.session
-	address, _ := server(t, "zorp", "127.0.0.1:0")
+	address, asked := server(t, "zorp", "127.0.0.1:0")
 	w.visit(address + "/one")
 	system.shows("zorp /one 1")
 	w.panel.follow(w.chat)
-	if system.draw(); system.made != 1 || len(system.got) != 1 {
+	if system.draw(); system.made != 1 || len(*asked) != 1 {
 		t.Error("the page was loaded again for the same project")
 	}
 
@@ -478,7 +502,7 @@ func TestNamesInTheBrowser(t *testing.T) {
 	}
 	for id, want := range map[string]string{
 		"browser-back": "Previous address", "browser-next": "Next address", "browser-load": "Load the address again",
-		"browser-address": "Address of a web page", "browser-outside": "Open in your browser", w.browser().page: "Web page",
+		"browser-address": "Address of a web page", "browser-outside": "Open in your browser", w.browser().own.id: "Web page",
 	} {
 		if names[id] != want {
 			t.Errorf("%s is called %q, want %q", id, names[id], want)

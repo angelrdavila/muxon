@@ -10,7 +10,7 @@ Show the user an HTML file of the workspace, such as a mock-up that the model wr
 
 The result has the address of the page and says what the page can't do. The page loads again by itself when one of its files changes, so the model can go on editing while the user looks.
 
-- **With a user.** The session gets a `PreviewOpened` event with the path and the address. The CLI prints the address, and `/preview` opens the last page in the user's browser. The desktop app does not show pages yet ([differences](../desktop-plan.md#differences-from-the-cli)).
+- **With a user.** The session gets a `PreviewOpened` event with the path and the address. The CLI prints the address, and `/preview` opens the last page in the user's browser. The desktop app shows the page beside the chat, and a line in the chat opens it again.
 - **Without a user**, as in `muxon run`, nothing is served. The tool checks the file in the same way and tells the model to name its path at the end.
 - **In evals** the tool is not offered, because each tool changes the prompt.
 
@@ -19,6 +19,7 @@ The result has the address of the page and says what the page can't do. The page
 The server is `internal/preview`. It listens only on this computer, from the first page on.
 
 - The address has a part that can't be guessed. Whoever knows the address can see the page, so it is never written to the trace or a log. It is in the conversation, because the model reads it.
+- A change loads the page in a new frame and goes back to where the user was in it. The new frame matters in the desktop app: a page can't take the keyboard from the prompt until the user clicks in it. A page that jumps by itself to a field of its own (`#name`) still can.
 - Each session has a server of its own, and closes it when it ends. A resumed session gets new addresses.
 - The page gets nothing from the internet and has no storage. It can use files from its own folder and below, and run its own scripts. It is shown in a frame of muxon's own that holds it there. The [plan](../design-plan.md#step-122--preview-server) lists what the frame can't stop.
 - Over SSH the address belongs to the other computer. Forward its port to see the page.

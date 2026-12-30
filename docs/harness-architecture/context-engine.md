@@ -161,7 +161,7 @@ A project can have a `DESIGN.md` that says how it looks. When it exists, section
 
 While the user works on a [mock-up](./tools/preview.md#mock-ups), section 4 has one more line, after the one about the design file. It names the mock-up and tells the model to load the skill `mockup`, edit those files and call `preview` again if the user wants a change, and to leave the project's own code alone unless they ask for it.
 
-- The session sets it when a goal starts, to the page that was shown last. It stays the same for the whole goal.
+- The session sets it when a goal starts, to the page that was shown last, by the model or because the user opened it again from the chat. It stays the same for the whole goal.
 - It goes away when a later goal changed the project itself, when a page that is not a mock-up was shown after it, when the file is gone, and with `/clear`. Then "make it bigger" is about the app again.
 - A resumed session finds it in the conversation. It does not know there what a command changed.
 

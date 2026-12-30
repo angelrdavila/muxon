@@ -372,6 +372,72 @@ func TestResumedSessionOpensItsPageAgain(t *testing.T) {
 	}
 }
 
+func TestOpenPreviewAgain(t *testing.T) {
+	s, events := mockupSession(t)
+	seen, _ := goal(t, s, events, "native", "Mock up two pages", nil,
+		writeStep(zorpPage, "<p>zorp"), previewStep(zorpPage), writeStep(otherPage, "<p>other"), previewStep(otherPage), step{text: "There."})
+	first := opened(seen)[0]
+	page, err := s.OpenPreview(zorpPage)
+	if err != nil || page != first {
+		t.Errorf("OpenPreview() = %+v, %v, want the address %+v", page, err, first)
+	}
+	if last, ok := s.LastPreview(); !ok || last != first {
+		t.Errorf("LastPreview() = %+v, %t, want the page that the user opened", last, ok)
+	}
+	seen, sent := goal(t, s, events, "native", "Make it bigger", nil, step{text: "Done."})
+	if got := prompt(sent[0]); !strings.Contains(got, mockupNote+zorpPage) {
+		t.Errorf("the goal is about another mock-up than the one that the user opened:\n%s", got)
+	}
+	if again := opened(seen); len(again) > 0 {
+		t.Errorf("OpenPreview sent %+v", again)
+	}
+
+	if err := os.Remove(filepath.Join(s.Workspace(), filepath.FromSlash(zorpPage))); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{zorpPage, "../zorp.html", "muxon.toml", ""} {
+		if page, err := s.OpenPreview(path); err == nil {
+			t.Errorf("OpenPreview(%q) = %+v, want an error", path, page)
+		}
+	}
+	if last, ok := s.LastPreview(); !ok || last.Path != otherPage {
+		t.Errorf("LastPreview() = %+v, %t, want the page that is still there", last, ok)
+	}
+	s.Close()
+	if page, err := s.OpenPreview(otherPage); err == nil {
+		t.Errorf("OpenPreview() after Close = %+v", page)
+	}
+}
+
+// TestPagesInTheHistoryOfAResumedSession shows that a page has no address until the user
+// wants to see it.
+func TestPagesInTheHistoryOfAResumedSession(t *testing.T) {
+	s, events := mockupSession(t)
+	writeFile(t, s, "gone.html", "<p>gone")
+	goal(t, s, events, "native", "Mock it up", nil,
+		writeStep(zorpPage, "<p>zorp"), previewStep(".muxon/mockups/zorp"), previewStep("gone.html"), previewStep("never.html"), step{text: "There."})
+	s.Close()
+	if err := os.Remove(filepath.Join(s.Workspace(), "gone.html")); err != nil {
+		t.Fatal(err)
+	}
+	id, past, err := LoadPast(s.Workspace(), s.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := NewSession(SessionOptions{Workspace: s.Workspace(), ID: id, Past: &past, Trusted: true})
+	t.Cleanup(next.Close)
+	snapshot, stop := next.Subscribe(func(Event) {})
+	defer stop()
+	if got := opened(snapshot.Events); !slices.Equal(got, []PreviewOpened{{Path: zorpPage}}) {
+		t.Fatalf("the history has %+v, want the page that is still there, without an address", got)
+	}
+	page, err := next.OpenPreview(zorpPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPage(t, page, zorpPage, "zorp")
+}
+
 func TestResumedSessionAfterTheProjectChanged(t *testing.T) {
 	s, events := mockupSession(t)
 	writeFile(t, s, "muxon.toml", "[verify]\ncommand = \"go version\"\n")

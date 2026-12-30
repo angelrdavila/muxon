@@ -24,9 +24,8 @@
       if (event.source !== top || typeof event.data?.muxon !== 'string') return;
       event.stopImmediatePropagation();
       const { muxon, x, y } = event.data;
-      if (muxon === 'reload') {
-        tell('leave', { x: scrollX, y: scrollY });
-        location.reload();
+      if (muxon === 'leave') {
+        tell('leave', { x: scrollX, y: scrollY, url: location.href });
       } else if (muxon === 'scroll') {
         const scroll = () => scrollTo({ left: x, top: y, behavior: 'instant' });
         scroll();

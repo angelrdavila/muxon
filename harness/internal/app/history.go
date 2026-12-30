@@ -105,10 +105,12 @@ func (s *Session) restore(past director.PastSession) {
 		}
 		for _, call := range msg.ToolCalls {
 			calls++
-			s.pages.restoreCall(call, goal)
 			s.events = append(s.events, ToolActivity{director.ToolActivity{
 				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: results[call.ID],
 			}})
+			if page := s.pages.restoreCall(call, goal); page != "" {
+				s.events = append(s.events, PreviewOpened{Path: page})
+			}
 		}
 	}
 	s.outcome = director.Outcome{State: past.State}
