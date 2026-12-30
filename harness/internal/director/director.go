@@ -310,6 +310,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if editFormat == "" {
 		editFormat = model.Capabilities.EditFormat
 	}
+	processes := impl.NewProcess()
+	defer processes.StopAll()
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
 	reg.Register(impl.NewPatchFormat(editFormat))
@@ -329,6 +331,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		if commandsOffered(cfg) {
 			reg.Register(impl.NewShell())
+			reg.Register(processes)
 		}
 		reg.Register(impl.NewCheckpoint())
 	}
@@ -867,6 +870,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 
 		case StateVerifying:
+			processes.StopAll()
 			if !verifyOK {
 				verifyArgv, verifyOK = verifier.Resolve(ws.Root(), verifyOpt)
 			}
