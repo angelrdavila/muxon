@@ -3,6 +3,8 @@ package contextengine
 import (
 	"fmt"
 	"io/fs"
+	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/assets"
@@ -12,6 +14,19 @@ import (
 const (
 	VariantCompact  = "compact"
 	VariantStandard = "standard"
+)
+
+// These ask the model to check its own work. They name no language or framework: how to
+// run a project comes from the project. pageRule is only for models that have a browser.
+const (
+	runRules = `
+Before you finish a change, run what you changed and read the output. A passing build does not show that a program works.
+Find out how to run it from the project instructions, README, or build files. Do not guess.
+Start a server with process, never with shell, which waits for the program to exit. Then request what you changed with shell and read the log with process.`
+	pageRule = `
+If it has pages, open them with browser, use what you changed the way a person does, and look at the errors that the page reports.`
+	fixRules = `
+Fix what fails and run it again. In your summary, say what you ran and what you could not check.`
 )
 
 // RenderedPrompt is the stable prefix text for sections 1–2 (and compact example in section 2 tail).
@@ -35,6 +50,13 @@ func RenderVariant(variant string, specs []tools.Spec, parallel bool) (RenderedP
 		SystemRules: strings.TrimSpace(string(rules)),
 		ToolCatalog: renderCatalog(specs, variant, parallel),
 	}
+	if offers(specs, "shell") && offers(specs, "process") {
+		out.SystemRules += runRules
+		if offers(specs, "browser") {
+			out.SystemRules += pageRule
+		}
+		out.SystemRules += fixRules + "\nCommands run on " + runtime.GOOS + "."
+	}
 	if variant == VariantCompact {
 		ex, err := fs.ReadFile(assets.PromptFS, "prompts/compact/example_two_step.tmpl")
 		if err != nil {
@@ -43,6 +65,10 @@ func RenderVariant(variant string, specs []tools.Spec, parallel bool) (RenderedP
 		out.Example = strings.TrimSpace(string(ex))
 	}
 	return out, nil
+}
+
+func offers(specs []tools.Spec, name string) bool {
+	return slices.ContainsFunc(specs, func(s tools.Spec) bool { return s.Name == name })
 }
 
 func renderCatalog(specs []tools.Spec, variant string, parallel bool) string {

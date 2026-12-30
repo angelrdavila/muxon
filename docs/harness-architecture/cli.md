@@ -164,6 +164,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/model [text]` | Switch the worker model. With no argument, open the [model picker](#model-picker). With text, suggest matching models. |
 | `/abort` | Cancel goal (`cancelled`). |
 | `/exit` | Quit muxon. `/quit` is the same command. |
+| `/processes [name]` | List what the model runs in the background, or show the latest output of one. `/processes stop [name]` ends one ([process](./tools/process.md)). The footer shows how many run. Also `/ps`. |
 | `/undo` | Undo the latest file changes; repeat to go further back ([session-director](./session-director.md#checkpoints--resume)). |
 | `/escalate [on\|off]` | Use the stronger model for the next goal, or say why there is none ([model-router](./model-router.md#escalation-triggers)). The footer shows `next goal: <model>` until that goal starts. A second `/escalate`, `/model`, `/providers` or `/clear` cancels it. `off` also stops automatic escalation for the session, and `on` allows it again. |
 | `/continue` | After `paused`, `failed` or a crash, resume the same history with a fresh tool-round budget. |
@@ -172,10 +173,9 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |
 | `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run and sites open without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |
-| `/processes [stop <name>]` | List the [processes](./tools/process.md) that muxon keeps running, or stop one. The footer shows how many there are. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
-On exit, muxon stops its processes and the browser of the model, and prints the session id and trace path when the session ran a goal, so both can be selected in the terminal. SIGTERM and a closed terminal end muxon the same way.
+On exit, muxon stops what runs in the background, also the browser of the model, and prints the session id and trace path when the session ran a goal, so both can be selected in the terminal. SIGTERM and a closed terminal end it in the same way.
 
 Future: `/resume`, `/checkpoint` — defer until loop is stable.
 

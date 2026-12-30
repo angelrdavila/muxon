@@ -85,7 +85,7 @@ func TestShellTimeout(t *testing.T) {
 	env, _ := commandEnv(t)
 	started := time.Now()
 	res := runShell(t, env, map[string]any{"argv": helperArgv(t, "sleep"), "timeout_seconds": 1})
-	if res.OK || !strings.Contains(res.Text, "timeout_seconds") {
+	if res.OK || !strings.Contains(res.Text, "timeout_seconds") || !strings.Contains(res.Text, "start it with process") {
 		t.Errorf("result = %+v, want a timeout", res)
 	}
 	if took := time.Since(started); took > 20*time.Second {

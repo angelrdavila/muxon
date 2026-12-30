@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
@@ -31,8 +30,6 @@ const (
 	shellModelLines     = 100
 )
 
-var ansiEscape = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-Z\\\\-_])")
-
 type shellTool struct{}
 
 // NewShell creates the tool that runs one command in the workspace.
@@ -45,7 +42,7 @@ func (shellTool) Spec() tools.Spec {
 		Name: "shell",
 		Description: "Run one program and wait for it to exit, for example to install packages or build. " +
 			`argv is a list with one word per item, like ["npm","install"]. No pipes, && or cd; use cwd for a subdirectory. ` +
-			"Not for editing files, or for servers and other programs that keep running. The user may have to approve it",
+			"Not for servers or for editing files. The user may have to approve it",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string"},"timeout_seconds":{"type":"integer","minimum":1,"maximum":600}},"required":["argv"]}`),
 	}
 }
@@ -61,7 +58,7 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "shell", `invalid shell args: argv is a list of words, like ["npm","install"]`), nil
 	}
-	dir, err := prepareCommand(ctx, env, a.Cwd, a.Argv, env.ApproveCommand)
+	dir, err := prepareCommand(ctx, env, a.Cwd, a.Argv)
 	if err != nil {
 		return tools.Fail(env, "shell", err.Error()), nil
 	}
@@ -88,7 +85,7 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	case ctx.Err() != nil:
 		return tools.Fail(env, "shell", "cancelled\n"+text), nil
 	case errors.Is(err, context.DeadlineExceeded):
-		return tools.Fail(env, "shell", fmt.Sprintf("stopped after %s without exiting; set timeout_seconds (at most %d) if it needs longer\n%s",
+		return tools.Fail(env, "shell", fmt.Sprintf("stopped after %s because it did not exit, so it is no longer running. If it is a server or watcher, start it with process instead. Otherwise set timeout_seconds (at most %d)\n%s",
 			timeout, int(shellMaxTimeout.Seconds()), text)), nil
 	case err != nil:
 		return tools.Fail(env, "shell", err.Error()+"\n"+text), nil
@@ -98,9 +95,9 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	return tools.OK(env, "shell", "exit code 0\n"+text, 0, 0), nil
 }
 
-// prepareCommand checks a model command and gets it approved with approve. It returns
-// the absolute directory to run in.
-func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv []string, approve func(ctx context.Context, dir string, argv []string) error) (string, error) {
+// prepareCommand checks a model command and gets it approved. It returns the
+// absolute directory to run in.
+func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv []string) (string, error) {
 	if !env.Trusted {
 		return "", errors.New("workspace is not trusted")
 	}
@@ -110,24 +107,29 @@ func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv []stri
 	if err := security.CheckCommand(argv); err != nil {
 		return "", err
 	}
-	dir, err := tools.ResolveWorkspacePath(env.Workspace, commandPlace(cwd))
+	if cwd == "" {
+		cwd = "."
+	}
+	dir, err := tools.ResolveWorkspacePath(env.Workspace, cwd)
 	if err != nil {
 		return "", err
 	}
-	if err := approve(ctx, commandPlace(cwd), argv); err != nil {
+	if err := env.ApproveCommand(ctx, filepath.ToSlash(filepath.Clean(cwd)), argv); err != nil {
 		return "", err
 	}
 	if env.Session != nil {
 		env.Session.CommandsRun++
-		if fetchesWeb(argv) {
-			env.Session.Tainted = true
-		}
 	}
+	noteWeb(env, argv)
 	return dir, nil
 }
 
-// commandPlace is the directory of a command as the user sees it.
-func commandPlace(cwd string) string { return filepath.ToSlash(filepath.Clean(cwd)) }
+// noteWeb taints the goal when argv can load content from the web.
+func noteWeb(env *tools.Env, argv []string) {
+	if env.Session != nil && fetchesWeb(argv) {
+		env.Session.Tainted = true
+	}
+}
 
 var webURL = regexp.MustCompile(`(?i)https?://[^\s"']+`)
 
@@ -160,24 +162,9 @@ func startError(argv []string, err error) string {
 	return "could not start: " + err.Error()
 }
 
-const earlierOutput = "...[earlier output not shown]\n"
-
-// plainOutput turns what a program wrote for a terminal into text without escape codes
-// and control characters.
-func plainOutput(raw string) string {
-	text := ansiEscape.ReplaceAllString(strings.ToValidUTF8(raw, "\uFFFD"), "")
-	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
-			return -1
-		}
-		return r
-	}, text))
-}
-
 // commandOutput returns the end of a command's output, where errors usually are.
 func commandOutput(text string) string {
-	text = plainOutput(text)
+	text = strings.TrimSpace(subproc.PlainText(text))
 	lines := strings.Split(text, "\n")
 	cut := len(lines) > shellModelLines
 	if cut {
@@ -188,7 +175,7 @@ func commandOutput(text string) string {
 		text = strings.ToValidUTF8(text[len(text)-shellModelBytes:], "")
 	}
 	if cut {
-		return earlierOutput + text
+		return "...[earlier output not shown]\n" + text
 	}
 	return text
 }
@@ -206,58 +193,59 @@ func watchFiles(env *tools.Env) *fileChanges {
 	return &fileChanges{env: env, before: before, err: err}
 }
 
-// record compares the workspace with the last look, notes the difference and makes it
-// undoable. A workspace that can't be read counts as changed.
+// record notes what changed since the last look and makes it undoable. It is for a
+// command that was the only one to change files since then.
 func (c *fileChanges) record(ctx context.Context) {
-	created, changed, err := c.next()
-	if err != nil || len(created)+len(changed) > 0 {
-		c.env.Workspace.NoteMutation()
-	}
-	if all := slices.Concat(changed, created); slices.ContainsFunc(all, security.IsIgnoreFile) {
+	created, changed, err := c.note()
+	if err == nil && slices.ContainsFunc(slices.Concat(changed, created), security.IsIgnoreFile) {
 		// Files that only stopped being ignored look created. Undo must not delete them.
-		created, changed = nil, all
+		created, changed = nil, slices.Concat(changed, created)
 	}
 	c.saveCheckpoint(ctx, created, changed, err)
 }
 
-// next returns the files that were created and otherwise changed since the last look,
-// and notes the tests and protected files among them.
-func (c *fileChanges) next() (created, changed []string, err error) {
+// note compares the workspace with the last look and notes the difference. A
+// workspace that can't be read counts as changed.
+func (c *fileChanges) note() (created, changed []string, err error) {
 	after, err := c.env.Workspace.Files()
-	before, failed := c.before, errors.Join(c.err, err)
-	c.before, c.err = after, err
-	if failed != nil {
-		return nil, nil, failed
+	if err != nil || c.err != nil {
+		c.env.Workspace.NoteMutation()
+		unread := errors.Join(c.err, err)
+		c.before, c.err = after, err
+		return nil, nil, unread
 	}
 	for name, stamp := range after {
-		switch old, existed := before[name]; {
+		switch old, existed := c.before[name]; {
 		case !existed:
 			created = append(created, name)
 		case old != stamp:
 			changed = append(changed, name)
 		}
 	}
-	for name := range before {
+	for name := range c.before {
 		if _, ok := after[name]; !ok {
 			changed = append(changed, name)
 		}
 	}
-	sort.Strings(created)
-	sort.Strings(changed)
-	for _, name := range changed {
-		test := c.env.TestPaths.Match(name) && !c.env.Session.HasCandidateTest(name)
-		if test || verifier.ProtectedConfigPath(name) {
-			c.env.Session.NoteProtectedFileChange(name)
-		}
-		if test {
-			c.env.Session.SetProtectedTestEdit()
-		}
+	all := slices.Concat(changed, created)
+	if len(all) > 0 {
+		c.env.Workspace.NoteMutation()
 	}
-	for _, name := range created {
-		if c.env.TestPaths.Match(name) {
+	sort.Strings(all)
+	for _, name := range all {
+		_, existed := c.before[name]
+		test := c.env.TestPaths.Match(name)
+		switch {
+		case existed && (test || verifier.ProtectedConfigPath(name)):
+			c.env.Session.NoteProtectedFileChange(name)
+			if test {
+				c.env.Session.SetProtectedTestEdit()
+			}
+		case test:
 			c.env.Session.NoteCandidateTestFile(name)
 		}
 	}
+	c.before = after
 	return created, changed, nil
 }
 

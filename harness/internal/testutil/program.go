@@ -26,6 +26,7 @@ const programMark = "muxon-test-program"
 //	flood        print lines without end
 //	file=PATH    write a file
 //	files=PATH   write a file again and again, while the next steps run
+//	at=ADDRESS   where the next steps serve, or else at a free port
 //	serve        answer web requests with "ok", and print the address
 //	serve=PATH   the same, and also write the address to a file
 //	share=PATH   answer web requests with the files of a folder, and print the address
@@ -56,6 +57,7 @@ func init() {
 }
 
 func runProgram(steps []string) error {
+	at := "127.0.0.1:0"
 	for i, step := range steps {
 		name, value, _ := strings.Cut(step, "=")
 		switch name {
@@ -81,14 +83,16 @@ func runProgram(steps []string) error {
 			}
 		case "files":
 			go rewrite(value)
+		case "at":
+			at = value
 		case "serve":
-			err := serve(value, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") }))
+			err := serve(at, value, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") }))
 			if err != nil {
 				return err
 			}
 		case "share":
 			files := http.FileServer(http.Dir(value))
-			err := serve("", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			err := serve(at, "", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Cache-Control", "no-store")
 				files.ServeHTTP(w, r)
 			}))
@@ -134,8 +138,8 @@ func rewrite(path string) {
 	}
 }
 
-func serve(path string, handler http.Handler) error {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+func serve(at, path string, handler http.Handler) error {
+	listener, err := net.Listen("tcp", at)
 	if err != nil {
 		return err
 	}

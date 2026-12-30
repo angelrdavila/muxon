@@ -2,79 +2,54 @@ package app
 
 import (
 	"fmt"
-	"log/slog"
+	"strings"
+	"unicode"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/process"
+	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
-// Process is a program that the model keeps running, in plain words.
-type Process struct {
-	Name string
-	// Command is what runs, and Place says where.
-	Command, Place string
-	// Stopping is set once the process was told to end.
-	Stopping bool
+// Processes returns the commands that the model started in the background, from the oldest
+// to the newest. They go on after the goal, until the model or the user stops them or
+// [Session.Close]. Of those that ended, only the last few are there.
+func (s *Session) Processes() []*process.Process { return s.processes.List() }
+
+// LiveProcesses are those of [Session.Processes] that have not ended.
+func (s *Session) LiveProcesses() []*process.Process { return s.processes.Live() }
+
+// WatchProcesses calls changed after a process started, printed something or ended, until
+// the returned function is called. changed must return quickly and may run on any
+// goroutine.
+func (s *Session) WatchProcesses(changed func()) (stop func()) { return s.processes.Watch(changed) }
+
+// DescribeProcess says in a few words what a process does, such as "running".
+func DescribeProcess(info process.Info) string {
+	switch {
+	case info.State == process.Running:
+		return "running"
+	case info.State == process.Paused:
+		return "paused while muxon checks the work"
+	case info.State == process.Exited:
+		return fmt.Sprintf("ended with exit code %d", info.Code)
+	case info.ByUser:
+		return "stopped by you"
+	default:
+		return "stopped"
+	}
 }
 
-// Processes returns what runs now, in the order it was started. [ProcessesChanged] says
-// when to ask again.
-func (s *Session) Processes() []Process {
-	s.mu.Lock()
-	manager := s.processes
-	s.mu.Unlock()
-	var list []Process
-	for _, p := range manager.Running() {
-		list = append(list, Process{
-			Name: p.Name(), Command: tools.FormatCommand(p.Argv()), Place: commandPlace(p.Place()), Stopping: p.Stopping(),
-		})
-	}
-	return list
-}
-
-// StopProcess stops a process and returns at once. It is gone from [Session.Processes]
-// when it has ended, with everything it started.
-func (s *Session) StopProcess(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return ErrClosed
-	}
-	p := s.processes.Find(name)
-	if p == nil || !p.Running() {
-		return fmt.Errorf("no process named %q is running", name)
-	}
-	s.stops.Go(func() {
-		if err := p.Stop(process.ByUser); err != nil {
-			slog.Warn("could not stop a process", "err", err)
+// ProcessOutput returns the last lines that a process printed, as plain text.
+func ProcessOutput(p *process.Process, lines int) string {
+	text := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
 		}
-	})
-	return nil
+		return r
+	}, subproc.PlainText(p.Output()))
+	all := strings.Split(strings.TrimSpace(text), "\n")
+	return strings.Join(all[max(0, len(all)-lines):], "\n")
 }
 
-// DescribeProcesses says how many processes run. It is empty when none do.
-func DescribeProcesses(list []Process) string {
-	if len(list) == 0 {
-		return ""
-	}
-	return plural(len(list), "process", "processes") + " running"
-}
-
-func (s *Session) processesChanged() { s.emit(ProcessesChanged{}) }
-
-// replaceProcessesLocked forgets the processes and stops them in the background.
-func (s *Session) replaceProcessesLocked() {
-	if s.closed {
-		return
-	}
-	old := s.processes
-	s.processes = process.NewManager(s.processesChanged)
-	s.stops.Go(func() { closeProcesses(old) })
-	s.emitLocked(ProcessesChanged{})
-}
-
-func closeProcesses(manager *process.Manager) {
-	if err := manager.Close(); err != nil {
-		slog.Warn("could not stop all processes", "err", err)
-	}
-}
+// ProcessCommand is the command of a process on one line.
+func ProcessCommand(info process.Info) string { return tools.FormatCommand(info.Argv) }

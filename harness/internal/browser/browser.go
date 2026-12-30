@@ -23,7 +23,7 @@ const (
 	// waitLimit is how long WaitFor waits. It leaves time to read the page afterwards.
 	waitLimit = 20 * time.Second
 	// noServer is the advice for a page that could not be loaded.
-	noServer = "If its server does not run or is still starting, wait until it runs, and then open the page again."
+	noServer = "Check its server: it may have stopped, be still starting or have a new address. Then open the page again."
 )
 
 var (

@@ -63,12 +63,14 @@ func TestServerThatDoesNotAnswer(t *testing.T) {
 	s.CloseClientConnections()
 	s.Listener.Close() //nolint:errcheck // The server is meant to be gone.
 	u.click(`link "Next"`)
-	u.shows("could not load this page and shows an error of its own. If its server does not run")
+	u.shows("could not load this page and shows an error of its own. Check its server")
 	if u.last.URL != s.URL+"/gone" {
 		t.Errorf("the address is %q, want the one that could not be loaded", u.last.URL)
 	}
 	_, err := u.b.Open(t.Context(), anywhere, address(t, s.URL+"/gone"))
-	u.fails(err, "the page could not be opened: net::ERR_CONNECTION_REFUSED. If its server does not run")
+	u.fails(err, "the page could not be opened: net::ERR_CONNECTION_REFUSED. Check its server")
+	u.read("")
+	u.lacks("Errors since the last call")
 }
 
 func TestWaitFor(t *testing.T) {

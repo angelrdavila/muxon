@@ -6,68 +6,49 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"sync"
 	"time"
 )
 
 const (
-	// stopPatience is how long a program has to end by itself when it is asked to.
-	stopPatience = 3 * time.Second
-	// killPatience bounds the wait for the end of a program that was killed.
-	killPatience = 2 * time.Second
-	groupPoll    = 20 * time.Millisecond
+	// politeWait is how long Stop waits for a process that was asked to end.
+	politeWait = 2 * time.Second
+	// stopWait bounds how long Stop waits for a killed process to be reaped.
+	stopWait = 5 * time.Second
 )
 
-// Process is a program that [Start] left running.
+// Process is a command that keeps running after [Start] returns. The caller must
+// call Stop. It is safe for concurrent use.
 type Process struct {
-	cmd      *exec.Cmd
-	done     chan struct{}
-	asked    sync.Once
-	deadline time.Time
+	cmd  *exec.Cmd
+	done chan struct{}
 }
 
-// Start starts argv under the same rules as [RunTo] and returns without waiting for its
-// end. Its input stays open and empty, because some programs that watch files end when
-// their input does. When the program ends, what it started and left behind is stopped too.
-// Only a program that moves to a session of its own, as a system service does, escapes that.
+// Start runs argv in the background with the same rules as [Run]. When the command
+// ends, the programs that it left behind are ended too, except on Windows and except
+// those that detached themselves, as a service does.
 func Start(argv []string, opt Options) (*Process, error) {
 	cmd, err := groupCommand(context.Background(), argv, opt)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := cmd.StdinPipe(); err != nil {
-		return nil, fmt.Errorf("open input: %w", err)
-	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
 	p := &Process{cmd: cmd, done: make(chan struct{})}
-	go p.wait()
+	go func() {
+		defer close(p.done)
+		_ = cmd.Wait() // ProcessState says how it ended.
+		killLeftBehind(cmd.Process)
+	}()
 	return p, nil
 }
 
-func (p *Process) wait() {
-	defer close(p.done)
-	// The state of the program says how it ended. The error repeats that.
-	_ = p.cmd.Wait()
-	if !groupRuns(p.cmd.Process) {
-		return
-	}
-	p.askToEnd()
-	for time.Now().Before(p.deadline) {
-		if !groupRuns(p.cmd.Process) {
-			return
-		}
-		time.Sleep(groupPoll)
-	}
-	// Nothing is left to do when the last program ended just now.
-	_ = killProcessTree(p.cmd.Process)
+// Done is closed when the process has exited and what it left behind has ended.
+func (p *Process) Done() <-chan struct{} {
+	return p.done
 }
 
-// Done is closed when the program and what it started have ended.
-func (p *Process) Done() <-chan struct{} { return p.done }
-
-// State says how the program ended. It is nil until [Process.Done] is closed.
+// State says how the process ended. It is nil until [Process.Done] is closed.
 func (p *Process) State() *os.ProcessState {
 	select {
 	case <-p.done:
@@ -77,34 +58,35 @@ func (p *Process) State() *os.ProcessState {
 	}
 }
 
-// Stop asks the program and everything it started to end, and kills what still runs
-// after a few seconds. It returns when they have ended. Windows has no such request for
-// a program without a window, so there they are killed at once.
-func (p *Process) Stop() error {
-	p.askToEnd()
-	select {
-	case <-p.done:
-		return nil
-	case <-time.After(time.Until(p.deadline)):
+// Exited reports whether the process has exited, and its exit code. The code is
+// -1 when a signal ended the process.
+func (p *Process) Exited() (code int, exited bool) {
+	state := p.State()
+	if state == nil {
+		return 0, false
 	}
-	killErr := killProcessTree(p.cmd.Process)
-	select {
-	case <-p.done:
-		return nil
-	case <-time.After(killPatience):
-		return errors.Join(fmt.Errorf("process %d still runs after it was killed", p.cmd.Process.Pid), killErr)
-	}
+	return state.ExitCode(), true
 }
 
-// askToEnd asks once, and sets when the wait for the answer is over.
-func (p *Process) askToEnd() {
-	p.asked.Do(func() {
-		p.deadline = time.Now().Add(stopPatience)
-		select {
-		case <-p.done:
-		default:
-			// It is killed later when it could not be asked.
-			_ = endProcessTree(p.cmd.Process)
-		}
-	})
+// Stop ends the process and its children: first politely, where the system has a way
+// to, then by force. It returns an error when that did not end it, and does nothing after
+// the process has exited.
+func (p *Process) Stop() error {
+	if p.State() != nil || askToEnd(p.cmd.Process) && p.wait(politeWait) {
+		return nil
+	}
+	err := killProcessTree(p.cmd.Process)
+	if p.wait(stopWait) {
+		return nil
+	}
+	return errors.Join(fmt.Errorf("process %d did not end after it was killed", p.cmd.Process.Pid), err)
+}
+
+func (p *Process) wait(limit time.Duration) (exited bool) {
+	select {
+	case <-p.done:
+		return true
+	case <-time.After(limit):
+		return false
+	}
 }

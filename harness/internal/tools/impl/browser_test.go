@@ -343,7 +343,7 @@ func TestBrowserWhenTheServerRestarts(t *testing.T) {
 	server.CloseClientConnections()
 	server.Close()
 
-	const advice = "If its server does not run or is still starting, wait until it runs, and then open the page again."
+	const advice = "Check its server: it may have stopped, be still starting or have a new address. Then open the page again."
 	if res := u.call("read", nil); !res.OK || !strings.Contains(res.Text, `heading "Shop"`) {
 		t.Errorf("read without the server: %s", res.Text)
 	}

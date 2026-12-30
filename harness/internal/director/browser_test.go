@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -182,7 +183,7 @@ func TestModelFixesWhatThePageReports(t *testing.T) {
 				},
 			}}
 			goal := runWeb(t, dir, newBrowser(t), nil, func(cfg *Config) {
-				cfg.Provider, cfg.Processes, cfg.DisableEscalation = model, newProcesses(t), true
+				cfg.Provider, cfg.DisableEscalation = model, true
 				worker, err := cfg.Manifest.ResolveRole("worker")
 				if err != nil {
 					t.Fatal(err)
@@ -200,6 +201,75 @@ func TestModelFixesWhatThePageReports(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPageAfterTheServerWasPaused opens a page before a check, which pauses its server and
+// starts it again, and uses it afterwards.
+func TestPageAfterTheServerWasPaused(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(`<h1>Shop</h1><a href="cart.html">Cart</a>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := free.Addr().String()
+	_ = free.Close()
+	open := map[string]any{"action": "open", "url": "http://" + at}
+	expect := func(last, want string) {
+		t.Helper()
+		if !strings.Contains(last, want) {
+			t.Errorf("the model did not see %q:\n%s", want, last)
+		}
+	}
+	const advice = "Check its server: it may have stopped, be still starting or have a new address."
+	model := &follower{T: t, steps: []followUp{
+		func(string) (string, map[string]any) {
+			return "process", map[string]any{"action": "start", "name": "web", "argv": testutil.Program(t, "sleep=4s", "at="+at, "share=.", "wait")}
+		},
+		func(string) (string, map[string]any) { return "browser", open },
+		func(last string) (string, map[string]any) {
+			expect(last, `heading "Shop"`)
+			return "write", map[string]any{"path": "cart.html", "content": "<h1>Cart</h1>"}
+		},
+		func(string) (string, map[string]any) { return "finish", map[string]any{"summary": "added the cart"} },
+		func(string) (string, map[string]any) { return "browser", map[string]any{"action": "read"} },
+		func(last string) (string, map[string]any) {
+			expect(last, `heading "Shop"`)
+			return "browser", map[string]any{"action": "click", "ref": testutil.Ref(last, `link "Cart"`)}
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, "Page: ")
+			expect(last, at+"/cart.html")
+			expect(last, advice)
+			return "browser", open
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, advice)
+			return "process", map[string]any{"action": "read", "name": "web", "wait_seconds": 6}
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, "web is running")
+			return "browser", open
+		},
+		func(last string) (string, map[string]any) {
+			expect(last, `heading "Shop"`)
+			if strings.Contains(last, "Errors since") {
+				t.Errorf("the page still has the errors of the call before:\n%s", last)
+			}
+			return "browser", map[string]any{"action": "click", "ref": testutil.Ref(last, `link "Cart"`)}
+		},
+	}}
+	goal := runWeb(t, dir, newBrowser(t), nil, func(cfg *Config) {
+		cfg.Provider, cfg.DisableEscalation, cfg.MaxRounds = model, true, 20
+		cfg.VerifyArgv = testutil.Program(t, "say=the cart is empty", "exit=1")
+	})
+	if len(model.steps) > 0 || len(goal.outputs) == 0 {
+		t.Fatalf("%d steps were not reached: %+v", len(model.steps), goal.Outcome)
+	}
+	expect(goal.outputs[len(goal.outputs)-1], `heading "Cart"`)
 }
 
 func TestBrowserIsOfferedLikeSites(t *testing.T) {

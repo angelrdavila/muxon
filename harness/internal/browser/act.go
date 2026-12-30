@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -427,6 +428,8 @@ func (a *action) arrive(t sight, how arrival) error {
 		return a.failed(how.err)
 	case how.IsDownload:
 	case how.ErrorText != "":
+		// The error of this call says it, so the next call does not have to.
+		a.e.change(t.id, func(t *tab) { a.e.problems.drop(failedRequest(http.MethodGet, t.lost, how.ErrorText)) })
 		return fmt.Errorf("the page could not be opened: %s. %s", plainWord(how.ErrorText), noServer)
 	case how.LoaderID != "":
 		a.e.change(t.id, func(*tab) { a.e.outside.settled() })

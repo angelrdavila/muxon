@@ -110,8 +110,8 @@ func (w *Window) shownSession() state.OpenSession {
 	return state.OpenSession{Folder: session.Workspace(), ID: session.ID(), Title: session.Title()}
 }
 
-// open opens a session in place of the present one. A goal that runs is stopped only
-// when the user agrees.
+// open opens a session in place of the present one. What runs there is stopped only when
+// the user agrees.
 func (w *Window) open(to target) {
 	stop := "Stop and open " + filepath.Base(to.folder)
 	if w.chat != nil && recent.Same(to.folder, w.chat.session.Workspace()) {
@@ -123,16 +123,36 @@ func (w *Window) open(to target) {
 	w.stopFirst(stop, func() { w.load(to, nil) })
 }
 
-// stopFirst calls do, which leaves the open session. If a goal runs there, it asks first:
-// stop is the label of the button that agrees.
+// stopFirst calls do, which leaves the open session. If a goal or a process runs there, it
+// asks first: stop is the label of the button that agrees.
 func (w *Window) stopFirst(stop string, do func()) {
-	if w.chat == nil || !w.chat.session.Running() {
+	if w.chat == nil {
 		do()
 		return
 	}
-	w.ask("Stop the running goal?", "muxon still works in "+w.chat.session.Workspace()+". Files that it changed stay as they are.",
+	folder, processes := w.chat.session.Workspace(), w.processNames()
+	title, text := "Stop the running goal?", "muxon still works in "+folder+". Files that it changed stay as they are."
+	switch running := w.chat.session.Running(); {
+	case !running && processes == "":
+		do()
+		return
+	case !running:
+		title, text = "Stop what runs in the background?", "muxon started this in "+folder+", and it ends with the session: "+processes
+	case processes != "":
+		text += "\n\nThis also stops what runs in the background: " + processes
+	}
+	w.ask(title, text,
 		choice{label: "Keep it running"},
 		choice{label: stop, variant: fluidui.Destructive, do: do})
+}
+
+// processNames are the processes that run in the open session, or "".
+func (w *Window) processNames() string {
+	var names []string
+	for _, p := range w.chat.session.LiveProcesses() {
+		names = append(names, p.Info().Name)
+	}
+	return strings.Join(names, ", ")
 }
 
 // load opens a session and shows it, unless the user chose another one by then. It
@@ -184,13 +204,22 @@ func (w *Window) restore(on target) {
 }
 
 // remove deletes a saved session for good when the user agrees. If it is open, a new
-// session of its project takes its place. The question also says when that stops a goal.
+// session of its project takes its place. The question also says what that stops.
 func (w *Window) remove(from target, title string) {
 	text := "“" + title + "”\n\nThe conversation is deleted for good, and changes that muxon made in this session can't be undone any more. " +
 		"The files of the project stay as they are."
 	agree, do := "Delete", func() { w.retire(from, "Stop and delete", func() { w.erase(from) }) }
-	if w.isOpen(from) && w.chat.session.Running() {
-		text += "\n\nmuxon still works on a goal in this session. Deleting it stops the goal."
+	stops := ""
+	if w.isOpen(from) {
+		if w.chat.session.Running() {
+			stops = "\n\nmuxon still works on a goal in this session. Deleting it stops the goal."
+		}
+		if processes := w.processNames(); processes != "" {
+			stops += "\n\nDeleting it stops what runs in the background: " + processes
+		}
+	}
+	if stops != "" {
+		text += stops
 		agree, do = "Stop and delete", func() { w.replace(from, func() { w.erase(from) }) }
 	}
 	w.ask("Delete this session?", text, choice{label: "Keep the session"}, choice{label: agree, variant: fluidui.Destructive, do: do})
@@ -229,8 +258,8 @@ func (w *Window) isOpen(on target) bool {
 	return open.Folder == on.folder && open.ID == on.session
 }
 
-// retire is [Window.replace], but a goal that runs in from is stopped only when the user
-// agrees, with a button that has the label stop.
+// retire is [Window.replace], but what runs in from is stopped only when the user agrees,
+// with a button that has the label stop.
 func (w *Window) retire(from target, stop string, then func()) {
 	if !w.isOpen(from) {
 		then()

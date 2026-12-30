@@ -32,8 +32,6 @@ type CommandRequest struct {
 	Argv []string
 	// Dir is a slash-separated path from the workspace root, "." for the root.
 	Dir string
-	// KeepRunning is set when the command goes on running after the call.
-	KeepRunning bool
 	// WebContent is set when content from the web has entered the goal, because it
 	// may have steered the model.
 	WebContent bool
@@ -136,26 +134,18 @@ func (c *Approvals) has(key approvalKey) bool {
 // auto mode is on or this one was allowed for the session. Once web content has
 // entered the goal it always asks, because that content may have steered the model.
 func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) error {
-	return e.approveCommand(ctx, CommandRequest{Argv: argv, Dir: dir})
-}
-
-// ApproveProcess is [Env.ApproveCommand] for a command that is kept running. What the
-// user allowed for the session counts for both.
-func (e *Env) ApproveProcess(ctx context.Context, dir string, argv []string) error {
-	return e.approveCommand(ctx, CommandRequest{Argv: argv, Dir: dir, KeepRunning: true})
-}
-
-func (e *Env) approveCommand(ctx context.Context, req CommandRequest) error {
 	tainted := e.Session != nil && e.Session.Tainted
-	key := approvalKey{dir: req.Dir, command: FormatCommand(req.Argv)}
+	key := approvalKey{dir: dir, command: FormatCommand(argv)}
 	if !tainted && (e.AutoApprove || e.Approvals.Auto() || e.Approvals.has(key)) {
 		return nil
 	}
 	if e.AskCommand == nil {
 		return errors.New("this command needs the user's approval, and no user is present")
 	}
-	req.Argv = append([]string(nil), req.Argv...)
-	req.WebContent, req.MayAllowAll = tainted, !tainted && e.Approvals.MayAuto()
+	req := CommandRequest{
+		Argv: append([]string(nil), argv...), Dir: dir,
+		WebContent: tainted, MayAllowAll: !tainted && e.Approvals.MayAuto(),
+	}
 	answer, err := e.AskCommand(ctx, req)
 	if err != nil {
 		return fmt.Errorf("ask for approval: %w", err)

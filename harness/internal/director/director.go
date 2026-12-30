@@ -75,13 +75,7 @@ type Config struct {
 	// Approvals carries what the user approved from one goal to the next. When set,
 	// its auto mode decides whether commands run and sites open without asking, not
 	// Permission, so that the user can change it while the goal runs.
-	Approvals *tools.Approvals
-	// Processes holds the programs that keep running between goals. Whoever sets it
-	// closes it. Without it the model can't start any.
-	Processes *process.Manager
-	// Browser stays open after the goal. Whoever sets it closes it. Nil ends the browser
-	// of the goal with it.
-	Browser     *browser.Browser
+	Approvals   *tools.Approvals
 	OnEvent     func(observability.Event)
 	OnAssistant func(text string)
 	// OnDelta receives a reply while the model writes it. The last piece of each
@@ -91,6 +85,12 @@ type Config struct {
 	// OnCheck receives each check of the work with its output, which the trace and
 	// OnEvent leave out.
 	OnCheck func(verifier.Result)
+	// Processes holds what runs in the background, which goes on after the goal. Nil
+	// ends the processes of the goal with it.
+	Processes *process.Set
+	// Browser shows the pages that the model opens, which stay after the goal. Nil ends
+	// the browser of the goal with it.
+	Browser *browser.Browser
 	// AskUser, AskCommand and AskSite block until the user answers. Leave them nil
 	// when no user is present.
 	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
@@ -319,7 +319,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if editFormat == "" {
 		editFormat = model.Capabilities.EditFormat
 	}
-	var processes *impl.ProcessTool
+	background := cfg.Processes
+	if background == nil {
+		background = process.NewSet()
+		defer background.Close()
+	}
+	processes := impl.NewProcess(background, cfg.Processes != nil)
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
 	reg.Register(impl.NewPatchFormat(editFormat))
@@ -339,10 +344,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		if commandsOffered(cfg) {
 			reg.Register(impl.NewShell())
-			if cfg.Processes != nil {
-				processes = impl.NewProcess(cfg.Processes)
-				reg.Register(processes)
-			}
+			reg.Register(processes)
 		}
 		if sitesOffered(cfg) {
 			reg.Register(impl.NewFetch())
@@ -380,11 +382,6 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		AskSite:         cfg.AskSite,
 		Checkpoints:     checkpoints,
 		CommandTimeout:  eff.VerifyTimeout,
-	}
-	noteProcessChanges := func() {}
-	if processes != nil {
-		processes.Watch(toolEnv)
-		noteProcessChanges = processes.NoteChanges
 	}
 	estimator := contextengine.NewEstimator()
 	pol := security.NewPolicy()
@@ -447,7 +444,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	records := newTestRecorder(workerBind, ws.Root(), sid, cfg.MuxonVersion, emit)
 	var baseline verifier.BaselineCache
-	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout, eff.Baseline)
+	running := background.Live()
+	baseline.StartBaseline(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout, eff.Baseline && len(running) == 0)
 
 	askedForProposal := false
 	failedRevision, failedCommands := -1, 0
@@ -591,7 +589,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				tryEscalate(router.EscalationInput{})
 			}
 			if firstTurn {
-				baselineNote = baseline.Note()
+				baselineNote = baseline.Note() + runningNote(running, eff.Baseline && len(verifyArgv) > 0)
 				firstTurn = false
 			}
 			window := contextWindow()
@@ -719,7 +717,6 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					msg := provider.Message{Role: "assistant", Content: text}
 					history = append(history, msg)
 					appendMsg(msg)
-					noteProcessChanges()
 					if ws.Revision() == failedRevision && session.CommandsRun == failedCommands {
 						return finish(Outcome{State: StateFailed, Reason: "verify_failed", ExitCode: 1}, "the model stopped without fixing the failed check"), nil
 					}
@@ -870,9 +867,6 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					continue
 				}
 				startTool(i)
-				if call.Name == "finish" {
-					noteProcessChanges()
-				}
 				toolStarted := time.Now()
 				res, err := tool.Run(ctx, toolEnv, call.Arguments)
 				took := time.Since(toolStarted)
@@ -940,7 +934,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				return finish(Outcome{State: StateFailed, Reason: "verify_exhausted", ExitCode: 1}, fmt.Sprintf("attempts %d max %d", session.VerifyAttempts, caps.MaxVerifyAttempts)), nil
 			}
 			tested, started := records.identify(ctx), time.Now()
+			processes.Pause()
 			vres, err := verifier.Run(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout)
+			if cfg.Processes != nil || err == nil && !vres.Passed {
+				processes.Resume()
+			}
 			if err != nil {
 				return finish(Outcome{State: StateFailed, Reason: "verify_error", ExitCode: 1}, err.Error()), err
 			}

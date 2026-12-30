@@ -82,10 +82,21 @@ timeout = "10m"          # stop a check that hangs
 - `lint`, when set, runs after every patch batch regardless. It is fast feedback, not the gate (except in `lint-only` mode).
 - The model can run a **targeted subset** with the [`test`](./tools/test.md) tool between edits. Targeted runs never set the verified flag; only a full run does.
 
+## Running the program
+
+The verify command says whether the project's checks pass, not whether the program works: an app can build and still fail when it is opened. The harness does not try to find that out itself, because it would need to know how each kind of project starts.
+
+The model does it, with the generic [shell](./tools/shell.md) and [process](./tools/process.md) tools. When both are offered, the system rules ask it to run what it changed before it finishes, to take the commands from the project (instructions such as `AGENTS.md`, the README, or the build files), and to say in its summary what it ran and what it could not check. When the [browser](./tools/browser.md) is offered too, they ask it to open the pages there and look at the errors that they report. They also name the operating system. This is guidance, not a gate. The gate is still the verify command.
+
+To make the result dependable for one project, write how to run and check it in `AGENTS.md`, or put the check in a script and set it as `[verify] command`.
+
+Processes that the model runs in the background are paused while verify runs ([process](./tools/process.md)). A page that is open in the browser stays open, and finds its server again afterwards.
+
 ## Baseline
 
 When `baseline = true`, the harness runs the full verify command once **before the first patch** (in parallel with the first model turn, so it costs no wall-clock in the common case). The result is cached by tree hash.
 
+- A process from an earlier goal still runs: no baseline, because the two can disturb each other. The model is told so.
 - Baseline passes: normal strict semantics.
 - Baseline fails: the model is told so. The check still has to pass, unless the failures are the same as before.
 - Where the parser can count tests, a drop in the number of tests run versus baseline is reported as a failure reason (`tests_removed`), even if exit is 0.

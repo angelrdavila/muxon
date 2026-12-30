@@ -83,6 +83,25 @@ type Model struct {
 	height              int
 	session             *app.Session
 	events              <-chan tea.Msg
+	processes           *processWatch
+}
+
+// quitWait bounds how long muxon waits at exit for the running goal and the processes
+// to stop.
+const quitWait = 8 * time.Second
+
+// shutdown cancels the running goal, waits for it to end and stops the processes, so
+// that no command outlives muxon.
+func (m Model) shutdown() {
+	closed := make(chan struct{})
+	go func() {
+		m.session.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(quitWait):
+	}
 }
 
 type liveEvent struct {
@@ -190,6 +209,7 @@ func NewModel(opt Options) Model {
 		width:       80,
 		height:      24,
 		session:     sess,
+		processes:   watchProcesses(sess),
 	}
 	m.layout()
 	if opt.Resumed != nil {
@@ -208,7 +228,7 @@ func (m Model) conn() app.Connection { return m.session.Connection() }
 
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.startCmd)
+	return tea.Batch(m.input.Focus(), m.startCmd, m.processes.next)
 }
 
 // LastOutcome is the most recent goal result.
@@ -304,6 +324,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, m.noteInputChange())
 		}
 		return m, cmd
+	case processesChanged:
+		for _, info := range msg.ended {
+			m.appendLine("[harness] " + info.Name + " " + app.DescribeProcess(info) + " · /processes " + info.Name + " shows its output")
+		}
+		return m, m.processes.next
+	case processStopped:
+		m.appendLine("[harness] stopped " + msg.name)
+		return m, nil
 	case liveEvent:
 		m.applyEvent(msg.ev)
 		return m, listen(m.events)
@@ -340,8 +368,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.events = nil
 		cmd := m.input.Focus()
 		return m, cmd
-	case processesChanged:
-		return m, nil
 	}
 	return m, nil
 }
@@ -459,7 +485,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		case "auto":
 			m.autoCommand(slash.Rest)
 		case "processes":
-			m.processesCommand(slash.Rest)
+			return m, m.processesCommand(slash.Rest)
 		}
 		return m, nil
 	}
@@ -826,10 +852,10 @@ func (m Model) footerView(width int) string {
 	} else {
 		right += mutedStyle.Render(m.session.Permission())
 	}
-	right += mutedStyle.Render(" · " + m.usage.Cost())
-	if running := app.DescribeProcesses(m.session.Processes()); running != "" {
-		right += mutedStyle.Render(" · ") + textStyle.Render(running)
+	if n := len(m.session.LiveProcesses()); n > 0 {
+		right += mutedStyle.Render(" · ") + accentStyle.Render(fmt.Sprintf("%d running", n))
 	}
+	right += mutedStyle.Render(" · " + m.usage.Cost())
 	if !m.session.Trusted() {
 		right += mutedStyle.Render(" · ") + warnStyle.Render("untrusted")
 	}
@@ -842,27 +868,16 @@ func (m Model) footerView(width int) string {
 	return left + strings.Repeat(" ", max(gap, 2)) + right
 }
 
-// processesChanged only makes the screen be drawn again, because what runs can change
-// between goals.
-type processesChanged struct{}
-
-// Run starts the interactive program. It returns when the user quits or ctx is done,
-// after the running goal and the processes of the session have ended.
+// Run starts the interactive program. It returns when the user quits or ctx is done.
 func Run(ctx context.Context, opt Options) error {
 	return run(ctx, NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
 }
 
 func run(ctx context.Context, m Model, screen ...tea.ProgramOption) error {
-	defer m.session.Close()
 	p := tea.NewProgram(m, append(screen, tea.WithoutSignalHandler())...)
-	_, unsubscribe := m.session.Subscribe(func(ev app.Event) {
-		if _, ok := ev.(app.ProcessesChanged); ok {
-			p.Send(processesChanged{})
-		}
-	})
-	defer unsubscribe()
 	defer context.AfterFunc(ctx, p.Quit)()
 	final, err := p.Run()
+	m.shutdown()
 	if m, ok := final.(Model); ok {
 		if text := m.exitText(); text != "" {
 			fmt.Println(text)

@@ -53,7 +53,9 @@ Security keys are the exception: the user's `max_permission`, `deny` patterns, a
 
 Full list and per-tool notes: [tool-runtime.md](./tool-runtime.md#permissions).
 
-In the `edit` tier, an interactive session asks before each `shell` command. The user can allow the same command for the rest of the session, or turn on auto mode, which is the `full` tier for this session ([shell](./tools/shell.md)). Only the user can turn it on, never the model or the project.
+In the `edit` tier, an interactive session asks before each `shell` command and `process` start. The user can allow the same command for the rest of the session, or turn on auto mode, which is the `full` tier for this session ([shell](./tools/shell.md)). Only the user can turn it on, never the model or the project.
+
+The approval of a `process` start also covers the restart after each check of the work, with the same command and folder. The process can run after the goal, until the user stops it or the session ends. The agent can't see or use the user's own terminals in the desktop app.
 
 ## Site approval
 
@@ -88,7 +90,7 @@ Untrusted content enters context through `read`, `search`, `fetch`, `browser`, M
 
 **Taint gating:**
 
-Once `web_search`, `fetch`, `browser`, networked `mcp`, or a command that names a web address has brought in outside content, the session is **tainted** until the next user message. Pages from this computer (loopback addresses) do not taint. While tainted:
+Once `web_search`, `fetch`, `browser`, networked `mcp`, or a command that names a web address has brought in outside content, the session is **tainted** until the next user message. Pages from this computer (loopback addresses) do not taint. A [process](./tools/process.md) that was started with a web address taints each goal that sees its output. While tainted:
 
 | Action | Interactive | Headless |
 |--------|-------------|----------|

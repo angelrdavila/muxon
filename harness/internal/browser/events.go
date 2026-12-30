@@ -329,7 +329,11 @@ func (e *engine) failed(s *session, event network.EventLoadingFailed) {
 	case event.BlockedReason != "":
 		reason = "blocked, " + string(event.BlockedReason)
 	}
-	e.problems.add("request: " + plainWord(r.method) + " " + quoteURL(r.url) + " failed: " + plainWord(reason))
+	e.problems.add(failedRequest(r.method, r.url, reason))
+}
+
+func failedRequest(method, url, reason string) string {
+	return "request: " + plainWord(method) + " " + quoteURL(url) + " failed: " + plainWord(reason)
 }
 
 func (e *engine) placeMade(s *session, event runtime.EventExecutionContextCreated) {
