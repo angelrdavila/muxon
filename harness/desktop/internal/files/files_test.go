@@ -367,11 +367,13 @@ func TestMissingAndForbiddenFolders(t *testing.T) {
 	}
 }
 
+// TestOddNames has no hidden character in the name of a program, because virus scanners
+// take such a file for malware and remove it.
 func TestOddNames(t *testing.T) {
 	t.Parallel()
 	p, root := project(t, nil)
 	made := map[string]bool{}
-	for _, name := range []string{"line\nbreak", "bell\a", "\u202egnp.exe", "bad\xff", "$HOME", "a\\b", "Same", "same", " space ", "[x]*?"} {
+	for _, name := range []string{"line\nbreak", "bell\a", "\u202egnp.zorp", "bad\xff", "$HOME", "a\\b", "Same", "same", " space ", "[x]*?"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o644); err != nil {
 			t.Logf("this file system has no %q: %v", name, err)
 			continue
