@@ -116,20 +116,20 @@ func (c *chatView) toolsRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 type callRow struct {
 	view    *fluidui.ToolCall
 	picture provider.Image
-	// file is the path of the picture.
-	file       *fluidui.Property[string]
+	// name is that of the picture.
+	name       *fluidui.Property[string]
 	hasPicture *fluidui.Property[bool]
 }
 
 func (c *chatView) newCall(call app.ToolCall) (*callRow, fluidui.Element) {
-	row := &callRow{file: fluidui.NewProperty(""), hasPicture: fluidui.NewProperty(false)}
+	row := &callRow{name: fluidui.NewProperty(""), hasPicture: fluidui.NewProperty(false)}
 	row.show(call.Images)
 	id := "call-" + call.ID
 	return row, fluidui.FlexColumn(
 		fluidui.NewToolCall(callProps(call)).ID(id).Into(&row.view),
 		openRow(
 			fluidui.Button("Open the picture").Icon("image").ID(id+"-picture").OnClick(func() { c.openPicture(row.picture) }),
-			fluidui.Text("").BindText(row.file),
+			fluidui.Text("").BindText(row.name),
 		).BindVisible(row.hasPicture),
 	).ID(id + "-row").Fluid()
 }
@@ -137,7 +137,7 @@ func (c *chatView) newCall(call app.ToolCall) (*callRow, fluidui.Element) {
 func (r *callRow) show(pictures []provider.Image) {
 	if len(pictures) > 0 {
 		r.picture = pictures[len(pictures)-1]
-		r.file.Set(r.picture.Path)
+		r.name.Set(app.PictureName(r.picture))
 	}
 	r.hasPicture.Set(len(pictures) > 0)
 }
@@ -227,11 +227,11 @@ func (c *chatView) pageRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 	).ID(row.ID), func(*state.Row) {}
 }
 
-// openRow is a line with a button that shows a file to the user, and the path of the file.
-func openRow(button, file fluidui.Element) fluidui.Element {
+// openRow is a line with a button that shows a file to the user, and what the file is called.
+func openRow(button, name fluidui.Element) fluidui.Element {
 	return fluidui.FlexRow(
 		button.Variant(fluidui.Outline).Small().NoShrink(),
-		file.FontSize(13).Muted().Truncate().Grow(1).Basis(fluidui.Px(0)),
+		name.FontSize(13).Muted().Truncate().Grow(1).Basis(fluidui.Px(0)),
 	).Gap(10).Align(fluidui.AlignCenter)
 }
 
