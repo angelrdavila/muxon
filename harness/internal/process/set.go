@@ -53,7 +53,7 @@ func (s *Set) Live() []*Process {
 }
 
 func (s *Set) liveLocked() []*Process {
-	return slices.DeleteFunc(slices.Clone(s.all), func(p *Process) bool { return !p.info.Live() })
+	return slices.DeleteFunc(slices.Clone(s.all), func(p *Process) bool { return !p.infoLocked().Live() })
 }
 
 // Watch calls changed after a process started, printed something or ended, until the
@@ -137,7 +137,7 @@ func (s *Set) Start(name string, argv []string, opt subproc.Options) (*Process, 
 func (s *Set) forgetLocked(name string) {
 	ended := len(s.all) - len(s.liveLocked())
 	s.all = slices.DeleteFunc(s.all, func(p *Process) bool {
-		if p.info.Live() || p.info.Name != name && ended <= maxEnded {
+		if p.infoLocked().Live() || p.info.Name != name && ended <= maxEnded {
 			return false
 		}
 		ended--
@@ -203,7 +203,7 @@ func stopAll(all []*Process) {
 		stopped.Go(func() {
 			p.set.mu.Lock()
 			run := p.run
-			if p.set.closed && p.info.Live() {
+			if p.set.closed && p.infoLocked().Live() {
 				p.info.State = Stopped
 			}
 			p.set.mu.Unlock()
