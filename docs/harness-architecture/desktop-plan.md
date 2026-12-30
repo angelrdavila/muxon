@@ -46,7 +46,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Start over with an empty chat | `/clear` | No | Not planned yet |
 | Continue a goal that paused or failed | `/continue` | No | Not planned yet |
 | Use the stronger model for the next goal, or never | `/escalate` | No | Not planned yet |
-| Keep background processes while starting over | `/clear` | No, a new session stops them after a question | Not planned yet |
+| Keep background processes and the browser of the model while starting over | `/clear` | No, a new session ends them, and asks first when a process runs | Not planned yet |
 | Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
 | Changed files and their diffs | No | Changes tab | Not planned yet |
 | Output of a check | Passed or failed only | Yes | Not planned yet |
