@@ -36,6 +36,8 @@ func TestDescribeTool(t *testing.T) {
 		{"git", `{"action":"commit","message":"m","paths":["a","b"]}`, true, "ok", "Git commit a b", "ok"},
 		{"skill", `{"name":"zorp"}`, true, "Loaded zorp. Follow it.", "Load skill zorp", "loaded"},
 		{"skill", `{"name":"nope"}`, false, "unknown skill \"nope\"; the skills are: zorp", "Load skill nope", "unknown skill \"nope\"; the skills are: zorp"},
+		{"preview", `{"path":"docs/zorp.html"}`, true, "The user has this page now: http://127.0.0.1:1/zorp/\nIt loads again.", "Preview docs/zorp.html", "shown"},
+		{"preview", `{"path":"zorp.txt"}`, false, "preview \"zorp.txt\": this is not an HTML file", "Preview zorp.txt", "preview \"zorp.txt\": this is not an HTML file"},
 		{"todo", `{"action":"add","text":"write tests"}`, true, "added", "Todo add write tests", "added"},
 		{"web_search", `{"max_results":3,"query":"go modules"}`, true, "1. go.dev\n2. x", "Web search go modules", "1. go.dev …"},
 		{"zorp__fetch-ticket", `{"deep":{"a":"b"},"empty":" ","ticket":"ZP-1\nmore"}`, true, "found", "Zorp fetch ticket ZP-1 …", "found"},

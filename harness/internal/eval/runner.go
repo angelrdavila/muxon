@@ -477,6 +477,7 @@ func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work st
 		// unless the arm asks for that.
 		DisableEscalation: true,
 		DisableSkills:     true,
+		DisablePreview:    true,
 	}
 	if len(task.VerifyCmd) > 0 {
 		cfg.VerifyArgv = append([]string(nil), task.VerifyCmd...)

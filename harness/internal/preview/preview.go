@@ -65,9 +65,9 @@ func New(root string, policy *security.Policy) *Server {
 // relative to the workspace. The same path keeps its address until Close, after which Open
 // fails.
 func (s *Server) Open(path string) (string, error) {
-	file, err := s.htmlFile(path)
+	file, err := s.Find(path)
 	if err != nil {
-		return "", fmt.Errorf("preview %q: %w", path, err)
+		return "", err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -129,8 +129,16 @@ func (s *Server) listen() error {
 	return nil
 }
 
-// htmlFile returns the clean name of the HTML file that name leads to, relative to the
-// workspace and with slashes.
+// Find returns the name of the file that Open shows for path, relative to the workspace
+// and with slashes. It fails if Open would refuse the file, and it does not listen.
+func (s *Server) Find(path string) (string, error) {
+	file, err := s.htmlFile(path)
+	if err != nil {
+		return "", fmt.Errorf("preview %q: %w", path, err)
+	}
+	return file, nil
+}
+
 func (s *Server) htmlFile(name string) (string, error) {
 	if !filepath.IsLocal(name) {
 		return "", errors.New("the path has to be relative to the workspace, and inside it")

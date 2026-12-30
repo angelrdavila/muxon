@@ -13,11 +13,13 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
@@ -39,7 +41,7 @@ const (
 
 // shadow snapshots the whole workspace into a git repository of its own, apart
 // from the user's. It also works in a folder that is not a git repository. Files
-// that .gitignore excludes are left out.
+// that .gitignore excludes are left out, except for the mock-ups.
 type shadow struct {
 	root  string
 	dir   string
@@ -155,19 +157,34 @@ func (s *shadow) writeTree(ctx context.Context) (string, error) {
 	if err := os.Remove(s.index + ".lock"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if _, err := s.git(ctx, nil, "add", "-A", "--ignore-errors", "--", "."); err != nil {
-		// On Windows a git that was stopped also exits with 1.
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != addedSome {
+	if err := s.add(ctx, "."); err != nil {
+		return "", err
+	}
+	if _, err := OwnFolder(s.root, path.Base(mockup.Dir)); err == nil {
+		if err := s.add(ctx, "-f", mockup.Dir, ":(exclude)"+mockup.IgnoreFile); err != nil {
 			return "", err
 		}
-		slog.Warn("some files are not in the snapshot, so /undo can't restore them after a command", "err", err)
 	}
 	out, err := s.git(ctx, nil, "write-tree")
 	return strings.TrimSpace(string(out)), err
+}
+
+// add puts files into the index. An option can come before the paths.
+func (s *shadow) add(ctx context.Context, args ...string) error {
+	_, err := s.git(ctx, nil, append([]string{"add", "-A", "--ignore-errors"}, args...)...)
+	if err == nil {
+		return nil
+	}
+	// On Windows a git that was stopped also exits with 1.
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != addedSome {
+		return err
+	}
+	slog.Warn("some files are not in the snapshot, so /undo can't restore them after a command", "err", err)
+	return nil
 }
 
 func (s *shadow) init(ctx context.Context) error {

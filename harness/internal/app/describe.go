@@ -126,6 +126,8 @@ func toolSummary(act director.ToolActivity, a toolArgs, text string) string {
 		return "applied"
 	case "skill":
 		return "loaded"
+	case "preview":
+		return "shown"
 	default:
 		return firstLine(text)
 	}

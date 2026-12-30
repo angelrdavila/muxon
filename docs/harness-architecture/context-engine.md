@@ -157,6 +157,14 @@ A project can have a `DESIGN.md` that says how it looks. When it exists, section
 
 `/design` in the CLI and the button in the prompt box of the desktop app start a goal that writes or updates the file. Both call `Session.WriteDesign`, which loads the built-in [skill](./tools/skills.md) `design-file`.
 
+## Mock-up in work
+
+While the user works on a [mock-up](./tools/preview.md#mock-ups), section 4 has one more line, after the one about the design file. It names the mock-up and tells the model to load the skill `mockup`, edit those files and call `preview` again if the user wants a change, and to leave the project's own code alone unless they ask for it.
+
+- The session sets it when a goal starts, to the page that was shown last. It stays the same for the whole goal.
+- It goes away when a later goal changed the project itself, when a page that is not a mock-up was shown after it, when the file is gone, and with `/clear`. Then "make it bigger" is about the app again.
+- A resumed session finds it in the conversation. It does not know there what a command changed.
+
 ## Budgets
 
 - `session_token_budget` — hard stop in session director.

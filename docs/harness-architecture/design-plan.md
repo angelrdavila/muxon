@@ -161,7 +161,7 @@ func (s *Session) WriteDesign() error
 
 **Read:** [tool runtime](./tool-runtime.md), [tools](./tools/README.md), [verifier](./verifier.md), [ask_user](./tools/ask_user.md)
 
-**Files:** `internal/tools/impl/preview.go`, `internal/tools/registry.go`, `internal/tools/phases.go`, `internal/assets/skills/mockup/SKILL.md`, `internal/director/`, `internal/workspace/`, `internal/app/`, `internal/ui/tui/`, `docs/harness-architecture/tools/preview.md`, docs
+**Files:** `internal/tools/impl/preview.go`, `internal/tools/registry.go`, `internal/tools/phases.go`, `internal/assets/skills/mockup/SKILL.md`, `internal/mockup/`, `internal/preview/`, `internal/security/ignore.go`, `internal/checkpoint/shadow.go`, `internal/contextengine/`, `internal/director/`, `internal/workspace/`, `internal/app/`, `internal/ui/tui/`, `docs/harness-architecture/tools/preview.md`, docs
 
 **Build:**
 
@@ -169,7 +169,9 @@ func (s *Session) WriteDesign() error
 - *The session* owns the server and closes it. Two sessions don't share one.
 - *The skill `mockup`.* Read the design file and the code of the screen in question. Write `.muxon/mockups/<name>/index.html` with its CSS in the same folder, in pieces that fit one `write`. Use the real texts and states of the app, and label made-up data as made up. Everything is local. Change nothing outside that folder. Call `preview`, say in two sentences what is shown, and ask what to change. A change edits the same files, and a variant gets its own folder. Then about ten short rules for a good page: contrast, one type scale, spacing in steps, visible focus, a narrow window, and no invented numbers.
 - *The offer.* When the prompt names no design file and there are no mock-ups yet, the skill asks once, with `ask_user`, whether to write `DESIGN.md` first. If the user says yes, `design-file` is the second skill of the goal. If not, the model reads the styles of the project itself.
-- *No check for mock-ups.* A goal that changed only files in `.muxon/mockups/` ends without the project's check, because it changed nothing that a check covers. One more changed file, and the check runs as always.
+- *No check for mock-ups.* A goal that changed only files in `.muxon/mockups/` ends without the project's check, because it changed nothing that a check covers. One more changed file, and the check runs as always. A link in the folder that leads out of it does not change that.
+- *The folder.* The model can list, search, read and change its mock-ups in every goal, and undo covers them, also after a `shell` command. No other part of `.muxon/` is opened for that.
+- *The next goal.* Loaded skills end with the goal. So the prompt names the mock-up that the user is looking at, until a later goal changes the project itself. "Make the buttons bigger" then changes the mock-up.
 - *The CLI* prints the address. `/preview` opens the last page of the session in the user's browser, and says so when there is none or no browser can be started.
 
 **Contract:**
@@ -189,6 +191,12 @@ type PreviewOpened struct{ Path, URL string }
 // LastPreview returns the page that was shown last. It opens it again if the session was
 // resumed. It returns false when there is none.
 func (s *Session) LastPreview() (PreviewOpened, bool)
+
+package preview
+
+// Find returns the name of the file that Open shows for path, relative to the workspace and
+// with slashes. It fails if Open would refuse the file, and it does not listen.
+func (s *Server) Find(path string) (string, error)
 ```
 
 **Tests:** Scripted models, `native` and `two_step`: a mock-up from the goal to the event, a change to it, a second one. With and without a design file, each answer to the offer, no second offer. A path that is missing, leads out, or is no HTML. Headless. A goal with only mock-ups, and one with a mock-up and a code change. A mock-up can be undone. A resumed session. `/preview` with and without a page.

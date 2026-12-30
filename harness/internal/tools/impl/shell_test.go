@@ -3,8 +3,10 @@ package impl
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +16,10 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
 )
 
-const helperModeKey = "MUXON_TEST_HELPER"
+const (
+	helperModeKey  = "MUXON_TEST_HELPER"
+	helperFilesKey = "MUXON_TEST_HELPER_FILES"
+)
 
 // TestHelperProcess is the program that command tests run.
 func TestHelperProcess(t *testing.T) {
@@ -32,6 +37,18 @@ func TestHelperProcess(t *testing.T) {
 	case "unignore":
 		if err := os.WriteFile(".gitignore", nil, 0o600); err != nil {
 			t.Fatal(err)
+		}
+	case "write":
+		for _, name := range strings.Fields(os.Getenv(helperFilesKey)) {
+			if err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o755), os.WriteFile(name, []byte("changed by the command"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	case "remove":
+		for _, name := range strings.Fields(os.Getenv(helperFilesKey)) {
+			if err := os.RemoveAll(name); err != nil {
+				t.Fatal(err)
+			}
 		}
 	case "edit":
 		for _, name := range []string{"app.test.js", "package.json"} {

@@ -7,9 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -70,4 +73,17 @@ func designNote(file string) string {
 		return ""
 	}
 	return file + " says how this project looks. Read it before you change or mock up something that the user sees.\n\n"
+}
+
+// mockupNote tells the model what the user is looking at. Its instructions for mock-ups
+// ended with the goal that made this one.
+func mockupNote(file string, library []skills.Skill) string {
+	if file == "" {
+		return ""
+	}
+	load := ""
+	if slices.ContainsFunc(library, func(s skills.Skill) bool { return s.Name == mockup.Skill }) {
+		load = "load the skill " + mockup.Skill + ", "
+	}
+	return "The user is looking at your mock-up " + file + ". If they want a change to it, " + load + "edit the files in its folder and call preview again. Change the project's own code only if they ask for that.\n\n"
 }

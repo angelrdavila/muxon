@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
@@ -78,6 +80,7 @@ type Session struct {
 	stayOnModel   bool
 	// skipped are the problems with skills and the design file that the user knows about.
 	skipped map[string]bool
+	pages   pages
 
 	goals int
 	// reserved keeps goals from starting while undo or clear runs.
@@ -109,6 +112,7 @@ func NewSession(opt SessionOptions) *Session {
 		questions:   map[string]chan string{},
 		commands:    map[string]chan tools.CommandAnswer{},
 		skipped:     map[string]bool{},
+		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
 	if opt.Past != nil {
 		s.restore(*opt.Past)
@@ -216,6 +220,8 @@ func (s *Session) sendLocked(text string, loaded []string) error {
 		OnCheck:           func(res verifier.Result) { s.emit(CheckFinished{res}) },
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,
+		ShowPreview:       s.showPreview,
+		Mockup:            s.pages.currentMockup(),
 	}
 	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
 	go s.run(ctx, cfg, s.finished)
@@ -255,6 +261,9 @@ func (s *Session) run(ctx context.Context, cfg director.Config, finished chan<- 
 	s.cancel()
 	s.cancel = nil
 	s.outcome = out
+	if out.Changed {
+		s.pages.projectChanged(s.goals)
+	}
 	if len(out.History) > 0 {
 		s.history = out.History
 	}
@@ -278,7 +287,7 @@ func (s *Session) Cancel() {
 }
 
 // Close cancels the running goal, waits for it to end, stops the processes and ends every
-// subscription after its last event.
+// subscription after its last event. The addresses of its pages end too.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
@@ -291,6 +300,9 @@ func (s *Session) Close() {
 		<-finished
 	}
 	s.processes.Close()
+	if err := s.pages.server.Close(); err != nil {
+		slog.Warn("could not stop the preview server", "err", err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sub := range s.subscribers {

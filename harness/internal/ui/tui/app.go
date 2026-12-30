@@ -254,6 +254,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case textCopied:
 		m.appendLine(m.sessionText(msg.err))
 		return m, nil
+	case browserStarted:
+		m.finishBrowser(msg)
+		return m, nil
 	case modelsLoaded:
 		m.finishModels(msg)
 		m.layout()
@@ -347,6 +350,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, listen(m.events)
 	case toolMsg:
 		m.applyTool(msg.act)
+		return m, listen(m.events)
+	case pageShown:
+		m.showPage(msg.page, "/preview opens it in your browser · it follows every change")
 		return m, listen(m.events)
 	case askUserMsg:
 		m.asking = &msg
@@ -525,6 +531,9 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		case "design":
 			cmd := m.designCommand(slash.Rest)
 			return m, cmd
+		case "preview":
+			cmd := m.previewCommand(slash.Rest)
+			return m, cmd
 		}
 		return m, nil
 	}
@@ -596,6 +605,8 @@ func eventMsg(ev app.Event) tea.Msg {
 		return askUserMsg{id: ev.ID, question: ev.Text, choices: ev.Choices}
 	case app.CommandAsked:
 		return askCommand(ev)
+	case app.PreviewOpened:
+		return pageShown{page: ev}
 	case app.GoalFinished:
 		return goalDone{out: ev.Outcome, err: ev.Error}
 	default:
@@ -785,7 +796,7 @@ func (m Model) welcomeView() string {
 		accentStyle.Bold(true).Render(logo),
 		mutedStyle.Render(displayVersion(m.opt.Version)),
 		"",
-		commandList(textStyle.Bold(true), mutedStyle),
+		commandList(textStyle.Bold(true), mutedStyle, len(commandDocs)),
 	}
 	switch {
 	case m.connecting != "":
@@ -804,6 +815,10 @@ func (m Model) welcomeView() string {
 			break
 		}
 		parts = slices.Delete(parts, part, part+1)
+		view = lipgloss.JoinVertical(lipgloss.Center, parts...)
+	}
+	if over := lipgloss.Height(view) - m.viewport.Height; over > 0 {
+		parts[0] = commandList(textStyle.Bold(true), mutedStyle, len(commandDocs)-over)
 		view = lipgloss.JoinVertical(lipgloss.Center, parts...)
 	}
 	return view
@@ -900,10 +915,14 @@ func (m Model) footerView(width int) string {
 	return left + strings.Repeat(" ", max(gap, 2)) + right
 }
 
-// Run starts the interactive program.
+// Run starts the interactive program. The session is closed when it returns.
 func Run(opt Options) error {
+	return run(opt, tea.WithAltScreen(), tea.WithMouseCellMotion())
+}
+
+func run(opt Options, program ...tea.ProgramOption) error {
 	m := NewModel(opt)
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	p := tea.NewProgram(m, program...)
 	final, err := p.Run()
 	m.shutdown()
 	if m, ok := final.(Model); ok {

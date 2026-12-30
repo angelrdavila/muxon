@@ -27,7 +27,7 @@ type WorkspaceOps interface {
 	CheckFresh(string) error
 	NoteRead(string, []byte)
 	NoteReadRange(string, []byte, int, int)
-	NoteMutation()
+	NoteMutation(paths ...string)
 	Changed() bool
 	Files() (map[string]string, error)
 }
@@ -83,6 +83,9 @@ type Env struct {
 	// AskCommand blocks until the user decides about a command. Nil when no user is
 	// present.
 	AskCommand func(context.Context, CommandRequest) (CommandAnswer, error)
+	// ShowPreview shows an HTML file of the workspace to the user, and returns its
+	// address. Nil when no user is present.
+	ShowPreview func(ctx context.Context, path string) (url string, err error)
 }
 
 // EnsureSecurity fills default policy/ignore when unset.

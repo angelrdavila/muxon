@@ -4,13 +4,22 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 )
 
+const ownDir = ".muxon"
+
+// isOwn reports whether a path holds muxon's own data, and not a mock-up.
+func isOwn(rel string) bool {
+	return !mockup.Named(rel) && (rel == ownDir || strings.HasPrefix(rel, ownDir+"/"))
+}
+
 // Files maps each workspace file to a stamp of its size and modification time.
 // Two calls show what a command changed. Ignored files, installed packages, and
-// the .git and .muxon directories are left out.
+// the .git and .muxon directories are left out, except for the mock-ups in .muxon.
 func (w *Workspace) Files() (map[string]string, error) {
 	ignored, err := security.LoadIgnore(w.root, nil)
 	if err != nil {
@@ -30,12 +39,12 @@ func (w *Workspace) Files() (map[string]string, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		if entry.IsDir() {
-			if rel == ".muxon" || ignored.SkipDir(rel) {
+			if rel != ownDir && (isOwn(rel) || ignored.SkipDir(rel)) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if ignored.SkipInSearchList(rel) {
+		if isOwn(rel) || ignored.SkipInSearchList(rel) {
 			return nil
 		}
 		info, err := entry.Info()

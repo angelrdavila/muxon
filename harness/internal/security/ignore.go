@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	ignore "github.com/sabhiram/go-gitignore"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 )
 
 const (
@@ -27,7 +29,8 @@ var outputDirs = []string{"dist", "build", "target"}
 
 // IgnoreRules decides which paths search, list and the repo map leave out. Later
 // rules win, as in a .gitignore: muxon's defaults, .gitignore, .muxonignore. A
-// line such as "!vendor/" in .muxonignore shows a directory again.
+// line such as "!vendor/" in .muxonignore shows a directory again. The rules don't
+// count for mock-ups, which are ignored only to keep them out of commits.
 type IgnoreRules struct {
 	rules  *ignore.GitIgnore
 	root   string
@@ -96,6 +99,9 @@ func (r *IgnoreRules) skip(rel string) bool {
 	}
 	if r.policy != nil && r.policy.DenyRead(strings.TrimSuffix(rel, "/")) {
 		return true
+	}
+	if mockup.Named(rel) {
+		return rel == mockup.IgnoreFile
 	}
 	return r.rules.MatchesPath(rel) || r.nestedMatch(rel)
 }

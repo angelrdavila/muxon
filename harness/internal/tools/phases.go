@@ -16,6 +16,7 @@ var planningTools = map[string]bool{
 	"repo-map":   true,
 	"ask_user":   true,
 	"skill":      true,
+	"preview":    true,
 }
 
 var editingTools = map[string]bool{
@@ -36,6 +37,7 @@ var editingTools = map[string]bool{
 	"shell":      true,
 	"process":    true,
 	"skill":      true,
+	"preview":    true,
 }
 
 // CheckPhase returns an error when the tool is not allowed in the phase.

@@ -107,6 +107,7 @@ go build -o muxon ./harness/cmd/muxon
 | `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
 | `/auto` or Shift+Tab in a session | Auto mode: run commands without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
 | `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
+| `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |
@@ -173,6 +174,12 @@ To use another file, name it in `muxon.toml`:
 [design]
 file = "docs/look.md"
 ```
+
+### Mock-ups
+
+Ask for one before you change real code: "Mock up a new settings page". The model reads how your app looks and writes an HTML page that looks like it. muxon prints the address, and `/preview` opens it in your browser. Say what to change, and the open page follows. Without a `DESIGN.md`, muxon offers once to write it first.
+
+A mock-up looks like your app but does not run its code. It works for any project, also for one without a web page. The files are in `.muxon/mockups/`, stay out of your commits, and `/undo` covers them. The page can't load anything from the internet. See [the details](docs/harness-architecture/tools/preview.md).
 
 ### Scripted M0 demo (fix the sample fixture)
 
