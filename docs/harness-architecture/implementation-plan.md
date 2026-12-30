@@ -58,7 +58,7 @@ Done when: …
 | D1 | Module `github.com/<org>/muxon`; human supplies `<org>` in step 1.1. |
 | D2 | `go:embed` only in `internal/assets/` (models.yaml, prompts). |
 | D3 | Package `internal/contextengine` (not `context`). |
-| D4 | **No OS sandbox in v1.** `process`/`browser`/`mcp`/`subagent` return “not available in this build”. Verify/`test` trust-gated. argv-only exec, env scrub, process groups, path checks always on. |
+| D4 | **No OS sandbox in v1.** `browser`/`mcp`/`subagent` return “not available in this build”. Verify/`test` trust-gated. argv-only exec, env scrub, process groups, path checks always on. |
 | D5 | `workspace.Changed()` tracks files the harness touched vs originals (not full tree hash). |
 | D6 | `models.yaml` includes `roles: { worker: { model_id: … }, … }`. |
 | D7 | History: one canonical tool call per action; non-native protocols store assistant text as JSON or fenced block; results as `<tool_result>` user messages. |
@@ -112,7 +112,7 @@ E7.1 requires E0–E6, including E2.4 container isolation. Do not run a paid mat
 
 ## Out of scope (v1)
 
-muxon-server (optional provider only) · full `serve` · MCP/browser/subagent/process tools · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
+muxon-server (optional provider only) · full `serve` · MCP/browser/subagent tools · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
 
 ---
 

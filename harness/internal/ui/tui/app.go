@@ -84,6 +84,24 @@ type Model struct {
 	events              <-chan tea.Msg
 }
 
+// quitWait bounds how long muxon waits at exit for the running goal to stop its
+// commands.
+const quitWait = 8 * time.Second
+
+// shutdown cancels the running goal and waits for it to end, so that no command
+// it started outlives muxon.
+func (m Model) shutdown() {
+	closed := make(chan struct{})
+	go func() {
+		m.session.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(quitWait):
+	}
+}
+
 type liveEvent struct {
 	ev observability.Event
 }
@@ -834,8 +852,10 @@ func (m Model) footerView(width int) string {
 
 // Run starts the interactive program.
 func Run(opt Options) error {
-	p := tea.NewProgram(NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	m := NewModel(opt)
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	final, err := p.Run()
+	m.shutdown()
 	if m, ok := final.(Model); ok {
 		if text := m.exitText(); text != "" {
 			fmt.Println(text)
