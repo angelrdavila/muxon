@@ -8,8 +8,12 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
-// Untitled is the title of a session without a goal.
-const Untitled = "New session"
+const (
+	// Untitled is the title of a session without a goal.
+	Untitled = "New session"
+	// Leftover is the title of a session that is deleted, except for some of its files.
+	Leftover = "Deleted, files left"
+)
 
 // Project is a project in the sidebar.
 type Project struct {
@@ -41,6 +45,8 @@ type Session struct {
 	Active time.Time
 	// Open is set for the session that the window shows.
 	Open bool
+	// Deleted is set for a session of which only files are left. It can't be opened.
+	Deleted bool
 }
 
 // OpenSession is the session that the window shows. Its zero value means that there is
@@ -78,7 +84,11 @@ func Projects(folders []string, saved map[string]Saved, expanded map[string]bool
 func sessions(list app.SessionList, archived bool) []Session {
 	var out []Session
 	for _, s := range list.Sessions {
-		out = append(out, Session{ID: s.ID, Title: cmp.Or(s.Title, Untitled), Archived: archived, Active: s.Active})
+		title := cmp.Or(s.Title, Untitled)
+		if s.Deleted {
+			title = Leftover
+		}
+		out = append(out, Session{ID: s.ID, Title: title, Archived: archived, Active: s.Active, Deleted: s.Deleted})
 	}
 	return out
 }

@@ -31,7 +31,7 @@ type Window struct {
 	settings *settingsView
 	projects *projectsView
 	// opening counts the sessions that the user chose to open. leaving holds those that
-	// are still being closed, and closing waits for them.
+	// are still being closed or changed, and closing waits for them.
 	opening int
 	leaving map[target]<-chan struct{}
 	closing sync.WaitGroup

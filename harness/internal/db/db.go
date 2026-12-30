@@ -60,6 +60,8 @@ type DB struct {
 
 // Chat describes one session of one workspace.
 type Chat struct {
+	// ID is the chat id, if the session was stored before. See [DB.StartChat].
+	ID        string
 	SessionID string
 	Workspace string
 	Model     string
@@ -277,9 +279,13 @@ var upgrades = [schemaVersion - 1]string{
 	`ALTER TABLE chats ADD COLUMN archived_at TEXT`,
 }
 
-func userVersion(q interface {
+// rowQuerier is the database or a transaction.
+type rowQuerier interface {
 	QueryRow(query string, args ...any) *sql.Row
-}) (int, error) {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func userVersion(q rowQuerier) (int, error) {
 	var version int
 	if err := q.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return 0, fmt.Errorf("read schema version: %w", err)
@@ -290,10 +296,16 @@ func userVersion(q interface {
 // StartChat returns the chat id of a session, storing the chat if the workspace
 // has none for that session yet, and restoring it if it is archived. Session ids are
 // only unique within a workspace, so the methods that add to a chat take the chat id.
+// It returns [ErrNoSession] when [Chat.ID] is set and that chat was deleted.
 func (d *DB) StartChat(c Chat) (string, error) {
 	workspace := canonicalPath(c.Workspace)
 	var id string
 	err := d.tx(func(tx *sql.Tx) error {
+		if c.ID != "" {
+			if err := checkChat(tx, c.ID); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(`
 			INSERT INTO chats (id, session_id, workspace, model, provider, started_at)
 			VALUES (?, ?, ?, ?, ?, ?)
@@ -308,11 +320,11 @@ func (d *DB) StartChat(c Chat) (string, error) {
 }
 
 // AppendToSession adds rows to the transcript of a session outside of a run. A
-// session that was never stored stays that way.
+// session that was never stored, or was deleted, stays that way.
 func (d *DB) AppendToSession(workspace, sessionID string, msgs []Message) error {
 	var id string
-	err := d.sql.QueryRow(`SELECT id FROM chats WHERE workspace = ? AND session_id = ?`,
-		canonicalPath(workspace), sessionID).Scan(&id)
+	err := d.sql.QueryRow(`SELECT id FROM chats WHERE workspace = ? AND session_id = ? AND outcome IS NOT ?`,
+		canonicalPath(workspace), sessionID, DeletedOutcome).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -323,13 +335,17 @@ func (d *DB) AppendToSession(workspace, sessionID string, msgs []Message) error 
 }
 
 // canonicalPath resolves links, so that one folder reached by two paths is one
-// workspace. It returns path unchanged when the folder cannot be resolved.
+// workspace. Of a folder that is gone, it resolves the part that still exists, so that
+// its sessions are still found.
 func canonicalPath(path string) string {
 	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return path
+	if err == nil {
+		return resolved
 	}
-	return resolved
+	if parent := filepath.Dir(path); parent != path && errors.Is(err, fs.ErrNotExist) {
+		return filepath.Join(canonicalPath(parent), filepath.Base(path))
+	}
+	return path
 }
 
 // ClearedRole marks the place in a transcript where the user cleared the chat.
@@ -337,8 +353,11 @@ const ClearedRole = "cleared"
 
 // Transcript is what a session said, since the user last cleared it.
 type Transcript struct {
+	// ChatID is empty when the session was never stored.
+	ChatID   string
 	Messages []Message
-	// Outcome is how the last run ended. It is empty after a crash.
+	// Outcome is how the last run ended. It is empty after a crash, and
+	// [DeletedOutcome] after [DB.Empty].
 	Outcome string
 }
 
@@ -346,10 +365,9 @@ type Transcript struct {
 // never stored has no messages.
 func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 	var out Transcript
-	var chatID string
 	var outcome sql.NullString
 	err := d.sql.QueryRow(`SELECT id, outcome FROM chats WHERE workspace = ? AND session_id = ?`,
-		canonicalPath(workspace), sessionID).Scan(&chatID, &outcome)
+		canonicalPath(workspace), sessionID).Scan(&out.ChatID, &outcome)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -361,7 +379,7 @@ func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 		SELECT role, content, COALESCE(tool_call_id, ''), COALESCE(name, ''), COALESCE(tool_calls_json, '')
 		FROM messages
 		WHERE chat_id = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = ? AND role = ?)
-		ORDER BY seq`, chatID, chatID, ClearedRole)
+		ORDER BY seq`, out.ChatID, out.ChatID, ClearedRole)
 	if err != nil {
 		return out, fmt.Errorf("read messages: %w", err)
 	}
@@ -401,6 +419,8 @@ type SavedSession struct {
 	Goal string
 	// Active is when something was last added to the session.
 	Active time.Time
+	// Deleted is set after [DB.Empty].
+	Deleted bool
 }
 
 // goalStart is how many characters of a goal [DB.Sessions] returns.
@@ -414,18 +434,18 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 	}
 	rows, err := d.sql.QueryContext(ctx, `
 		WITH listed AS (
-			SELECT id, session_id, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
+			SELECT id, session_id, outcome IS ? AS deleted, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
 				SELECT created_at FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
 			FROM chats WHERE workspace = ? AND (archived_at IS NOT NULL) = ?
 			ORDER BY session_id = ? DESC, active DESC, session_id DESC LIMIT ?
 		)
-		SELECT session_id, active, COALESCE((
+		SELECT session_id, active, deleted, COALESCE((
 			SELECT substr(content, 1, ?) FROM messages
 			WHERE chat_id = listed.id AND role = 'user' AND name IS NULL
 				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
 			ORDER BY seq LIMIT 1), '')
 		FROM listed ORDER BY active DESC, session_id DESC`,
-		canonicalPath(q.Workspace), q.Archived, q.Include, limit, goalStart, ClearedRole)
+		DeletedOutcome, canonicalPath(q.Workspace), q.Archived, q.Include, limit, goalStart, ClearedRole)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
@@ -434,7 +454,7 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 	for rows.Next() {
 		var s SavedSession
 		var active string
-		if err := rows.Scan(&s.SessionID, &active, &s.Goal); err != nil {
+		if err := rows.Scan(&s.SessionID, &active, &s.Deleted, &s.Goal); err != nil {
 			return nil, fmt.Errorf("list sessions: %w", err)
 		}
 		if s.Active, err = time.Parse(time.RFC3339Nano, active); err != nil {
@@ -486,7 +506,7 @@ func (d *DB) AppendMessages(chatID string, msgs []Message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
-	return d.tx(func(tx *sql.Tx) error {
+	return d.addTo(chatID, func(tx *sql.Tx) error {
 		seq, err := nextSeq(tx, "messages", chatID)
 		if err != nil {
 			return err
@@ -514,7 +534,7 @@ func (d *DB) AppendMessages(chatID string, msgs []Message) error {
 // RecordTurn stores one model call and returns its row id.
 func (d *DB) RecordTurn(chatID string, turn Turn) (int64, error) {
 	var id int64
-	err := d.tx(func(tx *sql.Tx) error {
+	err := d.addTo(chatID, func(tx *sql.Tx) error {
 		seq, err := nextSeq(tx, "turns", chatID)
 		if err != nil {
 			return err
@@ -551,7 +571,7 @@ func (d *DB) RecordTool(chatID string, call ToolCall) error {
 	if call.TurnID > 0 {
 		turn = call.TurnID
 	}
-	return d.tx(func(tx *sql.Tx) error {
+	return d.addTo(chatID, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`
 			INSERT INTO tool_calls (chat_id, turn_id, name, phase, arguments_json, result, ok, error, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -566,7 +586,7 @@ func (d *DB) RecordEvent(chatID string, ev Event) error {
 	if len(payload) == 0 {
 		payload = json.RawMessage(`{}`)
 	}
-	return d.tx(func(tx *sql.Tx) error {
+	return d.addTo(chatID, func(tx *sql.Tx) error {
 		seq, err := nextSeq(tx, "events", chatID)
 		if err != nil {
 			return err
@@ -585,7 +605,7 @@ func (d *DB) RecordLog(chatID string, log Log) error {
 	if level == "" {
 		level = "info"
 	}
-	return d.tx(func(tx *sql.Tx) error {
+	return d.addTo(chatID, func(tx *sql.Tx) error {
 		seq, err := nextSeq(tx, "logs", chatID)
 		if err != nil {
 			return err
@@ -600,7 +620,7 @@ func (d *DB) RecordLog(chatID string, log Log) error {
 
 // FinishChat adds this run's totals and records how the chat ended.
 func (d *DB) FinishChat(chatID string, sum Summary) error {
-	return d.tx(func(tx *sql.Tx) error {
+	return d.addTo(chatID, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`
 			UPDATE chats SET
 				ended_at = ?,
@@ -642,6 +662,17 @@ func (d *DB) tx(fn func(*sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// addTo runs fn, which adds to a chat, in a transaction. It returns [ErrNoSession] when
+// the chat was deleted meanwhile, which another muxon can do.
+func (d *DB) addTo(chatID string, fn func(*sql.Tx) error) error {
+	return d.tx(func(tx *sql.Tx) error {
+		if err := checkChat(tx, chatID); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
 }
 
 func nextSeq(tx *sql.Tx, table, chatID string) (int, error) {

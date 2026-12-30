@@ -2,6 +2,7 @@ package director
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"unicode/utf8"
@@ -13,8 +14,11 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 )
 
+// warnDB logs a failed write to the database. It says nothing about a chat that is not
+// there: either starting it failed, which was logged, or the user deleted the session, and
+// then the goal ends with [ErrDeleted].
 func warnDB(err error) {
-	if err != nil {
+	if err != nil && !errors.Is(err, db.ErrNoSession) {
 		slog.Error("database write", "err", err)
 	}
 }
