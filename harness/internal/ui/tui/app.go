@@ -86,8 +86,8 @@ type Model struct {
 	processes           *processWatch
 }
 
-// quitWait bounds how long muxon waits at exit for the running goal and the processes
-// to stop.
+// quitWait bounds how long muxon waits at exit for the running goal, the processes and
+// the browser to stop.
 const quitWait = 8 * time.Second
 
 // shutdown cancels the running goal, waits for it to end and stops the processes, so
