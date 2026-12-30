@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/systeminfo"
+
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
@@ -27,4 +30,30 @@ func checkNoProcess(t *testing.T, p *subproc.Process) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// TestCloseAFrozenBrowser closes a browser that can't react when it is asked to end.
+func TestCloseAFrozenBrowser(t *testing.T) {
+	t.Parallel()
+	s := newSite(t, map[string]string{"/": `<h1>Home</h1>`})
+	u := newUser(t)
+	u.open(s.URL)
+	e := u.b.engine
+	found, err := call(t.Context(), e.conn, "", systeminfo.GetProcessInfo, cdp.Empty{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range found.ProcessInfo {
+		if err := syscall.Kill(int(p.ID), syscall.SIGSTOP); err != nil {
+			t.Error(err)
+		}
+	}
+	start := time.Now()
+	if err := u.b.Close(); err != nil {
+		t.Error(err)
+	}
+	if took := time.Since(start); took > 8*time.Second {
+		t.Errorf("closing took %s", took)
+	}
+	checkGone(t, e)
 }
