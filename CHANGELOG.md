@@ -1,5 +1,43 @@
 # muxon
 
+## 0.4.0
+
+### Minor Changes
+
+- [#96](https://github.com/angelrdavila/muxon/pull/96) [`9fac877`](https://github.com/angelrdavila/muxon/commit/9fac8777d638ae6e7356b73fab56afb0a2e7fca6) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The model can take a picture of a web page with the `browser` tool, to check a layout. Only a model that sees pictures gets it. muxon asks the provider about that, and you can set `"vision": true` or `false` for a model in `~/.muxon/catalog.json`. The pictures are saved with the session, and `/picture` opens the latest one. If the server of a model refuses a picture, muxon goes on without pictures.
+
+- [#94](https://github.com/angelrdavila/muxon/pull/94) [`32ce9e7`](https://github.com/angelrdavila/muxon/commit/32ce9e7877ee80b9e68408ed15537afcf2ed2556) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The model can use web pages with the new `browser` tool: open the app that it is building, click, type, and read what the page shows and the errors in its console. It drives a Chromium browser that is already installed, with an empty profile, so none of your sign-ins are there. muxon asks before it opens a site for the first time. What the model types into a page is not shown in the chat. Set `visible = true` under `[browser]` in `~/.muxon/config.toml` to watch, or `path` to choose the browser.
+  
+  **Upgrade:** Auto mode, `permission = "full"` and `muxon run --yolo` now also let the model use web pages in a browser without asking.
+
+- [#88](https://github.com/angelrdavila/muxon/pull/88) [`8ffa0f5`](https://github.com/angelrdavila/muxon/commit/8ffa0f50a320958242fc6beb798c8a393e0fc574) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon knows `DESIGN.md`, the file that says how your project looks. When your project has one, the model is told to read it before it changes something that you see. `/design` lets the model write the file from your code, or update it and keep what you wrote. `[design] file` in `muxon.toml` names another file. This is the first skill that ships with muxon, so the model now has the `skill` tool in every session. `muxon run --no-skills` turns it off.
+
+- [#79](https://github.com/angelrdavila/muxon/pull/79) [`b450bfd`](https://github.com/angelrdavila/muxon/commit/b450bfda6744597bccab9b0cf4864e7e9baaab9e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The model can read a web address as text with the new `fetch` tool: pages, docs, JSON and raw files. muxon asks before it opens a site for the first time, and you can allow it once, for the session, or turn on auto mode. After it has read something from the web, muxon asks again for every site and command that you have not allowed, also in auto mode.
+  
+  **Upgrade:** Auto mode, `permission = "full"` and `muxon run --yolo` now also let the model open web addresses without asking. Commands work as before.
+
+- [#84](https://github.com/angelrdavila/muxon/pull/84) [`d2b8e66`](https://github.com/angelrdavila/muxon/commit/d2b8e66478e85b1313d3393b21cfb4e2ab4497c4) Thanks [@angelrdavila](https://github.com/angelrdavila)! - An app or server that the model starts in the background keeps running after the goal, so that you can try it. It stops when you or the model stop it, or when you leave muxon. `/processes` lists what runs, shows its output and stops it, and the footer shows how many run. muxon pauses them while it checks the work. In the desktop app, which is not released yet, each has its own terminal in the Terminal tab.
+
+- [#90](https://github.com/angelrdavila/muxon/pull/90) [`8d7524d`](https://github.com/angelrdavila/muxon/commit/8d7524dac1ce1f32f14beda24ee7bc9663b3647c) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Ask muxon to mock up a screen, and look at it before any real code changes. "Mock up a new settings page" gives you an HTML page in the style of your app. The CLI prints its address, and `/preview` opens it in your browser. Say what to change, and the open page follows. If your project has no `DESIGN.md`, muxon offers once to write it first. Mock-ups are in `.muxon/mockups/`, stay out of your commits, and can be undone. A goal that changes only mock-ups does not run your tests. The model can show any other HTML file of your project the same way.
+
+- [#89](https://github.com/angelrdavila/muxon/pull/89) [`f9071d3`](https://github.com/angelrdavila/muxon/commit/f9071d3611d72e55f1b540fc2eb1fe954014ef40) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon can now start a dev server or watcher in the background, read its output, and stop it. It asks before each start, like for other commands.
+
+- [#83](https://github.com/angelrdavila/muxon/pull/83) [`2cf152c`](https://github.com/angelrdavila/muxon/commit/2cf152c55fee05ceba78d68ab855dd03e9d4b959) Thanks [@angelrdavila](https://github.com/angelrdavila)! - When muxon can run commands, it now asks the model to run what it changed before it finishes, read the output, and fix what fails. This works for any kind of project: the model takes the commands from your `AGENTS.md`, README or build files. Its summary says what it ran and what it couldn't check.
+
+- [#81](https://github.com/angelrdavila/muxon/pull/81) [`d91bfc6`](https://github.com/angelrdavila/muxon/commit/d91bfc64c65711dca417821f129f61e8818b725c) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon has skills: procedures that the model loads when a task needs one. Put yours in `~/.muxon/skills/<name>/SKILL.md`, or in `.muxon/skills/<name>/SKILL.md` of a project that you trust, with a `description` in the front matter. The model sees the names and descriptions, and loads at most two per goal. muxon tells you when it can't use a file and why. `muxon run --no-skills` turns them off. Without skills nothing changes.
+
+### Patch Changes
+
+- [#71](https://github.com/angelrdavila/muxon/pull/71) [`df92032`](https://github.com/angelrdavila/muxon/commit/df9203272b7aacae5e5c302ebd92d3907958117b) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The database of muxon gets a new column the first time that this version opens it. Older versions can still use it. The desktop app, which is not released yet, can archive sessions so that they leave its list, and restore them. A new goal in an archived session, also with `muxon resume <session-id>`, puts it back in the list.
+
+- [#75](https://github.com/angelrdavila/muxon/pull/75) [`944d804`](https://github.com/angelrdavila/muxon/commit/944d8044e3684656c27bfb1e7f6f8bb6a2b3a78c) Thanks [@angelrdavila](https://github.com/angelrdavila)! - A chat whose session was deleted in the desktop app, which is not released yet, can't go on. The next goal says that the session was deleted and saves nothing, and `/clear` starts a new conversation. A goal that runs at that moment stops at its next step.
+
+- [#67](https://github.com/angelrdavila/muxon/pull/67) [`60aa33d`](https://github.com/angelrdavila/muxon/commit/60aa33d5d4282dcfcea39aac23d62f43b74d819e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - `muxon resume <session-id>` also continues a session whose files `muxon gc` removed, because its conversation is still saved. The desktop app, which is not released yet, lists the sessions of each project, also those made in the CLI, and can continue them or start new ones.
+
+- [#93](https://github.com/angelrdavila/muxon/pull/93) [`67a31c0`](https://github.com/angelrdavila/muxon/commit/67a31c05b959cff6945f81414fea4d2c92f8fe51) Thanks [@angelrdavila](https://github.com/angelrdavila)! - `muxon eval report` without a run id shows the run that started last. Before, it went by the name of the run: a run of `muxon eval run` or one with a chosen `--run-id` could hide newer runs, and two runs in the same second could be mixed up.
+
+- The model can wait for a slow dev server, or load your local page again and again, without being stopped for repeating itself. If a background process was started with a web address, muxon asks before each command in every goal that reads its output. Closing the terminal now also ends what runs in the background. A server that crashes is no longer reported as running for a moment.
+
 ## 0.3.0
 
 ### Minor Changes
