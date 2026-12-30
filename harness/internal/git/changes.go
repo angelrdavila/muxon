@@ -44,9 +44,6 @@ var diffOptions = []string{"--no-ext-diff", "--no-textconv", "--no-color", "--su
 // unstaged changes are taken together, and untracked files are included, except those
 // that git ignores and muxon's own records in .muxon.
 func Uncommitted(ctx context.Context, folder string) (Changes, error) {
-	if !inRepository(folder) {
-		return Changes{}, ErrNoRepository
-	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	found := Changes{folder: folder}
@@ -68,19 +65,12 @@ func Uncommitted(ctx context.Context, folder string) (Changes, error) {
 
 // locate finds the top of the repository and the last commit.
 func (c *Changes) locate(ctx context.Context) error {
-	out, _, err := run(ctx, c.folder, "", "rev-parse", "--show-prefix")
+	at, err := Locate(ctx, c.folder)
 	if err != nil {
 		return err
 	}
-	if c.Repository, err = filepath.EvalSymlinks(c.folder); err != nil {
-		return err
-	}
-	prefix := strings.TrimSuffix(string(out), "\n")
-	c.Part = prefix != ""
-	for range strings.Count(prefix, "/") {
-		c.Repository = filepath.Dir(c.Repository)
-	}
-	out, _, err = run(ctx, c.folder, "", "rev-parse", "--quiet", "--verify", "HEAD")
+	c.Repository, c.Part = at.Top, at.Inside != ""
+	out, _, err := run(ctx, c.folder, "", "rev-parse", "--quiet", "--verify", "HEAD")
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
 		c.NoCommits = true
@@ -93,25 +83,18 @@ func (c *Changes) locate(ctx context.Context) error {
 // compare lists what git diff finds. When only the time of a file changed, git diff finds
 // that out by itself if it may write the index, so it gets a copy.
 func (c *Changes) compare(ctx context.Context) error {
-	out, _, err := run(ctx, c.folder, "", "rev-parse", "--git-path", "index")
-	if err != nil {
-		return err
-	}
-	original := filepath.FromSlash(strings.TrimSuffix(string(out), "\n"))
-	if !filepath.IsAbs(original) {
-		original = filepath.Join(c.folder, original)
-	}
 	dir, err := os.MkdirTemp("", "muxon-index-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
 	index := filepath.Join(dir, "index")
-	if err := checkpoint.CopyIndex(original, index); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := CopyIndex(ctx, c.folder, index); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	args := slices.Concat([]string{"-c", "diff.autoRefreshIndex=true", "diff"}, diffOptions, []string{"--raw", "--numstat", "-z", c.base, "--"})
-	if out, _, err = run(ctx, c.folder, index, args...); err != nil {
+	out, _, err := run(ctx, c.folder, index, args...)
+	if err != nil {
 		return err
 	}
 	c.Files, err = checkpoint.ParseDiff(out)

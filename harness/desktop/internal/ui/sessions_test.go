@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -280,9 +281,18 @@ func (w *testWindow) runForever() *app.Session {
 		w.t.Fatal(err)
 	}
 	session := w.chat.session
-	session.SetConnection(app.Connection{Provider: endless{scripted.New(nil)}, Manifest: manifest})
+	model := begun{endless{scripted.New(nil)}, make(chan struct{}), new(sync.Once)}
+	session.SetConnection(app.Connection{Provider: model, Manifest: manifest})
 	w.submit("Think forever")
-	w.wait("goal", func() bool { return session.Running() })
+	w.wait("call of the model", func() bool {
+		select {
+		case <-model.called:
+			return session.Running()
+		default:
+			return false
+		}
+	})
+	w.find(target{folder: session.Project(), session: session.ID()}).draw()
 	return session
 }
 

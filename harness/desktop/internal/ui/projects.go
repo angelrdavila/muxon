@@ -14,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 )
@@ -103,7 +104,7 @@ func (w *Window) openProject(folder string) {
 // newSession starts another session in folder, unless the open one there has no goal
 // yet.
 func (w *Window) newSession(folder string) {
-	if w.chat != nil && recent.Same(folder, w.chat.session.Workspace()) && w.chat.session.Title() == "" {
+	if w.chat != nil && recent.Same(folder, w.chat.session.Workspace()) && w.chat.session.Worktree() == nil && w.chat.session.Title() == "" {
 		w.showChat()
 		return
 	}
@@ -134,7 +135,7 @@ func (w *Window) stopFirst(stop string, do func(), from ...*liveSession) {
 	var working, names []string
 	folder := ""
 	for _, l := range from {
-		folder = l.session.Workspace()
+		folder = l.session.Project()
 		if l.session.Running() {
 			working = append(working, "“"+l.session.Title()+"”")
 		}
@@ -171,6 +172,16 @@ func (l *liveSession) processNames() []string {
 // reads files, so most of it does not run on the UI thread. then, which may be nil, runs
 // at the end, also when the session can't be opened. What runs in the present session goes on.
 func (w *Window) load(to target, then func()) {
+	w.loadIn(to, nil, func(bool) {
+		if then != nil {
+			then()
+		}
+	})
+}
+
+// loadIn is load, but a new session gets a worktree of its own unless in is nil. shown tells
+// then whether the session is on the screen now.
+func (w *Window) loadIn(to target, in *app.WorktreeOptions, then func(shown bool)) {
 	w.opening++
 	if _, already := w.loading[to]; already {
 		w.loading[to] = w.opening
@@ -181,11 +192,15 @@ func (w *Window) load(to target, then func()) {
 		w.loading[to] = number
 	}
 	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.models.connection(), Goals: w.goals}
-	go func() {
+	work := func() {
 		if left != nil {
 			<-left
 		}
-		session, start, err := w.openFolder(opt)
+		session, start, err := w.openFolder(opt, in)
+		if errors.Is(err, app.ErrUntrusted) && in != nil {
+			w.ui.Post(func() { w.askProjectTrust(to, *in, then) })
+			return
+		}
 		if err != nil {
 			action := "Open the session"
 			if to.session == "" {
@@ -201,18 +216,21 @@ func (w *Window) load(to target, then func()) {
 			switch {
 			case err != nil:
 			case w.opening != number:
-				session.Close()
+				w.closing.Go(session.Close)
 			default:
 				w.present(session, start)
 			}
-			if then != nil {
-				then()
-			}
+			then(err == nil && w.opening == number)
 		})
 		if !shown && err == nil {
 			session.Close()
 		}
-	}()
+	}
+	if in != nil {
+		w.closing.Go(work)
+		return
+	}
+	go work()
 }
 
 // archive takes a saved session out of the list. If it is open, a new session of its
@@ -228,9 +246,12 @@ func (w *Window) restore(on target) {
 
 // remove deletes a saved session for good when the user agrees. If it is on the screen, a new
 // session of its project takes its place. The question also says what that stops.
-func (w *Window) remove(from target, title string) {
-	text := "“" + title + "”\n\nThe conversation is deleted for good, and changes that muxon made in this session can't be undone any more. " +
+func (w *Window) remove(from target, saved state.Session) {
+	text := "“" + saved.Title + "”\n\nThe conversation is deleted for good, and changes that muxon made in this session can't be undone any more. " +
 		"The files of the project stay as they are."
+	if saved.Branch != "" {
+		text += "\n\nIts worktree stays too, with everything that changed there. It is on the branch " + saved.Branch + " in " + saved.Worktree
+	}
 	agree, do := "Delete", func() { w.retire(from, "Stop and delete", func() { w.erase(from) }) }
 	stops := ""
 	if l := w.find(from); l != nil {
@@ -335,14 +356,21 @@ func (w *Window) hold(on target, work func()) {
 	})
 }
 
-// openFolder opens a session and puts its folder first in the list of projects.
-func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error) {
+// openFolder opens a session and puts its folder first in the list of projects. A new session
+// gets a worktree of its own unless in is nil.
+func (w *Window) openFolder(opt app.OpenOptions, in *app.WorktreeOptions) (*app.Session, app.Start, error) {
 	info, err := os.Stat(opt.Workspace)
 	if err == nil && !info.IsDir() {
 		err = fmt.Errorf("%s is a file, not a folder", opt.Workspace)
 	}
 	if err != nil {
 		return nil, app.Start{}, err
+	}
+	if in != nil {
+		if opt.Worktree, err = app.NewWorktree(w.ctx, *in); err != nil {
+			return nil, app.Start{}, err
+		}
+		opt.Trusted = in.Trusted
 	}
 	session, start, err := w.openSession(opt)
 	if err != nil {
@@ -382,12 +410,12 @@ func (w *Window) present(session *app.Session, start app.Start) {
 func (w *Window) leave(chat *chatView) {
 	l := chat.liveSession
 	chat.cancel()
+	chat.giveBack()
 	if l.ending || !l.session.Live() {
 		w.end(l, chat.work.Wait)
 		return
 	}
 	w.closing.Go(chat.work.Wait)
-	chat.giveBack()
 	w.live = append(slices.DeleteFunc(w.live, func(other *liveSession) bool { return other == l }), l)
 	w.ui.Post(w.projects.refresh)
 }
@@ -426,18 +454,25 @@ func (w *Window) askTrust(session *app.Session, then func()) {
 			then()
 		}
 	}
-	w.ask("Trust this workspace?", session.Workspace()+"\n\n"+app.TrustNotice,
-		choice{label: "Don't trust"},
-		choice{label: "This session only", variant: fluidui.Secondary, do: func() {
+	w.askTrustIn(session.Workspace(), session.TrustNotice(), func(save bool) {
+		if !save {
 			session.TrustOnce()
-			trusted()
-		}},
-		choice{label: "Trust", variant: fluidui.Default, do: func() {
-			if err := session.Trust(); err != nil {
-				w.report("Save the trust, which now holds for this session only", err)
-			}
-			trusted()
-		}})
+		} else if err := session.Trust(); err != nil {
+			w.report(trustNotSaved, err)
+		}
+		trusted()
+	})
+}
+
+const trustNotSaved = "Save the trust, which now holds for this session only"
+
+// askTrustIn asks whether muxon may work in folder, and calls trusted when it may. save is
+// whether that also holds later.
+func (w *Window) askTrustIn(folder, notice string, trusted func(save bool)) {
+	w.ask("Trust this workspace?", folder+"\n\n"+notice,
+		choice{label: "Don't trust"},
+		choice{label: "This session only", variant: fluidui.Secondary, do: func() { trusted(false) }},
+		choice{label: "Trust", variant: fluidui.Default, do: func() { trusted(true) }})
 }
 
 // questionWidth is how many characters fit on a line of a question.

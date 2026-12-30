@@ -32,6 +32,8 @@ Trust is per workspace root and stored in `~/.muxon/trust.json` with a hash of t
 - **Headless / CI:** `--trust`, `MUXON_TRUST=1`, or a path prefix in the user's `trusted_roots`. CI checkouts of your own repo normally pass `--trust`.
 - `muxon trust list | add | rm` manages the store.
 
+A git worktree that muxon makes for a session is trusted with its project if both have the same `muxon.toml` and check command, and the worktree has no other instructions or skills than the project. Otherwise muxon asks, and names what differs. A worktree is made only of a trusted project, because git runs programs that the settings of a repository name.
+
 ## Config precedence
 
 Lowest to highest:
@@ -197,9 +199,17 @@ network = false
 
 [design]
 file = "docs/look.md"   # relative to the workspace, default DESIGN.md
+
+[worktree]
+setup = "make deps"     # prepares a new worktree before its first goal
+timeout = "10m"         # default 10m
 ```
 
 User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots` and [`[browser]`](./tools/browser.md#which-browser).
+
+### Worktree setup
+
+A [worktree](./desktop-plan.md#step-42--worktrees-start) has the files of the project without those that git ignores, such as installed dependencies. `[worktree] setup` is a command that makes them. It runs in the folder of the session, without a shell, and only when the workspace is trusted. It gets no API keys. `MUXON_PROJECT` has the folder of the original project, so a script can also copy files from there. A command that fails does not stop the goal.
 
 ## Related
 

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"strings"
 
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
@@ -32,6 +33,9 @@ func (m Model) sessionText(copyErr error) string {
 	} else {
 		text += " · could not copy: " + shortError(copyErr)
 	}
+	if w := m.session.Worktree(); w != nil {
+		text += "\nbranch " + w.Branch + "\nworktree " + w.Folder
+	}
 	if !m.hasTrace() {
 		return text + "\nno trace yet · it is written when a goal runs"
 	}
@@ -39,8 +43,14 @@ func (m Model) sessionText(copyErr error) string {
 }
 
 func (m Model) exitText() string {
-	if !m.hasTrace() {
-		return ""
+	var lines []string
+	if m.hasTrace() {
+		lines = append(lines, "Session "+m.opt.SessionID, "Trace   "+m.session.TracePath())
 	}
-	return "Session " + m.opt.SessionID + "\nTrace   " + m.session.TracePath()
+	if w := m.session.Worktree(); w != nil {
+		if _, err := os.Stat(w.Folder); err == nil {
+			lines = append(lines, "Branch  "+w.Branch, "Folder  "+w.Folder)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

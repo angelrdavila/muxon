@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -26,6 +28,10 @@ func init() {
 		return startChat(cmd, args)
 	}
 	rootCmd.AddCommand(chatCmd)
+	for _, cmd := range []*cobra.Command{rootCmd, chatCmd} {
+		cmd.Flags().Bool("worktree", false, "Work in a new git worktree on its own branch, beside other sessions")
+		cmd.Flags().Bool("uncommitted", false, "With --worktree: take the uncommitted changes along")
+	}
 }
 
 func startChat(cmd *cobra.Command, args []string) error {
@@ -48,23 +54,51 @@ func startChat(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return exitError{code: 3, msg: err.Error()}
 	}
-	eff, _ := config.LoadEffective(dir)
-	trusted := security.WorkspaceTrusted(dir, false)
 	ctx, stop := app.UntilQuit(cmd.Context())
 	defer stop()
+	at, err := sessionPlace(ctx, cmd, dir)
+	if err != nil {
+		return err
+	}
+	eff, _ := config.LoadEffective(at.Workspace)
 	if err := tui.Run(ctx, tui.Options{
-		Workspace:     dir,
-		Trusted:       trusted,
+		Workspace:     at.Workspace,
+		SessionID:     at.ID,
+		Trusted:       security.WorkspaceTrusted(at.Workspace, at.Trusted),
 		Connection:    start.Connection,
 		Version:       version,
 		Permission:    eff.Permission,
 		MaxPermission: eff.MaxPermission,
 		SetupHint:     start.Hint,
 		AutoConnect:   start.Reconnect,
+		Worktree:      at.Worktree,
 	}); err != nil {
 		return fmt.Errorf("chat: %w", err)
 	}
 	return nil
+}
+
+// sessionPlace says where a new session works: in dir, or in a new worktree of it if the user
+// asked for one.
+func sessionPlace(ctx context.Context, cmd *cobra.Command, dir string) (app.SessionOptions, error) {
+	wanted, _ := cmd.Flags().GetBool("worktree")
+	uncommitted, _ := cmd.Flags().GetBool("uncommitted")
+	switch {
+	case uncommitted && !wanted:
+		return app.SessionOptions{}, exitError{code: 3, msg: "--uncommitted needs --worktree"}
+	case !wanted:
+		at, err := app.WorktreeOf(ctx, dir)
+		return app.SessionOptions{Workspace: dir, Worktree: at}, err
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(), "Making a worktree of "+dir)
+	made, err := app.NewWorktree(ctx, app.WorktreeOptions{Project: dir, Uncommitted: uncommitted})
+	if errors.Is(err, app.ErrUntrusted) {
+		return app.SessionOptions{}, exitError{code: 3, msg: err.Error() + ". Start muxon there without --worktree, or run muxon trust add"}
+	}
+	if err != nil {
+		return app.SessionOptions{}, exitError{code: 3, msg: err.Error()}
+	}
+	return made.SessionOptions(false), nil
 }
 
 // startConnection is [app.StartConnection], or the scripted provider in tests.

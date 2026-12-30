@@ -21,8 +21,9 @@ const ContinueText = "Continue the previous task from where you left off."
 // not stop early.
 var ErrNothingToContinue = errors.New("nothing to continue")
 
-// LoadPast reads a saved session to continue it with [SessionOptions.Past]. An
-// empty id means the newest session of the workspace. It returns the session's id.
+// LoadPast reads a saved session to continue it with [SessionOptions.Past]. [FindSession]
+// says in which workspace it is. An empty id means the newest session of the workspace. It
+// returns the session's id.
 // The conversation is in the database, so a session whose folder is gone, for example
 // because it was idle for long, can still be continued. One that the user deleted can't,
 // also if files of it are left: see [director.ErrDeleted].
@@ -199,7 +200,7 @@ func (s *Session) Clear() error {
 	}
 	s.mu.Lock()
 	saved := len(s.history) > 0
-	s.history, s.chat, s.events, s.outcome, s.escalate = nil, "", nil, director.Outcome{}, ""
+	s.history, s.chat, s.events, s.outcome, s.escalate = nil, "", s.opening(), director.Outcome{}, ""
 	s.pages.shown, s.pages.mockup = nil, ""
 	s.mu.Unlock()
 	var err error

@@ -39,6 +39,9 @@ type SessionInfo struct {
 	// Deleted is set for a session that [Delete] could not remove completely. It has no
 	// conversation any more, and [Open] refuses it.
 	Deleted bool
+	// Folder and Branch are those of the worktree that the session works in. They are empty
+	// if it works in the project itself.
+	Folder, Branch string
 }
 
 // SessionList is a part of the sessions of a workspace, the last used one first.
@@ -51,9 +54,9 @@ type SessionList struct {
 	Archived int
 }
 
-// Sessions lists the saved sessions of a workspace, whichever interface made them. A
-// session is saved when its first goal starts. [Open] continues one of them, also an
-// archived one.
+// Sessions lists the saved sessions of a workspace, whichever interface made them, also those
+// that work in a worktree of it. A session is saved when its first goal starts. [Open]
+// continues one of them, also an archived one.
 func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 	database, err := db.Open()
 	if err != nil {
@@ -83,7 +86,7 @@ func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 	}
 	for i, s := range saved {
 		if i != extra {
-			list.Sessions = append(list.Sessions, SessionInfo{ID: s.SessionID, Title: title(s.Goal), Active: s.Active, Deleted: s.Deleted})
+			list.Sessions = append(list.Sessions, SessionInfo{ID: s.SessionID, Title: title(s.Goal), Active: s.Active, Deleted: s.Deleted, Folder: s.Folder, Branch: s.Branch})
 		}
 	}
 	return list, nil
@@ -108,7 +111,11 @@ func setArchived(ctx context.Context, workspace, id string, archived bool) error
 		return err
 	}
 	defer func() { _ = database.Close() }()
-	return database.SetArchived(ctx, workspace, id, archived)
+	folder, err := workspaceOf(ctx, database, workspace, id)
+	if err != nil {
+		return err
+	}
+	return database.SetArchived(ctx, folder, id, archived)
 }
 
 // LeftError says what [Delete] could not remove.
@@ -122,7 +129,8 @@ func (e *LeftError) Unwrap() error { return e.Err }
 
 // Delete removes a saved session for good: its conversation, and what it has in the
 // project, such as its trace and undo history. The other files of the project stay as
-// they are. A session that runs a goal should be closed first.
+// they are, and so does the worktree that the session works in, with its branch. A session that
+// runs a goal should be closed first.
 //
 // The files go first and the conversation last, so that a session of which something is
 // left is still listed. When files can't be removed, the conversation is deleted all the
@@ -138,7 +146,8 @@ func Delete(ctx context.Context, workspace, id string) error {
 		return err
 	}
 	defer func() { _ = database.Close() }()
-	if _, err := database.ChatID(ctx, workspace, id); err != nil {
+	workspace, err = workspaceOf(ctx, database, workspace, id)
+	if err != nil {
 		return err
 	}
 	left := session.Delete(ctx, workspace, id)
@@ -159,7 +168,11 @@ func DeleteWithoutFiles(ctx context.Context, workspace, id string) error {
 		return err
 	}
 	defer func() { _ = database.Close() }()
-	return database.Delete(ctx, workspace, id)
+	folder, err := workspaceOf(ctx, database, workspace, id)
+	if err != nil {
+		return err
+	}
+	return database.Delete(ctx, folder, id)
 }
 
 // Title is the start of the first goal of the conversation, or "" before there is one.

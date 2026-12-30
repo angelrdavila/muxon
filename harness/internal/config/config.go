@@ -25,6 +25,10 @@ type EffectiveConfig struct {
 	// DesignFile is the path of the file that says how the project looks, relative to the
 	// workspace. Empty means the default.
 	DesignFile string
+	// WorktreeSetup is a command that prepares a new worktree, for example by installing what
+	// the project needs. WorktreeTimeout is how long it may take. Zero means the default.
+	WorktreeSetup   string
+	WorktreeTimeout time.Duration
 }
 
 // LoadEffective merges config layers for a workspace.
@@ -72,6 +76,10 @@ type fileConfig struct {
 	Design struct {
 		File string `toml:"file"`
 	} `toml:"design"`
+	Worktree struct {
+		Setup   string `toml:"setup"`
+		Timeout string `toml:"timeout"`
+	} `toml:"worktree"`
 }
 
 func mergeFile(out *EffectiveConfig, path string, project bool) {
@@ -99,13 +107,11 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 		out.FilterCommand = fc.Verify.FilterCommand
 	}
 	out.TestFiles = append(out.TestFiles, fc.Verify.TestFiles...)
-	if v := fc.Verify.Timeout; v != "" {
-		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			out.VerifyTimeout = d
-		} else {
-			slog.Warn(`ignoring [verify] timeout; write it like "90s" or "15m"`, "file", path, "value", v)
-		}
+	mergeTimeout(&out.VerifyTimeout, fc.Verify.Timeout, "verify", path)
+	if v := strings.TrimSpace(fc.Worktree.Setup); v != "" {
+		out.WorktreeSetup = v
 	}
+	mergeTimeout(&out.WorktreeTimeout, fc.Worktree.Timeout, "worktree", path)
 	if fc.Git.AllowCommit {
 		out.AllowCommit = true
 	}
@@ -115,6 +121,19 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	if meta.IsDefined("verify", "baseline") {
 		slog.Warn("[verify] baseline has no effect any more, because muxon runs the check only after a change; remove it", "file", path)
 	}
+}
+
+// mergeTimeout sets out to the timeout of a table in the file at path, if it has one.
+func mergeTimeout(out *time.Duration, value, table, path string) {
+	if value == "" {
+		return
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		slog.Warn("ignoring ["+table+`] timeout; write it like "90s" or "15m"`, "file", path, "value", value)
+		return
+	}
+	*out = d
 }
 
 // CapPermission returns tier, or ceiling when tier is above it. An unknown tier

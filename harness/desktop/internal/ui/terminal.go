@@ -183,6 +183,7 @@ func (v *terminalTab) add() {
 		number = max(number, t.number+1)
 	}
 	v.made++
+	v.c.session.KeepWorktree()
 	if t := newTerminalView(v, v.open, fmt.Sprintf("terminal-%d", v.made), number); v.put(t) {
 		v.open.at = t
 		v.draw()

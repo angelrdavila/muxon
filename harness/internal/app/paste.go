@@ -95,12 +95,26 @@ func (s *Session) nameOfPasted() string {
 	defer s.mu.Unlock()
 	for _, msg := range s.history {
 		for _, image := range msg.Images {
-			var number int
-			if _, err := fmt.Sscanf(image.Name, pastedName, &number); err == nil {
-				s.pasted = max(s.pasted, number)
-			}
+			s.reserveLocked(image.Name)
 		}
 	}
 	s.pasted++
 	return fmt.Sprintf(pastedName, s.pasted)
+}
+
+// TakeOver keeps the names of pictures that were pasted in another session and now go with a
+// goal of this one, so that no picture pasted here gets the same name.
+func (s *Session) TakeOver(pictures []Attachment) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, each := range pictures {
+		s.reserveLocked(each.Name)
+	}
+}
+
+func (s *Session) reserveLocked(name string) {
+	var number int
+	if _, err := fmt.Sscanf(name, pastedName, &number); err == nil {
+		s.pasted = max(s.pasted, number)
+	}
 }

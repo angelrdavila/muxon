@@ -51,6 +51,8 @@ type projectsView struct {
 	reading, again bool
 	// reveal scrolls to the open session once its project is read.
 	reveal bool
+	// making has a project for each worktree that is being made.
+	making []string
 	// shown is what is on the screen.
 	shown projectsContent
 }
@@ -58,6 +60,7 @@ type projectsView struct {
 // projectsContent is everything that the list of projects shows.
 type projectsContent struct {
 	projects []state.Project
+	making   []string
 	problem  string
 }
 
@@ -84,6 +87,9 @@ func (v *projectsView) element() fluidui.Element {
 	names := projectNames(folders)
 	for i, project := range v.shown.projects {
 		rows = append(rows, v.projectRow(i, names[i], project))
+		if slices.Contains(v.shown.making, project.Folder) {
+			rows = append(rows, fluidui.Text("Making a worktree…").ID(fmt.Sprintf("making-%d", i)).FontSize(13).Muted().Fluid().Padding(4, 0, 4, 34))
+		}
 		for _, session := range project.Sessions {
 			rows = append(rows, v.sessionRow(i, project, session))
 		}
@@ -142,8 +148,11 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 	return fluidui.FlexRow(append(parts,
 		fluidui.Button("").Icon("plus").ID(fmt.Sprintf("new-session-%d", i)).AccessibleName("New session in "+folder).WithTooltip("New session").
 			Variant(fluidui.Ghost).Small().OnClick(func() { v.w.newSession(folder) }),
-		fluidui.Button("").Icon("x").ID(fmt.Sprintf("forget-%d", i)).AccessibleName("Remove "+folder+" from this list").
-			Variant(fluidui.Ghost).Small().OnClick(func() { v.w.forget(folder) }),
+		fluidui.NewDropdownMenu("", menuOf([]sessionAction{
+			{fluidui.SelectOption{Value: "worktree", Label: "New session in a worktree…", Icons: fluidui.IconSlots{Leading: lucide.GitBranchPlus}}, func(on target) { v.w.askWorktree(on.folder) }},
+			{fluidui.SelectOption{Value: "forget", Label: "Remove from this list", Icons: fluidui.IconSlots{Leading: lucide.X}}, func(on target) { v.w.forget(on.folder) }},
+		}, target{folder: folder})).ID(fmt.Sprintf("project-menu-%d", i)).AccessibleName("Actions for the project "+folder).
+			WithTooltip("Actions").Icon("ellipsis").Variant(fluidui.Ghost).NoShrink(),
 	)...).Align(fluidui.AlignCenter).Gap(2).NoShrink()
 }
 
@@ -167,6 +176,10 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 		name += ", which " + look.says
 		hint += " · " + look.says
 	}
+	if session.Branch != "" {
+		name += ", in a worktree on the branch " + session.Branch
+		hint += " · on the branch " + session.Branch + " in " + session.Worktree
+	}
 	if !session.Active.IsZero() {
 		hint += " · " + session.Active.Local().Format("January 2, 2006, 15:04")
 	}
@@ -178,6 +191,9 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 	open := fluidui.Button(session.Title).ID(sessionRowID(i, session.ID)).AccessibleName(name).WithTooltip(hint).
 		Variant(variant).Small().Weight(weight).Grow(1).Basis(fluidui.Px(0)).OnClick(click)
 	open.Widget.LabelStart = true
+	if session.Branch != "" {
+		open = open.Icon("git-branch")
+	}
 	row := fluidui.FlexRow(open)
 	if active {
 		row = row.WithChildren(look.dot(fmt.Sprintf("session-activity-%d-%s", i, session.ID)))
@@ -237,11 +253,22 @@ type sessionAction struct {
 }
 
 // sessionActions are the entries in the menu of a session. One that is not saved yet has
-// none.
+// only those about its worktree.
 func (v *projectsView) sessionActions(session state.Session) []sessionAction {
+	if session.Branch == "" {
+		return v.savedActions(session)
+	}
+	return append([]sessionAction{
+		{fluidui.SelectOption{Value: "branch", Label: "Copy the branch name", Icons: fluidui.IconSlots{Leading: lucide.GitBranch}}, func(target) { v.w.copy(session.Branch) }},
+		{fluidui.SelectOption{Value: "folder", Label: "Copy the worktree folder", Icons: fluidui.IconSlots{Leading: lucide.Copy}}, func(target) { v.w.copy(session.Worktree) }},
+	}, v.savedActions(session)...)
+}
+
+// savedActions are the entries that a session has once it is saved.
+func (v *projectsView) savedActions(session state.Session) []sessionAction {
 	remove := sessionAction{
 		fluidui.SelectOption{Value: "delete", Label: "Delete…", Icons: fluidui.IconSlots{Leading: lucide.Trash}, Variant: fluidui.Destructive},
-		func(on target) { v.w.remove(on, session.Title) },
+		func(on target) { v.w.remove(on, session) },
 	}
 	switch {
 	case session.Active.IsZero():
@@ -327,7 +354,7 @@ func (v *projectsView) setCollapsed(folder string, collapsed bool) {
 
 // expandOpen shows the open session in the list if its project is collapsed.
 func (v *projectsView) expandOpen() {
-	open := v.w.chat.session.Workspace()
+	open := v.w.chat.session.Project()
 	if slices.ContainsFunc(v.collapsed, func(folder string) bool { return recent.Same(folder, open) }) {
 		v.reveal = true
 		v.setCollapsed(open, false)
@@ -338,11 +365,15 @@ func (v *projectsView) expandOpen() {
 func (v *projectsView) live() []state.LiveSession {
 	var out []state.LiveSession
 	for _, l := range v.w.live {
-		folder := l.session.Workspace()
+		folder := l.session.Project()
 		if at := slices.IndexFunc(v.folders, func(other string) bool { return recent.Same(folder, other) }); at >= 0 {
 			folder = v.folders[at]
 		}
-		out = append(out, state.LiveSession{Folder: folder, ID: l.session.ID(), Title: l.session.Title(), Open: l.view() != nil, Activity: l.activity()})
+		live := state.LiveSession{Folder: folder, ID: l.session.ID(), Title: l.session.Title(), Open: l.view() != nil, Activity: l.activity()}
+		if at := l.session.Worktree(); at != nil {
+			live.Worktree, live.Branch = at.Folder, at.Branch
+		}
+		out = append(out, live)
 	}
 	return out
 }
@@ -360,7 +391,7 @@ func (v *projectsView) refresh() {
 		slog.Error("read which projects are collapsed", "err", err)
 	}
 	for _, l := range v.w.live {
-		folder := l.session.Workspace()
+		folder := l.session.Project()
 		if l.view() == nil && !slices.ContainsFunc(folders, func(other string) bool { return recent.Same(folder, other) }) {
 			folders = append(folders, folder)
 		}
@@ -468,7 +499,7 @@ func (v *projectsView) draw() {
 			v.w.chat.archived.Set(slices.ContainsFunc(saved.Archived.Sessions, func(s app.SessionInfo) bool { return s.ID == open.ID }))
 		}
 	}
-	next := projectsContent{projects: state.Projects(v.folders, v.collapsed, v.saved, v.expanded, live), problem: breakLong(v.problem, problemColumns)}
+	next := projectsContent{projects: state.Projects(v.folders, v.collapsed, v.saved, v.expanded, live), making: slices.Clone(v.making), problem: breakLong(v.problem, problemColumns)}
 	if reflect.DeepEqual(next, v.shown) {
 		return
 	}

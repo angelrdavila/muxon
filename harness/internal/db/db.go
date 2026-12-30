@@ -30,7 +30,7 @@ import (
 var schemaSQL string
 
 const (
-	schemaVersion = 5
+	schemaVersion = 6
 
 	busyTimeout   = 10 * time.Second
 	openRetryWait = 20 * time.Millisecond
@@ -280,6 +280,17 @@ var upgrades = [schemaVersion - 1]string{
 	CREATE INDEX IF NOT EXISTS chats_recent ON chats (workspace, started_at DESC)`,
 	`ALTER TABLE chats ADD COLUMN archived_at TEXT`,
 	`ALTER TABLE messages ADD COLUMN images_json TEXT CHECK (images_json IS NULL OR json_valid(images_json))`,
+	`CREATE TABLE IF NOT EXISTS worktrees (
+		folder TEXT PRIMARY KEY,
+		root TEXT NOT NULL,
+		project TEXT NOT NULL,
+		branch TEXT NOT NULL,
+		commit_id TEXT NOT NULL,
+		trusted INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		setup_at TEXT
+	);
+	CREATE INDEX IF NOT EXISTS worktrees_project ON worktrees (project)`,
 }
 
 // rowQuerier is the database or a transaction.
@@ -427,12 +438,20 @@ type SavedSession struct {
 	Active time.Time
 	// Deleted is set after [DB.Empty].
 	Deleted bool
+	// Folder and Branch are those of the worktree that the session works in. They are empty
+	// if it works in the project itself.
+	Folder, Branch string
 }
 
 // goalStart is how many characters of a goal [DB.Sessions] returns.
 const goalStart = 200
 
-// Sessions returns the stored sessions of a workspace, the last used one first.
+// ofProject is a condition for the chats of a project, also those in its worktrees. It takes
+// the folder of the project twice.
+const ofProject = `(workspace = ? OR workspace IN (SELECT folder FROM worktrees WHERE project = ?))`
+
+// Sessions returns the stored sessions of a workspace and its worktrees, the last used one
+// first.
 func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, error) {
 	limit := q.Limit
 	if limit <= 0 {
@@ -442,20 +461,21 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
+	project := canonicalPath(q.Workspace)
 	rows, err := d.sql.QueryContext(ctx, `
 		WITH listed AS (
-			SELECT id, session_id, outcome IS ? AS deleted, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
+			SELECT id, session_id, workspace, outcome IS ? AS deleted, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
 				SELECT created_at FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
-			FROM chats WHERE workspace = ? AND (archived_at IS NOT NULL) = ?
+			FROM chats WHERE `+ofProject+` AND (archived_at IS NOT NULL) = ?
 			ORDER BY session_id IN (SELECT value FROM json_each(?)) DESC, active DESC, session_id DESC LIMIT ?
 		)
 		SELECT session_id, active, deleted, COALESCE((
 			SELECT substr(content, 1, ?) FROM messages
 			WHERE chat_id = listed.id AND role = 'user' AND name IS NULL
 				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
-			ORDER BY seq LIMIT 1), '')
-		FROM listed ORDER BY active DESC, session_id DESC`,
-		DeletedOutcome, canonicalPath(q.Workspace), q.Archived, string(include), limit, goalStart, ClearedRole)
+			ORDER BY seq LIMIT 1), ''), COALESCE(folder, ''), COALESCE(branch, '')
+		FROM listed LEFT JOIN worktrees ON folder = workspace ORDER BY active DESC, session_id DESC`,
+		DeletedOutcome, project, project, q.Archived, string(include), limit, goalStart, ClearedRole)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
@@ -464,7 +484,7 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 	for rows.Next() {
 		var s SavedSession
 		var active string
-		if err := rows.Scan(&s.SessionID, &active, &s.Deleted, &s.Goal); err != nil {
+		if err := rows.Scan(&s.SessionID, &active, &s.Deleted, &s.Goal, &s.Folder, &s.Branch); err != nil {
 			return nil, fmt.Errorf("list sessions: %w", err)
 		}
 		if s.Active, err = time.Parse(time.RFC3339Nano, active); err != nil {
@@ -478,11 +498,12 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 	return out, nil
 }
 
-// CountArchived returns how many sessions of a workspace are archived.
+// CountArchived returns how many sessions of a workspace and its worktrees are archived.
 func (d *DB) CountArchived(ctx context.Context, workspace string) (int, error) {
 	var count int
-	err := d.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM chats WHERE workspace = ? AND archived_at IS NOT NULL`,
-		canonicalPath(workspace)).Scan(&count)
+	project := canonicalPath(workspace)
+	err := d.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM chats WHERE `+ofProject+` AND archived_at IS NOT NULL`,
+		project, project).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count archived sessions: %w", err)
 	}

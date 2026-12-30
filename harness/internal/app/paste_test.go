@@ -132,6 +132,16 @@ func TestPastedPicturesStayApart(t *testing.T) {
 	}
 }
 
+func TestPastedPicturesFromAnotherSessionStayApart(t *testing.T) {
+	read, _ := copied(clipboard.Content{Image: pngOf(t, 30, 20)}, nil)
+	s := emptySession(t, SessionOptions{Clipboard: read})
+	s.TakeOver([]Attachment{{Name: "Pasted picture 2"}, {Name: "board.png"}, {Name: "Pasted picture 1"}})
+	pictures, err := s.PastePictures(t.Context())
+	if got := names(pictures); err != nil || !slices.Equal(got, []string{"Pasted picture 3"}) {
+		t.Errorf("PastePictures() = %q, %v", got, err)
+	}
+}
+
 func TestPasteAfterClosing(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

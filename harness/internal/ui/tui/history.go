@@ -11,7 +11,7 @@ import (
 func (m *Model) resume() {
 	past, stop := m.session.Subscribe(func(app.Event) {})
 	stop()
-	if len(past.Events) == 0 {
+	if len(m.session.History()) == 0 {
 		m.appendLine("[harness] this session has no saved conversation, so it starts empty")
 		return
 	}

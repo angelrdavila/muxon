@@ -51,6 +51,9 @@ type Window struct {
 	loading map[target]int
 	leaving map[string]<-chan struct{}
 	closing sync.WaitGroup
+	// ctx ends when the window closes.
+	ctx  context.Context
+	stop context.CancelFunc
 	// panel is beside the chat.
 	panel *panel
 	// asking is the number of the question on the screen, or 0. questions counts them.
@@ -74,6 +77,7 @@ func NewWindow(opt Options) *Window {
 		opt: opt, openSession: app.Open, goals: app.NewGoals(app.MaxGoals),
 		loading: map[target]int{}, leaving: map[string]<-chan struct{}{},
 	}
+	w.ctx, w.stop = context.WithCancel(context.Background())
 	w.models = newModels(w)
 	w.settings, w.projects = newSettingsView(w.models), newProjectsView(w)
 	w.panel = newPanel(w, panelTabs(w))
@@ -135,6 +139,7 @@ func (w *Window) attach(ui *fluidui.UI) {
 
 // close ends every session, all at the same time.
 func (w *Window) close() {
+	w.stop()
 	w.models.close()
 	w.panel.close()
 	for _, l := range w.live {

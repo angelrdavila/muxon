@@ -82,7 +82,7 @@ func (l *liveSession) view() *chatView {
 }
 
 func (l *liveSession) target() target {
-	return target{folder: l.session.Workspace(), session: l.session.ID()}
+	return target{folder: l.session.Project(), session: l.session.ID()}
 }
 
 // draw takes the events that arrived since the last call, and shows them if the session is
@@ -143,7 +143,7 @@ func (l *liveSession) mark() {
 	}
 	l.told = now
 	if now == state.WaitsForUser && l.view() == nil {
-		l.w.ui.AnnounceAccessibility("“"+l.session.Title()+"” in "+l.session.Workspace()+" waits for you", true)
+		l.w.ui.AnnounceAccessibility("“"+l.session.Title()+"” in "+l.session.Project()+" waits for you", true)
 	}
 	l.w.projects.draw()
 }
@@ -166,7 +166,7 @@ func (l *liveSession) close() {
 // find returns the live session that on names, or nil.
 func (w *Window) find(on target) *liveSession {
 	at := slices.IndexFunc(w.live, func(l *liveSession) bool {
-		return l.session.ID() == on.session && recent.Same(l.session.Workspace(), on.folder)
+		return l.session.ID() == on.session && recent.Same(l.session.Project(), on.folder)
 	})
 	if at < 0 {
 		return nil
@@ -177,7 +177,7 @@ func (w *Window) find(on target) *liveSession {
 // liveIn returns the sessions of the project in folder that are open, the one that was on
 // the screen last at the end.
 func (w *Window) liveIn(folder string) []*liveSession {
-	return slices.DeleteFunc(slices.Clone(w.live), func(l *liveSession) bool { return !recent.Same(l.session.Workspace(), folder) })
+	return slices.DeleteFunc(slices.Clone(w.live), func(l *liveSession) bool { return !recent.Same(l.session.Project(), folder) })
 }
 
 // end closes a session that is not on the screen, away from the UI thread, and then calls
@@ -205,7 +205,7 @@ func (w *Window) goBack(l *liveSession) {
 	w.opening++
 	w.show(l.session)
 	w.projects.reveal = true
-	folder := l.session.Workspace()
+	folder := l.session.Project()
 	w.closing.Go(func() {
 		w.remember(folder)
 		w.ui.Post(w.projects.refresh)

@@ -57,6 +57,8 @@ type Session struct {
 	Activity Activity
 	// Deleted is set for a session of which only files are left. It can't be opened.
 	Deleted bool
+	// Worktree and Branch say where it works. They are empty if that is the project itself.
+	Worktree, Branch string
 }
 
 // Activity is what a live session does. A higher one is more urgent for the user.
@@ -81,6 +83,8 @@ type LiveSession struct {
 	// Open is set for the one that the window shows.
 	Open     bool
 	Activity Activity
+	// Worktree and Branch are those of [Session].
+	Worktree, Branch string
 }
 
 // Saved is what was read about the sessions of a project.
@@ -112,7 +116,7 @@ func Projects(folders, collapsed []string, saved map[string]Saved, expanded map[
 		}
 		for _, s := range live {
 			if s.Folder == folder && !mark(p.Sessions, s) && !mark(p.Archive.Sessions, s) {
-				p.Sessions = slices.Insert(p.Sessions, 0, Session{ID: s.ID, Title: cmp.Or(s.Title, Untitled), Open: s.Open, Activity: s.Activity})
+				p.Sessions = slices.Insert(p.Sessions, 0, Session{ID: s.ID, Title: cmp.Or(s.Title, Untitled), Open: s.Open, Activity: s.Activity, Worktree: s.Worktree, Branch: s.Branch})
 			}
 		}
 		if !p.Archive.Expanded {
@@ -130,7 +134,7 @@ func sessions(list app.SessionList, archived bool) []Session {
 		if s.Deleted {
 			title = Leftover
 		}
-		out = append(out, Session{ID: s.ID, Title: title, Archived: archived, Active: s.Active, Deleted: s.Deleted})
+		out = append(out, Session{ID: s.ID, Title: title, Archived: archived, Active: s.Active, Deleted: s.Deleted, Worktree: s.Folder, Branch: s.Branch})
 	}
 	return out
 }

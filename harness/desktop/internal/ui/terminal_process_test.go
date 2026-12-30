@@ -12,6 +12,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -203,7 +204,7 @@ func TestLeaveASessionWithAProcess(t *testing.T) {
 	}
 
 	on := target{folder: session.Workspace(), session: session.ID()}
-	w.remove(on, "Run it")
+	w.remove(on, state.Session{Title: "Run it"})
 	w.layout()
 	if text := w.text(); !strings.Contains(text, "Deleting it stops what runs in the background: web") || !strings.Contains(text, "Stop and delete") {
 		t.Errorf("the question is:\n%s", text)

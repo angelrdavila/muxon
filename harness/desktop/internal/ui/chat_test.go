@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
@@ -40,6 +41,18 @@ type endless struct{ provider.Provider }
 func (endless) Complete(ctx context.Context, _ provider.Request) (provider.Response, error) {
 	<-ctx.Done()
 	return provider.Response{}, ctx.Err()
+}
+
+// begun is a model that thinks forever, and closes called when it is asked first.
+type begun struct {
+	endless
+	called chan struct{}
+	once   *sync.Once
+}
+
+func (b begun) Complete(ctx context.Context, request provider.Request) (provider.Response, error) {
+	b.once.Do(func() { close(b.called) })
+	return b.endless.Complete(ctx, request)
 }
 
 func TestStop(t *testing.T) {

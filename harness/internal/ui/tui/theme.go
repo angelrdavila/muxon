@@ -213,7 +213,7 @@ func renderLine(line, kind string, width int) string {
 		}
 		return renderToolRow("Verify", "failed", errorStyle, true, width)
 	case "harness":
-		return infoStyle.Italic(true).Render(strings.TrimPrefix(line, "[harness] "))
+		return infoStyle.Italic(true).Width(width).Render(strings.TrimPrefix(line, "[harness] "))
 	case "outcome":
 		return "  " + renderOutcome(line)
 	case "warn":

@@ -34,15 +34,16 @@ func TestProjects(t *testing.T) {
 		archive  Archive
 	}{
 		{"none is open", nil, "", []Session{two, one}, nil, collapsed},
-		{"a saved one", []LiveSession{{"a", "1", "one", true, Idle}}, "", []Session{two, opened(one, "one")}, nil, collapsed},
-		{"a new one", []LiveSession{{"a", "3", "", true, Idle}}, "", []Session{{ID: "3", Title: Untitled, Open: true}, two, one}, nil, collapsed},
-		{"one with its first goal", []LiveSession{{"b", "2", "same id", true, Idle}}, "", []Session{two, one}, []Session{{ID: "2", Title: "same id", Open: true}}, collapsed},
-		{"one of a project that is not listed", []LiveSession{{"c", "3", "three", true, Idle}}, "", []Session{two, one}, nil, collapsed},
-		{"with the archived ones", []LiveSession{{"a", "1", "one", true, Idle}}, "a", []Session{two, opened(one, "one")}, nil, all},
+		{"a saved one", []LiveSession{{Folder: "a", ID: "1", Title: "one", Open: true}}, "", []Session{two, opened(one, "one")}, nil, collapsed},
+		{"a new one in a worktree", []LiveSession{{Folder: "a", ID: "3", Worktree: "/w", Branch: "zorp"}}, "", []Session{{ID: "3", Title: Untitled, Worktree: "/w", Branch: "zorp"}, two, one}, nil, collapsed},
+		{"a new one", []LiveSession{{Folder: "a", ID: "3", Title: "", Open: true}}, "", []Session{{ID: "3", Title: Untitled, Open: true}, two, one}, nil, collapsed},
+		{"one with its first goal", []LiveSession{{Folder: "b", ID: "2", Title: "same id", Open: true}}, "", []Session{two, one}, []Session{{ID: "2", Title: "same id", Open: true}}, collapsed},
+		{"one of a project that is not listed", []LiveSession{{Folder: "c", ID: "3", Title: "three", Open: true}}, "", []Session{two, one}, nil, collapsed},
+		{"with the archived ones", []LiveSession{{Folder: "a", ID: "1", Title: "one", Open: true}}, "a", []Session{two, opened(one, "one")}, nil, all},
 		{"the archived ones of another project", nil, "b", []Session{two, one}, nil, collapsed},
-		{"an archived one", []LiveSession{{"a", "4", "", true, Idle}}, "a", []Session{two, one}, nil,
+		{"an archived one", []LiveSession{{Folder: "a", ID: "4", Title: "", Open: true}}, "a", []Session{two, one}, nil,
 			Archive{Count: 3, Expanded: true, More: true, Sessions: []Session{five, opened(four, Untitled)}}},
-		{"an archived one while they are hidden", []LiveSession{{"a", "5", "five", true, Idle}}, "", []Session{two, one}, nil,
+		{"an archived one while they are hidden", []LiveSession{{Folder: "a", ID: "5", Title: "five", Open: true}}, "", []Session{two, one}, nil,
 			Archive{Count: 3, Sessions: []Session{opened(five, "five")}}},
 	}
 	for _, tt := range tests {
@@ -52,7 +53,7 @@ func TestProjects(t *testing.T) {
 			if got := Projects(folders, nil, saved, map[string]bool{tt.expanded: true}, tt.open); !reflect.DeepEqual(got, want) {
 				t.Errorf("Projects() = %+v, want %+v", got, want)
 			}
-			want[0] = Project{Folder: "a", Collapsed: true, HidesOpen: tt.open != nil && tt.open[0].Folder == "a"}
+			want[0] = Project{Folder: "a", Collapsed: true, HidesOpen: tt.open != nil && tt.open[0].Folder == "a" && tt.open[0].Open}
 			if got := Projects(folders, []string{"a", "gone"}, saved, map[string]bool{tt.expanded: true}, tt.open); !reflect.DeepEqual(got, want) {
 				t.Errorf("with a collapsed, Projects() = %+v, want %+v", got, want)
 			}
@@ -83,7 +84,7 @@ func TestProjectsWithSeveralLiveSessions(t *testing.T) {
 		Archived: app.SessionList{Sessions: []app.SessionInfo{{ID: "5", Title: "five"}, {ID: "4", Title: "four"}}},
 	}}
 	live := []LiveSession{
-		{"a", "1", "one", false, Works}, {"a", "5", "five", false, WaitsForUser}, {"a", "3", "", true, Idle}, {"b", "1", "other", false, HasEnded},
+		{Folder: "a", ID: "1", Title: "one", Open: false, Activity: Works}, {Folder: "a", ID: "5", Title: "five", Open: false, Activity: WaitsForUser}, {Folder: "a", ID: "3", Title: "", Open: true, Activity: Idle}, {Folder: "b", ID: "1", Title: "other", Open: false, Activity: HasEnded},
 	}
 	got := Projects([]string{"a", "b"}, nil, saved, nil, live)
 	want := []Project{

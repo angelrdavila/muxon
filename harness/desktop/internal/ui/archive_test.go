@@ -66,6 +66,13 @@ func (w *testWindow) act(project int, session, label string) {
 	w.choose(label)
 }
 
+// forgets removes a project from the list with its menu.
+func (w *testWindow) forgets(project int) {
+	w.t.Helper()
+	w.click(fmt.Sprintf("project-menu-%d", project))
+	w.choose("Remove from this list")
+}
+
 func (w *testWindow) keys(keys ...fluidui.Key) {
 	w.t.Helper()
 	for _, key := range keys {

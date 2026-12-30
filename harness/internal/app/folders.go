@@ -52,7 +52,7 @@ func (FolderShared) sessionEvent() {}
 
 // Describe says it as a warning for the user.
 func (e FolderShared) Describe() string {
-	return e.With.Error() + " at the same time. The two can overwrite each other's changes and fail each other's tests"
+	return e.With.Error() + " at the same time. The two can overwrite each other's changes and fail each other's tests. A session in a git worktree of its own avoids that"
 }
 
 // ClaimSession claims a saved session for [SessionOptions.Claim], so that no other muxon

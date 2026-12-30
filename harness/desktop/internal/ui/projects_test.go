@@ -119,7 +119,7 @@ func TestChooseAndDrop(t *testing.T) {
 
 	now := w.chat.session
 	w.click("project-0")
-	w.click("forget-1")
+	w.forgets(1)
 	w.layout()
 	if folders, _ := recent.Projects(); !slices.Equal(folders, []string{second}) || w.chat.session != now {
 		t.Errorf("after removing: %v; same session %t", folders, w.chat.session == now)

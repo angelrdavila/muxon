@@ -1,8 +1,8 @@
 package app
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
@@ -21,26 +21,39 @@ type OpenOptions struct {
 	Connection Connection
 	// Goals is [SessionOptions.Goals].
 	Goals *Goals
+	// Worktree is a new one from [NewWorktree] for a new session, which then works there
+	// instead of in Workspace. After an error, it is gone.
+	Worktree *Worktree
+	// Trusted lets goals run in a new session without a question. It is for a user who has just
+	// answered it. In a worktree with other trust-related files than the project, it has no effect.
+	Trusted bool
 }
 
 // Open returns a new or saved session with the settings of the user and the project.
 // If [Start.Reconnect] is set, call [Session.Reconnect] with it next. A saved session that is
 // open already, here or in another muxon program, is refused with [claims.ErrOpen].
 func Open(opt OpenOptions) (opened *Session, start Start, err error) {
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, opt.Worktree.Discard(context.Background()))
+		}
+	}()
+	next, err := place(opt)
+	if err != nil {
+		return nil, Start{}, err
+	}
 	manifest, err := config.LoadMergedManifest()
 	if err != nil {
 		return nil, Start{}, err
 	}
-	settings, err := config.LoadEffective(opt.Workspace)
+	settings, err := config.LoadEffective(next.Workspace)
 	if err != nil {
 		return nil, Start{}, err
 	}
-	next := SessionOptions{
-		Workspace: opt.Workspace, ID: cmp.Or(opt.ID, session.NewID()), Version: opt.Version,
-		Permission: settings.Permission, MaxPermission: settings.MaxPermission, Goals: opt.Goals,
-	}
+	next.Version, next.Goals = opt.Version, opt.Goals
+	next.Permission, next.MaxPermission = settings.Permission, settings.MaxPermission
 	if opt.ID != "" {
-		next.Claim, err = ClaimSession(opt.Workspace, opt.ID)
+		next.Claim, err = ClaimSession(next.Workspace, opt.ID)
 		if err != nil {
 			return nil, Start{}, err
 		}
@@ -49,7 +62,7 @@ func Open(opt OpenOptions) (opened *Session, start Start, err error) {
 				next.Claim.Release()
 			}
 		}()
-		_, past, err := LoadPast(opt.Workspace, opt.ID)
+		_, past, err := LoadPast(next.Workspace, opt.ID)
 		if err != nil {
 			return nil, Start{}, err
 		}
@@ -66,6 +79,25 @@ func Open(opt OpenOptions) (opened *Session, start Start, err error) {
 	}
 	next.Connection = start.Connection
 	return NewSession(next), start, nil
+}
+
+// place says where a session works, and whether the user trusts that place already.
+func place(opt OpenOptions) (SessionOptions, error) {
+	if opt.ID != "" {
+		saved, err := FindSession(context.Background(), opt.Workspace, opt.ID)
+		return SessionOptions{Workspace: saved.Workspace, ID: opt.ID, Worktree: saved.Worktree}, err
+	}
+	if opt.Worktree != nil {
+		return opt.Worktree.SessionOptions(opt.Trusted), nil
+	}
+	at, err := WorktreeOf(context.Background(), opt.Workspace)
+	return SessionOptions{Workspace: opt.Workspace, ID: session.NewID(), Worktree: at, Trusted: opt.Trusted}, err
+}
+
+// SessionOptions returns the options for the session that a new worktree was made for. The user may
+// trust its project only for now. That counts here if both have the same trust-related files.
+func (w *Worktree) SessionOptions(trusted bool) SessionOptions {
+	return SessionOptions{Workspace: w.Folder, ID: w.id, Worktree: w, Trusted: trusted && w.trusted}
 }
 
 // Reconnect connects a provider with the key that muxon has for it.

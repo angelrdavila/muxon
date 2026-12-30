@@ -12,6 +12,8 @@ type Modal struct {
 	Decision  string
 	Done      bool
 	Workspace string
+	// Notice is what the user must know before trusting Workspace.
+	Notice string
 }
 
 // NewApprovalModal starts a tool-approval prompt.
@@ -21,7 +23,7 @@ func NewApprovalModal() *Modal {
 
 // NewTrustModal starts a first-run trust prompt for workspace.
 func NewTrustModal(workspace string) *Modal {
-	return &Modal{Kind: "trust", Workspace: workspace}
+	return &Modal{Kind: "trust", Workspace: workspace, Notice: app.TrustNotice}
 }
 
 // Press applies one key. Approval: y, a, n, q. Trust: t, o, d (esc is don't).
@@ -72,7 +74,7 @@ func (m *Modal) View() string {
 	if m.Kind == "trust" {
 		return box.Render(textStyle.Bold(true).Render("Trust this workspace?") + "\n\n" +
 			accentStyle.Render(shortPath(m.Workspace)) + "\n\n" +
-			mutedStyle.Width(56).Render(app.TrustNotice) + "\n\n" +
+			mutedStyle.Width(56).Render(m.Notice) + "\n\n" +
 			key("t", "trust") + "   " + key("o", "this session only") + "   " + key("d", "don't trust"))
 	}
 	return box.Render(textStyle.Bold(true).Render("Approval required") + "\n\n" +

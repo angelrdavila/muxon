@@ -64,6 +64,9 @@ type SessionOptions struct {
 	// Claim is from [ClaimSession]. [Session.Close] releases it. A session without one makes
 	// its own when its first goal starts.
 	Claim *claims.Held
+	// Worktree is set when Workspace is the folder of one, from [NewWorktree],
+	// [FindSession] or [WorktreeOf].
+	Worktree *Worktree
 	// Clipboard reads what [Session.Paste] pastes. Nil means [clipboard.Read].
 	Clipboard func(context.Context) (clipboard.Content, error)
 }
@@ -101,6 +104,8 @@ type Session struct {
 	pages   pages
 
 	goals int
+	// keepWorktree is set by [Session.KeepWorktree].
+	keepWorktree bool
 	// claim keeps other programs from opening this session.
 	claim *claims.Held
 	// pasted is the number of the last picture from the clipboard.
@@ -135,17 +140,26 @@ func NewSession(opt SessionOptions) *Session {
 		vision:      director.NewVision(),
 		conn:        opt.Connection,
 		claim:       opt.Claim,
-		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
+		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted) || opt.Worktree.trustedNow(),
 		subscribers: map[*subscriber]struct{}{},
 		questions:   map[string]chan string{},
 		decisions:   map[string]chan tools.Answer{},
 		skipped:     map[string]bool{},
 		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
+	s.events = s.opening()
 	if opt.Past != nil {
 		s.restore(*opt.Past)
 	}
 	return s
+}
+
+// opening returns the events that a conversation begins with.
+func (s *Session) opening() []Event {
+	if s.opt.Worktree == nil {
+		return nil
+	}
+	return []Event{WorktreeOpened{Worktree: s.opt.Worktree}}
 }
 
 // ID identifies the session on disk and in the history.
@@ -244,7 +258,11 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 	folder, shared, err := s.work(name, s.opt.ShareFolder)
 	if err != nil {
 		s.opt.Goals.end()
-		return fmt.Errorf("%w. Two goals in one folder would overwrite each other's changes, so wait for it to end, or stop it", err)
+		instead := "wait for it to end, or stop it"
+		if CanHaveWorktree(s.opt.Workspace) {
+			instead += ", or start a new session in a worktree"
+		}
+		return fmt.Errorf("%w. Two goals in one folder would overwrite each other's changes, so %s", err, instead)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -323,6 +341,9 @@ func (s *Session) runGoal(ctx context.Context, cfg director.Config, pictures []A
 			err = fmt.Errorf("muxon made a mistake and had to end this goal: %v", cause)
 		}
 	}()
+	if note := s.setUpWorktree(ctx); note != nil {
+		cfg.History = append(cfg.History, *note)
+	}
 	cfg.Pictures = s.takePictures(cfg.Goal, pictures)
 	return director.Run(ctx, cfg)
 }
@@ -392,6 +413,7 @@ func (s *Session) Close() {
 		}
 	})
 	stopping.Wait()
+	s.discardWorktree()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.claim.Release()
