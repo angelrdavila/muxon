@@ -2,6 +2,7 @@ package state
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -9,45 +10,93 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
 
-func TestWindowOfALongChat(t *testing.T) {
-	const total = 5000
+func longChat(total int) *Chat {
 	chat := NewChat(app.Snapshot{})
 	for i := range total {
 		chat.Apply(app.AssistantText{Text: fmt.Sprint(i)})
 	}
-	w := NewWindow(chat)
-	if rows := w.Rows(); len(rows) != page || rows[page-1].Text != "4999" || w.Hidden() != total-page {
-		t.Fatalf("%d rows loaded and %d hidden", len(rows), w.Hidden())
-	}
-	if rows := w.Earlier(); len(rows) != page || rows[0].Text != fmt.Sprint(total-2*page) || len(w.Rows()) != 2*page {
-		t.Errorf("Earlier() = %d rows, %d loaded", len(rows), len(w.Rows()))
-	}
-	if w.Trim() {
-		t.Error("Trim() unloaded rows although there are not too many")
-	}
-	for w.Hidden() > 0 {
-		w.Earlier()
-	}
-	if len(w.Rows()) != total || len(w.Earlier()) != 0 {
-		t.Errorf("%d rows after loading all", len(w.Rows()))
-	}
-	if !w.Trim() || len(w.Rows()) != page {
-		t.Errorf("%d rows after Trim()", len(w.Rows()))
+	return chat
+}
+
+// expectRows checks that the rows from first up to, but not including, last are loaded.
+func expectRows(t *testing.T, w *Window, first, last int) {
+	t.Helper()
+	rows := w.Rows()
+	before, after := w.Hidden()
+	if len(rows) != last-first || rows[0].Text != fmt.Sprint(first) || before != first || after != len(w.chat.rows)-last {
+		t.Fatalf("%d rows from %s, %d before and %d after; want %d to %d", len(rows), rows[0].Text, before, after, first, last)
 	}
 }
 
-func TestWindowKeepsRowsWhileTheChatGrows(t *testing.T) {
-	chat := NewChat(app.Snapshot{})
+func TestWindowMovesThroughALongChat(t *testing.T) {
+	const total = 1000
+	w := NewWindow(longChat(total))
+	expectRows(t, w, total-page, total)
+	if rows := w.Earlier(); len(rows) != step || rows[0].Text != fmt.Sprint(total-page-step) || w.Excess() != 0 || w.Trim() {
+		t.Errorf("Earlier() = %d rows, %d too many", len(rows), w.Excess())
+	}
+	for before := total; before > 0; before, _ = w.Hidden() {
+		w.Earlier()
+		w.Unload(0, w.Excess())
+		if n := len(w.Rows()); n > most {
+			t.Fatalf("%d rows are loaded", n)
+		}
+	}
+	expectRows(t, w, 0, most)
+	if w.Newest() || len(w.Earlier()) != 0 || w.Trim() {
+		t.Error("the window is at the end of the chat, or has rows before the first")
+	}
+	if rows := w.Later(); len(rows) != step || rows[0].Text != fmt.Sprint(most) {
+		t.Errorf("Later() = %d rows from %s", len(rows), rows[0].Text)
+	}
+	for !w.Newest() {
+		w.Later()
+		w.Unload(w.Excess(), 0)
+	}
+	if _, after := w.Hidden(); after != 0 || len(w.Later()) != 0 || len(w.Rows()) > most {
+		t.Errorf("%d rows at the end, %d after them", len(w.Rows()), after)
+	}
+}
+
+func TestWindowWhileTheChatGrows(t *testing.T) {
+	chat := longChat(most)
 	w := NewWindow(chat)
-	for i := range most {
-		chat.Apply(app.AssistantText{Text: fmt.Sprint(i)})
+	w.first = 0
+	if w.Trim() || w.Hold(most) {
+		t.Error("rows were unloaded although there are not too many")
 	}
-	if w.Trim() || len(w.Rows()) != most {
-		t.Errorf("%d rows, want %d", len(w.Rows()), most)
+	chat.Apply(app.AssistantText{Text: fmt.Sprint(most)})
+	if !w.Hold(most) {
+		t.Error("Hold() let the window grow")
 	}
-	chat.Apply(piece("live", ""))
-	if !w.Trim() || len(w.Rows()) != page {
-		t.Errorf("%d rows after one more, want %d", len(w.Rows()), page)
+	expectRows(t, w, 0, most)
+	chat.Apply(app.AssistantText{Text: fmt.Sprint(most + 1)})
+	expectRows(t, w, 0, most)
+	if !w.ReachNewest() || w.ReachNewest() || !w.Newest() {
+		t.Error("ReachNewest() did not go to the end once")
+	}
+	expectRows(t, w, most+2-page, most+2)
+	w.first = 0
+	if !w.Trim() {
+		t.Error("Trim() kept too many rows")
+	}
+	expectRows(t, w, most+2-page, most+2)
+}
+
+func TestWindowReachesARow(t *testing.T) {
+	const total = 500
+	chat := longChat(total)
+	w := NewWindow(chat)
+	for _, at := range []int{0, 200, total - 1, 5, 300} {
+		if !w.Reach(chat.rows[at]) || w.Reach(chat.rows[at]) || len(w.Rows()) != page || !slices.Contains(w.Rows(), chat.rows[at]) {
+			t.Errorf("Reach() did not load row %d once", at)
+		}
+		if _, after := w.Hidden(); w.Newest() != (after == 0) {
+			t.Errorf("at row %d, Newest() = %v with %d after", at, w.Newest(), after)
+		}
+	}
+	if w.Reach(&Row{}) || NewWindow(NewChat(app.Snapshot{})).ReachNewest() {
+		t.Error("a row that is not in the chat was loaded")
 	}
 }
 

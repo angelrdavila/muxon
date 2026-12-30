@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/wailsapp/wails/v3/pkg/fluidui"
+
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -166,6 +168,104 @@ func TestLongChat(t *testing.T) {
 	w.feed(app.AssistantText{Text: "and another"})
 	if len(w.problems()) > 0 {
 		t.Errorf("errors: %v", w.problems())
+	}
+}
+
+// TestScrollThroughALongChat reads a long chat up to its start and back.
+func TestScrollThroughALongChat(t *testing.T) {
+	w := open(t, Options{})
+	w.show(newSession(t, nil))
+	w.layout()
+	const total = 400
+	var all []app.Event
+	for i := range total {
+		all = append(all, app.AssistantText{Text: fmt.Sprintf("Message %d.", i) + strings.Repeat("\n\nMore text.", i%7)})
+	}
+	w.feed(all...)
+	c := w.chat
+	place := func() (string, float64) {
+		seen, _ := w.ui.PartBounds("messages::viewport", fluidui.Rect{})
+		for _, shown := range c.shown {
+			if at, _ := w.ui.PartBounds(shown.id, fluidui.Rect{}); at.Y >= seen.Y {
+				return shown.id, at.Y
+			}
+		}
+		t.Fatal("nothing is in view")
+		return "", 0
+	}
+	scroll := func(by float64, done func() bool) {
+		t.Helper()
+		for step := 0; !done(); step++ {
+			if step == 3000 {
+				t.Fatalf("the end is not reached; %d messages are loaded", len(c.shown))
+			}
+			if err := w.ui.ScrollTo("messages::viewport", 0, c.scroller.State().Offset.Y+by); err != nil {
+				t.Fatal(err)
+			}
+			id, y := place()
+			w.layout()
+			w.layout()
+			if at, ok := w.ui.PartBounds(id, fluidui.Rect{}); !ok || at.Y < y-1 || at.Y > y+1 {
+				t.Fatalf("at step %d, message %s went from %v to %v", step, id, y, at.Y)
+			}
+			if n := len(c.shown); n > 100 || n != len(c.loaded.Rows()) || n != len(c.scroller.State().MessageIDs) {
+				t.Fatalf("%d messages are shown, %d loaded and %d in the list", n, len(c.loaded.Rows()), len(c.scroller.State().MessageIDs))
+			}
+		}
+	}
+	scroll(-150, func() bool {
+		before, _ := c.loaded.Hidden()
+		return before == 0 && c.scroller.State().Offset.Y == 0
+	})
+	if !strings.Contains(w.text(), "Message 0.") || c.scroller.State().FollowEnabled {
+		t.Error("the first message is not loaded, or the chat follows the newest one")
+	}
+	id, y := place()
+	w.feed(app.AssistantText{Text: "one while reading"})
+	if at, _ := w.ui.PartBounds(id, fluidui.Rect{}); at.Y != y || strings.Contains(w.text(), "one while reading") {
+		t.Error("a new message moved the user or was loaded far away")
+	}
+	scroll(150, func() bool { return c.loaded.Newest() && c.scroller.State().Following })
+	w.feed(app.AssistantText{Text: "the last one"})
+	if !strings.Contains(w.text(), "the last one") || !c.scroller.State().AtLatest {
+		t.Error("the chat does not follow new messages again")
+	}
+	scroll(-150, func() bool { return !c.loaded.Newest() })
+	c.toNewest()
+	w.layout()
+	if at := c.scroller.State(); !at.AtLatest || !at.Following || !c.loaded.Newest() {
+		t.Errorf("toNewest() ends at %+v", at.Offset)
+	}
+	if len(w.problems()) > 0 {
+		t.Errorf("errors: %v", w.problems())
+	}
+}
+
+// TestReadWhileTheChatGrows stays at an earlier message during a long goal.
+func TestReadWhileTheChatGrows(t *testing.T) {
+	w := open(t, Options{})
+	w.show(newSession(t, nil))
+	w.layout()
+	add := func(n int) {
+		for i := range n {
+			w.feed(app.AssistantText{Text: fmt.Sprintf("Message %d.\n\nMore text.", i)})
+		}
+	}
+	add(60)
+	if err := w.ui.ScrollTo("messages::viewport", 0, 1500); err != nil {
+		t.Fatal(err)
+	}
+	w.layout()
+	offset := w.chat.scroller.State().Offset
+	add(200)
+	if n := len(w.chat.shown); n > 100 || w.chat.scroller.State().Offset != offset {
+		t.Errorf("%d messages are loaded, and the user went from %v to %v", n, offset, w.chat.scroller.State().Offset)
+	}
+	w.feed(app.QuestionAsked{ID: "q", Text: "Which color?"})
+	w.chat.showRequest()
+	w.layout()
+	if !strings.Contains(w.text(), "Which color?") || len(w.problems()) > 0 {
+		t.Errorf("the question is not shown, errors %v", w.problems())
 	}
 }
 
