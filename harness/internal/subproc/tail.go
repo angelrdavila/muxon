@@ -1,19 +1,28 @@
 package subproc
 
 import (
+	"bytes"
+	"regexp"
 	"strings"
 	"sync"
 )
 
+var ansiEscape = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-Z\\\\-_])")
+
+// PlainText returns output without colors and other commands for a terminal, and with
+// \n as the only line break.
+func PlainText(output string) string {
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(ansiEscape.ReplaceAllString(output, ""))
+}
+
 // Tail is a writer that keeps the last bytes written to it. It is safe for
 // concurrent use, so output can be read while a process is still writing.
 type Tail struct {
-	mu      sync.Mutex
-	limit   int
-	buf     []byte
-	dropped bool
+	mu    sync.Mutex
+	limit int
+	buf   []byte
+	// written counts all bytes, also those that were dropped.
 	written int64
-	more    chan struct{}
 }
 
 // NewTail returns a Tail that keeps at most limit bytes.
@@ -26,36 +35,21 @@ func (t *Tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf = append(t.buf, p...)
+	t.written += int64(len(p))
 	if over := len(t.buf) - t.limit; over > 0 {
 		t.buf = append(t.buf[:0], t.buf[over:]...)
-		t.dropped = true
-	}
-	t.written += int64(len(p))
-	if t.more != nil {
-		close(t.more)
-		t.more = nil
 	}
 	return len(p), nil
 }
 
-// Written returns how many bytes were written so far, and a channel that is closed at the
-// next write.
-func (t *Tail) Written() (int64, <-chan struct{}) {
+// From returns the kept output from a position on, and the position after it. The first
+// position is 0. Output that was dropped is left out.
+func (t *Tail) From(position int64) (output []byte, next int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.more == nil {
-		t.more = make(chan struct{})
-	}
-	return t.written, t.more
-}
-
-// After returns a copy of the kept output that follows the first n bytes written, and the
-// position where it starts. That is more than n when output was dropped.
-func (t *Tail) After(n int64) (output []byte, start int64) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	start = min(max(n, t.written-int64(len(t.buf))), t.written)
-	return append([]byte(nil), t.buf[int64(len(t.buf))-(t.written-start):]...), start
+	kept := int64(len(t.buf))
+	from := min(max(position-(t.written-kept), 0), kept)
+	return bytes.Clone(t.buf[from:]), t.written
 }
 
 // String returns the kept output, and says so when earlier output was dropped.
@@ -63,7 +57,7 @@ func (t *Tail) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	text := strings.ToValidUTF8(string(t.buf), "")
-	if t.dropped {
+	if t.written > int64(len(t.buf)) {
 		return "...[earlier output dropped]\n" + text
 	}
 	return text

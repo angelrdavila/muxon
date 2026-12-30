@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 )
 
 // setProcessGroup starts cmd in its own process group so the whole group can be killed.
@@ -26,13 +27,22 @@ func killProcessTree(p *os.Process) error {
 	return nil
 }
 
-// endProcessTree asks the process group led by p to end.
-func endProcessTree(p *os.Process) error {
-	return syscall.Kill(-p.Pid, syscall.SIGTERM)
+// askToEnd sends SIGTERM to the process group led by p, and reports whether it could.
+func askToEnd(p *os.Process) bool {
+	return syscall.Kill(-p.Pid, syscall.SIGTERM) == nil
 }
 
-// groupRuns reports whether a program of the group led by p still runs. macOS answers
-// with an error when only ended programs are left.
-func groupRuns(p *os.Process) bool {
-	return syscall.Kill(-p.Pid, 0) == nil
+const (
+	// leftBehindWait bounds the wait for killed programs, because Linux still counts
+	// those that nobody reaps.
+	leftBehindWait = time.Second
+	leftBehindPoll = 5 * time.Millisecond
+)
+
+// killLeftBehind ends what is left of the process group of p, which has just ended, and
+// waits until it is gone. The signal fails when nothing is left.
+func killLeftBehind(p *os.Process) {
+	for end := time.Now().Add(leftBehindWait); syscall.Kill(-p.Pid, syscall.SIGKILL) == nil && time.Now().Before(end); {
+		time.Sleep(leftBehindPoll)
+	}
 }

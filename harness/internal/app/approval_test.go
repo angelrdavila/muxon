@@ -38,10 +38,6 @@ func TestDescribeApprovals(t *testing.T) {
 			Approval{ID: "1", Question: "Run this command?", Detail: "zorp", Place: `in "a b"`, Choices: command,
 				Warnings: []string{"The model has read content from the web, so check this command carefully."}},
 		},
-		"command that keeps running": {
-			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp"}, Dir: ".", KeepRunning: true}},
-			Approval{ID: "1", Question: "Run this command and keep it running?", Detail: "zorp", Place: "in the project folder", Choices: command},
-		},
 		"site": {
 			site("http://localhost:3000/a?b=\"c", tools.SiteRequest{MayAllowAll: true}),
 			Approval{ID: "1", Site: true, Question: "Open this site?", Detail: "http://localhost:3000/a?b=%22c", Place: "site: http://localhost:3000", Choices: append(open[:3:3], all)},

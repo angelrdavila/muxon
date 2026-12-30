@@ -24,7 +24,7 @@ The tool runtime executes every tool in [tools/README.md](./tools/README.md). It
 - `finish` is allowed in every tier. It requires a verifier pass whenever the session changed the workspace.
 - Writing user-global memory (`~/.muxon/memory/`) needs approval in every tier. See [memory](./tools/memory.md).
 - `test` runs repo code, so like the verifier it also requires workspace trust.
-- In the `edit` tier of an interactive session, `shell` is offered and the user approves each command. See [shell](./tools/shell.md). `process` is offered with it and `start` asks the same way.
+- In the `edit` tier of an interactive session, `shell` and `process` are offered and the user approves each command. See [shell](./tools/shell.md).
 - In the same sessions `fetch` and `browser` are offered and the user approves each site. See [site approval](./security-and-policy.md#site-approval).
 - Hooks run as the user and can deny a call before it starts. They only run in trusted workspaces.
 
@@ -45,7 +45,7 @@ Applies to `shell`, `process`, `test`, hooks, and the verifier.
 - **argv only.** Commands are exec'd directly, never through `sh -c`. A call whose argv is a shell (`sh`, `bash`, `zsh`, `cmd`, `powershell`) with `-c` is denied. This keeps the blocklist meaningful.
 - **Env scrubbing.** Provider keys (every `api_key_env` in the manifest and catalog) and common secret variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`) are removed from the child environment. Allowlist with `[security.env] pass = [...]`.
 - **Process groups.** Each subprocess gets its own group so timeouts and interrupts kill the whole tree.
-- **Processes that keep running.** `process` asks the group to end with SIGTERM and kills what is left after 3 seconds. If the program ends by itself, what it started is stopped the same way. Windows has no such request for a program without a console, so the tree is killed at once. The manager in `internal/process` belongs to whoever creates it: the session, or `muxon run`. The director only gets it passed in.
+- **Background.** Only `process` outlives its tool call, and in a session with a user also the goal. The session owns these processes and stops them when it ends ([process](./tools/process.md)).
 - **Sandbox** when enabled: see [security-and-policy.md](./security-and-policy.md#sandboxing).
 
 ## Results

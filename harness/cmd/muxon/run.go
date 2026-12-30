@@ -13,7 +13,6 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
@@ -92,12 +91,6 @@ var runCmd = &cobra.Command{
 
 		ctx, stop := app.UntilQuit(cmd.Context())
 		defer stop()
-		processes := process.NewManager(nil)
-		defer func() {
-			if err := processes.Close(); err != nil {
-				fmt.Fprintln(os.Stderr, "could not stop all processes:", err)
-			}
-		}()
 
 		start := time.Now()
 		sid := session.NewID()
@@ -114,7 +107,6 @@ var runCmd = &cobra.Command{
 			NoPlan:              noPlan,
 			Permission:          perm,
 			AutoApprove:         yolo,
-			Processes:           processes,
 			Caps:                caps,
 			RegisterAllTools:    true,
 			OnEvent:             present.Handle,

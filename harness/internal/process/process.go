@@ -1,176 +1,144 @@
+// Package process keeps the commands that a session runs in the background, such as
+// servers, watchers and apps.
 package process
 
 import (
-	"bytes"
-	"context"
-	"fmt"
+	"log/slog"
 	"slices"
-	"sync"
-	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
 )
 
+// State says what a process does.
+type State int
+
 const (
-	// keptOutput is how much of the output of a process is kept in memory.
-	keptOutput = 64 << 10
-	// settle is how long a program may go on after its first new output, because output
-	// seldom comes in one piece.
-	settle = 200 * time.Millisecond
+	// Running is a process that works.
+	Running State = iota
+	// Paused is one that was stopped for a moment. See [Set.Pause].
+	Paused
+	// Exited is one that ended by itself.
+	Exited
+	// Stopped is one that muxon ended, for the model or the user.
+	Stopped
 )
 
-// Who stopped a process, for [Process.Stop].
-const (
-	ByUser  = "the user"
-	ByModel = "you"
-)
+// Info describes a process at one moment.
+type Info struct {
+	// Name is what the model calls the process. No other process that a [Set] lists has
+	// the same.
+	Name string
+	Argv []string
+	// Dir is the absolute path of the folder it runs in.
+	Dir   string
+	State State
+	// Code is the exit code of a process that [Exited]. It is -1 when a signal ended it,
+	// or when it could not start again after a pause.
+	Code int
+	// ByUser is set when the user stopped it.
+	ByUser bool
+}
 
-// Process is a program that a [Manager] started. It may have ended. It is safe for
-// concurrent use.
+// Live reports whether the process runs, or will again after a pause.
+func (i Info) Live() bool { return i.State == Running || i.State == Paused }
+
+// Process is a command in the background. It is safe for concurrent use.
 type Process struct {
-	spec     Spec
-	run      *subproc.Process
-	output   *subproc.Tail
-	onChange func()
+	set    *Set
+	opt    subproc.Options
+	output *subproc.Tail
 
-	mu sync.Mutex
-	// seen is the end of the output that was read, and next is where the next read starts.
-	seen, next int64
-	stoppedBy  string
+	// The mutex of set guards these.
+	info Info
+	run  *subproc.Process
 }
 
-// Name returns the name that the process was started with.
-func (p *Process) Name() string { return p.spec.Name }
-
-// Argv returns the program and its arguments.
-func (p *Process) Argv() []string { return slices.Clone(p.spec.Argv) }
-
-// Place returns where the process runs. See [Spec].
-func (p *Process) Place() string { return p.spec.Place }
-
-// FromWeb reports whether the output may hold content from the web.
-func (p *Process) FromWeb() bool { return p.spec.FromWeb }
-
-// Running reports whether the process, or something it started, has not ended.
-func (p *Process) Running() bool { return p.run.State() == nil }
-
-// Stopping reports whether the process was told to end and has not ended yet.
-func (p *Process) Stopping() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.stoppedBy != "" && p.Running()
+// Info describes the process as it is now.
+func (p *Process) Info() Info {
+	p.set.mu.Lock()
+	defer p.set.mu.Unlock()
+	info := p.info
+	info.Argv = slices.Clone(info.Argv)
+	return info
 }
 
-// Failed reports whether the process ended by itself with an error.
-func (p *Process) Failed() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	state := p.run.State()
-	return state != nil && !state.Success() && p.stoppedBy == ""
+// Output returns the end of what the process printed.
+func (p *Process) Output() string { return p.output.String() }
+
+// OutputFrom returns what the process printed from a position on, and the position after
+// it. The first position is 0. Output that is no longer kept is left out.
+func (p *Process) OutputFrom(position int64) (output []byte, next int64) {
+	return p.output.From(position)
 }
 
-// Status tells the model what the process does, as the rest of a sentence that starts
-// with its name.
-func (p *Process) Status() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	state := p.run.State()
-	switch {
-	case state == nil && p.stoppedBy != "":
-		return "is being stopped by " + p.stoppedBy
-	case state == nil:
-		return "is running"
-	case p.stoppedBy != "":
-		return "was stopped by " + p.stoppedBy
-	case state.ExitCode() < 0:
-		return "ended: " + state.String()
+// Done is closed when the process ends. After a pause it is another channel.
+func (p *Process) Done() <-chan struct{} {
+	p.set.mu.Lock()
+	defer p.set.mu.Unlock()
+	return p.run.Done()
+}
+
+// Over reports whether the process ended for good and has printed everything.
+func (p *Process) Over() bool {
+	p.set.mu.Lock()
+	defer p.set.mu.Unlock()
+	if p.info.Live() {
+		return false
 	}
-	return fmt.Sprintf("ended with exit code %d", state.ExitCode())
+	_, exited := p.run.Exited()
+	return exited
 }
 
-// Stop ends the process with everything it started, and returns when it has ended. See
-// [subproc.Process.Stop]. The first by is remembered.
-func (p *Process) Stop(by string) error {
-	p.mu.Lock()
-	first := p.stoppedBy == "" && p.Running()
-	if first {
-		p.stoppedBy = by
+// Stop ends the process and everything that it started, and returns when they are gone.
+// It does nothing when the process has ended.
+func (p *Process) Stop() { p.stop(false) }
+
+// StopByUser is [Process.Stop] for an interface, so that the model learns who did it.
+func (p *Process) StopByUser() { p.stop(true) }
+
+func (p *Process) stop(byUser bool) {
+	p.set.mu.Lock()
+	run, live := p.run, p.info.Live()
+	if live {
+		p.info.State, p.info.ByUser = Stopped, byUser
 	}
-	p.mu.Unlock()
-	if first {
-		p.onChange()
+	p.set.mu.Unlock()
+	if live {
+		p.set.changed()
 	}
-	return p.run.Stop()
+	p.end(run)
 }
 
-// Output is what a read returns.
-type Output struct {
-	// Text is as the program wrote it. It may hold control characters and secrets.
-	Text []byte
-	// New is unset when nothing was written since the last read. Text then repeats what
-	// is kept.
-	New bool
-	// Cut is set when output before Text is missing that was not read.
-	Cut bool
-}
-
-// Read returns the output since the last read. A last line without an end is returned
-// again when it goes on, so that nothing is ever split within a line.
-func (p *Process) Read() Output {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	text, start := p.output.After(p.next)
-	end := start + int64(len(text))
-	if end <= p.seen {
-		text, start = p.output.After(0)
-		return Output{Text: wholeWords(text, start > 0), Cut: start > 0}
-	}
-	cut := start > p.next
-	p.seen = end
-	p.next = start + int64(bytes.LastIndexAny(text, "\r\n")+1)
-	return Output{Text: wholeWords(text, cut), New: true, Cut: cut}
-}
-
-// wholeWords drops the first word of text if its start is missing. Half a character or
-// half a secret could not be recognized later.
-func wholeWords(text []byte, cut bool) []byte {
-	if !cut {
-		return text
-	}
-	if i := bytes.IndexAny(text, " \t\r\n"); i >= 0 {
-		return text[i:]
-	}
-	return text
-}
-
-// WaitForEnd waits until the process ended, d is over or ctx is done.
-func (p *Process) WaitForEnd(ctx context.Context, d time.Duration) {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-p.run.Done():
-	case <-timer.C:
-	case <-ctx.Done():
+// end stops a run of the process. One that can't be stopped is only logged.
+func (p *Process) end(run *subproc.Process) {
+	if err := run.Stop(); err != nil {
+		slog.Warn("could not stop a process", "name", p.info.Name, "err", err)
 	}
 }
 
-// WaitForOutput waits until there is output that was not read, the process ended, d is
-// over or ctx is done.
-func (p *Process) WaitForOutput(ctx context.Context, d time.Duration) {
-	written, more := p.output.Written()
-	p.mu.Lock()
-	seen := p.seen
-	p.mu.Unlock()
-	if written > seen {
-		return
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-more:
-		p.WaitForEnd(ctx, settle)
-	case <-p.run.Done():
-	case <-timer.C:
-	case <-ctx.Done():
-	}
+// Write takes the output of the command.
+func (p *Process) Write(output []byte) (int, error) {
+	n, err := p.output.Write(output)
+	p.set.changed()
+	return n, err
+}
+
+// note adds a line of muxon to the output.
+func (p *Process) note(text string) {
+	_, _ = p.Write([]byte("\n[muxon: " + text + "]\n")) // A Tail takes everything.
+}
+
+// beginLocked makes run the command behind the process.
+func (p *Process) beginLocked(run *subproc.Process) {
+	p.run, p.info.State = run, Running
+	go func() {
+		<-run.Done()
+		p.set.mu.Lock()
+		if p.run == run && p.info.State == Running {
+			p.info.State = Exited
+			p.info.Code, _ = run.Exited()
+		}
+		p.set.mu.Unlock()
+		p.set.changed()
+	}()
 }

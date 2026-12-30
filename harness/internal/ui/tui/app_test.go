@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -621,4 +623,38 @@ func TestReplyGrowsOnScreen(t *testing.T) {
 	if n := strings.Count(m.View(), "Half a reply"); n != 1 {
 		t.Errorf("the reply shows %d times:\n%s", n, m.View())
 	}
+}
+
+// slowProvider takes a moment to stop after its goal was cancelled.
+type slowProvider struct {
+	provider.Provider
+	asked   chan struct{}
+	stopped *atomic.Bool
+}
+
+func (p slowProvider) Complete(ctx context.Context, _ provider.Request) (provider.Response, error) {
+	select {
+	case p.asked <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	time.Sleep(50 * time.Millisecond)
+	p.stopped.Store(true)
+	return provider.Response{}, ctx.Err()
+}
+
+func TestShutdownWaitsForRunningGoal(t *testing.T) {
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := slowProvider{Provider: scripted.New(nil), asked: make(chan struct{}, 1), stopped: new(atomic.Bool)}
+	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Connection: app.Connection{Model: "m0", Provider: p, Manifest: manifest}})
+	m.runGoal("hello")
+	<-p.asked
+	m.shutdown()
+	if !p.stopped.Load() {
+		t.Error("shutdown returned before the goal ended")
+	}
+	sessionModel(t.TempDir()).shutdown()
 }

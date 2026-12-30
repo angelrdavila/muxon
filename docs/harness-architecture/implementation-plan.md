@@ -58,7 +58,7 @@ Done when: …
 | D1 | Module `github.com/<org>/muxon`; human supplies `<org>` in step 1.1. |
 | D2 | `go:embed` only in `internal/assets/` (models.yaml, prompts). |
 | D3 | Package `internal/contextengine` (not `context`). |
-| D4 | **No OS sandbox in v1.** `mcp`/`subagent` return “not available in this build”. `process` and `browser` come after v1, in Part 11. Verify/`test` trust-gated. argv-only exec, env scrub, process groups, path checks always on. |
+| D4 | **No OS sandbox in v1.** `mcp`/`subagent` return “not available in this build”. `browser` comes after v1, in Part 11. Verify/`test` trust-gated. argv-only exec, env scrub, process groups, path checks always on. |
 | D5 | `workspace.Changed()` tracks files the harness touched vs originals (not full tree hash). |
 | D6 | `models.yaml` includes `roles: { worker: { model_id: … }, … }`. |
 | D7 | History: one canonical tool call per action; non-native protocols store assistant text as JSON or fenced block; results as `<tool_result>` user messages. |
@@ -113,7 +113,7 @@ E7.1 requires E0–E6, including E2.4 container isolation. Do not run a paid mat
 
 ## Out of scope (v1)
 
-muxon-server (optional provider only) · full `serve` · MCP/subagent tools · browser and process tools ([Part 11](#part-11--web-and-browser-milestone-w)) · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
+muxon-server (optional provider only) · full `serve` · MCP/subagent tools · browser tool ([Part 11](#part-11--web-and-browser-milestone-w)) · LSP · memory/skills/hooks · planning mode · native `anthropic_messages`/`openai_responses` (optional late Part 9) · embeddings/RAG · compaction summarizer/validate (ADR-003 stage 3–4) · provider failover · team audit log.
 
 ---
 
@@ -825,10 +825,10 @@ Done when: "Read <address> and tell me…" works in both interfaces, and asks on
 
 Depends on: 11.1  
 Read: [process](./tools/process.md), [subprocesses](./tool-runtime.md#subprocesses)  
-Files: `internal/subproc/`, `internal/process/`, `internal/tools/impl/process.go`, `internal/director/`, `internal/app/`, `internal/ui/tui/`, `desktop/internal/ui/`  
-Build: A manager of named processes that the session owns and closes, the tool on top of it, and in both interfaces what runs and a way to stop it. `muxon run` owns one for its run.  
-Tests: A command that fails at once, one that never writes, one that writes without end, one that starts children, one that ignores the polite signal. A process that lives over two goals. Closing the session, cancelling a goal, quitting. Reading again and again is not a loop. Files that a process changes need a verify pass.  
-Done when: A dev server started in one goal answers in the next one, and is gone after quitting on macOS, Linux and Windows.
+Files: `internal/tools/registry.go`, `internal/tools/impl/process.go`, `internal/tools/impl/fetch.go`, `internal/director/`, `internal/process/`, `internal/subproc/`, `internal/app/quit.go`  
+Build: The tool, the processes of the session and what both interfaces show are built. This step adds what the browser steps need on top of them. Reading a process that runs again and again is not a loop: a tool can say that the same call may return something new. A process that was started with a web address taints each goal that reads it, not only the one that started it. `internal/subproc` tells how a background program ended and whether it could be stopped. A closed terminal ends the processes too, in the CLI and the desktop app.  
+Tests: Reading a running process again and again, and one that ended. A process started with a web address and read in the next goal. A program that can't be stopped. A terminal that closes.  
+Done when: The model can wait for a slow server without being stopped as a loop, and 11.3 can start a browser with `internal/subproc`.
 
 ### Step 11.3 — Browser engine
 

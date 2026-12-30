@@ -46,7 +46,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Start over with an empty chat | `/clear` | No | Not planned yet |
 | Continue a goal that paused or failed | `/continue` | No | Not planned yet |
 | Use the stronger model for the next goal, or never | `/escalate` | No | Not planned yet |
-| Stop a [process](./tools/process.md) while a goal runs | No, the input waits for the goal | Yes | Not planned yet |
+| Keep background processes while starting over | `/clear` | No, a new session stops them after a question | Not planned yet |
 | Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
 | Changed files and their diffs | No | Changes tab | Not planned yet |
 | Output of a check | Passed or failed only | Yes | Not planned yet |
@@ -480,9 +480,9 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `desktop/internal/platform/shell*.go`, `desktop/internal/ui/terminal*.go`
 
-**Build:** A Terminal tab in the panel of 3.12 with your own shell, in the folder of the project. It is yours: the agent neither reads nor types in it. A project can have several terminals. They keep running, with their output, while you look at something else, also at another project. Closing one, or the app, also ends the programs that were started in it. A shell starts only in a trusted folder, because it can run programs from there. It gets the environment that the app was started with, without what muxon adds for itself, so this step does not need 2.3. New dependencies for terminal processes: `creack/pty` on macOS and Linux and `charmbracelet/x/xpty` on Windows, both already used by Wails.
+**Build:** A Terminal tab in the panel of 3.12 with your own shell, in the folder of the project. It is yours: the agent neither reads nor types in it. A project can have several terminals. They keep running, with their output, while you look at something else, also at another project. Closing one, or the app, also ends the programs that were started in it. Each [process](./tools/process.md) that the agent runs in the background has a terminal of its own beside yours, to read and to stop, but not to type in. It belongs to the session, so leaving the session asks first and then ends it. The header shows how many run. A shell starts only in a trusted folder, because it can run programs from there. It gets the environment that the app was started with, without what muxon adds for itself, so this step does not need 2.3. New dependencies for terminal processes: `creack/pty` on macOS and Linux and `charmbracelet/x/xpty` on Windows, both already used by Wails.
 
-**Tests:** A real shell in a real terminal: input and output, a new size, exit codes, programs that ignore the polite signal or outlive the shell, endless output, sequences and letters cut in two, a shell that can't start, and terminals that stay over a change of session and project.
+**Tests:** A real shell in a real terminal: input and output, a new size, exit codes, programs that ignore the polite signal or outlive the shell, endless output, sequences and letters cut in two, a shell that can't start, and terminals that stay over a change of session and project. For processes: output, no typing, stop, a restart under the same name, and leaving or deleting the session.
 
 ### Step 4.5 — Notifications and tray
 **Depends on:** 4.1
