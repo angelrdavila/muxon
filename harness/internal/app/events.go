@@ -12,8 +12,8 @@ import (
 
 // Event is one change in a session: a [GoalStarted], [AssistantDelta],
 // [AssistantText], [ToolActivity], [EngineEvent], [CheckFinished], [QuestionAsked],
-// [CommandAsked], [SiteAsked], [RequestClosed] or [GoalFinished]. Events are plain data
-// and are not changed after they are sent.
+// [CommandAsked], [SiteAsked], [RequestClosed], [GoalFinished] or [ProcessesChanged].
+// Events are plain data and are not changed after they are sent.
 type Event interface{ sessionEvent() }
 
 // GoalStarted is sent when a goal begins to run.
@@ -50,17 +50,22 @@ type GoalFinished struct {
 	Error string
 }
 
-func (GoalStarted) sessionEvent()    {}
-func (AssistantText) sessionEvent()  {}
-func (AssistantDelta) sessionEvent() {}
-func (ToolActivity) sessionEvent()   {}
-func (EngineEvent) sessionEvent()    {}
-func (CheckFinished) sessionEvent()  {}
-func (GoalFinished) sessionEvent()   {}
+// ProcessesChanged is sent when [Session.Processes] returns something else, also when no
+// goal runs. It is not part of the conversation, so a [Snapshot] leaves it out.
+type ProcessesChanged struct{}
+
+func (GoalStarted) sessionEvent()      {}
+func (AssistantText) sessionEvent()    {}
+func (AssistantDelta) sessionEvent()   {}
+func (ToolActivity) sessionEvent()     {}
+func (EngineEvent) sessionEvent()      {}
+func (CheckFinished) sessionEvent()    {}
+func (GoalFinished) sessionEvent()     {}
+func (ProcessesChanged) sessionEvent() {}
 
 // Snapshot is the state of a session when a subscriber joined.
 type Snapshot struct {
-	// Events is everything that happened so far, oldest first.
+	// Events is the conversation so far, oldest first.
 	Events []Event
 	// Running reports whether a goal is running.
 	Running bool

@@ -54,3 +54,10 @@ func killProcessTree(p *os.Process) error {
 	}
 	return nil
 }
+
+// endProcessTree kills p and its descendants, because a program without a window can't be
+// asked to end.
+func endProcessTree(p *os.Process) error { return killProcessTree(p) }
+
+// groupRuns always reports false. Windows has no list of what an ended program started.
+func groupRuns(*os.Process) bool { return false }

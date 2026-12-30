@@ -167,8 +167,9 @@ func (s *Session) Undo() (director.UndoResult, error) {
 	return res, err
 }
 
-// Clear starts the conversation over. An error means that a later resume brings
-// the old one back, or [ErrBusy] that nothing was cleared.
+// Clear starts the conversation over and stops the processes of the old one. An error
+// means that a later resume brings the old one back, or [ErrBusy] that nothing was
+// cleared.
 func (s *Session) Clear() error {
 	if err := s.reserve(); err != nil {
 		return err
@@ -176,6 +177,7 @@ func (s *Session) Clear() error {
 	s.mu.Lock()
 	saved := len(s.history) > 0
 	s.history, s.chat, s.events, s.outcome, s.escalate = nil, "", nil, director.Outcome{}, ""
+	s.replaceProcessesLocked()
 	s.mu.Unlock()
 	var err error
 	if saved {

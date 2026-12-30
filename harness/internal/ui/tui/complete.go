@@ -101,6 +101,9 @@ func (m Model) currentSuggestions() []suggestion {
 	if list, ok := m.modelSuggestions(m.input.Value()); ok {
 		return list
 	}
+	if list, ok := m.processSuggestions(m.input.Value()); ok {
+		return list
+	}
 	return matchSuggestions(m.input.Value())
 }
 

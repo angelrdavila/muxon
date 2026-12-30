@@ -17,6 +17,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
 	"github.com/PLACEHOLDER/muxon/harness/internal/router"
@@ -73,7 +74,10 @@ type Config struct {
 	// Approvals carries what the user approved from one goal to the next. When set,
 	// its auto mode decides whether commands run and sites open without asking, not
 	// Permission, so that the user can change it while the goal runs.
-	Approvals   *tools.Approvals
+	Approvals *tools.Approvals
+	// Processes holds the programs that keep running between goals. Whoever sets it
+	// closes it. Without it the model can't start any.
+	Processes   *process.Manager
 	OnEvent     func(observability.Event)
 	OnAssistant func(text string)
 	// OnDelta receives a reply while the model writes it. The last piece of each
@@ -311,6 +315,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if editFormat == "" {
 		editFormat = model.Capabilities.EditFormat
 	}
+	var processes *impl.ProcessTool
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
 	reg.Register(impl.NewPatchFormat(editFormat))
@@ -330,6 +335,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		if commandsOffered(cfg) {
 			reg.Register(impl.NewShell())
+			if cfg.Processes != nil {
+				processes = impl.NewProcess(cfg.Processes)
+				reg.Register(processes)
+			}
 		}
 		if sitesOffered(cfg) {
 			reg.Register(impl.NewFetch())
@@ -361,6 +370,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		AskSite:         cfg.AskSite,
 		Checkpoints:     checkpoints,
 		CommandTimeout:  eff.VerifyTimeout,
+	}
+	noteProcessChanges := func() {}
+	if processes != nil {
+		processes.Watch(toolEnv)
+		noteProcessChanges = processes.NoteChanges
 	}
 	estimator := contextengine.NewEstimator()
 	pol := security.NewPolicy()
@@ -695,6 +709,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					msg := provider.Message{Role: "assistant", Content: text}
 					history = append(history, msg)
 					appendMsg(msg)
+					noteProcessChanges()
 					if ws.Revision() == failedRevision && session.CommandsRun == failedCommands {
 						return finish(Outcome{State: StateFailed, Reason: "verify_failed", ExitCode: 1}, "the model stopped without fixing the failed check"), nil
 					}
@@ -783,7 +798,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			noteTool := func(i int, res tools.Result, took time.Duration) {
 				call := out.Calls[i]
-				loops.RecordResult(call, res.OK)
+				if res.Live {
+					loops.Forget(call)
+				} else {
+					loops.RecordResult(call, res.OK)
+				}
 				ev := observability.ToolResultEvent(call.Name, session.ToolRounds, res.OK, res.ApplyStrategy, took.Milliseconds())
 				if cfg.TraceToolDetails {
 					ev.Output = traceText(res.Text)
@@ -841,6 +860,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					continue
 				}
 				startTool(i)
+				if call.Name == "finish" {
+					noteProcessChanges()
+				}
 				toolStarted := time.Now()
 				res, err := tool.Run(ctx, toolEnv, call.Arguments)
 				took := time.Since(toolStarted)

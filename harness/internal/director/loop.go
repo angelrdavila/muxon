@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
@@ -56,20 +57,35 @@ func (d *loopDetector) RecordToolCall(name string, args []byte, revision int) {
 // RecordResult marks the latest matching call as succeeded or failed.
 // A successful edit is progress, so it clears the history and earlier fires.
 func (d *loopDetector) RecordResult(call provider.ToolCall, ok bool) {
+	i := d.pending(call)
+	if i < 0 {
+		return
+	}
+	d.history[i].ok = ok
+	d.history[i].resultSet = true
+	if ok && isEdit(call.Name) {
+		d.history = nil
+		d.fires = 0
+	}
+}
+
+// Forget drops the latest matching call. See [tools.Result.Live].
+func (d *loopDetector) Forget(call provider.ToolCall) {
+	if i := d.pending(call); i >= 0 {
+		d.history = slices.Delete(d.history, i, i+1)
+	}
+}
+
+// pending returns the index of the latest matching call without a result, or -1.
+func (d *loopDetector) pending(call provider.ToolCall) int {
 	sum := sha256.Sum256(call.Arguments)
 	want := hex.EncodeToString(sum[:8])
 	for i := len(d.history) - 1; i >= 0; i-- {
-		e := &d.history[i]
-		if e.tool == call.Name && !e.resultSet && e.argsHash == want {
-			e.ok = ok
-			e.resultSet = true
-			if ok && isEdit(call.Name) {
-				d.history = nil
-				d.fires = 0
-			}
-			return
+		if e := d.history[i]; e.tool == call.Name && !e.resultSet && e.argsHash == want {
+			return i
 		}
 	}
+	return -1
 }
 
 func isEdit(tool string) bool {

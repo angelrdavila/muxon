@@ -45,6 +45,7 @@ Applies to `shell`, `process`, `test`, hooks, and the verifier.
 - **argv only.** Commands are exec'd directly, never through `sh -c`. A call whose argv is a shell (`sh`, `bash`, `zsh`, `cmd`, `powershell`) with `-c` is denied. This keeps the blocklist meaningful.
 - **Env scrubbing.** Provider keys (every `api_key_env` in the manifest and catalog) and common secret variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`) are removed from the child environment. Allowlist with `[security.env] pass = [...]`.
 - **Process groups.** Each subprocess gets its own group so timeouts and interrupts kill the whole tree.
+- **Processes that keep running.** `process` asks the group to end with SIGTERM and kills what is left after 3 seconds. If the program ends by itself, what it started is stopped the same way. Windows has no such request for a program without a console, so the tree is killed at once. The manager in `internal/process` belongs to whoever creates it: the session, or `muxon run`. The director only gets it passed in.
 - **Sandbox** when enabled: see [security-and-policy.md](./security-and-policy.md#sandboxing).
 
 ## Results

@@ -37,17 +37,10 @@ func Run(ctx context.Context, dir string, argv []string, scrubKeys []string) (st
 // RunTo is Run with the output sent to opt.Output. The exit code is -1 when ctx
 // ended the process, and 0 with an error when the process could not start.
 func RunTo(ctx context.Context, argv []string, opt Options) (int, error) {
-	if err := validateArgv(argv); err != nil {
+	cmd, err := groupCommand(ctx, argv, opt)
+	if err != nil {
 		return 0, err
 	}
-	cmd := Command(ctx, argv[0], argv[1:]...)
-	cmd.Dir = opt.Dir
-	cmd.Env = append(scrubEnv(os.Environ(), opt.ScrubKeys), opt.Env...)
-	setProcessGroup(cmd)
-	cmd.Cancel = func() error { return killProcessTree(cmd.Process) }
-	cmd.WaitDelay = waitDelay
-	cmd.Stdout = opt.Output
-	cmd.Stderr = opt.Output
 	runErr := cmd.Run()
 	if ctx.Err() != nil {
 		return -1, ctx.Err()
@@ -65,7 +58,24 @@ func RunTo(ctx context.Context, argv []string, opt Options) (int, error) {
 	return 0, runErr
 }
 
-// waitDelay bounds how long Run waits for output pipes after the process tree is killed.
+// groupCommand prepares argv to run in a process group of its own, with a scrubbed
+// environment. The whole group is killed when ctx ends.
+func groupCommand(ctx context.Context, argv []string, opt Options) (*exec.Cmd, error) {
+	if err := validateArgv(argv); err != nil {
+		return nil, err
+	}
+	cmd := Command(ctx, argv[0], argv[1:]...)
+	cmd.Dir = opt.Dir
+	cmd.Env = append(scrubEnv(os.Environ(), opt.ScrubKeys), opt.Env...)
+	setProcessGroup(cmd)
+	cmd.Cancel = func() error { return killProcessTree(cmd.Process) }
+	cmd.WaitDelay = waitDelay
+	cmd.Stdout = opt.Output
+	cmd.Stderr = opt.Output
+	return cmd, nil
+}
+
+// waitDelay bounds the wait for output pipes after the program ended or was killed.
 const waitDelay = time.Second
 
 func validateArgv(argv []string) error {

@@ -135,3 +135,21 @@ func TestSuccessfulEditClearsEarlierFires(t *testing.T) {
 		t.Fatalf("fire=%v escalate=%v, want a fresh nudge", fire, d.ShouldEscalate())
 	}
 }
+
+func TestForgottenCallIsNoRepeat(t *testing.T) {
+	d := &loopDetector{}
+	call := provider.ToolCall{Name: "zorp", Arguments: []byte(`{"id":"a"}`)}
+	for range 5 {
+		d.RecordToolCall(call.Name, call.Arguments, 0)
+		d.Forget(call)
+		if _, _, fire := d.Check(); fire {
+			t.Fatal("a call that was forgotten counts as a repeat")
+		}
+	}
+	d.RecordToolCall(call.Name, call.Arguments, 0)
+	d.RecordResult(call, true)
+	d.Forget(call)
+	if len(d.history) != 1 {
+		t.Errorf("%d calls are recorded, want the one with a result to stay", len(d.history))
+	}
+}

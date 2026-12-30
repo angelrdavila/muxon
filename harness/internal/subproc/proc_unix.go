@@ -25,3 +25,14 @@ func killProcessTree(p *os.Process) error {
 	}
 	return nil
 }
+
+// endProcessTree asks the process group led by p to end.
+func endProcessTree(p *os.Process) error {
+	return syscall.Kill(-p.Pid, syscall.SIGTERM)
+}
+
+// groupRuns reports whether a program of the group led by p still runs. macOS answers
+// with an error when only ended programs are left.
+func groupRuns(p *os.Process) bool {
+	return syscall.Kill(-p.Pid, 0) == nil
+}

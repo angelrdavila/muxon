@@ -19,13 +19,14 @@ type statusLine struct {
 	c                        *chatView
 	headline, usage, details *fluidui.Property[string]
 	waiting, calm            *fluidui.Property[bool]
+	processes                *processMenu
 }
 
 func newStatusLine(c *chatView) *statusLine {
 	return &statusLine{
 		c:        c,
 		headline: fluidui.NewProperty(""), usage: fluidui.NewProperty(""), details: fluidui.NewProperty(""),
-		waiting: fluidui.NewProperty(false), calm: fluidui.NewProperty(true),
+		waiting: fluidui.NewProperty(false), calm: fluidui.NewProperty(true), processes: newProcessMenu(c),
 	}
 }
 
@@ -40,6 +41,7 @@ func (l *statusLine) element() fluidui.Element {
 		fluidui.NewPopover(fluidui.PopoverProps{Title: "Model and cost", Options: fluidui.PopoverOptions{AnchorID: "usage", Align: fluidui.PopoverStart}},
 			fluidui.Text("").BindText(l.details).ID("usage-text").FontSize(13).Fluid(),
 		).ID("usage-details").WithBounds(fluidui.Rect{W: 380}),
+		l.processes.element(),
 	).ID("status-line").Grow(1).Basis(fluidui.Px(0)).Gap(12).Align(fluidui.AlignCenter)
 }
 
@@ -56,6 +58,7 @@ func (l *statusLine) draw() {
 	use := state.InUse(status, l.c.session.Connection(), l.c.connecting)
 	l.usage.Set(usageText(use.Status(), status.Usage))
 	l.details.Set(usageDetails(use, status.Usage))
+	l.processes.draw()
 	l.c.picker.draw(use)
 	l.c.w.models.using.Set(use.Sentence())
 }

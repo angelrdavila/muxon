@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -339,6 +340,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.events = nil
 		cmd := m.input.Focus()
 		return m, cmd
+	case processesChanged:
+		return m, nil
 	}
 	return m, nil
 }
@@ -455,6 +458,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.modal = NewTrustModal(m.opt.Workspace)
 		case "auto":
 			m.autoCommand(slash.Rest)
+		case "processes":
+			m.processesCommand(slash.Rest)
 		}
 		return m, nil
 	}
@@ -822,6 +827,9 @@ func (m Model) footerView(width int) string {
 		right += mutedStyle.Render(m.session.Permission())
 	}
 	right += mutedStyle.Render(" · " + m.usage.Cost())
+	if running := app.DescribeProcesses(m.session.Processes()); running != "" {
+		right += mutedStyle.Render(" · ") + textStyle.Render(running)
+	}
 	if !m.session.Trusted() {
 		right += mutedStyle.Render(" · ") + warnStyle.Render("untrusted")
 	}
@@ -834,9 +842,26 @@ func (m Model) footerView(width int) string {
 	return left + strings.Repeat(" ", max(gap, 2)) + right
 }
 
-// Run starts the interactive program.
-func Run(opt Options) error {
-	p := tea.NewProgram(NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
+// processesChanged only makes the screen be drawn again, because what runs can change
+// between goals.
+type processesChanged struct{}
+
+// Run starts the interactive program. It returns when the user quits or ctx is done,
+// after the running goal and the processes of the session have ended.
+func Run(ctx context.Context, opt Options) error {
+	return run(ctx, NewModel(opt), tea.WithAltScreen(), tea.WithMouseCellMotion())
+}
+
+func run(ctx context.Context, m Model, screen ...tea.ProgramOption) error {
+	defer m.session.Close()
+	p := tea.NewProgram(m, append(screen, tea.WithoutSignalHandler())...)
+	_, unsubscribe := m.session.Subscribe(func(ev app.Event) {
+		if _, ok := ev.(app.ProcessesChanged); ok {
+			p.Send(processesChanged{})
+		}
+	})
+	defer unsubscribe()
+	defer context.AfterFunc(ctx, p.Quit)()
 	final, err := p.Run()
 	if m, ok := final.(Model); ok {
 		if text := m.exitText(); text != "" {

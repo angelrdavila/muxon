@@ -15,6 +15,10 @@ type Result struct {
 	OK            bool
 	Text          string
 	ApplyStrategy string
+	// Live is set when the same call can return something else next time although
+	// nothing in the workspace changed, such as the output of a running program. Such
+	// a call may be repeated and never counts as a loop.
+	Live bool
 }
 
 // WorkspaceOps is implemented by workspace.Workspace.

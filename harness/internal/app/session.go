@@ -11,6 +11,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/process"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
@@ -56,12 +57,17 @@ type Session struct {
 
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
+	// stops waits for processes that are being stopped.
+	stops sync.WaitGroup
 
 	mu          sync.Mutex
 	closed      bool
 	events      []Event
 	reply       provider.Delta
 	subscribers map[*subscriber]struct{}
+
+	// processes run until the session is closed or cleared, not only for one goal.
+	processes *process.Manager
 
 	conn    Connection
 	trusted bool
@@ -102,6 +108,7 @@ func NewSession(opt SessionOptions) *Session {
 		questions:   map[string]chan string{},
 		decisions:   map[string]chan tools.Answer{},
 	}
+	s.processes = process.NewManager(s.processesChanged)
 	if opt.Past != nil {
 		s.restore(*opt.Past)
 	}
@@ -180,6 +187,7 @@ func (s *Session) sendLocked(text string) error {
 		VerifyCmd:         s.verifyCommand,
 		Permission:        s.Permission(),
 		Approvals:         s.approvals,
+		Processes:         s.processes,
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
@@ -239,19 +247,21 @@ func (s *Session) Cancel() {
 	}
 }
 
-// Close cancels the running goal, waits for it to end and ends every subscription
-// after its last event.
+// Close cancels the running goal and waits for it to end. Then it stops the processes,
+// which takes a few seconds at most, and ends every subscription after its last event.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
 	if s.cancel != nil {
 		s.cancel()
 	}
-	finished := s.finished
+	finished, processes := s.finished, s.processes
 	s.mu.Unlock()
 	if finished != nil {
 		<-finished
 	}
+	closeProcesses(processes)
+	s.stops.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sub := range s.subscribers {
@@ -267,9 +277,11 @@ func (s *Session) emit(ev Event) {
 }
 
 func (s *Session) emitLocked(ev Event) {
-	if d, ok := ev.(AssistantDelta); ok {
-		s.reply = Join(s.reply, d.Delta)
-	} else {
+	switch ev := ev.(type) {
+	case AssistantDelta:
+		s.reply = Join(s.reply, ev.Delta)
+	case ProcessesChanged:
+	default:
 		s.events = append(s.events, ev)
 	}
 	for sub := range s.subscribers {

@@ -110,7 +110,7 @@ func (e *Env) classifyTestPaths(paths []string, existed bool) (candidate, protec
 		if !e.TestPaths.Match(name) {
 			continue
 		}
-		if !existed || e.Session.hasCandidateTest(name) {
+		if !existed || e.Session.HasCandidateTest(name) {
 			candidate = true
 		} else {
 			protected = true
@@ -164,7 +164,8 @@ func (s *SessionState) NoteCandidateTestFile(name string) {
 	s.CandidateTestFiles = appendUniquePath(s.CandidateTestFiles, name)
 }
 
-func (s *SessionState) hasCandidateTest(name string) bool {
+// HasCandidateTest reports whether name is a test that was written in this goal.
+func (s *SessionState) HasCandidateTest(name string) bool {
 	if s == nil {
 		return false
 	}

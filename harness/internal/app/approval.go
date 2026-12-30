@@ -29,18 +29,26 @@ type ApprovalChoice struct {
 
 // Describe puts the request in words.
 func (r CommandAsked) Describe() Approval {
-	place := "in the project folder"
-	if r.Dir != "." {
-		place = "in " + tools.FormatCommand([]string{r.Dir})
+	question := "Run this command?"
+	if r.KeepRunning {
+		question = "Run this command and keep it running?"
 	}
 	a := Approval{
-		ID: r.ID, Question: "Run this command?", Detail: tools.FormatCommand(r.Argv), Place: place,
+		ID: r.ID, Question: question, Detail: tools.FormatCommand(r.Argv), Place: commandPlace(r.Dir),
 		Choices: choices("Allow this command for the session", "Don't run it", r.MayAllowAll),
 	}
 	if r.WebContent {
 		a.Warnings = append(a.Warnings, "The model has read content from the web, so check this command carefully.")
 	}
 	return a
+}
+
+// commandPlace says where a command runs. See [tools.CommandRequest.Dir].
+func commandPlace(dir string) string {
+	if dir == "." {
+		return "in the project folder"
+	}
+	return "in " + tools.FormatCommand([]string{dir})
 }
 
 // Describe puts the request in words.

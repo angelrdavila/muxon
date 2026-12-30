@@ -35,6 +35,7 @@ var editingTools = map[string]bool{
 	"test":       true,
 	"git":        true,
 	"shell":      true,
+	"process":    true,
 }
 
 // CheckPhase returns an error when the tool is not allowed in the phase.
