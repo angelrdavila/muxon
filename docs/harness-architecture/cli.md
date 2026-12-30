@@ -173,6 +173,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |
 | `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |
+| `/design` | Start a goal that writes the [design file](./context-engine.md#design-file) of the project, or updates it if there is one. In a workspace that is not trusted it asks for trust first. Refused while a goal runs, and without a provider. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
 On exit, muxon prints the session id and trace path when the session ran a goal, so both can be selected in the terminal.
@@ -217,7 +218,7 @@ Interrupts: [session-director.md](./session-director.md#interrupts-and-steering)
 | Mode | Use |
 |------|-----|
 | **Human (default)** | Lipgloss-styled transcript; stderr for warnings. |
-| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `test.record`, `skill.skipped`, `session.end`) for CI parsers. |
+| **`--json`** | NDJSON on stdout: subset of trace events (`state.transition`, `tool.call`, `tool.result`, `verify.run`, `test.record`, `skill.skipped`, `design.skipped`, `session.end`) for CI parsers. |
 | **Quiet** | Final line: `done` / `failed: verify_exhausted` + exit code. |
 
 `muxon run --json` does not include prompt bodies in strict ZDR profile (same as trace export).

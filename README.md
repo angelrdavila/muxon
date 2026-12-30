@@ -106,6 +106,7 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
 | `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
 | `/auto` or Shift+Tab in a session | Auto mode: run commands without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
+| `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |
@@ -161,6 +162,17 @@ description: How to cut a release of this project
 ```
 
 The model sees the name and description of each skill, and loads at most two per goal. See [the details](docs/harness-architecture/tools/skills.md).
+
+### DESIGN.md
+
+A `DESIGN.md` in your project says how it looks: colors, type, spacing, components and the tone of the text. When there is one, muxon tells the model to read it before it changes something that you see. `/design` lets the model write the file from your code, or update it. It is yours to edit, and an update keeps what you wrote.
+
+To use another file, name it in `muxon.toml`:
+
+```toml
+[design]
+file = "docs/look.md"
+```
 
 ### Scripted M0 demo (fix the sample fixture)
 

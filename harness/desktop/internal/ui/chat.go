@@ -40,6 +40,7 @@ type chatView struct {
 	prompt   *fluidui.PromptInput
 	status   *statusLine
 	picker   *modelPicker
+	design   *designButton
 	// auto is whether commands run without asking.
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
@@ -55,7 +56,7 @@ func newChatView(w *Window, session *app.Session) *chatView {
 	c := &chatView{w: w, session: session, views: map[string]*fluidui.MarkdownView{}}
 	c.feed = state.NewFeed(func() { c.post(c.draw) })
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	c.status, c.picker = newStatusLine(c), newModelPicker(c)
+	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignButton(c)
 	var past app.Snapshot
 	past, c.stop = session.Subscribe(c.feed.Add)
 	c.chat = state.NewChat(past)
@@ -112,10 +113,17 @@ func (c *chatView) element() fluidui.Element {
 				Busy:        c.chat.Status().Running,
 				OnSubmit:    c.send,
 				OnStop:      c.session.Cancel,
-				Footer:      []fluidui.Element{c.picker.element(), c.autoSwitch()},
+				Footer:      []fluidui.Element{c.controls()},
 			}).ID("prompt").Into(&c.prompt),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 20, 24),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+}
+
+// controls are the settings and actions below the prompt. They take more lines where the
+// chat is narrow.
+func (c *chatView) controls() fluidui.Element {
+	return fluidui.FlexRow(c.picker.element(), c.design.element(), c.autoSwitch()).ID("controls").
+		Wrap().GapXY(4, 8).Align(fluidui.AlignCenter).MinWidth(fluidui.Px(0))
 }
 
 func (c *chatView) messages() fluidui.Element {
@@ -162,6 +170,7 @@ func (c *chatView) sync() {
 	c.status.draw()
 	running := c.chat.Status().Running
 	c.prompt.SetBusy(running)
+	c.design.draw(running)
 	c.tasks.SetActive(running)
 	c.w.report("Show the tasks", c.tasks.SetTasks(c.plan()))
 	c.planned.Set(len(c.chat.Tasks()) > 0)

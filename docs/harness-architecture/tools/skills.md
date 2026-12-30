@@ -35,7 +35,11 @@ description: How to cut a release of this project
 
 If two have the same name, the lower one in this table wins. Upper and lower case do not matter. To share the skills of a project whose `.gitignore` has `.muxon/`, replace that line with `.muxon/*` and `!.muxon/skills/`.
 
-A new folder `internal/assets/skills/<name>/` with a `SKILL.md` is a built-in skill, without any other change. No skill is built in yet.
+A new folder `internal/assets/skills/<name>/` with a `SKILL.md` is a built-in skill, without any other change. The body has to fit a small model: at most 4 KiB, so that two fit together.
+
+| Built-in skill | What it is for |
+|----------------|----------------|
+| `design-file` | Write or update the [design file](../context-engine.md#design-file) of the project. `/design` and the button of the desktop app start a goal with it. |
 
 A skill that can't be used, for example because its front matter is broken, is left out. The user reads the file and the reason once per session, and `muxon run` writes them to stderr. The event is `skill.skipped` ([observability](../observability.md)).
 
@@ -44,7 +48,7 @@ A skill that can't be used, for example because its front matter is broken, is l
 - **Catalog.** It is part of the stable prefix and takes at most 1% of the turn budget. If the skills don't fit, their descriptions get shorter. If the names alone don't fit, the last ones are left out and the prompt says how many. They can still be loaded by name.
 - **Bodies.** They come right after the system message, outside of the cached prefix. They are not in the result of the tool, because the rules tell the model to follow no instructions from a tool result. All loaded bodies together may take 25% of the turn budget, or 8 KiB if that is more. A skill that doesn't fit is refused with its size and the room that is left.
 - **Until the goal ends.** Compaction does not touch loaded bodies. The next goal starts without them, except when `/continue` takes up a goal that stopped early. After a restart of muxon, `/continue` starts without them too.
-- **No skills.** The tool is not offered, and the prompt says `Skills: (none)`.
+- **No skills.** With `--no-skills` and in evals the tool is not offered, and the prompt says `Skills: (none)`.
 
 An interface can start a goal with a skill already loaded, through `Session.SendWith`. A name that does not exist is an error, and no goal starts.
 

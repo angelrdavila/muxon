@@ -32,7 +32,7 @@ func ParseSlash(line string) (Slash, bool) {
 		return Slash{Name: "processes", Rest: rest}, true
 	case "quit":
 		return Slash{Name: "exit", Rest: rest}, true
-	case "help", "abort", "undo", "escalate", "continue", "cost", "session", "clear", "providers", "trust", "auto", "model", "processes", "exit":
+	case "help", "abort", "undo", "escalate", "continue", "cost", "session", "clear", "providers", "trust", "auto", "model", "design", "processes", "exit":
 		return Slash{Name: name, Rest: rest}, true
 	default:
 		return Slash{}, false

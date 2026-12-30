@@ -23,22 +23,38 @@ type EffectiveConfig struct {
 	Baseline    bool
 	// VerifyTimeout is how long one run of the check may take. Zero means the default.
 	VerifyTimeout time.Duration
+	// DesignFile is the path of the file that says how the project looks, relative to the
+	// workspace. Empty means the default.
+	DesignFile string
 }
 
 // LoadEffective merges config layers for a workspace.
 func LoadEffective(workspaceRoot string) (EffectiveConfig, error) {
+	out := userLayer()
+	mergeFile(&out, filepath.Join(workspaceRoot, "muxon.toml"), true)
+	out.Permission = CapPermission(out.Permission, out.MaxPermission)
+	return out, nil
+}
+
+// LoadUserEffective is [LoadEffective] without the settings of a project, for one that is
+// not trusted.
+func LoadUserEffective() EffectiveConfig {
+	out := userLayer()
+	out.Permission = CapPermission(out.Permission, out.MaxPermission)
+	return out
+}
+
+// userLayer returns the defaults with the settings of the user.
+func userLayer() EffectiveConfig {
 	out := EffectiveConfig{
 		MaxPermission: "full",
 		Permission:    "edit",
 		Baseline:      true,
 	}
-	home, err := MuxonHome()
-	if err == nil {
+	if home, err := MuxonHome(); err == nil {
 		mergeFile(&out, filepath.Join(home, "config.toml"), false)
 	}
-	mergeFile(&out, filepath.Join(workspaceRoot, "muxon.toml"), true)
-	out.Permission = CapPermission(out.Permission, out.MaxPermission)
-	return out, nil
+	return out
 }
 
 type fileConfig struct {
@@ -56,6 +72,9 @@ type fileConfig struct {
 	Git struct {
 		AllowCommit bool `toml:"allow_commit"`
 	} `toml:"git"`
+	Design struct {
+		File string `toml:"file"`
+	} `toml:"design"`
 }
 
 func mergeFile(out *EffectiveConfig, path string, project bool) {
@@ -91,6 +110,9 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	}
 	if fc.Git.AllowCommit {
 		out.AllowCommit = true
+	}
+	if v := strings.TrimSpace(fc.Design.File); v != "" {
+		out.DesignFile = v
 	}
 	if fc.Verify.Baseline != nil {
 		out.Baseline = *fc.Verify.Baseline

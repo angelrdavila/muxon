@@ -21,7 +21,7 @@ Order matters: stable content first, volatile last. The stable prefix is fixed *
 │ 1. System: role + invariant rules            │  ← stable
 │ 2. Tool catalog + calling protocol           │  ← stable (names + one line each)
 │ 3. Skill catalog (name + one line each)      │  ← stable until user edits
-│ 4. Project instructions (AGENTS.md)          │  ← slow-changing
+│ 4. Design file note, AGENTS.md               │  ← slow-changing
 │ 5. Repo map / project hints                  │  ← fixed per goal
 ├──────────────── cache boundary ──────────────┤
 │ 6. Compacted session summary + open todos    │  ← updated on compact
@@ -146,6 +146,16 @@ The latest verify failure bundle and the open todo list are never elided. Prior 
 ## Skills
 
 Skills are **optional markdown fragments** loaded by name (Zap-style), not a giant default system prompt. The model picks them from the catalog with the [`skill` tool](./tools/skills.md), or an interface starts a goal with them. The name and one line of each sit in the prefix. Loaded bodies follow right after the cache boundary, so loading one never changes `prefix_hash`. They are not part of the history, so compaction leaves them alone until the goal ends.
+
+## Design file
+
+A project can have a `DESIGN.md` that says how it looks. When it exists, section 4 starts with one line that names it and tells the model to read it before it changes something that the user sees. The text of the file is never in the prompt, so a long one costs nothing in a goal that does not need it. The line stays when `AGENTS.md` is trimmed.
+
+- muxon looks for the file once, when a goal starts. A file that appears during a goal is named from the next one on, so `prefix_hash` does not change in between. Without the file there is no line, and the prompt is as before.
+- `[design] file` in `muxon.toml` or `~/.muxon/config.toml` names another file, relative to the workspace. The one of the project counts only in a [trusted workspace](./security-and-policy.md#workspace-trust).
+- A path that leads out of the workspace, also through a link, that is on the secret deny list or that is not a file is not used. The user reads why once per session, and `DESIGN.md` counts instead. The event is `design.skipped` ([observability](./observability.md)).
+
+`/design` in the CLI and the button in the prompt box of the desktop app start a goal that writes or updates the file. Both call `Session.WriteDesign`, which loads the built-in [skill](./tools/skills.md) `design-file`.
 
 ## Budgets
 

@@ -52,6 +52,7 @@ var commandDocs = []commandDoc{
 	{"/help", "show commands"},
 	{"/trust", "trust this workspace so goals can run"},
 	{"/auto", "run commands without asking, on or off (shift+tab)"},
+	{"/design", "write or update DESIGN.md: how your project looks"},
 	{"/cost", "session cost and tokens"},
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},

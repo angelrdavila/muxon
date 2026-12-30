@@ -19,11 +19,16 @@ func TestNDJSONIncludesSessionEnd(t *testing.T) {
 	}
 }
 
-func TestNDJSONIncludesSkippedSkills(t *testing.T) {
-	var buf bytes.Buffer
-	p := &Presenter{Mode: ModeJSON, Out: &buf}
-	p.Handle(observability.SkillSkippedEvent(errors.New("zorp/SKILL.md: no description")))
-	if got := buf.String(); !strings.Contains(got, `"type":"skill.skipped"`) || !strings.Contains(got, "zorp/SKILL.md: no description") {
-		t.Errorf("printed %q", got)
+func TestNDJSONIncludesSkippedFiles(t *testing.T) {
+	for kind, event := range map[string]func(error) observability.Event{
+		"skill.skipped":  observability.SkillSkippedEvent,
+		"design.skipped": observability.DesignSkippedEvent,
+	} {
+		var buf bytes.Buffer
+		p := &Presenter{Mode: ModeJSON, Out: &buf}
+		p.Handle(event(errors.New("zorp is broken")))
+		if got := buf.String(); !strings.Contains(got, `"type":"`+kind+`"`) || !strings.Contains(got, "zorp is broken") {
+			t.Errorf("printed %q", got)
+		}
 	}
 }

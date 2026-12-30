@@ -22,6 +22,7 @@ Cloning a hostile repo and running `muxon` must not be equivalent to running its
 | `test` tool | Runs repo code | Disabled |
 | Project `muxon.toml` `[security]` | Could loosen policy | Can only **tighten** (lower tier, add blocks) |
 | Project `muxon.toml` `[providers]` | Could redirect inference and leak code | Ignored |
+| Project `muxon.toml` `[design]` | Could name a file outside of the project | Ignored. Never leads out of the workspace, trusted or not |
 | `.muxon/skills/`, `.muxon/memory/` | Prompt injection | Not loaded |
 | `AGENTS.md` and source files | Prompt injection | Loaded, wrapped as untrusted content |
 
@@ -163,6 +164,9 @@ pass = ["PATH", "HOME", "GOPATH"]
 enabled = "auto"     # auto (on for full tier) | true | false
 backend = "auto"     # auto | sandbox-exec | bubblewrap | landlock | docker
 network = false
+
+[design]
+file = "docs/look.md"   # relative to the workspace, default DESIGN.md
 ```
 
 User-level `~/.muxon/config.toml` adds `max_permission` and `trusted_roots`.

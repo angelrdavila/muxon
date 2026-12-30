@@ -43,14 +43,15 @@ type Options struct {
 
 // Model is the Bubble Tea session UI.
 type Model struct {
-	opt                 Options
-	input               textarea.Model
-	keyInput            textinput.Model
-	awaitingKey         string
-	pickerOpen          bool
-	pickerIndex         int
-	connecting          string
-	pendingGoal         string
+	opt         Options
+	input       textarea.Model
+	keyInput    textinput.Model
+	awaitingKey string
+	pickerOpen  bool
+	pickerIndex int
+	connecting  string
+	// pending starts the goal that waits until the user trusts the workspace.
+	pending             func(*Model) tea.Cmd
 	asking              *askUserMsg
 	startCmd            tea.Cmd
 	viewport            viewport.Model
@@ -415,22 +416,59 @@ func (m *Model) applyModal() tea.Cmd {
 		m.session.TrustOnce()
 		m.appendLine("[harness] trusted " + shortPath(m.opt.Workspace) + " for this session")
 	case "dont_trust":
-		m.pendingGoal = ""
+		m.pending = nil
 		m.appendLine("Workspace not trusted · goals need trust · /trust to change")
 		return nil
 	default:
 		return nil
 	}
-	if m.pendingGoal == "" {
+	if m.pending == nil {
 		return nil
 	}
-	goal := m.pendingGoal
-	m.pendingGoal = ""
-	return m.runGoal(goal)
+	start := m.pending
+	m.pending = nil
+	return start(m)
 }
 
-func (m *Model) runGoal(goal string) tea.Cmd {
-	return m.start(func() error { return m.session.Send(goal) })
+// whenTrusted starts a goal, or asks first whether the user trusts the workspace.
+func (m *Model) whenTrusted(start func(*Model) tea.Cmd) tea.Cmd {
+	if m.session.Trusted() {
+		return start(m)
+	}
+	m.pending = start
+	m.modal = NewTrustModal(m.opt.Workspace)
+	return nil
+}
+
+// needsProvider reports whether no goal can start for want of a provider, and says so.
+func (m *Model) needsProvider() bool {
+	switch {
+	case m.conn().Provider != nil:
+		return false
+	case m.connecting != "":
+		m.appendLine("Still connecting to " + m.connecting + " · try again in a moment")
+	default:
+		m.appendLine("No provider connected · run /providers")
+	}
+	return true
+}
+
+// designCommand starts the goal that writes or updates the design file.
+func (m *Model) designCommand(arg string) tea.Cmd {
+	switch {
+	case strings.TrimSpace(arg) != "":
+		m.appendLine("usage: /design")
+		return nil
+	case m.session.Running():
+		m.appendLine("a goal is running · /abort it before /design")
+		return nil
+	case m.needsProvider():
+		return nil
+	}
+	return m.whenTrusted(func(m *Model) tea.Cmd {
+		m.appendLine("> " + m.session.DesignGoal())
+		return m.start(m.session.WriteDesign)
+	})
 }
 
 func (m Model) submit(line string) (tea.Model, tea.Cmd) {
@@ -469,8 +507,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 				m.appendLine("nothing to continue")
 				break
 			}
-			if m.conn().Provider == nil {
-				m.appendLine("No provider connected · run /providers")
+			if m.needsProvider() {
 				break
 			}
 			m.appendLine("> " + app.ContinueText)
@@ -485,6 +522,9 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.autoCommand(slash.Rest)
 		case "processes":
 			return m, m.processesCommand(slash.Rest)
+		case "design":
+			cmd := m.designCommand(slash.Rest)
+			return m, cmd
 		}
 		return m, nil
 	}
@@ -495,22 +535,13 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		m.answerQuestion(line)
 		return m, nil
 	}
-	if m.conn().Provider == nil {
-		m.appendLine("> " + line)
-		if m.connecting != "" {
-			m.appendLine("Still connecting to " + m.connecting + " · try again in a moment")
-		} else {
-			m.appendLine("No provider connected · run /providers")
-		}
-		return m, nil
-	}
 	m.appendLine("> " + line)
-	if !m.session.Trusted() {
-		m.pendingGoal = line
-		m.modal = NewTrustModal(m.opt.Workspace)
+	if m.needsProvider() {
 		return m, nil
 	}
-	cmd := m.runGoal(line)
+	cmd := m.whenTrusted(func(m *Model) tea.Cmd {
+		return m.start(func() error { return m.session.Send(line) })
+	})
 	return m, cmd
 }
 
@@ -538,7 +569,11 @@ func (m *Model) start(send func() error) tea.Cmd {
 		stop()
 		close(unused)
 		m.state = director.StateCancelled
-		m.appendLine("[error] not sent: " + shortError(err) + " · try again in a moment")
+		hint := ""
+		if errors.Is(err, app.ErrBusy) {
+			hint = " · try again in a moment"
+		}
+		m.appendLine("[error] not sent: " + shortError(err) + hint)
 		return m.input.Focus()
 	}
 	m.events = events

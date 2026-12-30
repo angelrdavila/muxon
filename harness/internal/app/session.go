@@ -76,8 +76,8 @@ type Session struct {
 	verifyCommand string
 	escalate      string
 	stayOnModel   bool
-	// skippedSkills are the problems with skills that the user knows about.
-	skippedSkills map[string]bool
+	// skipped are the problems with skills and the design file that the user knows about.
+	skipped map[string]bool
 
 	goals int
 	// reserved keeps goals from starting while undo or clear runs.
@@ -100,15 +100,15 @@ func NewSession(opt SessionOptions) *Session {
 		opt.Connection.ProviderID = WorkerProvider(opt.Connection.Manifest)
 	}
 	s := &Session{
-		opt:           opt,
-		approvals:     newApprovals(opt),
-		processes:     process.NewSet(),
-		conn:          opt.Connection,
-		trusted:       security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
-		subscribers:   map[*subscriber]struct{}{},
-		questions:     map[string]chan string{},
-		commands:      map[string]chan tools.CommandAnswer{},
-		skippedSkills: map[string]bool{},
+		opt:         opt,
+		approvals:   newApprovals(opt),
+		processes:   process.NewSet(),
+		conn:        opt.Connection,
+		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
+		subscribers: map[*subscriber]struct{}{},
+		questions:   map[string]chan string{},
+		commands:    map[string]chan tools.CommandAnswer{},
+		skipped:     map[string]bool{},
 	}
 	if opt.Past != nil {
 		s.restore(*opt.Past)
@@ -162,7 +162,8 @@ func (s *Session) SendWith(text string, skills ...string) error {
 	return s.sendLocked(text, skills)
 }
 
-func (s *Session) sendLocked(text string, loaded []string) error {
+// readyLocked returns why no goal can start now, or nil.
+func (s *Session) readyLocked() error {
 	switch {
 	case s.closed:
 		return ErrClosed
@@ -172,6 +173,13 @@ func (s *Session) sendLocked(text string, loaded []string) error {
 		return ErrNoProvider
 	case !s.trusted:
 		return ErrUntrusted
+	}
+	return nil
+}
+
+func (s *Session) sendLocked(text string, loaded []string) error {
+	if err := s.readyLocked(); err != nil {
+		return err
 	}
 	if err := skills.Check(s.opt.Workspace, s.trusted, loaded); err != nil {
 		return err
@@ -214,16 +222,16 @@ func (s *Session) sendLocked(text string, loaded []string) error {
 	return nil
 }
 
-// onEvent passes on the events of the engine. Every goal reads the skills again, but the
-// user is told only once in a session what is wrong with one.
+// onEvent passes on the events of the engine. Every goal reads the skills and the design
+// file again, but the user is told only once in a session what is wrong with one.
 func (s *Session) onEvent(ev observability.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ev.Type == "skill.skipped" {
-		if s.skippedSkills[ev.Error] {
+	if ev.Type == "skill.skipped" || ev.Type == "design.skipped" {
+		if s.skipped[ev.Error] {
 			return
 		}
-		s.skippedSkills[ev.Error] = true
+		s.skipped[ev.Error] = true
 	}
 	s.emitLocked(EngineEvent{ev})
 }

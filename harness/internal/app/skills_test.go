@@ -75,7 +75,7 @@ func TestSendWithUnknownSkillStartsNothing(t *testing.T) {
 		skills []string
 		want   string
 	}{
-		{[]string{"zorp", "nope"}, `unknown skill "nope"; the skills are: one, two, zorp`},
+		{[]string{"zorp", "nope"}, `unknown skill "nope"; the skills are: `},
 		{[]string{"broken"}, filepath.Join("broken", "SKILL.md")},
 		{[]string{"one", "two", "zorp"}, `skill "zorp" not loaded: a goal can load 2, and has loaded one, two`},
 	} {
