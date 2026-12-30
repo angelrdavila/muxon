@@ -3,14 +3,18 @@ package director
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 const mockupPage = ".muxon/mockups/zorp/index.html"
@@ -136,5 +140,70 @@ func TestMockupInThePromptStaysTheSameForAGoal(t *testing.T) {
 		if system := req.Messages[0].Content; system != got.requests[0].Messages[0].Content || strings.Count(system, "The user is looking at your mock-up "+mockupPage+". If they want a change to it, load the skill mockup, ") != 1 {
 			t.Errorf("request %d:\n%s", i, system)
 		}
+	}
+}
+
+// TestPreviewAddressStaysOutOfTheTraceAndTheLog lets the model read the page that it
+// showed, whose address has a secret part.
+func TestPreviewAddressStaysOutOfTheTraceAndTheLog(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(mockupPage)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, mockupPage), []byte("<title>Zorp</title><p>Zorp it."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server := preview.New(dir, nil)
+	defer server.Close()
+	address, err := server.Open(mockupPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, secret := "http://"+parsed.Host, strings.Trim(parsed.Path, "/")
+
+	calls := useTool(t, "native", "1", "preview", map[string]any{"path": mockupPage})
+	for i, target := range []string{address, address + "files/index.html", address + "files/none.html"} {
+		calls = append(calls, useTool(t, "native", fmt.Sprint(i+2), "fetch", map[string]any{"url": target})...)
+	}
+	calls = append(calls, provider.Response{Text: "The page is at " + address + "."})
+	var asked []string
+	got := skillRun{protocol: "native", calls: calls, edit: func(cfg *Config) {
+		cfg.Workspace, cfg.Approvals = dir, tools.NewApprovals(false)
+		cfg.ShowPreview = func(_ context.Context, path string) (string, error) { return server.Open(path) }
+		cfg.AskSite = func(_ context.Context, req tools.SiteRequest) (tools.Answer, error) {
+			asked = append(asked, req.Address.Site())
+			return tools.Answer{Decision: tools.AllowSession}, nil
+		}
+	}}.run(t)
+
+	if got.err != nil || got.out.Reason != "answered" || !slices.Equal(asked, []string{site}) {
+		t.Errorf("outcome = %+v, %v; asked about %v, want once about %s", got.out, got.err, asked, site)
+	}
+	if text := historyText(got.out.History); !strings.Contains(text, "Zorp it.") || !strings.Contains(text, "HTTP 404") {
+		t.Errorf("the model did not read the page and the missing one:\n%s", text)
+	}
+	if strings.Contains(got.trace, secret) {
+		t.Errorf("the trace has the address:\n%s", got.trace)
+	}
+	logs := chatLogs(t)
+	if len(logs) != 1 || logs[0].source != "fetch" || !strings.Contains(logs[0].errText, site) || !strings.Contains(logs[0].errText, "HTTP 404") {
+		t.Errorf("logs = %+v, want the missing page with its site", logs)
+	}
+	for _, log := range logs {
+		if strings.Contains(log.message+log.errText, secret) {
+			t.Errorf("the log has the address: %+v", log)
+		}
+	}
+}
+
+func TestFailedCallLogsOnlySitesOfAddresses(t *testing.T) {
+	got := toolFailureText(errors.New("no tool calls in response"), provider.Response{Text: "See http://127.0.0.1:4000/ZORP/."})
+	if want := "no tool calls in response\nmodel text: See http://127.0.0.1:4000."; got != want {
+		t.Errorf("toolFailureText() = %q, want %q", got, want)
 	}
 }

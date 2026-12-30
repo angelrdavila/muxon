@@ -57,7 +57,7 @@ type SessionOptions struct {
 // for concurrent use.
 type Session struct {
 	opt       SessionOptions
-	approvals *tools.CommandApprovals
+	approvals *tools.Approvals
 	processes *process.Set
 
 	// changes lets one comparison run at a time, because they share a git index.
@@ -89,7 +89,7 @@ type Session struct {
 	finished  chan struct{}
 	requests  int
 	questions map[string]chan string
-	commands  map[string]chan tools.CommandAnswer
+	decisions map[string]chan tools.Answer
 }
 
 // NewSession returns a session that has not run anything yet.
@@ -110,7 +110,7 @@ func NewSession(opt SessionOptions) *Session {
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted),
 		subscribers: map[*subscriber]struct{}{},
 		questions:   map[string]chan string{},
-		commands:    map[string]chan tools.CommandAnswer{},
+		decisions:   map[string]chan tools.Answer{},
 		skipped:     map[string]bool{},
 		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
@@ -220,6 +220,7 @@ func (s *Session) sendLocked(text string, loaded []string) error {
 		OnCheck:           func(res verifier.Result) { s.emit(CheckFinished{res}) },
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,
+		AskSite:           s.askSite,
 		ShowPreview:       s.showPreview,
 		Mockup:            s.pages.currentMockup(),
 	}

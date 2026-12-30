@@ -225,7 +225,7 @@ func TestEventsInAnyOrder(t *testing.T) {
 	all := []app.Event{
 		app.GoalStarted{Text: "a"}, app.GoalStarted{Text: "b"}, piece("x", ""), piece("", "y"), reset, reset, app.AssistantText{Text: "z"},
 		tool("1", "read", `{}`, false, false), tool("1", "read", `{}`, true, true), tool("2", "read", `[]`, true, false), tool("3", "todo", `7`, true, true),
-		ask, app.CommandAsked{ID: "2"}, app.RequestClosed{ID: "1"}, app.RequestClosed{ID: "2"}, app.RequestClosed{ID: "3"},
+		ask, app.CommandAsked{ID: "2"}, app.SiteAsked{ID: "3"}, app.RequestClosed{ID: "1"}, app.RequestClosed{ID: "2"}, app.RequestClosed{ID: "3"},
 		app.CheckFinished{}, engine(observability.Event{Type: "loop.detected"}), done, done,
 	}
 	random := rand.New(rand.NewPCG(1, 2))

@@ -11,17 +11,17 @@ func TestApproveCommand(t *testing.T) {
 	tests := []struct {
 		name    string
 		env     Env
-		answer  CommandAnswer
+		answer  Answer
 		ok      bool
 		asked   bool
 		errText string
 	}{
-		{name: "once", answer: CommandAnswer{Decision: AllowOnce}, ok: true, asked: true},
-		{name: "session", answer: CommandAnswer{Decision: AllowSession}, ok: true, asked: true},
-		{name: "deny", answer: CommandAnswer{Decision: Deny}, asked: true, errText: "did not allow"},
-		{name: "deny with a comment", answer: CommandAnswer{Comment: "use pnpm"}, asked: true, errText: "use pnpm"},
-		{name: "unknown decision denies", answer: CommandAnswer{Decision: 99}, asked: true, errText: "did not allow"},
-		{name: "all without auto mode denies", answer: CommandAnswer{Decision: AllowAll}, asked: true, errText: "did not allow"},
+		{name: "once", answer: Answer{Decision: AllowOnce}, ok: true, asked: true},
+		{name: "session", answer: Answer{Decision: AllowSession}, ok: true, asked: true},
+		{name: "deny", answer: Answer{Decision: Deny}, asked: true, errText: "did not allow"},
+		{name: "deny with a comment", answer: Answer{Comment: "use pnpm"}, asked: true, errText: "use pnpm"},
+		{name: "unknown decision denies", answer: Answer{Decision: 99}, asked: true, errText: "did not allow"},
+		{name: "all without auto mode denies", answer: Answer{Decision: AllowAll}, asked: true, errText: "did not allow"},
 		{name: "auto", env: Env{AutoApprove: true}, ok: true},
 		{name: "auto asks after web content", env: Env{AutoApprove: true, Session: &SessionState{Tainted: true}}, asked: true, errText: "did not allow"},
 	}
@@ -29,7 +29,7 @@ func TestApproveCommand(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var got *CommandRequest
 			env := tt.env
-			env.AskCommand = func(_ context.Context, req CommandRequest) (CommandAnswer, error) {
+			env.AskCommand = func(_ context.Context, req CommandRequest) (Answer, error) {
 				got = &req
 				return tt.answer, nil
 			}
@@ -64,10 +64,10 @@ func TestSessionApprovalMatchesExactCommand(t *testing.T) {
 	asked := 0
 	env := Env{
 		Session:   &SessionState{},
-		Approvals: &CommandApprovals{},
-		AskCommand: func(context.Context, CommandRequest) (CommandAnswer, error) {
+		Approvals: &Approvals{},
+		AskCommand: func(context.Context, CommandRequest) (Answer, error) {
 			asked++
-			return CommandAnswer{Decision: AllowSession}, nil
+			return Answer{Decision: AllowSession}, nil
 		},
 	}
 	steps := []struct {
@@ -99,10 +99,10 @@ func TestAllowAllTurnsOnAutoMode(t *testing.T) {
 	decision := AllowAll
 	env := Env{
 		Session:   &SessionState{},
-		Approvals: NewCommandApprovals(true),
-		AskCommand: func(_ context.Context, req CommandRequest) (CommandAnswer, error) {
+		Approvals: NewApprovals(true),
+		AskCommand: func(_ context.Context, req CommandRequest) (Answer, error) {
 			got = &req
-			return CommandAnswer{Decision: decision}, nil
+			return Answer{Decision: decision}, nil
 		},
 	}
 	approve := func(argv ...string) error {
@@ -129,12 +129,12 @@ func TestAllowAllTurnsOnAutoMode(t *testing.T) {
 
 func TestAutoModeRespectsCap(t *testing.T) {
 	env := Env{
-		Approvals: NewCommandApprovals(false),
-		AskCommand: func(_ context.Context, req CommandRequest) (CommandAnswer, error) {
+		Approvals: NewApprovals(false),
+		AskCommand: func(_ context.Context, req CommandRequest) (Answer, error) {
 			if req.MayAllowAll {
 				t.Error("auto mode offered above the cap")
 			}
-			return CommandAnswer{Decision: AllowAll}, nil
+			return Answer{Decision: AllowAll}, nil
 		},
 	}
 	if err := env.ApproveCommand(context.Background(), ".", []string{"go", "version"}); err == nil {

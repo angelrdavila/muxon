@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"sync"
@@ -292,11 +295,11 @@ func TestCloseEndsTheGoalAndTheSubscription(t *testing.T) {
 func TestCommandWaitsForADecision(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
-		answer tools.CommandAnswer
+		answer tools.Answer
 		ran    bool
 	}{
-		{"allowed", tools.CommandAnswer{Decision: tools.AllowOnce}, true},
-		{"denied", tools.CommandAnswer{Comment: "not now"}, false},
+		{"allowed", tools.Answer{Decision: tools.AllowOnce}, true},
+		{"denied", tools.Answer{Comment: "not now"}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := testSession(t)
@@ -320,6 +323,56 @@ func TestCommandWaitsForADecision(t *testing.T) {
 				if act, ok := ev.(ToolActivity); ok && act.Done && act.OK != tt.ran {
 					t.Errorf("command ok = %t, want %t: %s", act.OK, tt.ran, act.Output)
 				}
+			}
+		})
+	}
+}
+
+func TestSiteIsAskedAboutOncePerSession(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "hello") }))
+	defer server.Close()
+	for _, tt := range []struct {
+		name     string
+		decision tools.Decision
+		asked    []bool
+		auto     bool
+	}{
+		{"once", tools.AllowOnce, []bool{true, true}, false},
+		{"session", tools.AllowSession, []bool{true, false}, false},
+		{"auto mode", tools.AllowAll, []bool{true, false}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := testSession(t)
+			events := watch(t, s)
+			for goal, want := range tt.asked {
+				call := toolCall(t, "fetch", map[string]any{"url": server.URL + "/a"})
+				if err := send(t, s, "read it", scripted.New([]provider.Response{call, {Text: "It says hello."}})); err != nil {
+					t.Fatal(err)
+				}
+				if want {
+					seen := until(t, events, isKind[SiteAsked])
+					req := seen[len(seen)-1].(SiteAsked)
+					if req.Address.String() != server.URL+"/a" || req.WebContent || !req.MayAllowAll {
+						t.Errorf("request = %+v", req)
+					}
+					if err := s.Answer(req.ID, "yes"); !errors.Is(err, ErrRequestClosed) {
+						t.Errorf("a text answer about a site = %v, want ErrRequestClosed", err)
+					}
+					if err := s.Decide(req.ID, tools.Answer{Decision: tt.decision}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, ev := range until(t, events, isKind[GoalFinished]) {
+					if act, ok := ev.(ToolActivity); ok && act.Done && !act.OK {
+						t.Errorf("goal %d: %s", goal, act.Output)
+					}
+					if isKind[SiteAsked](ev) {
+						t.Errorf("goal %d asked again", goal)
+					}
+				}
+			}
+			if s.Auto() != tt.auto {
+				t.Errorf("Auto() = %t, want %t", s.Auto(), tt.auto)
 			}
 		})
 	}

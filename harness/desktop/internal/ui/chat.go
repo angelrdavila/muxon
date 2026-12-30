@@ -41,7 +41,7 @@ type chatView struct {
 	status   *statusLine
 	picker   *modelPicker
 	design   *designButton
-	// auto is whether commands run without asking.
+	// auto is whether commands run and sites open without asking.
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
 	archived *fluidui.Property[bool]

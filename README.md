@@ -105,7 +105,7 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon trust list\|add\|rm` | Workspace trust store under `MUXON_HOME` |
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
 | `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
-| `/auto` or Shift+Tab in a session | Auto mode: run commands without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
+| `/auto` or Shift+Tab in a session | Auto mode: run commands and open web addresses without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
 | `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
 | `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
@@ -138,7 +138,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `--verify-cmd` | Override verify argv (whitespace-separated) |
 | `--model` | Force worker model id from manifest |
 | `--max-tool-rounds`, `--cost-budget-usd` | Per-run caps |
-| `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands |
+| `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands and open web addresses |
 | `--no-plan` | Skip planning (v1 records only; no planning state) |
 | `--no-skills` | Don't offer [skills](#skills) to the model |
 | `--eval` | Append a row to `.muxon/eval/results.jsonl` after the run |

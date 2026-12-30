@@ -2,6 +2,9 @@ package ui
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -10,6 +13,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
@@ -98,12 +102,78 @@ func TestCommandCard(t *testing.T) {
 		w.layout()
 		w.feed(app.CommandAsked{ID: "9", CommandRequest: tools.CommandRequest{Argv: []string{"zorp", strange}, Dir: "a b", WebContent: true}})
 		text := w.text()
-		for _, want := range []string{"zorp \"**bold** `x`\\n\\x1b[31mred\\u202e\"", `in "a b"`, webWarning} {
+		for _, want := range []string{"zorp \"**bold** `x`\\n\\x1b[31mred\\u202e\"", `in "a b"`, "check this command carefully"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("the card does not show %q:\n%s", want, text)
 			}
 		}
 		if strings.ContainsAny(text, "\x1b\u202e") || strings.Contains(text, "without asking\n") && strings.Contains(text, autoWarning) {
+			t.Errorf("the card shows what it must not:\n%q", text)
+		}
+	})
+}
+
+func TestSiteCard(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(rw, "It says hello.") }))
+	defer server.Close()
+	for _, tt := range []struct {
+		name   string
+		answer func(w *testWindow, row string)
+		shown  string
+		told   string
+	}{
+		{"allowed", func(w *testWindow, row string) { w.click(row + "-card::option:1") }, "Allow once", "It says hello."},
+		{"refused", func(w *testWindow, row string) { w.click(row + "-card::option:0") }, "Don't open it", "did not allow"},
+		{"told what to do instead", func(w *testWindow, row string) {
+			if err := w.ui.Focus(row + "-instead::input"); err != nil {
+				w.t.Fatal(err)
+			}
+			w.typeText("read the docs folder")
+			w.click(row + "-instead::submit")
+		}, "Refused: read the docs folder", "read the docs folder"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := open(t, Options{})
+			session, model := askingSession(t, calling(t, "fetch", map[string]any{"url": server.URL + "/a b"}), provider.Response{Text: "Read."})
+			w.show(session)
+			w.layout()
+			w.submit("what does it say?")
+			row := w.request()
+			if text := w.text(); !strings.Contains(text, "Open this site?") || !strings.Contains(text, server.URL+"/a%20b") || !strings.Contains(text, "site: "+server.URL) {
+				t.Errorf("the card does not show the address:\n%s", text)
+			}
+			tt.answer(w, row)
+			w.wait("end", func() bool { return !w.chat.session.Running() && !w.chat.prompt.Busy() })
+			if text := w.text(); !strings.Contains(text, tt.shown) {
+				t.Errorf("after the answer:\n%s", text)
+			}
+			requests := model.Requests()
+			raw, err := json.Marshal(requests[len(requests)-1].Messages)
+			if err != nil || !strings.Contains(string(raw), tt.told) {
+				t.Errorf("the model was not told %q: %s, %v", tt.told, raw, err)
+			}
+			if len(w.problems()) > 0 {
+				t.Errorf("errors: %v", w.problems())
+			}
+		})
+	}
+	t.Run("looks like another site", func(t *testing.T) {
+		address, err := security.ParseAddress("https://p\u0430ypal.example/\u202e")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := open(t, Options{})
+		session, _ := askingSession(t)
+		w.show(session)
+		w.layout()
+		w.feed(app.SiteAsked{ID: "9", SiteRequest: tools.SiteRequest{Address: address, WebContent: true}})
+		text := w.text()
+		for _, want := range []string{"https://xn--pypal-4ve.example/%E2%80%AE", `p\u0430ypal.example`, "check this address carefully"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the card does not show %q:\n%s", want, text)
+			}
+		}
+		if strings.ContainsAny(text, "\u0430\u202e") {
 			t.Errorf("the card shows what it must not:\n%q", text)
 		}
 	})

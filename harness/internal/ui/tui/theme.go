@@ -52,7 +52,7 @@ var commandDocs = []commandDoc{
 	{"/clear", "clear the current chat"},
 	{"/help", "show commands"},
 	{"/trust", "trust this workspace so goals can run"},
-	{"/auto", "run commands without asking, on or off (shift+tab)"},
+	{"/auto", "run commands and open sites without asking (shift+tab)"},
 	{"/design", "write or update DESIGN.md: how your project looks"},
 	{"/preview", "open the last mock-up or page in your browser"},
 	{"/cost", "session cost and tokens"},

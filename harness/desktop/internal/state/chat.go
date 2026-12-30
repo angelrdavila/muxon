@@ -51,9 +51,9 @@ type Row struct {
 	// Calls are tool calls that are shown as one.
 	Calls []app.ToolCall
 
-	// Question or Command is set for a request.
+	// Question or Approval is set for a request.
 	Question *app.QuestionAsked
-	Command  *app.CommandAsked
+	Approval *app.Approval
 	// Open is set while the goal waits for the answer.
 	Open bool
 	// Answer is what the user replied, if this screen sent the reply.
@@ -167,7 +167,9 @@ func (c *Chat) Apply(ev app.Event) {
 	case app.QuestionAsked:
 		c.requests[ev.ID] = c.add(Row{ID: "request-" + ev.ID, Kind: Request, Question: &ev, Open: true})
 	case app.CommandAsked:
-		c.requests[ev.ID] = c.add(Row{ID: "request-" + ev.ID, Kind: Request, Command: &ev, Open: true})
+		c.askApproval(ev.Describe())
+	case app.SiteAsked:
+		c.askApproval(ev.Describe())
 	case app.RequestClosed:
 		if row := c.requests[ev.ID]; row != nil && row.Open {
 			row.Open = false
@@ -176,6 +178,10 @@ func (c *Chat) Apply(ev app.Event) {
 	case app.GoalFinished:
 		c.finish(ev)
 	}
+}
+
+func (c *Chat) askApproval(req app.Approval) {
+	c.requests[req.ID] = c.add(Row{ID: "request-" + req.ID, Kind: Request, Approval: &req, Open: true})
 }
 
 // Note adds a line from muxon itself, above a reply that is not finished.

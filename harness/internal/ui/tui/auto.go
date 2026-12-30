@@ -9,9 +9,9 @@ func (m *Model) setAuto(on bool) {
 	case err != nil:
 		m.appendLine("[error] " + err.Error())
 	case on:
-		m.appendLine("[harness] auto mode on · commands run without asking, except after web content")
+		m.appendLine("[harness] auto mode on · commands and sites don't ask, except after web content")
 	default:
-		m.appendLine("[harness] auto mode off · muxon asks before it runs a command")
+		m.appendLine("[harness] auto mode off · muxon asks before it runs a command or opens a site")
 	}
 }
 

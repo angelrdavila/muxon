@@ -1,0 +1,60 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+)
+
+func TestDescribeApprovals(t *testing.T) {
+	site := func(raw string, req tools.SiteRequest) SiteAsked {
+		address, err := security.ParseAddress(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Address = address
+		return SiteAsked{ID: "1", SiteRequest: req}
+	}
+	command := []ApprovalChoice{
+		{"Allow once", tools.AllowOnce}, {"Allow this command for the session", tools.AllowSession}, {"Don't run it", tools.Deny},
+	}
+	open := []ApprovalChoice{
+		{"Allow once", tools.AllowOnce}, {"Allow this site for the session", tools.AllowSession}, {"Don't open it", tools.Deny},
+	}
+	all := ApprovalChoice{AllowAllLabel, tools.AllowAll}
+	for name, tt := range map[string]struct {
+		request interface{ Describe() Approval }
+		want    Approval
+	}{
+		"command": {
+			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp", "a\n"}, Dir: ".", MayAllowAll: true}},
+			Approval{ID: "1", Question: "Run this command?", Detail: `zorp "a\n"`, Place: "in the project folder", Choices: append(command[:3:3], all)},
+		},
+		"command after web content": {
+			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp"}, Dir: "a b", WebContent: true}},
+			Approval{ID: "1", Question: "Run this command?", Detail: "zorp", Place: `in "a b"`, Choices: command,
+				Warnings: []string{"The model has read content from the web, so check this command carefully."}},
+		},
+		"site": {
+			site("http://localhost:3000/a?b=\"c", tools.SiteRequest{MayAllowAll: true}),
+			Approval{ID: "1", Site: true, Question: "Open this site?", Detail: "http://localhost:3000/a?b=%22c", Place: "site: http://localhost:3000", Choices: append(open[:3:3], all)},
+		},
+		"site that looks like another one, after web content": {
+			site("https://p\u0430ypal.example/login", tools.SiteRequest{WebContent: true}),
+			Approval{ID: "1", Site: true, Question: "Open this site?", Detail: "https://xn--pypal-4ve.example/login", Place: "site: https://xn--pypal-4ve.example", Choices: open,
+				Warnings: []string{
+					`The name of this site has special letters and may look like another one: p\u0430ypal.example`,
+					"The model has read content from the web, so check this address carefully.",
+				}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if diff := cmp.Diff(tt.want, tt.request.Describe()); diff != "" {
+				t.Errorf("Describe() (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

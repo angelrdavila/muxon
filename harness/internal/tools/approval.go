@@ -8,19 +8,22 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 )
 
-// Decision is the user's answer to a [CommandRequest]. The zero value denies it.
+// Decision is the user's answer to a [CommandRequest] or a [SiteRequest]. The zero
+// value denies it.
 type Decision int
 
 const (
 	Deny Decision = iota
 	AllowOnce
-	// AllowSession also allows the same argv in the same directory for the rest of
-	// the session.
+	// AllowSession also allows the same argv in the same directory, or the same site,
+	// for the rest of the session.
 	AllowSession
-	// AllowAll turns auto mode on. It denies the command unless
-	// [CommandRequest.MayAllowAll] is set.
+	// AllowAll turns auto mode on. It denies the request unless its MayAllowAll is
+	// set.
 	AllowAll
 )
 
@@ -36,33 +39,45 @@ type CommandRequest struct {
 	MayAllowAll bool
 }
 
-// CommandAnswer is the user's reply to a [CommandRequest].
-type CommandAnswer struct {
+// SiteRequest asks the user whether the model may open a site.
+type SiteRequest struct {
+	Address security.Address
+	// WebContent is set when content from the web has entered the goal, because it
+	// may have steered the model.
+	WebContent bool
+	// MayAllowAll reports whether [AllowAll] is offered.
+	MayAllowAll bool
+}
+
+// Answer is the user's reply to a [CommandRequest] or a [SiteRequest].
+type Answer struct {
 	Decision Decision
-	// Comment tells the model why the command was denied or what to do instead.
+	// Comment tells the model why the request was denied or what to do instead.
 	Comment string
 }
 
-// CommandApprovals remembers what the user allowed for the session: single
-// commands, matched by the same arguments in the same directory, or every command
-// (auto mode). It is safe for concurrent use, so the user can switch auto mode
-// while a goal runs. The zero value asks for each command and does not offer auto
-// mode.
-type CommandApprovals struct {
+// Approvals remembers what the user allowed for the session: single commands, matched
+// by the same arguments in the same directory, single sites, or everything (auto
+// mode). It is safe for concurrent use, so the user can switch auto mode while a goal
+// runs. The zero value asks each time and does not offer auto mode.
+type Approvals struct {
 	mu       sync.Mutex
-	allowed  map[string]bool
+	allowed  map[approvalKey]bool
 	mayAuto  bool
 	autoMode bool
 }
 
-// NewCommandApprovals returns approvals that can be switched to auto mode if
+// approvalKey is a command in a directory, or a site.
+type approvalKey struct{ dir, command, site string }
+
+// NewApprovals returns approvals that can be switched to auto mode if
 // mayAuto is set.
-func NewCommandApprovals(mayAuto bool) *CommandApprovals {
-	return &CommandApprovals{mayAuto: mayAuto}
+func NewApprovals(mayAuto bool) *Approvals {
+	return &Approvals{mayAuto: mayAuto}
 }
 
 // MayAuto reports whether auto mode can be turned on.
-func (c *CommandApprovals) MayAuto() bool {
+func (c *Approvals) MayAuto() bool {
 	if c == nil {
 		return false
 	}
@@ -71,8 +86,8 @@ func (c *CommandApprovals) MayAuto() bool {
 	return c.mayAuto
 }
 
-// Auto reports whether commands run without asking.
-func (c *CommandApprovals) Auto() bool {
+// Auto reports whether commands run and sites open without asking.
+func (c *Approvals) Auto() bool {
 	if c == nil {
 		return false
 	}
@@ -83,7 +98,7 @@ func (c *CommandApprovals) Auto() bool {
 
 // SetAuto turns auto mode on or off and reports whether it now has that value.
 // It stays off when auto mode is not allowed.
-func (c *CommandApprovals) SetAuto(on bool) bool {
+func (c *Approvals) SetAuto(on bool) bool {
 	if c == nil {
 		return !on
 	}
@@ -93,19 +108,19 @@ func (c *CommandApprovals) SetAuto(on bool) bool {
 	return c.autoMode == on
 }
 
-func (c *CommandApprovals) allow(key string) {
+func (c *Approvals) allow(key approvalKey) {
 	if c == nil {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.allowed == nil {
-		c.allowed = make(map[string]bool)
+		c.allowed = make(map[approvalKey]bool)
 	}
 	c.allowed[key] = true
 }
 
-func (c *CommandApprovals) has(key string) bool {
+func (c *Approvals) has(key approvalKey) bool {
 	if c == nil {
 		return false
 	}
@@ -120,8 +135,7 @@ func (c *CommandApprovals) has(key string) bool {
 // entered the goal it always asks, because that content may have steered the model.
 func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) error {
 	tainted := e.Session != nil && e.Session.Tainted
-	command := FormatCommand(argv)
-	key := dir + "\x00" + command
+	key := approvalKey{dir: dir, command: FormatCommand(argv)}
 	if !tainted && (e.AutoApprove || e.Approvals.Auto() || e.Approvals.has(key)) {
 		return nil
 	}
@@ -136,20 +150,58 @@ func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) err
 	if err != nil {
 		return fmt.Errorf("ask for approval: %w", err)
 	}
+	if e.Approvals.settle(answer, key, req.MayAllowAll) {
+		return nil
+	}
+	return refusal(answer, "this command", "do not run it again")
+}
+
+// ApproveSite returns nil when the site of address may be opened. It asks the user
+// unless the site was allowed for the session, sites are auto-approved or auto mode is
+// on. Once web content has entered the goal only a site that the user allowed for the
+// session opens without asking, because that content may have steered the model.
+func (e *Env) ApproveSite(ctx context.Context, address security.Address) error {
+	tainted := e.Session != nil && e.Session.Tainted
+	site := address.Site()
+	key := approvalKey{site: site}
+	if e.Approvals.has(key) || !tainted && (e.AutoApprove || e.Approvals.Auto()) {
+		return nil
+	}
+	if e.AskSite == nil {
+		return fmt.Errorf("opening %s needs the user's approval, and no user is present", site)
+	}
+	req := SiteRequest{Address: address, WebContent: tainted, MayAllowAll: !tainted && e.Approvals.MayAuto()}
+	answer, err := e.AskSite(ctx, req)
+	if err != nil {
+		return fmt.Errorf("ask for approval: %w", err)
+	}
+	if e.Approvals.settle(answer, key, req.MayAllowAll) {
+		return nil
+	}
+	return refusal(answer, "opening "+site, "do not open it again")
+}
+
+// settle reports whether answer allows the request, and remembers what it allows
+// beyond that.
+func (c *Approvals) settle(answer Answer, key approvalKey, mayAllowAll bool) bool {
 	switch {
 	case answer.Decision == AllowOnce:
-		return nil
+		return true
 	case answer.Decision == AllowSession:
-		e.Approvals.allow(key)
-		return nil
-	case answer.Decision == AllowAll && req.MayAllowAll:
-		e.Approvals.SetAuto(true)
-		return nil
+		c.allow(key)
+		return true
+	case answer.Decision == AllowAll && mayAllowAll:
+		c.SetAuto(true)
+		return true
 	}
+	return false
+}
+
+func refusal(answer Answer, what, advice string) error {
 	if comment := strings.TrimSpace(answer.Comment); comment != "" {
-		return fmt.Errorf("the user did not allow this command and said: %s", comment)
+		return fmt.Errorf("the user did not allow %s and said: %s", what, comment)
 	}
-	return errors.New("the user did not allow this command; do not run it again")
+	return fmt.Errorf("the user did not allow %s; %s", what, advice)
 }
 
 var plainArg = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./\\~^-]+$`)

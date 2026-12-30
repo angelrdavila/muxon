@@ -84,8 +84,8 @@ func TestProcessThatTheUserStopped(t *testing.T) {
 func TestProcessStartNeedsApproval(t *testing.T) {
 	env, _ := commandEnv(t)
 	env.AutoApprove = false
-	env.AskCommand = func(context.Context, tools.CommandRequest) (tools.CommandAnswer, error) {
-		return tools.CommandAnswer{Decision: tools.Deny}, nil
+	env.AskCommand = func(context.Context, tools.CommandRequest) (tools.Answer, error) {
+		return tools.Answer{Decision: tools.Deny}, nil
 	}
 	p, set := newProcess(t)
 	if res := runProcess(t, p, env, map[string]any{"action": "start", "argv": helperArgv(t, "sleep")}); res.OK || len(set.List()) != 0 {

@@ -14,8 +14,8 @@ const (
 	PermissionFull = "full"
 )
 
-func newApprovals(opt SessionOptions) *tools.CommandApprovals {
-	approvals := tools.NewCommandApprovals(config.CapPermission(PermissionFull, opt.MaxPermission) == PermissionFull)
+func newApprovals(opt SessionOptions) *tools.Approvals {
+	approvals := tools.NewApprovals(config.CapPermission(PermissionFull, opt.MaxPermission) == PermissionFull)
 	approvals.SetAuto(opt.Permission == PermissionFull)
 	return approvals
 }
@@ -32,7 +32,7 @@ func (s *Session) Permission() string {
 	}
 }
 
-// Auto reports whether commands run without asking.
+// Auto reports whether commands run and sites open without asking.
 func (s *Session) Auto() bool { return s.approvals.Auto() }
 
 // SetAuto turns auto mode on or off, also for a goal that is running.

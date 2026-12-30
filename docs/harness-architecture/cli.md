@@ -134,19 +134,20 @@ Bubble Tea TUI ([tech-stack.md](./tech-stack.md#cli--terminal-ui)). Not a pixel 
 
 Tool lines use a fixed icon (`▸`) and never dump full file bodies — details live in trace + optional `muxon trace export`.
 
-### Command approval (`blocked`)
+### Approval (`blocked`)
 
 ```text
 ┌─ Approval required ───────────────────────────────────────────────────────────────┐
 │ Run this command?                                                                 │
 │   npm run build                                                                   │
+│   in the project folder                                                           │
 │                                                                                   │
 │   1. Allow once   2. Allow this command for the session   3. Don't run it         │
-│   4. Run all commands without asking                                              │
+│   4. Run commands and open sites without asking                                   │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The question appears in the transcript and the user types a number. Any other text declines the command and goes to the model. Trust-first-run uses a modal with a checklist (hooks, verify command, policy deltas).
+The question appears in the transcript and the user types a number. Any other text declines the command and goes to the model. A [site](./security-and-policy.md#site-approval) that the model wants to open is asked about in the same way. Trust-first-run uses a modal with a checklist (hooks, verify command, policy deltas).
 
 ### Planning (`planning` / `blocked`)
 
@@ -172,7 +173,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/session` | Copy the session id to the clipboard and print it with the trace path, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |
-| `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |
+| `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run and sites open without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |
 | `/design` | Start a goal that writes the [design file](./context-engine.md#design-file) of the project, or updates it if there is one. In a workspace that is not trusted it asks for trust first. Refused while a goal runs, and without a provider. |
 | `/preview` | Open the page that the model [showed](./tools/preview.md) last in the user's browser, also after `muxon resume`. Prints the address, also if no browser can be started. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
