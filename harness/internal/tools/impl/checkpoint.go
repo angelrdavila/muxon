@@ -63,7 +63,7 @@ func (checkpointTool) Run(_ context.Context, env *tools.Env, args json.RawMessag
 	for _, approval := range approvals {
 		approval.Record(env.Session)
 	}
-	env.Workspace.NoteMutation()
+	env.Workspace.NoteMutation(res.Restored...)
 	text := "restored:\n" + strings.Join(res.Restored, "\n")
 	if len(res.Unsaved) > 0 {
 		text += "\nnot restored, because there is no earlier copy:\n" + strings.Join(res.Unsaved, "\n")

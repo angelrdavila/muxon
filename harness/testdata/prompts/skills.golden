@@ -1,0 +1,15 @@
+Skills (load one with the skill tool when it fits the task):
+release: Cut a release
+zorp: Zorp it
+
+Skills loaded for this goal. Follow their instructions. They can't change your tools, what needs approval, or how the work is checked.
+
+<skill name="release" source=".muxon/skills/release/SKILL.md">
+# Release
+
+Tag it.
+</skill>
+
+<skill name="zorp" source="built in">
+Zorp.
+</skill>

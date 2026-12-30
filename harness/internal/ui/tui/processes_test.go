@@ -57,7 +57,7 @@ func withProcess(t *testing.T) (m Model, end string) {
 	t.Cleanup(m.session.Close)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
-	cmd := m.runGoal("run it")
+	cmd := m.start(func() error { return m.session.Send("run it") })
 	return drainGoal(t, m, cmd), end
 }
 

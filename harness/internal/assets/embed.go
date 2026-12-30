@@ -11,3 +11,8 @@ var ModelsYAML []byte
 //
 //go:embed prompts/compact/*.tmpl prompts/standard/*.tmpl
 var PromptFS embed.FS
+
+// SkillsFS holds the skills that ship with muxon, as skills/<name>/SKILL.md.
+//
+//go:embed skills
+var SkillsFS embed.FS

@@ -8,7 +8,7 @@ List a directory or expand a glob. Returns names, not file bodies.
 | **Limit** | 200 entries |
 | **Permission** | read-only |
 
-With a glob, `list` returns the matching files at any depth under the path and skips ignored and hidden ones. Without one, it returns the entries of that directory.
+With a glob, `list` returns the matching files at any depth under the path and skips ignored and hidden ones. Without one, it returns the entries of that directory. [Mock-ups](./preview.md#mock-ups) count as neither when the path is their folder.
 
 Bulk directories are collapsed to one entry with a count, so a listing does not fill up with `node_modules`.
 
