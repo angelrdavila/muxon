@@ -19,6 +19,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
+	"github.com/PLACEHOLDER/muxon/harness/internal/clipboard"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -43,6 +44,8 @@ type Options struct {
 	Resumed *director.PastSession
 	// Claim is that of the session to continue. See [app.ClaimSession].
 	Claim *claims.Held
+	// Clipboard is for [app.SessionOptions].
+	Clipboard func(context.Context) (clipboard.Content, error)
 }
 
 // Model is the Bubble Tea session UI.
@@ -88,6 +91,10 @@ type Model struct {
 	session             *app.Session
 	events              <-chan tea.Msg
 	processes           *processWatch
+	// attached are the pictures from the clipboard that go with the next goal, and pasting
+	// counts the reads of the clipboard that still run.
+	attached []app.Attachment
+	pasting  int
 }
 
 // quitWait bounds how long muxon waits at exit for the running goal, the processes and
@@ -183,6 +190,7 @@ func NewModel(opt Options) Model {
 		Workspace: opt.Workspace, ID: opt.SessionID, Past: opt.Resumed, Version: opt.Version,
 		Connection: opt.Connection, Trusted: opt.Trusted, Permission: opt.Permission, MaxPermission: opt.MaxPermission,
 		Claim: opt.Claim, ShareFolder: true,
+		Clipboard: opt.Clipboard,
 	})
 	opt.SessionID = sess.ID()
 	ti := textarea.New()
@@ -259,6 +267,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m, nil
+	case pasted:
+		cmd := m.finishPaste(msg)
+		return m, cmd
 	case textCopied:
 		m.appendLine(m.sessionText(msg.err))
 		return m, nil
@@ -317,6 +328,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.inputBusy() {
 			return m, nil
+		}
+		if cmd := m.pasteKey(msg); cmd != nil {
+			return m, cmd
 		}
 		if model, cmd, ok := m.updateComplete(msg); ok {
 			return model, cmd
@@ -505,7 +519,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		case "help":
 			m.appendLine(HelpText())
 		case "clear":
-			m.transcript = nil
+			m.transcript, m.attached = nil, nil
 			m.session.CancelEscalation()
 			if err := m.session.Clear(); err != nil && !errors.Is(err, app.ErrBusy) {
 				m.appendLine("[error] cleared, but muxon resume will bring the chat back: " + shortError(err))
@@ -557,6 +571,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			return m, cmd
 		case "picture":
 			return m, m.pictureCommand(slash.Rest)
+		case "paste":
+			return m, m.pasteCommand(slash.Rest)
 		}
 		return m, nil
 	}
@@ -567,12 +583,17 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		m.answerQuestion(line)
 		return m, nil
 	}
+	if m.pasting > 0 {
+		m.input.SetValue(line)
+		m.appendLine("[error] not sent: muxon still reads the clipboard · press enter again in a moment")
+		return m, nil
+	}
 	m.appendLine("> " + line)
 	if m.needsProvider() {
 		return m, nil
 	}
 	cmd := m.whenTrusted(func(m *Model) tea.Cmd {
-		return m.start(func() error { return m.session.Send(line) })
+		return m.start(func() error { return m.sendAttached(line) })
 	})
 	return m, cmd
 }
@@ -874,6 +895,9 @@ func (m Model) activityView() string {
 	}
 	if m.suggestionRows() > 0 {
 		return mutedStyle.Render("↑↓ select · tab complete · enter run · esc close")
+	}
+	if hint := m.pasteHint(); hint != "" {
+		return accentStyle.Render("● ") + textStyle.Render(hint)
 	}
 	if !m.viewport.AtBottom() {
 		return mutedStyle.Render(m.scrollHint())

@@ -109,6 +109,7 @@ go build -o muxon ./harness/cmd/muxon
 | `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
 | `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |
 | A picture dropped on a session, or its full path in a goal | Shows the model what you mean. Needs a model that sees pictures |
+| A copied picture, with `/paste`, Alt+V or Ctrl+V in a session | The same. Some terminals keep Ctrl+V for themselves. On Linux it needs `wl-clipboard` or `xclip` |
 | `/picture` in a session | Open the last screenshot that the model took of a page |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |

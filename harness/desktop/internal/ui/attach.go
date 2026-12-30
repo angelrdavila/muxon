@@ -37,7 +37,7 @@ func (a *attachments) element() fluidui.Element {
 
 func (a *attachments) button() fluidui.Element {
 	return fluidui.Button("Add pictures").Icon("image-plus").ID("attach").Variant(fluidui.Ghost).Small().
-		WithTooltip("Show the model what you mean. You can also drop pictures on the window").OnClick(a.choose)
+		WithTooltip("Show the model what you mean. You can also paste pictures, or drop them on the window").OnClick(a.choose)
 }
 
 // choose lets the user pick pictures in the dialog of the system.
@@ -58,46 +58,41 @@ func (a *attachments) add(files []string) {
 	if len(files) == 0 {
 		return
 	}
+	a.load("Add pictures", func() ([]app.Attachment, error) { return app.ReadAttachments(a.c.ctx, files) })
+}
+
+// load shows the pictures that read returns, and what is wrong with the others. It calls
+// read on another goroutine.
+func (a *attachments) load(action string, read func() ([]app.Attachment, error)) {
 	a.reading++
 	a.c.background(func() {
 		type ready struct {
 			app.Attachment
 			look *fluidui.Bitmap
 		}
-		var (
-			read     []ready
-			problems []error
-		)
-		for _, file := range files[:min(len(files), app.MaxPictures)] {
-			if a.c.ctx.Err() != nil {
-				return
-			}
-			picture, err := app.ReadAttachment(file)
-			if err != nil {
-				problems = append(problems, err)
-				continue
-			}
+		pictures, err := read()
+		problems := []error{err}
+		var all []ready
+		for _, picture := range pictures {
 			look, err := fluidui.DecodeBitmap(bytes.NewReader(picture.PNG))
 			if err != nil {
 				problems = append(problems, err)
 				continue
 			}
-			read = append(read, ready{picture, look})
+			all = append(all, ready{picture, look})
 		}
 		a.c.post(func() {
 			a.reading--
-			tooMany := len(files) > app.MaxPictures
-			for _, each := range read {
+			for _, each := range all {
 				if len(a.items) == app.MaxPictures {
-					tooMany = true
+					if !errors.Is(err, app.ErrTooManyPictures) {
+						problems = append(problems, app.ErrTooManyPictures)
+					}
 					break
 				}
 				a.show(each.Attachment, each.look)
 			}
-			if tooMany {
-				problems = append(problems, fmt.Errorf("at most %d pictures go with a goal", app.MaxPictures))
-			}
-			a.c.w.report("Add pictures", errors.Join(problems...))
+			a.c.w.report(action, errors.Join(problems...))
 		})
 	})
 }
