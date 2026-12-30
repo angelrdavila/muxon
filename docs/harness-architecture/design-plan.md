@@ -96,7 +96,8 @@ A file `internal/assets/skills/<name>/SKILL.md` is a built-in skill without any 
 - An address has a random part that can't be guessed. A request with another `Host`, method or path gets nothing. This stops other web pages and other programs from reading files through it.
 - It serves only the folder of the opened file and what is below. Paths can't lead out, also not by a link. Files on the secret deny list are refused.
 - Response headers keep the page to itself: nothing is loaded from or sent to another site, and the page can't read cookies or storage of another app on this computer. It can run its own scripts.
-- The page loads again when a file in its folder changes. This works without a new dependency on all three systems, also for tools that replace a file instead of writing to it. Nothing is watched while no page is open.
+- The address leads to a page of muxon's own that holds the file in a sandboxed frame. Headers alone can't stop a page from going to another site with what it knows, but the frame can. A page that sets out to can still reach another site in three ways, because browsers have no policy against them: WebRTC in a frame that it writes itself, `rel=prerender` in Chromium, and the name of a site, which a browser may look up or connect to before it blocks the page.
+- The page loads again when a file changes that it asked for, also one that was missing then. Other files in the folder don't matter to it, and a folder can be a whole project. This works without a new dependency on all three systems, also for tools that replace a file instead of writing to it. Nothing is watched while no page is open.
 - What was blocked is said on the page, so that a missing font or script is no mystery. What muxon adds to a page is never written to the file.
 
 **Contract:**
