@@ -22,6 +22,8 @@ const (
 	maxReport = 4 << 10
 	// waitLimit is how long WaitFor waits. It leaves time to read the page afterwards.
 	waitLimit = 20 * time.Second
+	// noServer is the advice for a page that could not be loaded.
+	noServer = "If its server does not run or is still starting, wait until it runs, and then open the page again."
 )
 
 var (
@@ -367,7 +369,7 @@ func (b *Browser) do(ctx context.Context, approve Approve, run func(*action) (Vi
 	}
 	if err != nil && a.e != nil {
 		t, _ := a.e.current()
-		view.URL, view.Outside = t.url, a.e.elsewhere(ctx)
+		view.URL, view.Outside = t.address(), a.e.elsewhere(ctx)
 	}
 	if errors.Is(err, errEnded) {
 		err = errors.Join(err, b.end())
@@ -464,7 +466,7 @@ func (b *Browser) show(a *action, pick func(now *outline, limit int) (string, er
 	if err != nil {
 		return View{}, err
 	}
-	v := View{URL: t.url, Unfinished: a.unfinished, Refused: a.refused}
+	v := View{URL: t.address(), Unfinished: a.unfinished, Refused: a.refused}
 	var now *outline
 	if !t.stuck {
 		now, err = a.look(t, b.refs)
@@ -477,7 +479,10 @@ func (b *Browser) show(a *action, pick func(now *outline, limit int) (string, er
 	case now == nil:
 		v.Unfinished = "The page could not be read: " + errStuck.Error() + "."
 	default:
-		v.Title, v.URL = now.title(), t.url
+		v.Title, v.URL = now.title(), t.address()
+		if t.lost != "" {
+			v.Unfinished = strings.TrimSpace(v.Unfinished + " The browser could not load this page and shows an error of its own. " + noServer)
+		}
 	}
 	v.Outside = a.e.elsewhere(a.ctx)
 	a.e.mu.Lock()

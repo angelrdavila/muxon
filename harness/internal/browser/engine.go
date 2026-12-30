@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -86,6 +87,9 @@ type tab struct {
 	ready bool
 	url   string
 	site  string
+	// lost is the address that could not be loaded, when the browser shows an error of its
+	// own instead of the page.
+	lost string
 	// loader names the document. It changes with each one.
 	loader  cdp.LoaderID
 	loading bool
@@ -156,6 +160,9 @@ type sight struct {
 	running int
 	sample  request
 }
+
+// address is where the page is, or would be if it could be loaded.
+func (t *tab) address() string { return cmp.Or(t.lost, t.url) }
 
 // current returns the tab that calls act on, or false when none is open.
 func (e *engine) current() (sight, bool) {

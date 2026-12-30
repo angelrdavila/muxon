@@ -50,7 +50,7 @@ func TestNeverQuiet(t *testing.T) {
 
 func TestServerThatDoesNotAnswer(t *testing.T) {
 	t.Parallel()
-	s := newSite(t, map[string]string{"/": `<h1>Home</h1>`})
+	s := newSite(t, map[string]string{"/": `<h1>Home</h1><a href="/gone">Next</a>`})
 	s.mux.HandleFunc("/forever", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	u := newUser(t)
 	u.open(s.URL)
@@ -62,8 +62,13 @@ func TestServerThatDoesNotAnswer(t *testing.T) {
 
 	s.CloseClientConnections()
 	s.Listener.Close() //nolint:errcheck // The server is meant to be gone.
+	u.click(`link "Next"`)
+	u.shows("could not load this page and shows an error of its own. If its server does not run")
+	if u.last.URL != s.URL+"/gone" {
+		t.Errorf("the address is %q, want the one that could not be loaded", u.last.URL)
+	}
 	_, err := u.b.Open(t.Context(), anywhere, address(t, s.URL+"/gone"))
-	u.fails(err, "the page could not be opened: net::ERR_CONNECTION_REFUSED")
+	u.fails(err, "the page could not be opened: net::ERR_CONNECTION_REFUSED. If its server does not run")
 }
 
 func TestWaitFor(t *testing.T) {

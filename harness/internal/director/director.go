@@ -79,8 +79,8 @@ type Config struct {
 	// Processes holds the programs that keep running between goals. Whoever sets it
 	// closes it. Without it the model can't start any.
 	Processes *process.Manager
-	// Browser stays open between goals. Whoever sets it closes it. Without it the model
-	// can't use pages.
+	// Browser stays open after the goal. Whoever sets it closes it. Nil ends the browser
+	// of the goal with it.
 	Browser     *browser.Browser
 	OnEvent     func(observability.Event)
 	OnAssistant func(text string)
@@ -346,9 +346,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		if sitesOffered(cfg) {
 			reg.Register(impl.NewFetch())
-			if cfg.Browser != nil {
-				reg.Register(impl.NewBrowser(cfg.Browser, browserOptions))
+			web := cfg.Browser
+			if web == nil {
+				web = browser.New(browser.Options{})
+				defer closeBrowser(web)
 			}
+			reg.Register(impl.NewBrowser(web, browserOptions))
 		}
 		reg.Register(impl.NewCheckpoint())
 	}

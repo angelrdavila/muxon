@@ -427,7 +427,7 @@ func (a *action) arrive(t sight, how arrival) error {
 		return a.failed(how.err)
 	case how.IsDownload:
 	case how.ErrorText != "":
-		return fmt.Errorf("the page could not be opened: %s", plainWord(how.ErrorText))
+		return fmt.Errorf("the page could not be opened: %s. %s", plainWord(how.ErrorText), noServer)
 	case how.LoaderID != "":
 		a.e.change(t.id, func(*tab) { a.e.outside.settled() })
 	}

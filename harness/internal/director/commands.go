@@ -1,6 +1,8 @@
 package director
 
 import (
+	"log/slog"
+
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 )
@@ -41,6 +43,12 @@ func approvedToolsOffered(cfg Config, canAsk bool) bool {
 func browserOptions() (browser.Options, error) {
 	uc, err := config.LoadUserConfig()
 	return browser.Options{Path: uc.Browser.Path, Visible: uc.Browser.Visible, Args: uc.Browser.Args}, err
+}
+
+func closeBrowser(b *browser.Browser) {
+	if err := b.Close(); err != nil {
+		slog.Warn("could not end the browser", "err", err)
+	}
 }
 
 // providerKeyNames lists the environment variables that hold provider keys.

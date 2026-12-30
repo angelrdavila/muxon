@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
@@ -56,9 +57,12 @@ type Session struct {
 	opt       SessionOptions
 	approvals *tools.Approvals
 
+	// browser stays until the session is closed, not only for one goal.
+	browser *browser.Browser
+
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
-	// stops waits for processes and browsers that are being stopped.
+	// stops waits for processes that are being stopped.
 	stops sync.WaitGroup
 
 	mu          sync.Mutex
@@ -67,10 +71,8 @@ type Session struct {
 	reply       provider.Delta
 	subscribers map[*subscriber]struct{}
 
-	// processes and browser stay until the session is closed or cleared, not only for one
-	// goal.
+	// processes run until the session is closed or cleared, not only for one goal.
 	processes *process.Manager
-	browser   *browser.Browser
 
 	conn    Connection
 	trusted bool
@@ -261,13 +263,17 @@ func (s *Session) Close() {
 	if s.cancel != nil {
 		s.cancel()
 	}
-	finished, processes, web := s.finished, s.processes, s.browser
+	finished, processes := s.finished, s.processes
 	s.mu.Unlock()
 	if finished != nil {
 		<-finished
 	}
 	var ending sync.WaitGroup
-	ending.Go(func() { closeBrowser(web) })
+	ending.Go(func() {
+		if err := s.browser.Close(); err != nil {
+			slog.Warn("could not end the browser", "err", err)
+		}
+	})
 	closeProcesses(processes)
 	ending.Wait()
 	s.stops.Wait()

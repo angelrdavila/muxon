@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -329,6 +330,48 @@ func TestBrowserRefuses(t *testing.T) {
 
 // TestBrowserStartsWithTheLatestSettings checks that settings which the user changed after
 // a failed start count at once.
+// TestBrowserWhenTheServerRestarts checks a page whose server is away for a while, as
+// when muxon pauses it.
+func TestBrowserWhenTheServerRestarts(t *testing.T) {
+	u := newWebUser(t)
+	const page = `<h1>Shop</h1><a href="/cart">Cart</a><button onclick="fetch('/').then(() => out.textContent = 'loaded')">Load</button><p id="out"></p>`
+	server := pages(t, map[string]string{"/": page, "/cart": "<h1>Cart</h1>"})
+	at, handler := server.Listener.Addr().String(), server.Config.Handler
+	if res := u.call("open", map[string]string{"url": server.URL}); !res.OK {
+		t.Fatal(res.Text)
+	}
+	server.CloseClientConnections()
+	server.Close()
+
+	const advice = "If its server does not run or is still starting, wait until it runs, and then open the page again."
+	if res := u.call("read", nil); !res.OK || !strings.Contains(res.Text, `heading "Shop"`) {
+		t.Errorf("read without the server: %s", res.Text)
+	}
+	if res := u.call("click", map[string]string{"on": `button "Load"`}); !strings.Contains(res.Text, "request: GET "+server.URL+"/ failed") {
+		t.Errorf("a request without the server: %s", res.Text)
+	}
+	if res := u.call("click", map[string]string{"on": `link "Cart"`}); !strings.Contains(res.Text, "— "+server.URL+"/cart") || !strings.Contains(res.Text, advice) {
+		t.Errorf("a link without the server: %s", res.Text)
+	}
+	if res := u.call("open", map[string]string{"url": server.URL}); res.OK || res.Live || !strings.Contains(res.Text, advice) {
+		t.Errorf("open without the server: %s", res.Text)
+	}
+
+	listener, err := net.Listen("tcp", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := &http.Server{Handler: handler}
+	t.Cleanup(func() { _ = again.Close() })
+	go func() { _ = again.Serve(listener) }()
+	if res := u.call("open", map[string]string{"url": server.URL}); !res.OK || strings.Contains(res.Text, "Note:") {
+		t.Errorf("open with the server: %s", res.Text)
+	}
+	if res := u.call("click", map[string]string{"on": `button "Load"`}); !strings.Contains(res.Text, `text "loaded"`) {
+		t.Errorf("a request with the server: %s", res.Text)
+	}
+}
+
 func TestBrowserStartsWithTheLatestSettings(t *testing.T) {
 	t.Parallel()
 	u := newWebUser(t)

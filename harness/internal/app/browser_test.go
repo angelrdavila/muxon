@@ -84,27 +84,20 @@ func TestBrowserStaysOverGoals(t *testing.T) {
 	}
 }
 
-func TestClearEndsTheBrowser(t *testing.T) {
+func TestClearKeepsTheBrowser(t *testing.T) {
 	testutil.NeedBrowser(t, browser.Find)
 	_, left := testutil.TempFolder(t)
 	page := testutil.NewLivePage(t, "<h1>Hello</h1>")
 	s := testSession(t)
 	events := watch(t, s)
-	open := map[string]any{"action": "open", "url": page.URL}
-	if act := browse(t, s, events, open); !act.OK {
+	if act := browse(t, s, events, map[string]any{"action": "open", "url": page.URL}); !act.OK {
 		t.Fatalf("open: %s", act.Output)
 	}
 	if err := s.Clear(); err != nil {
 		t.Fatal(err)
 	}
-	if act := browse(t, s, events, map[string]any{"action": "read"}); act.OK || !strings.Contains(act.Output, "no page is open") {
+	if act := browse(t, s, events, map[string]any{"action": "read"}); !act.OK || !strings.Contains(act.Output, `heading "Hello"`) {
 		t.Errorf("read after Clear(): %s", act.Output)
-	}
-	if page.Shown() {
-		t.Error("the page is still shown after Clear()")
-	}
-	if act := browse(t, s, events, open); !act.OK {
-		t.Errorf("open after Clear(): %s", act.Output)
 	}
 	s.Close()
 	if page.Shown() || len(left()) > 0 {

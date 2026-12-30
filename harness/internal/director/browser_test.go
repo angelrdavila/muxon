@@ -209,11 +209,11 @@ func TestBrowserIsOfferedLikeSites(t *testing.T) {
 		want bool
 	}{
 		{"interactive", func(*Config) {}, true},
-		{"no browser given", func(cfg *Config) { cfg.Browser = nil }, false},
+		{"no browser given", func(cfg *Config) { cfg.Browser = nil }, true},
 		{"read-only", func(cfg *Config) { cfg.Permission = "read-only" }, false},
 		{"headless", func(cfg *Config) { cfg.Interactive = false }, false},
 		{"headless yolo", func(cfg *Config) { cfg.Interactive, cfg.Permission, cfg.AutoApprove = false, "full", true }, true},
-		{"benchmark", func(cfg *Config) { cfg.BenchmarkPolicy = &tools.BenchmarkPolicy{} }, false},
+		{"benchmark", func(cfg *Config) { cfg.Browser, cfg.BenchmarkPolicy = nil, &tools.BenchmarkPolicy{} }, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			goal := runWeb(t, t.TempDir(), newBrowser(t), []provider.Response{browserCall(t, map[string]any{"action": "read"}), finishCall("f", `{"summary":"done"}`)}, tt.edit)
@@ -221,6 +221,21 @@ func TestBrowserIsOfferedLikeSites(t *testing.T) {
 				t.Errorf("output %q, want the tool offered: %t", goal.outputs[0], tt.want)
 			}
 		})
+	}
+}
+
+func TestGoalEndsItsOwnBrowser(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	_, left := testutil.TempFolder(t)
+	page := testutil.NewLivePage(t, "<h1>Hello</h1>")
+	goal := runWeb(t, t.TempDir(), nil, []provider.Response{
+		browserCall(t, map[string]any{"action": "open", "url": page.URL}), {Text: "Done."},
+	}, nil)
+	if !strings.Contains(goal.outputs[0], `heading "Hello"`) {
+		t.Errorf("open: %s", goal.outputs[0])
+	}
+	if page.Shown() || len(left()) > 0 {
+		t.Errorf("after the goal the page is still shown, or files are left: %v", left())
 	}
 }
 

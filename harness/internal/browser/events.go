@@ -179,6 +179,7 @@ func (e *engine) navigated(s *session, event page.EventFrameNavigated) {
 	allowed := e.allowed(t, site)
 	before := t.site
 	t.url, t.site, t.loader = frame.URL+frame.URLFragment, site, frame.LoaderID
+	t.lost = frame.UnreachableURL
 	t.granted, t.held, t.coming, t.crashed, t.stuck = map[string]bool{}, nil, "", false, false
 	maps.DeleteFunc(s.requests, func(_ network.RequestID, r request) bool { return r.loader != frame.LoaderID })
 	e.left(before)
