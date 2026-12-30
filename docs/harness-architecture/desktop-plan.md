@@ -378,6 +378,15 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Tests:** Real repositories: no commits, renames, conflicts, submodules, linked worktrees, odd file names, and settings that try to run a program.
 
+### Step 3.13 — Files
+**Depends on:** 3.12
+
+**Files:** `desktop/internal/files/`, `desktop/internal/ui/files.go`
+
+**Build:** The second tab of the panel, Files: the folders of the project, and below them one file at a time, read-only, with line numbers and colors. Copy the text or the path, and show the file in its folder. What git ignores is quiet. A file that can't be shown says why, and what is left out of a large folder or file is said too. A link that leads out of the project is not followed. The tab reads again after a goal, when it is shown, and with Refresh, and keeps the open folders and the open file. A file in Changes opens here with one click. Nothing is edited, and nothing is opened with another program. An untrusted project can be read, because no program runs.
+
+**Tests:** Real folders: links, loops, pipes, no permission, odd names and encodings, very large folders, files and lines. A file that changes or goes away while it is open. Another project while a file is still being read.
+
 ### Step 3.15 — Archive sessions
 **Depends on:** 3.8
 
