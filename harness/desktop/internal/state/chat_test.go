@@ -80,6 +80,10 @@ func TestChat(t *testing.T) {
 		{"a cancelled goal", []app.Event{app.GoalFinished{Outcome: director.Outcome{State: director.StateCancelled, Reason: "user_cancel"}}}, "end: Stopped"},
 		{"a skill that was left out", []app.Event{engine(observability.Event{Type: "skill.skipped", Error: "zorp/SKILL.md: no description"})}, "note: Skill left out: zorp/SKILL.md: no description"},
 		{"a design file that was left out", []app.Event{engine(observability.Event{Type: "design.skipped", Error: "zorp is not a file"})}, "note: Design file left out: zorp is not a file"},
+		{"a page has one line in a goal", []app.Event{
+			app.GoalStarted{Text: "a"}, app.PreviewOpened{Path: "a.html"}, app.PreviewOpened{Path: "b.html"}, app.PreviewOpened{Path: "a.html"}, done,
+			app.GoalStarted{Text: "b"}, app.PreviewOpened{Path: "a.html"}, app.PreviewOpened{Path: "a.html"},
+		}, "goal: a\npage: a.html\npage: b.html\nend: Verified\ngoal: b\npage: a.html"},
 		{"events that say nothing to the user", []app.Event{engine(observability.Event{Type: "zorp"}), app.RequestClosed{ID: "9"}}, ""},
 	}
 	for _, tt := range tests {

@@ -158,11 +158,18 @@ func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
 
 // draw shows the events that arrived since the last call.
 func (c *chatView) draw() {
+	var pages []app.PreviewOpened
 	for _, ev := range c.feed.Take() {
 		c.chat.Apply(ev)
 		c.w.projects.follow(ev)
+		if page, ok := ev.(app.PreviewOpened); ok {
+			pages = append(pages, page)
+		}
 	}
 	c.sync()
+	for _, page := range pages {
+		c.w.showPage(page, false)
+	}
 }
 
 // sync makes the screen match the chat.

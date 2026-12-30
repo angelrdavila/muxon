@@ -8,7 +8,9 @@
 <style nonce="{{.Nonce}}">
 :root { color-scheme: light dark }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column }
-iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: block }
+main { flex: 1; min-height: 0; position: relative }
+iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
+.next { opacity: 0; pointer-events: none }
 [hidden] { display: none !important }
 aside { display: flex; gap: 1rem; align-items: start; max-height: 30vh; overflow: auto; padding: .6rem 1rem;
   font: 13px/1.5 system-ui, sans-serif; color: #fff; background: #333; border-top: 1px solid #777 }
@@ -19,7 +21,7 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
 </style>
 </head>
 <body>
-<iframe id="page" title="{{.File}}" sandbox="{{.Sandbox}}"></iframe>
+<main id="pages"><iframe title="{{.File}}" sandbox="{{.Sandbox}}"></iframe></main>
 <aside id="notes" aria-label="Notes from muxon" hidden>
   <div id="text" role="status"></div>
   <button id="back" type="button" hidden>Back to the page</button>
@@ -37,8 +39,8 @@ const headings = {
   muxon: '',
 };
 const byId = id => document.getElementById(id);
-const frame = byId('page');
-let version = {{.Version}}, here = start, waiting = 0, place = null;
+let frame = document.querySelector('iframe');
+let version = {{.Version}}, here = start, waiting = 0, place = null, started = false;
 
 /* What the page could not do, by kind and text, with the load that said so last. */
 const notes = new Map(), hidden = new Set();
@@ -89,17 +91,45 @@ byId('hide').onclick = () => {
 };
 byId('back').onclick = () => show(here);
 
+/* Every load gets a new frame. Browsers let a page put the cursor in a field once the user
+   has clicked in its frame, so a page that loads again in the same one could take the
+   keyboard from the rest of the app around it. The old frame stays until the new one is
+   ready. */
 function show(url) {
   byId('back').hidden = true;
-  frame.contentWindow.location.replace(url.split('#')[0]);
+  const next = frame.cloneNode();
+  if (frame.className) frame.remove();
+  next.className = 'next';
+  next.removeAttribute('src');
+  const ready = () => {
+    if (frame !== next || !next.className) return;
+    const inPage = document.hasFocus() && document.activeElement?.localName === 'iframe';
+    next.className = '';
+    while (next.previousSibling) next.previousSibling.remove();
+    if (inPage) next.focus();
+  };
+  byId('pages').append(next);
+  next.getBoundingClientRect();
+  next.src = url;
+  next.onload = ready;
+  setTimeout(ready, 1000);
+  frame = next;
+  started = false;
 }
 
-/* The page loads itself again, and says before where the user scrolled to. A page that does
-   not answer, such as a picture, is loaded from here. */
+/* The page says first where the user is in it. One that does not answer, such as a picture,
+   is loaded from its start. */
 function reload() {
-  frame.contentWindow.postMessage({ muxon: 'reload' }, '*');
+  if (frame.className || !started) return leave();
+  frame.contentWindow.postMessage({ muxon: 'leave' }, '*');
   clearTimeout(waiting);
-  waiting = setTimeout(() => show(here), 1000);
+  waiting = setTimeout(leave, 1000);
+}
+
+function leave() {
+  clearTimeout(waiting);
+  waiting = 0;
+  show(here);
 }
 
 addEventListener('message', ({ data, source }) => {
@@ -108,10 +138,12 @@ addEventListener('message', ({ data, source }) => {
   switch (data.muxon) {
     case 'start':
       if (!isPage || !String(data.url).startsWith(files)) return;
-      if (place && data.url === here) source.postMessage({ muxon: 'scroll', ...place }, '*');
-      place = null;
+      if (started || data.url !== here) place = null;
+      started = true;
+      if (place) source.postMessage({ muxon: 'scroll', ...place }, '*');
       here = data.url;
       clearTimeout(waiting);
+      waiting = 0;
       byId('back').hidden = true;
       const load = ++loads;
       setTimeout(() => {
@@ -120,8 +152,10 @@ addEventListener('message', ({ data, source }) => {
       }, 1500);
       return;
     case 'leave':
-      if (isPage) place = { x: Number(data.x), y: Number(data.y) };
-      return;
+      if (!isPage || !waiting) return;
+      place = { x: Number(data.x), y: Number(data.y) };
+      if (String(data.url).startsWith(files)) here = data.url;
+      return leave();
     case 'title':
       if (isPage) document.title = String(data.text || {{.File}}).slice(0, 200);
       return;

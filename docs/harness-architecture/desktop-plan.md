@@ -50,9 +50,9 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
 | Changed files and their diffs | No | Changes tab | Not planned yet |
 | Output of a check | Passed or failed only | Yes | Not planned yet |
-| Mock-ups and other pages that the model shows | Address in the chat, `/preview` | No | Step 12.5 of the [design plan](./design-plan.md) |
 | The model's task list | Single tool calls only | Yes | Not planned yet |
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
+| Open a page of the model again that is not the last one | By its address in the chat, until the session ends | A line in the chat, also in a resumed session | Not planned yet |
 | Several sessions at once | No | Part 4 | On purpose |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
@@ -418,9 +418,9 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.14 — Browser
 **Depends on:** 3.12
 
-**Files:** `desktop/internal/state/address.go`, `desktop/internal/state/visits.go`, `desktop/internal/ui/browser.go`
+**Files:** `desktop/internal/state/address.go`, `desktop/internal/state/visits.go`, `desktop/internal/ui/browser.go`, `desktop/internal/ui/webview.go`
 
-**Build:** A tab of the panel that shows a web page, mainly the app you are building on a local server. It is the system's web view and the only one in muxon. The page is untrusted: it has no connection to muxon, the model does not see it, and it ends when it is not on the screen, because even a hidden page can take the keyboard. Only sites that you entered open, by http or https. Each project has its own page, addresses and cookies, and nothing is kept after you quit. "Previous" and "Next" go through the addresses you entered, because FluidUI does not tell which links were followed.
+**Build:** A tab of the panel that shows a web page, mainly the app you are building on a local server. It is the system's web view, and the only place in muxon that has one. The page is untrusted: it has no connection to muxon, the model does not see it, and it ends when it is not on the screen, because even a hidden page can take the keyboard. Only sites that you entered open, by http or https. Each project has its own page, addresses and cookies, and nothing is kept after you quit. "Previous" and "Next" go through the addresses you entered, because FluidUI does not tell which links were followed. The tab also shows the pages of the model ([step 12.5](./design-plan.md#step-125--preview-in-the-desktop-app)). They have a web view of their own, so that neither kind of page may lead to the other and you stay logged in to yours.
 
 **Tests:** Addresses in every form that people type, a server that is down and then starts, a system without a web view, a change of project, and no address in the log. On a packaged macOS app, check that pages without https load, because the system blocks them unless `Info.plist` allows them.
 

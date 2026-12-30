@@ -209,15 +209,31 @@ func (s *Server) Find(path string) (string, error)
 
 **Read:** [desktop plan](./desktop-plan.md), step 3.14 (Browser)
 
-**Files:** `desktop/internal/ui/browser.go`, `desktop/internal/ui/panel.go`, `desktop/internal/ui/chat.go`, `desktop/internal/ui/rows.go`, `desktop/internal/state/`, docs
+**Files:** `desktop/internal/ui/browser.go`, `desktop/internal/ui/webview.go`, `desktop/internal/ui/panel.go`, `desktop/internal/ui/chat.go`, `desktop/internal/ui/rows.go`, `desktop/internal/state/`, `internal/app/preview.go`, `internal/app/history.go`, `internal/preview/frame.html`, `internal/preview/page.js`, docs
 
 **Build:**
 
 - When the open session shows a page, the panel opens on the Browser tab with it. A session in the background does not take the screen: its page is there when the user goes to it. It does not take the keyboard from the prompt.
 - The chat has a line for each page, which opens it again.
 - The page is an address like any other in the tab: Back, Next, Load again and "Open in your browser" work. In a narrow window the chat stays, and the line in the chat leads to the page.
+- What the user had open in the tab stays there, before and after the page. A terminal that the user is typing in is not replaced. The page then waits in the Browser tab.
+- An address ends with its session. The tab forgets it then, and gets a new one when the session is opened again.
 - The rules of the tab stay as they are: untrusted page, no connection to muxon, and it ends when it is not on the screen.
+- A page that changed loads in a new frame. Browsers let a page put the cursor in a field once the user has clicked in its frame, so in the same frame each change could take the keyboard from the prompt.
 - The row from 12.4 in Differences from the CLI goes away.
+
+**Contract:**
+
+```go
+package app
+
+// OpenPreview returns a page with an address that works now, because the user wants to see
+// it again. It counts as the page that was shown last. It sends no event.
+func (s *Session) OpenPreview(path string) (PreviewOpened, error)
+
+// The history of a resumed session has a PreviewOpened for each page that is still there.
+// Its URL is empty.
+```
 
 **Tests:** A page while the panel is closed, on another tab, and in a narrow window. A page of a session in the background. The same page twice. Typing while a page appears. Another project. A resumed session. A system without a web view.
 

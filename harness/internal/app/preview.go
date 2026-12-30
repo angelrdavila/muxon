@@ -13,7 +13,8 @@ import (
 
 // PreviewOpened is sent when the model shows a page to the user. The page at URL loads
 // again by itself when its files change. Path is relative to the workspace. The URL ends
-// with the session and has a secret part, so keep it out of logs.
+// with the session and has a secret part, so keep it out of logs. It is empty for a page of
+// an earlier session. [Session.OpenPreview] returns one that works.
 type PreviewOpened struct{ Path, URL string }
 
 func (PreviewOpened) sessionEvent() {}
@@ -57,22 +58,25 @@ func (p *pages) currentMockup() string {
 	return p.mockup
 }
 
-// restoreCall takes over what a tool call of an earlier run of the session did.
-func (p *pages) restoreCall(call provider.ToolCall, goal int) {
+// restoreCall takes over what a tool call of an earlier run of the session did. It returns
+// the page that the call showed, or "" if it showed none that can still be shown.
+func (p *pages) restoreCall(call provider.ToolCall, goal int) string {
 	var args toolArgs
 	if err := json.Unmarshal(call.Arguments, &args); err != nil {
-		return
+		return ""
 	}
 	switch call.Name {
 	case "preview":
 		if file, err := p.server.Find(args.Path); err == nil {
 			p.note(file, goal)
+			return file
 		}
 	case "write", "patch", "delete":
 		if !mockup.Named(args.Path) {
 			p.projectChanged(goal)
 		}
 	}
+	return ""
 }
 
 func (s *Session) showPreview(_ context.Context, path string) (string, error) {
@@ -85,6 +89,20 @@ func (s *Session) showPreview(_ context.Context, path string) (string, error) {
 	s.pages.note(page.Path, s.goals)
 	s.emitLocked(page)
 	return page.URL, nil
+}
+
+// OpenPreview returns a page with an address that works now, because the user wants to see
+// it again. From then on it counts as the page that was shown last, so if it is a mock-up,
+// the next goal is about that one. It sends no event.
+func (s *Session) OpenPreview(path string) (PreviewOpened, error) {
+	page, err := s.openPage(path)
+	if err != nil {
+		return PreviewOpened{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pages.note(page.Path, s.goals)
+	return page, nil
 }
 
 func (s *Session) openPage(path string) (PreviewOpened, error) {

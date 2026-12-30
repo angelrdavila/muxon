@@ -177,7 +177,7 @@ file = "docs/look.md"
 
 ### Mock-ups
 
-Ask for one before you change real code: "Mock up a new settings page". The model reads how your app looks and writes an HTML page that looks like it. muxon prints the address, and `/preview` opens it in your browser. Say what to change, and the open page follows. Without a `DESIGN.md`, muxon offers once to write it first.
+Ask for one before you change real code: "Mock up a new settings page". The model reads how your app looks and writes an HTML page that looks like it. In the terminal, muxon prints the address, and `/preview` opens it in your browser. The desktop app shows it beside the chat. Say what to change, and the open page follows. Without a `DESIGN.md`, muxon offers once to write it first.
 
 A mock-up looks like your app but does not run its code. It works for any project, also for one without a web page. The files are in `.muxon/mockups/`, stay out of your commits, and `/undo` covers them. The page can't load anything from the internet. See [the details](docs/harness-architecture/tools/preview.md).
 
