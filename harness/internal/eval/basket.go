@@ -582,24 +582,47 @@ func LoadRunHeader(path string) (RunHeader, error) {
 	return header, nil
 }
 
-// LatestRunID returns the lexicographically last run directory name.
+// LatestRunID returns the directory name of the run that started last. Runs that
+// started at the same moment are ordered by name.
 func LatestRunID(outputDir string) (string, error) {
 	dir := filepath.Join(outputDir, "runs")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", err
 	}
-	var names []string
+	latest := ""
+	var latestStart time.Time
 	for _, e := range entries {
-		if e.IsDir() {
-			names = append(names, e.Name())
+		if !e.IsDir() {
+			continue
+		}
+		started, err := runStart(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return "", err
+		}
+		if latest == "" || !started.Before(latestStart) {
+			latest, latestStart = e.Name(), started
 		}
 	}
-	if len(names) == 0 {
+	if latest == "" {
 		return "", fmt.Errorf("no eval runs in %s", dir)
 	}
-	sort.Strings(names)
-	return names[len(names)-1], nil
+	return latest, nil
+}
+
+// runStart returns when the run in dir started. A run whose header is missing,
+// broken or has no start time counts from the last change of its directory, so
+// that loading it can still report the problem.
+func runStart(dir string) (time.Time, error) {
+	header, err := LoadRunHeader(filepath.Join(dir, "run.json"))
+	if err == nil && !header.StartedAt.IsZero() {
+		return header.StartedAt, nil
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return info.ModTime(), nil
 }
 
 func featureKey(features map[string]bool) string {
