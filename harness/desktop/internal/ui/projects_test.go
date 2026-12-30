@@ -24,10 +24,12 @@ func openProjects(t *testing.T, opt Options) *testWindow {
 		t.Fatal(err)
 	}
 	w := open(t, Options{})
-	w.openSession = func(folder, version string) (*app.Session, app.Start, error) {
-		return app.NewSession(app.SessionOptions{Workspace: folder, Version: version, Connection: app.Connection{
-			Provider: scripted.New(scripted.FixtureFix()), Manifest: manifest,
-		}}), app.Start{}, nil
+	w.openSession = func(opt app.OpenOptions) (*app.Session, app.Start, error) {
+		session, _, err := app.Open(opt)
+		if err == nil {
+			session.SetConnection(app.Connection{Provider: scripted.New(scripted.FixtureFix()), Manifest: manifest})
+		}
+		return session, app.Start{}, err
 	}
 	if opt.Folder != "" {
 		w.openProject(opt.Folder)
@@ -140,7 +142,7 @@ func TestOpenWhatIsNotAProject(t *testing.T) {
 		}
 	}
 	w := openProjects(t, Options{})
-	w.openSession = func(string, string) (*app.Session, app.Start, error) {
+	w.openSession = func(app.OpenOptions) (*app.Session, app.Start, error) {
 		return nil, app.Start{}, errors.New("broken settings")
 	}
 	w.openProject(t.TempDir())

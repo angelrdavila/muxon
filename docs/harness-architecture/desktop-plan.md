@@ -25,14 +25,14 @@ Parts run in order. Steps 2.3 and 2.7 need nothing from Part 1 and can run besid
 
 ### First workable version
 
-Sixteen steps give an app you can work in, before the rest is built. They are stacked pull requests, in this order: 0.2, 1.1 to 1.5, 2.1, 2.5, 2.7, 3.1 to 3.4, 3.6, 3.7 and 3.9. Step 3.5 came right after them.
+Sixteen steps give an app you can work in, before the rest is built. They are stacked pull requests, in this order: 0.2, 1.1 to 1.5, 2.1, 2.5, 2.7, 3.1 to 3.4, 3.6, 3.7 and 3.9. Step 3.5 came right after them, then the session list of 2.4 and 3.8.
 
 Until the other steps are done:
 
 - Windows only, from a local build
 - Models are connected in the settings or in the CLI, and a new chat uses the last one
 - Live text for one adapter, and full replies for the others
-- One project and one session at a time, with no list of past sessions
+- One session at a time. The sidebar lists the saved sessions of every project, and they cannot be renamed or searched
 - Nothing stops the app and the CLI from working in the same folder at once
 
 ---
@@ -261,6 +261,10 @@ Reasoning is separated from the answer while it streams, even when a tag is spli
 
 **Build:** Title, project folder, worktree, last activity and archived state for each session. List, search, rename, archive and delete. The title is the start of the first goal until renamed. Adds `muxon sessions`.
 
+**Built so far:** `app.Sessions` lists the sessions of a project, newest activity first, with title and last activity. It reads the database that the CLI and the desktop app share, without a change to it. `app.Open` opens one of them, also when `muxon gc` has removed its folder.
+
+**Still open:** Rename, search, archive, delete, the worktree of a session and the `muxon sessions` command.
+
 The current upgrade code assumes any older database lacks a column that version 3 already has, so upgrades must first become one step per version.
 
 **Tests:** Upgrade from versions 1, 2 and 3. The previous release's CLI still reads and writes an upgraded database.
@@ -348,6 +352,10 @@ The current upgrade code assumes any older database lacks a column that version 
 **Depends on:** 3.3, 2.4
 
 **Build:** Sessions under each project, with status, search, rename, archive, delete with confirmation, and resume. A session open in the CLI says so.
+
+**Built so far:** Each project shows its sessions, also those made in the CLI, and marks the open one. It shows the newest few and more on request. A click opens a session with its conversation, and the next goal continues it. "New session" starts another one in that project, which is in the list at once. One session is live, so leaving a running goal asks first.
+
+**Still open:** Status in the list, rename, search, archive, delete, keeping unsent text for each session, and saying that a session is open in the CLI.
 
 ### Step 3.9 — Status
 **Depends on:** 3.3

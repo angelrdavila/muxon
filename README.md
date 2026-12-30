@@ -109,7 +109,7 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |
 | `muxon eval run\|report` | Local basket row and aggregate report |
-| `muxon gc` | Drop sessions idle for 14 days, with their undo history |
+| `muxon gc` | Drop the files and undo history of sessions idle for 14 days. Their conversations stay |
 | `muxon completion bash\|zsh\|fish` | Shell completion |
 | `muxon serve` | Exits 3; IDE protocol is not in this build |
 | `muxon version` | Print build version |

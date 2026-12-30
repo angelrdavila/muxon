@@ -4,6 +4,7 @@
 package db
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	_ "embed"
@@ -351,6 +352,71 @@ func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 		out.Messages = append(out.Messages, msg)
 	}
 	return out, rows.Err()
+}
+
+// SessionQuery says which sessions [DB.Sessions] returns.
+type SessionQuery struct {
+	Workspace string
+	// Limit is how many sessions to return at most. 0 means all of them.
+	Limit int
+	// Include is the id of a session that is returned even if [SessionQuery.Limit]
+	// others are newer. It takes the place of one of them.
+	Include string
+}
+
+// SavedSession describes a stored session without its transcript.
+type SavedSession struct {
+	SessionID string
+	// Goal is the start of the first goal since the user last cleared the chat. It is
+	// empty when there is none.
+	Goal string
+	// Active is when something was last added to the session.
+	Active time.Time
+}
+
+// goalStart is how many characters of a goal [DB.Sessions] returns.
+const goalStart = 200
+
+// Sessions returns the stored sessions of a workspace, the last used one first.
+func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, error) {
+	limit := q.Limit
+	if limit <= 0 {
+		limit = -1
+	}
+	rows, err := d.sql.QueryContext(ctx, `
+		WITH listed AS (
+			SELECT id, session_id, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
+				SELECT created_at FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
+			FROM chats WHERE workspace = ?
+			ORDER BY session_id = ? DESC, active DESC, session_id DESC LIMIT ?
+		)
+		SELECT session_id, active, COALESCE((
+			SELECT substr(content, 1, ?) FROM messages
+			WHERE chat_id = listed.id AND role = 'user' AND name IS NULL
+				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
+			ORDER BY seq LIMIT 1), '')
+		FROM listed ORDER BY active DESC, session_id DESC`,
+		canonicalPath(q.Workspace), q.Include, limit, goalStart, ClearedRole)
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []SavedSession
+	for rows.Next() {
+		var s SavedSession
+		var active string
+		if err := rows.Scan(&s.SessionID, &active, &s.Goal); err != nil {
+			return nil, fmt.Errorf("list sessions: %w", err)
+		}
+		if s.Active, err = time.Parse(time.RFC3339Nano, active); err != nil {
+			return nil, fmt.Errorf("list sessions: session %s: %w", s.SessionID, err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+	return out, nil
 }
 
 // AppendMessages adds transcript rows in order.

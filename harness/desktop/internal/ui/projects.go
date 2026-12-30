@@ -13,31 +13,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
+	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 )
-
-// projectList shows the projects that the user opened before.
-func (w *Window) projectList() fluidui.Element {
-	folders, err := recent.Projects()
-	if err != nil {
-		slog.Error("read the recent projects", "err", err)
-	}
-	var rows []fluidui.Element
-	for i, name := range projectNames(folders) {
-		folder, variant := folders[i], fluidui.Ghost
-		if w.chat != nil && w.chat.session.Workspace() == folder {
-			variant = fluidui.Secondary
-		}
-		open := fluidui.Button(name).Icon("folder").ID(fmt.Sprintf("project-%d", i)).AccessibleName("Open " + folder).
-			Variant(variant).Grow(1).Basis(fluidui.Px(0)).OnClick(func() { w.openProject(folder) })
-		open.Widget.LabelStart = true
-		rows = append(rows, fluidui.FlexRow(open,
-			fluidui.Button("").Icon("x").ID(fmt.Sprintf("forget-%d", i)).AccessibleName("Remove "+folder+" from this list").
-				Variant(fluidui.Ghost).Small().OnClick(func() { w.forget(folder) }),
-		).Align(fluidui.AlignCenter).Gap(2))
-	}
-	return fluidui.FlexColumn(rows...).ID("project-list").Fluid().Gap(4).Padding(0, 10, 0, 0)
-}
 
 // projectNames returns the name of each folder, with its parent when two folders have
 // the same name.
@@ -56,15 +34,9 @@ func projectNames(folders []string) []string {
 	return names
 }
 
-func (w *Window) refreshProjects() {
-	w.report("Show the projects", w.ui.RemoveTree("project-list"))
-	w.report("Show the projects", w.ui.AddChildTree("projects", w.projectList()))
-	forgetRemoved(w.ui)
-}
-
 func (w *Window) forget(folder string) {
 	w.report("Remove the project from the list", recent.Remove(folder))
-	w.ui.Post(w.refreshProjects)
+	w.ui.Post(w.projects.refresh)
 }
 
 // chooseProject lets the user pick a folder in the dialog of the system.
@@ -89,64 +61,159 @@ func (w *Window) dropped(paths []string) error {
 	return nil
 }
 
-// openProject starts a session in folder. A goal that runs is stopped only when the
-// user agrees.
+// target is what the user wants to open: a saved session of a project, or a new one if
+// session is empty.
+type target struct{ folder, session string }
+
+// openProject starts a session in folder, unless one is open there.
 func (w *Window) openProject(folder string) {
-	if w.chat == nil {
-		go w.load(folder)
+	if w.chat != nil && recent.Same(folder, w.chat.session.Workspace()) {
+		w.showChat()
 		return
 	}
-	current := w.chat.session
+	w.open(target{folder: folder})
+}
+
+// newSession starts another session in folder, unless the open one there has no goal
+// yet.
+func (w *Window) newSession(folder string) {
+	if w.chat != nil && recent.Same(folder, w.chat.session.Workspace()) && w.chat.session.Title() == "" {
+		w.showChat()
+		return
+	}
+	w.open(target{folder: folder})
+}
+
+// openSaved opens a session that is listed under the project in folder.
+func (w *Window) openSaved(folder, id string) {
+	if open := w.shownSession(); open.Folder == folder && open.ID == id {
+		w.showChat()
+		return
+	}
+	w.open(target{folder: folder, session: id})
+}
+
+// showChat goes back to the prompt of the open session.
+func (w *Window) showChat() {
+	w.settings.hide()
+	w.report("Focus", w.chat.prompt.Focus())
+}
+
+// shownSession is the session that the window shows, if there is one.
+func (w *Window) shownSession() state.OpenSession {
+	if w.chat == nil {
+		return state.OpenSession{}
+	}
+	session := w.chat.session
+	return state.OpenSession{Folder: session.Workspace(), ID: session.ID(), Title: session.Title()}
+}
+
+// open opens a session in place of the present one. A goal that runs is stopped only
+// when the user agrees.
+func (w *Window) open(to target) {
+	if w.chat == nil || !w.chat.session.Running() {
+		w.load(to)
+		return
+	}
+	current := w.chat.session.Workspace()
+	stop := "Stop and open " + filepath.Base(to.folder)
 	switch {
-	case recent.Same(folder, current.Workspace()):
-		w.settings.hide()
-		w.report("Focus", w.chat.prompt.Focus())
-	case current.Running():
-		w.ask("Stop the running goal?", "muxon still works in "+current.Workspace()+". Files that it changed stay as they are.",
-			choice{label: "Keep it running"},
-			choice{label: "Stop and open " + filepath.Base(folder), variant: fluidui.Destructive, do: func() { go w.load(folder) }})
+	case !recent.Same(to.folder, current):
+	case to.session == "":
+		stop = "Stop and start a new session"
 	default:
-		go w.load(folder)
+		stop = "Stop and open the other session"
+	}
+	w.ask("Stop the running goal?", "muxon still works in "+current+". Files that it changed stay as they are.",
+		choice{label: "Keep it running"},
+		choice{label: stop, variant: fluidui.Destructive, do: func() { w.load(to) }})
+}
+
+// load opens a session and shows it, unless the user chose another one by then. It
+// reads files, so most of it does not run on the UI thread.
+func (w *Window) load(to target) {
+	w.opening++
+	number, left := w.opening, w.leaving[to]
+	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.settings.connection()}
+	go func() {
+		if left != nil {
+			<-left
+		}
+		session, start, err := w.openFolder(opt)
+		if err != nil {
+			action := "Open the session"
+			if to.session == "" {
+				action = "Open the project"
+			}
+			w.report(action, err)
+			return
+		}
+		shown := w.ui.Post(func() {
+			if w.opening != number {
+				session.Close()
+				return
+			}
+			w.present(session, start)
+		})
+		if !shown {
+			session.Close()
+		}
+	}()
+}
+
+// openFolder opens a session and puts its folder first in the list of projects.
+func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error) {
+	info, err := os.Stat(opt.Workspace)
+	if err == nil && !info.IsDir() {
+		err = fmt.Errorf("%s is a file, not a folder", opt.Workspace)
+	}
+	if err != nil {
+		return nil, app.Start{}, err
+	}
+	session, start, err := w.openSession(opt)
+	if err != nil {
+		return nil, app.Start{}, err
+	}
+	if err := recent.Add(opt.Workspace); err != nil {
+		slog.Error("remember the project", "err", err)
+	}
+	return session, start, nil
+}
+
+// present shows a session that was just opened, and what it needs from the user.
+func (w *Window) present(session *app.Session, start app.Start) {
+	w.show(session)
+	w.projects.reveal = true
+	w.projects.refresh()
+	if start.Hint != "" {
+		w.chat.note("No provider has a key yet. Open the settings to connect one.", true)
+	}
+	if start.Reconnect != "" {
+		w.chat.connecting = start.Reconnect
+		w.chat.status.draw()
+		go w.reconnect(session, start.Reconnect)
+	}
+	if !session.Trusted() {
+		w.askTrust(session, nil)
 	}
 }
 
-// load opens a session in folder and shows it. It reads files, so it does not run on
-// the UI thread.
-func (w *Window) load(folder string) {
-	info, err := os.Stat(folder)
-	if err == nil && !info.IsDir() {
-		err = fmt.Errorf("%s is a file, not a folder", folder)
-	}
-	if err != nil {
-		w.report("Open the project", err)
-		return
-	}
-	session, start, err := w.openSession(folder, w.opt.Version)
-	if err != nil {
-		w.report("Open the project", err)
-		return
-	}
-	if err := recent.Add(folder); err != nil {
-		slog.Error("remember the project", "err", err)
-	}
-	shown := w.ui.Post(func() {
-		w.show(session)
-		w.refreshProjects()
-		if start.Hint != "" {
-			w.chat.note("No provider has a key yet. Open the settings to connect one.", true)
-		}
-		if start.Reconnect != "" {
-			w.chat.connecting = start.Reconnect
-			w.chat.status.draw()
-			go w.reconnect(session, start.Reconnect)
-		}
-		if !session.Trusted() {
-			w.askTrust(session, nil)
-		}
+// leave closes chat, whose goal may need a moment to stop. Until then its session can't
+// be opened again.
+func (w *Window) leave(chat *chatView) {
+	from := target{folder: chat.session.Workspace(), session: chat.session.ID()}
+	left := make(chan struct{})
+	w.leaving[from] = left
+	w.closing.Go(func() {
+		chat.close()
+		close(left)
+		w.ui.Post(func() {
+			if w.leaving[from] == left {
+				delete(w.leaving, from)
+			}
+			w.projects.refresh()
+		})
 	})
-	if !shown {
-		session.Close()
-	}
 }
 
 func (w *Window) reconnect(session *app.Session, provider string) {
