@@ -104,7 +104,7 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon trust list\|add\|rm` | Workspace trust store under `MUXON_HOME` |
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
 | `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
-| `/auto` or Shift+Tab in a session | Auto mode: run commands and open web addresses without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
+| `/auto` or Shift+Tab in a session | Auto mode: run commands, and open web addresses, also in a browser, without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
 | `/processes` in a session | Show the dev servers and other programs that the model keeps running; `/processes stop <name>` ends one. They end when you quit |
 | `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
@@ -136,7 +136,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `--verify-cmd` | Override verify argv (whitespace-separated) |
 | `--model` | Force worker model id from manifest |
 | `--max-tool-rounds`, `--cost-budget-usd` | Per-run caps |
-| `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands and open web addresses |
+| `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands, open web addresses and use them in a browser |
 | `--no-plan` | Skip planning (v1 records only; no planning state) |
 | `--eval` | Append a row to `.muxon/eval/results.jsonl` after the run |
 
@@ -145,6 +145,8 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 **Provider:** Without `MUXON_SCRIPTED_PROVIDER_FILE`, `muxon run` uses the **worker** role from merged `models.yaml` + `~/.muxon/catalog.json` (BYOK). Set the provider’s `api_key_env` in your environment.
 
 **Stronger model:** when the worker is stuck, muxon switches once per goal to a stronger model, which costs more. Set `"escalated": "<model id>"` in `~/.muxon/catalog.json` to choose it, or `max_escalations = 0` under `[session]` in `~/.muxon/config.toml` to never switch. In a chat, `/escalate` uses it for the next goal, a second `/escalate` cancels that, and `/escalate off` stops all switching for the session.
+
+**Browser:** the model can try the app that it builds, in a Chromium browser that is installed on your machine, such as Chrome, Edge or Brave. It gets an empty profile, without your sign-ins, and no window. In `~/.muxon/config.toml`, `visible = true` under `[browser]` shows the window, and `path = "<program>"` names another browser. See [browser](docs/harness-architecture/tools/browser.md).
 
 ### Scripted M0 demo (fix the sample fixture)
 

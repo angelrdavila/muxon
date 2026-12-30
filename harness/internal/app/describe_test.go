@@ -41,6 +41,21 @@ func TestDescribeTool(t *testing.T) {
 		{"fetch", `{"url":"HTTPS://Docs.example/a b"}`, true, "Title: Guide\n\n# Start", "Read https://docs.example/a%20b", "Guide …"},
 		{"fetch", `{"url":"http://localhost:3000","start":16384}`, true, "more", "Read on in http://localhost:3000", "more"},
 		{"fetch", `{"url":"pаypal\u202e.example"}`, false, "give a whole address", `Read "p\u0430ypal\u202e.example"`, "give a whole address"},
+		{"browser", `{"action":"open","url":"http://localhost:3000"}`, true, "Page: \"Home\" — http://localhost:3000/\nheading \"Hi\"", "Open http://localhost:3000", "\"Home\" — http://localhost:3000/"},
+		{"browser", `{"action":"read"}`, true, "Page: http://localhost:3000/", "Read the page", "http://localhost:3000/"},
+		{"browser", `{"action":"read","ref":"e7"}`, false, "e7 is not on this page", "Read the page from e7 on", "e7 is not on this page"},
+		{"browser", `{"action":"find","text":"total"}`, true, "Page: x", `Find "total" on the page`, "x"},
+		{"browser", `{"action":"click","ref":"e5"}`, true, "Clicked button \"Send\"\nPage: x", "Click e5", `Clicked button "Send"`},
+		{"browser", `{"action":"type","ref":"e4","text":"hunter2"}`, true, "Typed into textbox \"Password\"\nPage: x", "Type into e4", `Typed into textbox "Password"`},
+		{"browser", `{"action":"type","ref":"e4","text":"hunter2","key":"Enter"}`, true, "Typed", "Type into e4 and press Enter", "Typed"},
+		{"browser", `{"action":"select","ref":"e6","text":"Large"}`, true, "Chose", `Choose "Large" in e6`, "Chose"},
+		{"browser", `{"action":"press","key":"Control+K"}`, true, "Pressed", "Press Control+K", "Pressed"},
+		{"browser", `{"action":"press","ref":"\u001be2","key":"Tab"}`, false, "no", `Press Tab on "\x1be2"`, "no"},
+		{"browser", `{"action":"wait","text":"Ready"}`, false, "Waited for 20s\nPage: x", `Wait for "Ready" on the page`, "Waited for 20s …"},
+		{"browser", `{"action":"back"}`, true, "Page: x", "Go back to the page before", "x"},
+		{"browser", `{"action":"close"}`, true, "The browser is closed.", "Close the browser", "The browser is closed."},
+		{"browser", `{"action":"fill","text":"hunter2"}`, false, "unknown action", "Browser fill", "unknown action"},
+		{"browser", `{"action":"type","text":"hun`, false, "invalid args", "Browser", "invalid args"},
 		{"web_search", `{"max_results":3,"query":"go modules"}`, true, "1. go.dev\n2. x", "Web search go modules", "1. go.dev …"},
 		{"zorp__fetch-ticket", `{"deep":{"a":"b"},"empty":" ","ticket":"ZP-1\nmore"}`, true, "found", "Zorp fetch ticket ZP-1 …", "found"},
 		{"éclair", `["not","an","object"]`, true, "", "Éclair", ""},
@@ -60,6 +75,30 @@ func TestDescribeTool(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTypedTextIsNotShown checks that what the model types into a page is shown nowhere,
+// because it can be a password.
+func TestTypedTextIsNotShown(t *testing.T) {
+	for args, want := range map[string]string{
+		`{"action":"type","ref":"e4","text":"hunter2"}`: `{"action":"type","ref":"e4","text":"(not shown)"}`,
+		`{"action":"fill","text":"hunter2"}`:            `{"action":"fill","text":"(not shown)"}`,
+		`{"text":"hunter2"}`:                            `{"text":"(not shown)"}`,
+		`{"action":"type","text":"hun`:                  ``,
+		`{"action":"type","ref":"e4","Text":"hunter2"}`: `{"Text":"(not shown)","action":"type","ref":"e4"}`,
+		`{"action":"type","value":"hunter2"}`:           `{"action":"type","value":"(not shown)"}`,
+		`{"action":"click","ref":"e4"}`:                 `{"action":"click","ref":"e4"}`,
+		`{"action":"find","text":"total"}`:              `{"action":"find","text":"total"}`,
+	} {
+		call, _ := DescribeTool(director.ToolActivity{Name: "browser", Args: json.RawMessage(args)})
+		if string(call.Input) != want || strings.Contains(call.Title+call.Summary, "hun") {
+			t.Errorf("%s: shown as %q with %s, want %s", args, call.Title, call.Input, want)
+		}
+	}
+	args := `{"action":"add","text":"write tests"}`
+	if call, _ := DescribeTool(director.ToolActivity{Name: "todo", Args: json.RawMessage(args)}); string(call.Input) != args {
+		t.Errorf("arguments of another tool are shown as %s", call.Input)
 	}
 }
 

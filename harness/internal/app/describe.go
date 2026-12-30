@@ -28,6 +28,9 @@ type ToolCall struct {
 	Title string
 	// Target is what it works on, short enough for a list of several calls.
 	Target string
+	// Input is the arguments to show, without what the model types into a page, because
+	// that can be a password.
+	Input json.RawMessage
 	// Summary is the result in one line. It is empty while the call runs.
 	Summary string
 	// Text is the full result without the marks that muxon adds for the model.
@@ -48,6 +51,8 @@ type toolArgs struct {
 	Name      string   `json:"name"`
 	URL       string   `json:"url"`
 	Start     int      `json:"start"`
+	Ref       string   `json:"ref"`
+	Key       string   `json:"key"`
 }
 
 // DescribeTool puts a tool call in plain words. It returns false for the calls that
@@ -59,7 +64,9 @@ func DescribeTool(act director.ToolActivity) (ToolCall, bool) {
 	var args toolArgs
 	// A call whose arguments have another shape is described from what does fit.
 	_ = json.Unmarshal(act.Args, &args)
-	call := ToolCall{ToolActivity: act, Title: toolTitle(act, args), Target: path.Base(filepath.ToSlash(orDot(args.Path)))}
+	call := ToolCall{
+		ToolActivity: act, Title: toolTitle(act, args), Target: path.Base(filepath.ToSlash(orDot(args.Path))), Input: toolInput(act, args),
+	}
 	if act.Name == "search" {
 		call.Target = fmt.Sprintf("%q", args.Pattern)
 	}
@@ -112,6 +119,8 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 			return "Read on in " + webAddress(a.URL)
 		}
 		return "Read " + webAddress(a.URL)
+	case "browser":
+		return browserTitle(a)
 	case "git":
 		return words("Git", a.Action, strings.Join(a.Paths, " "))
 	case "todo", "checkpoint":
@@ -119,6 +128,65 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 	default:
 		return words(toolName(act.Name), cmp.Or(firstLine(a.Path), firstArgument(act.Args)))
 	}
+}
+
+func browserTitle(a toolArgs) string {
+	ref, key := tools.FormatCommand([]string{a.Ref}), tools.FormatCommand([]string{a.Key})
+	switch a.Action {
+	case "open":
+		return "Open " + webAddress(a.URL)
+	case "read":
+		if a.Ref != "" {
+			return "Read the page from " + ref + " on"
+		}
+		return "Read the page"
+	case "find":
+		return fmt.Sprintf("Find %q on the page", a.Text)
+	case "click":
+		return "Click " + ref
+	case "type":
+		if a.Key != "" {
+			return "Type into " + ref + " and press " + key
+		}
+		return "Type into " + ref
+	case "select":
+		return fmt.Sprintf("Choose %q in %s", a.Text, ref)
+	case "press":
+		if a.Ref != "" {
+			return "Press " + key + " on " + ref
+		}
+		return "Press " + key
+	case "wait":
+		return fmt.Sprintf("Wait for %q on the page", a.Text)
+	case "back":
+		return "Go back to the page before"
+	case "close":
+		return "Close the browser"
+	}
+	return words("Browser", a.Action)
+}
+
+// toolInput returns the arguments of a call, without what the model types into a page.
+// Which field gets the text is not known yet, and the model can give it a wrong name, so
+// only what can't be the text is shown.
+func toolInput(act director.ToolActivity, a toolArgs) json.RawMessage {
+	if act.Name != "browser" || slices.Contains([]string{"find", "select", "wait"}, a.Action) {
+		return act.Args
+	}
+	var fields map[string]any
+	if json.Unmarshal(act.Args, &fields) != nil {
+		return nil
+	}
+	for name := range fields {
+		if !slices.Contains([]string{"action", "url", "ref", "key"}, name) {
+			fields[name] = "(not shown)"
+		}
+	}
+	shown, err := json.Marshal(fields)
+	if err != nil {
+		return nil
+	}
+	return shown
 }
 
 // webAddress shows an address that the model gave the way the user is asked about it.
@@ -150,6 +218,9 @@ func toolSummary(act director.ToolActivity, a toolArgs, text string) string {
 	case "fetch":
 		title, _ := strings.CutPrefix(firstLine(text), "Title: ")
 		return title
+	case "browser":
+		line, _, _ := strings.Cut(text, "\n")
+		return strings.TrimPrefix(line, "Page: ")
 	default:
 		return firstLine(text)
 	}

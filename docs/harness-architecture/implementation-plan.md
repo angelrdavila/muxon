@@ -843,9 +843,9 @@ Done when: A Go test signs in on a local page that a script builds, using only o
 
 Depends on: 11.3  
 Read: [browser](./tools/browser.md), [site approval](./security-and-policy.md#site-approval)  
-Files: `internal/tools/impl/browser.go`, `internal/tools/phases.go`, `internal/director/`, `internal/app/`, `internal/ui/tui/`, `desktop/internal/ui/`, `internal/assets/prompts/`  
-Build: The tool on the engine of 11.3, with the approval of 11.1. The session owns the browser. Taint per call. Plain words for each action in both interfaces. Short guidance for the model: start the app with `process`, then use it.  
-Tests: Scripted models, native and `two_step`: start a server, open it, find an error in the console, fix the file, look again. A click to another site with each answer. Taint from an outside page, also in the next goal, and none from a local one. A headless run. Closing the session ends the browser.  
+Files: `internal/tools/impl/browser.go`, `internal/tools/phases.go`, `internal/browser/browser.go`, `internal/director/`, `internal/app/`, `cmd/muxon/run.go`, `desktop/internal/ui/rows.go`, `internal/assets/prompts/`  
+Build: The tool on the engine of 11.3, with the approval of 11.1, without `screenshot`. The session owns the browser, and `muxon run` one for its run. Taint per call. Plain words for each action in both interfaces, without the text that is typed. Short guidance for the model: start the app with `process`, then use it.  
+Tests: Scripted models, native and `two_step`: start a server, open it, find an error in the console, fix the file, look again. A click to another site with each answer. Taint from an outside page, also in the next goal, and none from a local one. A headless run. No browser. A click that works again and again is not a loop, a dead one is. Closing the session, clearing the chat, quitting and a crash of muxon end the browser.  
 Done when: **Milestone W**, tried by hand in both interfaces on two unlike apps, one of them not JavaScript on the server.
 
 ### Step 11.5 — Screenshots

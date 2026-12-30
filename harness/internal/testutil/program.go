@@ -28,6 +28,7 @@ const programMark = "muxon-test-program"
 //	files=PATH   write a file again and again, while the next steps run
 //	serve        answer web requests with "ok", and print the address
 //	serve=PATH   the same, and also write the address to a file
+//	share=PATH   answer web requests with the files of a folder, and print the address
 //	deaf         ignore the request to end
 //	sleep=TIME   wait
 //	wait         wait without end
@@ -81,7 +82,17 @@ func runProgram(steps []string) error {
 		case "files":
 			go rewrite(value)
 		case "serve":
-			if err := serve(value); err != nil {
+			err := serve(value, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") }))
+			if err != nil {
+				return err
+			}
+		case "share":
+			files := http.FileServer(http.Dir(value))
+			err := serve("", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-store")
+				files.ServeHTTP(w, r)
+			}))
+			if err != nil {
 				return err
 			}
 		case "deaf":
@@ -123,7 +134,7 @@ func rewrite(path string) {
 	}
 }
 
-func serve(path string) error {
+func serve(path string, handler http.Handler) error {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -136,10 +147,7 @@ func serve(path string) error {
 		}
 	}
 	go func() {
-		err := http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			fmt.Fprint(w, "ok")
-		}))
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, http.Serve(listener, handler))
 	}()
 	return nil
 }

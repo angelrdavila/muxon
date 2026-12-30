@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/process"
@@ -57,7 +58,7 @@ type Session struct {
 
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
-	// stops waits for processes that are being stopped.
+	// stops waits for processes and browsers that are being stopped.
 	stops sync.WaitGroup
 
 	mu          sync.Mutex
@@ -66,8 +67,10 @@ type Session struct {
 	reply       provider.Delta
 	subscribers map[*subscriber]struct{}
 
-	// processes run until the session is closed or cleared, not only for one goal.
+	// processes and browser stay until the session is closed or cleared, not only for one
+	// goal.
 	processes *process.Manager
+	browser   *browser.Browser
 
 	conn    Connection
 	trusted bool
@@ -109,6 +112,7 @@ func NewSession(opt SessionOptions) *Session {
 		decisions:   map[string]chan tools.Answer{},
 	}
 	s.processes = process.NewManager(s.processesChanged)
+	s.browser = browser.New(browser.Options{})
 	if opt.Past != nil {
 		s.restore(*opt.Past)
 	}
@@ -188,6 +192,7 @@ func (s *Session) sendLocked(text string) error {
 		Permission:        s.Permission(),
 		Approvals:         s.approvals,
 		Processes:         s.processes,
+		Browser:           s.browser,
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
@@ -247,20 +252,24 @@ func (s *Session) Cancel() {
 	}
 }
 
-// Close cancels the running goal and waits for it to end. Then it stops the processes,
-// which takes a few seconds at most, and ends every subscription after its last event.
+// Close cancels the running goal and waits for it to end. Then it stops the processes and
+// the browser, which takes a few seconds at most, and ends every subscription after its
+// last event.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
 	if s.cancel != nil {
 		s.cancel()
 	}
-	finished, processes := s.finished, s.processes
+	finished, processes, web := s.finished, s.processes, s.browser
 	s.mu.Unlock()
 	if finished != nil {
 		<-finished
 	}
+	var ending sync.WaitGroup
+	ending.Go(func() { closeBrowser(web) })
 	closeProcesses(processes)
+	ending.Wait()
 	s.stops.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()

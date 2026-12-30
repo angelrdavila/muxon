@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
@@ -98,6 +99,12 @@ var runCmd = &cobra.Command{
 				fmt.Fprintln(os.Stderr, "could not stop all processes:", err)
 			}
 		}()
+		web := browser.New(browser.Options{})
+		defer func() {
+			if err := web.Close(); err != nil {
+				fmt.Fprintln(os.Stderr, "could not end the browser:", err)
+			}
+		}()
 
 		start := time.Now()
 		sid := session.NewID()
@@ -115,6 +122,7 @@ var runCmd = &cobra.Command{
 			Permission:          perm,
 			AutoApprove:         yolo,
 			Processes:           processes,
+			Browser:             web,
 			Caps:                caps,
 			RegisterAllTools:    true,
 			OnEvent:             present.Handle,

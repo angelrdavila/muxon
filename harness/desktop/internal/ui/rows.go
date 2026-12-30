@@ -85,10 +85,7 @@ func (c *chatView) toolsRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 	shown := map[string]*fluidui.ToolCall{}
 	entry := func(call app.ToolCall) fluidui.Element {
 		view := new(*fluidui.ToolCall)
-		element := fluidui.NewToolCall(fluidui.ToolCallProps{
-			Name: call.Title, Summary: call.Summary, Status: callStatus(call),
-			Input: argumentsText(call.Args), Output: call.Text, Quiet: true,
-		}).ID("call-" + call.ID).Into(view)
+		element := fluidui.NewToolCall(callProps(call)).ID("call-" + call.ID).Into(view)
 		shown[call.ID] = *view
 		return element
 	}
@@ -132,6 +129,14 @@ func callStatus(call app.ToolCall) fluidui.ToolCallStatus {
 		return fluidui.ToolCallSucceeded
 	default:
 		return fluidui.ToolCallFailed
+	}
+}
+
+// callProps is what a row says about a tool call.
+func callProps(call app.ToolCall) fluidui.ToolCallProps {
+	return fluidui.ToolCallProps{
+		Name: call.Title, Summary: call.Summary, Status: callStatus(call),
+		Input: argumentsText(call.Input), Output: call.Text, Quiet: true,
 	}
 }
 

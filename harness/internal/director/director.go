@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
@@ -77,7 +78,10 @@ type Config struct {
 	Approvals *tools.Approvals
 	// Processes holds the programs that keep running between goals. Whoever sets it
 	// closes it. Without it the model can't start any.
-	Processes   *process.Manager
+	Processes *process.Manager
+	// Browser stays open between goals. Whoever sets it closes it. Without it the model
+	// can't use pages.
+	Browser     *browser.Browser
 	OnEvent     func(observability.Event)
 	OnAssistant func(text string)
 	// OnDelta receives a reply while the model writes it. The last piece of each
@@ -342,6 +346,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		if sitesOffered(cfg) {
 			reg.Register(impl.NewFetch())
+			if cfg.Browser != nil {
+				reg.Register(impl.NewBrowser(cfg.Browser, browserOptions))
+			}
 		}
 		reg.Register(impl.NewCheckpoint())
 	}

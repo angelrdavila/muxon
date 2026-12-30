@@ -121,7 +121,7 @@ func historyText(msgs []provider.Message) string {
 func TestRejectedToolCallStaysPaired(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"command": "ls"})
 	first, _ := runInteractiveGoal(t, "add a clear command", nil, []provider.Response{
-		{ToolCalls: []provider.ToolCall{{ID: "call_browser", Name: "browser", Arguments: args}}, FinishReason: "tool_calls"},
+		{ToolCalls: []provider.ToolCall{{ID: "call_zorp", Name: "zorp", Arguments: args}}, FinishReason: "tool_calls"},
 		{Text: "I will edit the command list instead."},
 	})
 	if first.State != StateDone || first.Reason != "answered" {

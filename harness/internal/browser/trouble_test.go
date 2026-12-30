@@ -73,12 +73,16 @@ func TestWaitFor(t *testing.T) {
 	u.open(s.URL)
 	u.lacks("Done")
 	start := time.Now()
-	u.must(u.b.WaitFor(t.Context(), anywhere, "is done"))
+	if u.must(u.b.WaitFor(t.Context(), anywhere, "is done")).Missing {
+		t.Error("the text is there, but Missing is set")
+	}
 	u.shows(`text "It is Done"`)
 	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("waited %s", took)
 	}
-	u.must(u.b.WaitFor(t.Context(), anywhere, "never"))
+	if !u.must(u.b.WaitFor(t.Context(), anywhere, "never")).Missing {
+		t.Error("the text did not come, but Missing is not set")
+	}
 	u.shows(`Note: Waited for 20s, but "never" is not on the page.`, `text "It is Done"`)
 }
 

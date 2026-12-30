@@ -1,6 +1,7 @@
 package director
 
 import (
+	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 )
 
@@ -34,6 +35,12 @@ func approvedToolsOffered(cfg Config, canAsk bool) bool {
 	default:
 		return false
 	}
+}
+
+// browserOptions reads how the user wants the browser to start.
+func browserOptions() (browser.Options, error) {
+	uc, err := config.LoadUserConfig()
+	return browser.Options{Path: uc.Browser.Path, Visible: uc.Browser.Visible, Args: uc.Browser.Args}, err
 }
 
 // providerKeyNames lists the environment variables that hold provider keys.
