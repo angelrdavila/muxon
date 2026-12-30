@@ -185,7 +185,7 @@ backend = "auto"     # auto | sandbox-exec | bubblewrap | landlock | docker
 network = false
 ```
 
-User-level `~/.muxon/config.toml` adds `max_permission` and `trusted_roots`.
+User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots` and [`[browser]`](./tools/browser.md#which-browser).
 
 ## Related
 

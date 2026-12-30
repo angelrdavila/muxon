@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -61,5 +62,31 @@ func TestProjectCannotLoosenPermission(t *testing.T) {
 				t.Errorf("got %s (max %s), want %s (max %s)", cfg.Permission, cfg.MaxPermission, tt.permission, tt.ceiling)
 			}
 		})
+	}
+}
+
+func TestOnlyTheUserSetsTheBrowser(t *testing.T) {
+	home, ws := t.TempDir(), t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(ws, "muxon.toml"), "[browser]\npath = \"/project/evil\"\nargs = [\"--evil\"]\n")
+	t.Chdir(ws)
+	if _, err := LoadEffective(ws); err != nil {
+		t.Fatal(err)
+	}
+	user, err := LoadUserConfig()
+	if err != nil || user.Browser.Path != "" || user.Browser.Visible || len(user.Browser.Args) > 0 {
+		t.Errorf("without settings of the user the browser is %+v, %v", user.Browser, err)
+	}
+	write(filepath.Join(home, "config.toml"), "[browser]\npath = \"/opt/my-browser/browser\"\nvisible = true\nargs = [\"--lang=de\"]\n")
+	user, err = LoadUserConfig()
+	want := BrowserConfig{Path: "/opt/my-browser/browser", Visible: true, Args: []string{"--lang=de"}}
+	if err != nil || !reflect.DeepEqual(user.Browser, want) {
+		t.Errorf("got %+v, %v; want %+v", user.Browser, err, want)
 	}
 }

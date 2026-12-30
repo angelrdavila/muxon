@@ -834,7 +834,7 @@ Done when: A dev server started in one goal answers in the next one, and is gone
 
 Depends on: 11.2  
 Read: [browser](./tools/browser.md), ADR-017  
-Files: `internal/browser/`, `internal/config/config.go`  
+Files: `internal/browser/`, `internal/config/userconfig.go`, `internal/subproc/`  
 Build: A package without tool or interface code: find and start a browser with an empty profile, open, outline, refs, find, click, type, select, press, wait, back, console and request errors, dialogs, new tabs, frames, close. It asks its caller before the page goes to another site. Only this package imports chromedp.  
 Tests: Against a real browser and local pages, skipped with a clear message where there is none, and required in CI. At least two unlike pages: one plain HTML form, one that a script builds and changes late. Old refs, covered and disabled elements, frames, a page that never gets quiet, a very large page, a crash, a browser at an odd path, no browser. No process and no profile folder is left behind. What does not need a browser, such as the outline, is tested without one.  
 Done when: A Go test signs in on a local page that a script builds, using only outlines and refs.

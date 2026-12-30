@@ -15,6 +15,8 @@ func setProcessGroup(cmd *exec.Cmd) {
 
 func hideWindow(*exec.Cmd) {}
 
+func passFiles(cmd *exec.Cmd, files []*os.File) { cmd.ExtraFiles = files }
+
 // killProcessTree sends SIGKILL to the process group led by p, falling back to p alone.
 func killProcessTree(p *os.Process) error {
 	if p == nil {
