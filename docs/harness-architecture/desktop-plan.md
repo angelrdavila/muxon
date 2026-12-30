@@ -440,9 +440,13 @@ An older database goes through one upgrade for each version, in order. An upgrad
 **Build:** Apply to the project, keep as a branch, or discard with confirmation. Applying never overwrites your own edits. It stops and lists the conflicts. Chat history stays after the worktree is removed.
 
 ### Step 4.4 — Terminal
-**Depends on:** 3.1, 2.3
+**Depends on:** 3.12
 
-**Build:** Terminal tabs in the session's folder using your own shell. It is yours: the agent neither reads nor types in it. New dependencies for terminal processes: `creack/pty` and `charmbracelet/x/xpty`, both already used by Wails.
+**Files:** `desktop/internal/platform/shell*.go`, `desktop/internal/ui/terminal*.go`
+
+**Build:** A Terminal tab in the panel of 3.12 with your own shell, in the folder of the project. It is yours: the agent neither reads nor types in it. A project can have several terminals. They keep running, with their output, while you look at something else, also at another project. Closing one, or the app, also ends the programs that were started in it. A shell starts only in a trusted folder, because it can run programs from there. It gets the environment that the app was started with, without what muxon adds for itself, so this step does not need 2.3. New dependencies for terminal processes: `creack/pty` on macOS and Linux and `charmbracelet/x/xpty` on Windows, both already used by Wails.
+
+**Tests:** A real shell in a real terminal: input and output, a new size, exit codes, programs that ignore the polite signal or outlive the shell, endless output, sequences and letters cut in two, a shell that can't start, and terminals that stay over a change of session and project.
 
 ### Step 4.5 — Notifications and tray
 **Depends on:** 4.1
