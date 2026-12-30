@@ -244,5 +244,5 @@ func (s *Session) OpenPreview(path string) (PreviewOpened, error)
 ## Not in this plan
 
 - **Click an element and comment on it.** The best part of Open Design, but the page would need a way back to muxon, which the Browser tab rules out on purpose. It needs a decision of its own.
-- **The model checks its own mock-up without being asked.** It can: [`browser`](./tools/browser.md) opens the address of a preview and returns its content and errors, also what the page could not load. A picture of it comes with [step 11.5](./implementation-plan.md#step-115--screenshots). The skill does not ask for it, because the user would have to approve the site first, and sees the page anyway.
+- **The model checks its own mock-up without being asked.** It can: [`browser`](./tools/browser.md) opens the address of a preview and returns its content and errors, also what the page could not load, and a [picture](./tools/browser.md#screenshots) of it. The skill does not ask for it, because the user would have to approve the site first, and sees the page anyway.
 - A catalog of brands, slides, video, exports, and a panel of reviewers.

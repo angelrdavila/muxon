@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 )
 
 const SchemaVersion = "1.0.0"
@@ -294,7 +295,8 @@ func DesignSkippedEvent(problem error) Event {
 	return Event{Type: "design.skipped", Error: problem.Error()}
 }
 
-// CallRecordEvent converts one terminal provider attempt into a trace event.
+// CallRecordEvent converts one terminal provider attempt into a trace event. Of an address
+// in the error it keeps only the site, because a server can quote the conversation.
 func CallRecordEvent(record provider.CallRecord) Event {
 	return eventWithUsage(Event{
 		Type:               "model.call",
@@ -311,7 +313,7 @@ func CallRecordEvent(record provider.CallRecord) Event {
 		ProviderRequestID:  record.ProviderRequestID,
 		ProviderResponseID: record.ProviderResponseID,
 		FinishReason:       record.FinishReason,
-		Error:              record.Error,
+		Error:              security.OnlySites(record.Error),
 		StartedAt:          record.StartedAt,
 		EndedAt:            record.EndedAt,
 	}, record.Usage)
