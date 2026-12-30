@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
@@ -99,6 +101,80 @@ func TestSessionsLimit(t *testing.T) {
 	}
 }
 
+func TestArchive(t *testing.T) {
+	setupProviders(t, "")
+	folder, other := t.TempDir(), t.TempDir()
+	ids := map[string]string{}
+	for _, goal := range []string{"1", "2", "3", "4", "5"} {
+		ids[goal] = chatIn(t, folder, goal).ID()
+	}
+	elsewhere := chatIn(t, other, "elsewhere").ID()
+	set := func(do func(context.Context, string, string) error, goals ...string) {
+		t.Helper()
+		for _, goal := range goals {
+			if err := do(t.Context(), folder, ids[goal]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	set(Archive, "2", "4")
+	for _, tt := range []struct {
+		archived bool
+		limit    int
+		include  string
+		want     string
+		more     bool
+	}{
+		{false, 0, "", "5 3 1", false}, {false, 3, "", "5 3 1", false}, {false, 2, "", "5 3", true},
+		{false, 2, "1", "5 1", true}, {false, 3, "2", "5 3 1", false}, {false, 2, "2", "5 3", true},
+		{true, 0, "", "4 2", false}, {true, 2, "", "4 2", false}, {true, 1, "", "4", true},
+		{true, 1, "2", "2", true}, {true, 1, "5", "4", true}, {true, 2, "5", "4 2", false},
+	} {
+		list := sessionsOf(t, SessionFilter{Workspace: folder, Archived: tt.archived, Limit: tt.limit, Include: ids[tt.include]})
+		if got := strings.Join(titles(list), " "); got != tt.want || list.More != tt.more || list.Archived != 2 {
+			t.Errorf("archived %t, limit %d with %q = %q, more %t, %d archived, want %q, %t, 2",
+				tt.archived, tt.limit, tt.include, got, list.More, list.Archived, tt.want, tt.more)
+		}
+	}
+	if list := sessionsOf(t, SessionFilter{Workspace: other}); len(list.Sessions) != 1 || list.Archived != 0 {
+		t.Errorf("the other project has %+v", list)
+	}
+
+	set(Restore, "4")
+	if got := strings.Join(titles(sessionsOf(t, SessionFilter{Workspace: folder})), " "); got != "5 4 3 1" {
+		t.Errorf("after restoring: %q", got)
+	}
+
+	past, _ := openSession(t, OpenOptions{Workspace: folder, ID: ids["2"]})
+	if len(past.History()) != 2 {
+		t.Errorf("the archived session has %d messages", len(past.History()))
+	}
+	if list := sessionsOf(t, SessionFilter{Workspace: folder}); list.Archived != 1 {
+		t.Errorf("opening an archived session restored it: %+v", list)
+	}
+	past.TrustOnce()
+	events := watch(t, past)
+	if err := send(t, past, "go on", scripted.New([]provider.Response{{Text: "Sure."}})); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, events)
+	list := sessionsOf(t, SessionFilter{Workspace: folder})
+	if got := strings.Join(titles(list), " "); got != "2 5 4 3 1" || list.Archived != 0 {
+		t.Errorf("after a goal in the archived session: %q, %d archived", got, list.Archived)
+	}
+
+	for name, err := range map[string]error{
+		"never saved":          Archive(t.Context(), folder, "zorp"),
+		"of another project":   Archive(t.Context(), folder, elsewhere),
+		"restored, not saved":  Restore(t.Context(), folder, "zorp"),
+		"in an unknown folder": Archive(t.Context(), filepath.Join(folder, "gone"), ids["1"]),
+	} {
+		if !errors.Is(err, db.ErrNoSession) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestTitle(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("é", titleLength)
@@ -171,5 +247,8 @@ func TestOpenWhatIsNotSaved(t *testing.T) {
 	}
 	if _, err := Sessions(t.Context(), SessionFilter{Workspace: folder}); err == nil {
 		t.Error("Sessions() with a broken database = nil")
+	}
+	if err := Archive(t.Context(), folder, newer.ID()); err == nil {
+		t.Error("Archive() with a broken database = nil")
 	}
 }

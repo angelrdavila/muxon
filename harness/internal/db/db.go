@@ -30,11 +30,14 @@ import (
 var schemaSQL string
 
 const (
-	schemaVersion = 3
+	schemaVersion = 4
 
 	busyTimeout   = 10 * time.Second
 	openRetryWait = 20 * time.Millisecond
 )
+
+// ErrNoSession means that a workspace has no stored session with that id.
+var ErrNoSession = errors.New("no such session is saved")
 
 // openMu serializes Open within the process. On POSIX systems, closing the
 // descriptor that creates the file would drop the SQLite locks that another
@@ -219,6 +222,8 @@ func (d *DB) Close() error {
 	return d.sql.Close()
 }
 
+// migrate creates the tables of a new database, or upgrades an older one. A database of
+// a newer muxon stays as it is.
 func (d *DB) migrate() error {
 	version, err := userVersion(d.sql)
 	if err != nil || version >= schemaVersion {
@@ -229,13 +234,14 @@ func (d *DB) migrate() error {
 		if err != nil || version >= schemaVersion {
 			return err
 		}
+		scripts := []string{schemaSQL}
 		if version > 0 {
-			if err := execScript(tx, addSessionIDSQL); err != nil {
+			scripts = upgrades[version-1:]
+		}
+		for _, script := range scripts {
+			if err := execScript(tx, script); err != nil {
 				return err
 			}
-		}
-		if err := execScript(tx, schemaSQL); err != nil {
-			return err
 		}
 		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 			return fmt.Errorf("set schema version: %w", err)
@@ -244,12 +250,32 @@ func (d *DB) migrate() error {
 	})
 }
 
-// addSessionIDSQL upgrades the chats table from versions 1 and 2, where the
-// session id was the chat id. A workspace database is at the shared path when the
-// workspace was the user's home folder.
-const addSessionIDSQL = `
-	ALTER TABLE chats ADD COLUMN session_id TEXT NOT NULL DEFAULT '';
-	UPDATE chats SET session_id = id`
+// upgrades has one script per schema version, which takes a database to the next one.
+// The first is for version 1. A new version needs a script here and the same change in
+// schema.sql. An older muxon keeps using an upgraded database, so a script may only add
+// tables, indexes, and columns that are optional or have a default. A script that was
+// released must not change.
+//
+// Until version 2, a database belonged to one workspace and the session id was the chat
+// id. One of those is at the shared path when the workspace was the user's home folder.
+var upgrades = [schemaVersion - 1]string{
+	`CREATE TABLE IF NOT EXISTS logs (
+		id INTEGER PRIMARY KEY,
+		chat_id TEXT NOT NULL REFERENCES chats(id),
+		seq INTEGER NOT NULL,
+		level TEXT NOT NULL DEFAULT 'info',
+		message TEXT NOT NULL DEFAULT '',
+		source TEXT NOT NULL DEFAULT '',
+		error TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL,
+		UNIQUE (chat_id, seq)
+	)`,
+	`ALTER TABLE chats ADD COLUMN session_id TEXT NOT NULL DEFAULT '';
+	UPDATE chats SET session_id = id;
+	CREATE UNIQUE INDEX IF NOT EXISTS chats_session ON chats (workspace, session_id);
+	CREATE INDEX IF NOT EXISTS chats_recent ON chats (workspace, started_at DESC)`,
+	`ALTER TABLE chats ADD COLUMN archived_at TEXT`,
+}
 
 func userVersion(q interface {
 	QueryRow(query string, args ...any) *sql.Row
@@ -262,8 +288,8 @@ func userVersion(q interface {
 }
 
 // StartChat returns the chat id of a session, storing the chat if the workspace
-// has none for that session yet. Session ids are only unique within a workspace,
-// so the other methods take the chat id.
+// has none for that session yet, and restoring it if it is archived. Session ids are
+// only unique within a workspace, so the methods that add to a chat take the chat id.
 func (d *DB) StartChat(c Chat) (string, error) {
 	workspace := canonicalPath(c.Workspace)
 	var id string
@@ -271,7 +297,7 @@ func (d *DB) StartChat(c Chat) (string, error) {
 		if _, err := tx.Exec(`
 			INSERT INTO chats (id, session_id, workspace, model, provider, started_at)
 			VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT(workspace, session_id) DO UPDATE SET outcome = NULL`,
+			ON CONFLICT(workspace, session_id) DO UPDATE SET outcome = NULL, archived_at = NULL`,
 			rand.Text(), c.SessionID, workspace, c.Model, c.Provider, now()); err != nil {
 			return err
 		}
@@ -357,10 +383,13 @@ func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 // SessionQuery says which sessions [DB.Sessions] returns.
 type SessionQuery struct {
 	Workspace string
+	// Archived asks for the archived sessions instead of the others.
+	Archived bool
 	// Limit is how many sessions to return at most. 0 means all of them.
 	Limit int
 	// Include is the id of a session that is returned even if [SessionQuery.Limit]
-	// others are newer. It takes the place of one of them.
+	// others are newer. It takes the place of one of them. It does not bring back one
+	// that [SessionQuery.Archived] leaves out.
 	Include string
 }
 
@@ -387,7 +416,7 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 		WITH listed AS (
 			SELECT id, session_id, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
 				SELECT created_at FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
-			FROM chats WHERE workspace = ?
+			FROM chats WHERE workspace = ? AND (archived_at IS NOT NULL) = ?
 			ORDER BY session_id = ? DESC, active DESC, session_id DESC LIMIT ?
 		)
 		SELECT session_id, active, COALESCE((
@@ -396,7 +425,7 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
 			ORDER BY seq LIMIT 1), '')
 		FROM listed ORDER BY active DESC, session_id DESC`,
-		canonicalPath(q.Workspace), q.Include, limit, goalStart, ClearedRole)
+		canonicalPath(q.Workspace), q.Archived, q.Include, limit, goalStart, ClearedRole)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
@@ -417,6 +446,39 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
 	return out, nil
+}
+
+// CountArchived returns how many sessions of a workspace are archived.
+func (d *DB) CountArchived(ctx context.Context, workspace string) (int, error) {
+	var count int
+	err := d.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM chats WHERE workspace = ? AND archived_at IS NOT NULL`,
+		canonicalPath(workspace)).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("count archived sessions: %w", err)
+	}
+	return count, nil
+}
+
+// SetArchived archives a session or restores it. Its transcript stays as it is. It
+// returns [ErrNoSession] when the session is not stored.
+func (d *DB) SetArchived(ctx context.Context, workspace, sessionID string, archived bool) error {
+	var at any
+	if archived {
+		at = now()
+	}
+	res, err := d.sql.ExecContext(ctx, `UPDATE chats SET archived_at = ? WHERE workspace = ? AND session_id = ?`,
+		at, canonicalPath(workspace), sessionID)
+	if err != nil {
+		return fmt.Errorf("archive or restore session %s: %w", sessionID, err)
+	}
+	found, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("archive or restore session %s: %w", sessionID, err)
+	}
+	if found == 0 {
+		return fmt.Errorf("%w: %s in %s", ErrNoSession, sessionID, workspace)
+	}
+	return nil
 }
 
 // AppendMessages adds transcript rows in order.

@@ -1,4 +1,5 @@
 -- One database per machine. Chat tables are the first records. Later config can move here.
+-- This is the schema of a new database. Older ones get there step by step, with upgrades in db.go.
 
 -- A session id is only unique within its workspace, so chats have their own id.
 CREATE TABLE IF NOT EXISTS chats (
@@ -15,7 +16,9 @@ CREATE TABLE IF NOT EXISTS chats (
     output_tokens INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
     reasoning_tokens INTEGER NOT NULL DEFAULT 0,
-    cost_usd REAL NOT NULL DEFAULT 0
+    cost_usd REAL NOT NULL DEFAULT 0,
+    -- When the user archived the session, or NULL. Archived sessions are not listed with the others.
+    archived_at TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS chats_session ON chats (workspace, session_id);

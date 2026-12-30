@@ -146,6 +146,17 @@ func (w *Window) show(session *app.Session) {
 	w.report("Focus", w.chat.prompt.Focus())
 }
 
+// closeChat goes back to the window without a session.
+func (w *Window) closeChat() {
+	w.closeQuestion()
+	w.settings.conn = w.chat.session.Connection()
+	w.leave(w.chat)
+	w.chat = nil
+	w.report("Close the chat", w.ui.RemoveTree("session"))
+	forgetRemoved(w.ui)
+	w.report("Close the chat", w.ui.AddChildTree("main", w.welcome()))
+}
+
 func (w *Window) key(key fluidui.Key, mods fluidui.Modifiers) bool {
 	return key == fluidui.KeyC && (mods.Control || mods.Meta) && w.chat != nil && w.chat.copySelection()
 }

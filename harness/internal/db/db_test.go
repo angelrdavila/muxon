@@ -2,7 +2,6 @@ package db
 
 import (
 	"bufio"
-	"database/sql"
 	_ "embed"
 	"fmt"
 	"io"
@@ -22,8 +21,16 @@ const (
 	concurrentRuns = 5
 )
 
-//go:embed testdata/schema_v2.sql
-var schemaV2SQL string
+var (
+	// schemaV2SQL is the schema of muxon 0.1.0.
+	//
+	//go:embed testdata/schema_v2.sql
+	schemaV2SQL string
+	// schemaV3SQL is the schema of muxon 0.2.0.
+	//
+	//go:embed testdata/schema_v3.sql
+	schemaV3SQL string
+)
 
 func TestMain(m *testing.M) {
 	if workspace := os.Getenv(writerEnv); workspace != "" {
@@ -347,49 +354,5 @@ func checkWriters(t *testing.T) {
 	}
 	if got := scanOne[string](t, database, `PRAGMA integrity_check`); got != "ok" {
 		t.Errorf("integrity_check = %q, want ok", got)
-	}
-}
-
-func TestOpenUpgradesOldSchema(t *testing.T) {
-	for version, extra := range map[int]string{1: "DROP TABLE logs;", 2: ""} {
-		t.Run(fmt.Sprint("version ", version), func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
-			workspace := canonicalPath(t.TempDir())
-			path, err := File()
-			if err != nil {
-				t.Fatal(err)
-			}
-			old, err := sql.Open("sqlite", path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := old.Exec(schemaV2SQL + extra + fmt.Sprintf(`
-				INSERT INTO chats (id, workspace, started_at) VALUES ('s1', '%s', '2026-01-01T00:00:00Z');
-				INSERT INTO messages (chat_id, seq, role, content, created_at) VALUES ('s1', 1, 'user', 'hi', '2026-01-01T00:00:00Z');
-				PRAGMA user_version = %d`, workspace, version)); err != nil {
-				t.Fatal(err)
-			}
-			if err := old.Close(); err != nil {
-				t.Fatal(err)
-			}
-
-			database := openTest(t)
-			if got := scanOne[int](t, database, "PRAGMA user_version"); got != schemaVersion {
-				t.Errorf("user_version = %d, want %d", got, schemaVersion)
-			}
-			id := startChat(t, database, workspace, "s1")
-			if id != "s1" {
-				t.Fatalf("resumed chat = %q, want the old chat s1", id)
-			}
-			if err := database.RecordLog(id, Log{Message: "tool call failed", Source: "patch", Error: "patch rejected"}); err != nil {
-				t.Fatalf("RecordLog() after upgrade: %v", err)
-			}
-			if got := scanOne[string](t, database, `SELECT level || '|' || message || '|' || source || '|' || error FROM logs WHERE chat_id = ?`, id); got != "info|tool call failed|patch|patch rejected" {
-				t.Errorf("log = %q", got)
-			}
-			if got := scanOne[string](t, database, `SELECT content FROM messages WHERE chat_id = ?`, id); got != "hi" {
-				t.Errorf("old message = %q, want hi", got)
-			}
-		})
 	}
 }

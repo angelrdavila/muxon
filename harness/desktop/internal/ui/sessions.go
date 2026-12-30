@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
+	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
@@ -21,6 +23,9 @@ const (
 	moreSessions = 20
 	// problemColumns is how many characters of a problem fit on a line of the sidebar.
 	problemColumns = 30
+	// sessionIndent and archivedIndent put sessions under their project, and archived
+	// ones a little further in, under their button.
+	sessionIndent, archivedIndent = 24.0, 36.0
 )
 
 // projectsView lists the projects that the user opened before, each with its sessions.
@@ -34,10 +39,13 @@ type projectsView struct {
 	folders []string
 	// saved is what was last read, by folder, and problem says why it is not up to
 	// date.
-	saved   map[string]app.SessionList
+	saved   map[string]state.Saved
 	problem string
 	// limits is how many sessions to list, for the folders that show more than a few.
-	limits map[string]int
+	// archiveLimits is the same for archived sessions.
+	limits, archiveLimits map[string]int
+	// expanded has the folders whose archived sessions are listed.
+	expanded map[string]bool
 	// reading is set while sessions are read, and again when they changed since.
 	reading, again bool
 	// reveal scrolls to the open session once its project is read.
@@ -53,7 +61,7 @@ type projectsContent struct {
 }
 
 func newProjectsView(w *Window) *projectsView {
-	v := &projectsView{w: w, saved: map[string]app.SessionList{}, limits: map[string]int{}}
+	v := &projectsView{w: w, saved: map[string]state.Saved{}, limits: map[string]int{}, archiveLimits: map[string]int{}, expanded: map[string]bool{}}
 	v.ctx, v.cancel = context.WithCancel(context.Background())
 	return v
 }
@@ -79,8 +87,9 @@ func (v *projectsView) element() fluidui.Element {
 			rows = append(rows, v.sessionRow(i, project, session))
 		}
 		if project.More {
-			rows = append(rows, v.moreRow(i, project))
+			rows = append(rows, v.moreRow(fmt.Sprintf("more-sessions-%d", i), "Show more sessions of "+project.Folder, sessionIndent, v.limits, project.Folder))
 		}
+		rows = append(rows, v.archiveRows(i, project)...)
 	}
 	return fluidui.FlexColumn(rows...).ID("project-list").Fluid().Gap(2).Padding(0, 10, 0, 0)
 }
@@ -100,37 +109,133 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 	).Align(fluidui.AlignCenter).Gap(2).NoShrink()
 }
 
-// sessionRow is the line of a session, under its project: a button that opens it.
+// sessionRow is the line of a session, under its project: a button that opens it, and
+// its menu.
 func (v *projectsView) sessionRow(i int, project state.Project, session state.Session) fluidui.Element {
-	name, hint, variant := "Open the session: "+session.Title, session.Title, fluidui.Ghost
+	kind, hint, variant, indent := "session", session.Title, fluidui.Ghost, sessionIndent
+	if session.Archived {
+		kind, indent = "archived session", archivedIndent
+	}
+	name := "Open the " + kind + ": " + session.Title
 	if session.Open {
-		name, variant = "The open session: "+session.Title, fluidui.Secondary
+		name, variant = "The open "+kind+": "+session.Title, fluidui.Secondary
 	}
 	if !session.Active.IsZero() {
 		hint += " · " + session.Active.Local().Format("January 2, 2006, 15:04")
 	}
+	on := target{folder: project.Folder, session: session.ID}
 	open := fluidui.Button(session.Title).ID(sessionRowID(i, session.ID)).AccessibleName(name).WithTooltip(hint).
-		Variant(variant).Small().Weight(400).Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.w.openSaved(project.Folder, session.ID) })
+		Variant(variant).Small().Weight(400).Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.w.openSaved(on.folder, on.session) })
 	open.Widget.LabelStart = true
-	return fluidui.FlexRow(open).Align(fluidui.AlignCenter).Gap(2).NoShrink().Padding(0, 0, 0, 24)
+	row := fluidui.FlexRow(open).Align(fluidui.AlignCenter).Gap(2).NoShrink().Padding(0, 0, 0, indent)
+	actions := v.sessionActions(session)
+	if len(actions) == 0 {
+		return row
+	}
+	menu := menuOf(actions, on)
+	button := fluidui.NewDropdownMenu("", menu).ID(sessionMenuID(i, session.ID)).AccessibleName("Actions for the " + kind + ": " + session.Title).
+		WithTooltip("Actions").Icon("ellipsis").Variant(fluidui.Ghost).NoShrink()
+	return actionArea(fmt.Sprintf("session-area-%d-%s", i, session.ID), menu, row.Fluid().WithChildren(button))
+}
+
+// actionArea opens menu on a right click on content, and on the menu key while the focus
+// is in it. It has no tab stop of its own. Without a role, FluidUI hides the entries of
+// the menu from screen readers.
+func actionArea(id string, menu fluidui.ContextMenuProps, content fluidui.Element) fluidui.Element {
+	area := fluidui.NewContextMenu(menu, content).ID(id).WithTabStop(func() bool { return false }).NoShrink()
+	area.Widget.Accessibility = &fluidui.AccessibilityOptions{Role: fluidui.AccessibilityGroup}
+	return area
 }
 
 func sessionRowID(project int, session string) string {
 	return fmt.Sprintf("session-%d-%s", project, session)
 }
 
-// moreRow is the button after the sessions of a project that has more of them.
-func (v *projectsView) moreRow(i int, project state.Project) fluidui.Element {
-	more := fluidui.Button("Show more").ID(fmt.Sprintf("more-sessions-%d", i)).AccessibleName("Show more sessions of " + project.Folder).
+func sessionMenuID(project int, session string) string {
+	return fmt.Sprintf("session-menu-%d-%s", project, session)
+}
+
+// sessionAction is an entry in the menu of a session.
+type sessionAction struct {
+	fluidui.SelectOption
+	do func(target)
+}
+
+// sessionActions are the entries in the menu of a session. One that is not saved yet has
+// none.
+func (v *projectsView) sessionActions(session state.Session) []sessionAction {
+	switch {
+	case session.Active.IsZero():
+		return nil
+	case session.Archived:
+		return []sessionAction{{fluidui.SelectOption{Value: "restore", Label: "Restore", Icons: fluidui.IconSlots{Leading: lucide.ArchiveRestore}}, v.w.restore}}
+	default:
+		return []sessionAction{{fluidui.SelectOption{Value: "archive", Label: "Archive", Icons: fluidui.IconSlots{Leading: lucide.Archive}}, v.w.archive}}
+	}
+}
+
+// menuOf is a menu that runs actions on a session.
+func menuOf(actions []sessionAction, on target) fluidui.DropdownMenuProps {
+	menu := fluidui.DropdownMenuProps{OnAction: func(value string) {
+		for _, action := range actions {
+			if action.Value == value {
+				action.do(on)
+			}
+		}
+	}}
+	for _, action := range actions {
+		menu.Options = append(menu.Options, action.SelectOption)
+	}
+	return menu
+}
+
+// archiveRows are the lines after the sessions of a project that has archived ones: a
+// button that lists them, and those that are listed.
+func (v *projectsView) archiveRows(i int, project state.Project) []fluidui.Element {
+	archive := project.Archive
+	if archive.Count == 0 {
+		return nil
+	}
+	icon, hint, now := "chevron-right", "Show", "collapsed"
+	if archive.Expanded {
+		icon, hint, now = "chevron-down", "Hide", "expanded"
+	}
+	name := fmt.Sprintf("%s the archived sessions of %s, %d in all, now %s", hint, project.Folder, archive.Count, now)
+	toggle := fluidui.Button(fmt.Sprintf("Archived (%d)", archive.Count)).Icon(icon).ID(fmt.Sprintf("archive-%d", i)).AccessibleName(name).
+		Variant(fluidui.Ghost).Small().Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.expandArchive(project.Folder, !archive.Expanded) })
+	toggle.Widget.LabelStart = true
+	rows := []fluidui.Element{fluidui.FlexRow(toggle).NoShrink().Padding(0, 0, 0, sessionIndent)}
+	for _, session := range archive.Sessions {
+		rows = append(rows, v.sessionRow(i, project, session))
+	}
+	if archive.More {
+		rows = append(rows, v.moreRow(fmt.Sprintf("more-archived-%d", i), "Show more archived sessions of "+project.Folder, archivedIndent, v.archiveLimits, project.Folder))
+	}
+	return rows
+}
+
+// expandArchive lists the archived sessions of a project, or hides them again.
+func (v *projectsView) expandArchive(folder string, expand bool) {
+	v.expanded[folder] = expand
+	v.w.ui.Post(func() {
+		v.draw()
+		v.read()
+	})
+}
+
+// moreRow is the button after a list of sessions that is not complete. limits is how
+// many each folder lists.
+func (v *projectsView) moreRow(id, name string, indent float64, limits map[string]int, folder string) fluidui.Element {
+	more := fluidui.Button("Show more").ID(id).AccessibleName(name).
 		Variant(fluidui.Ghost).Tone(fluidui.ToneMuted).Small().Grow(1).Basis(fluidui.Px(0)).OnClick(func() {
-		v.limits[project.Folder] = v.limit(project.Folder) + moreSessions
+		limits[folder] = limit(limits, folder) + moreSessions
 		v.read()
 	})
 	more.Widget.LabelStart = true
-	return fluidui.FlexRow(more).NoShrink().Padding(0, 0, 0, 24)
+	return fluidui.FlexRow(more).NoShrink().Padding(0, 0, 0, indent)
 }
 
-func (v *projectsView) limit(folder string) int { return max(fewSessions, v.limits[folder]) }
+func limit(limits map[string]int, folder string) int { return max(fewSessions, limits[folder]) }
 
 // refresh shows the projects as they are now, and their sessions once they are read.
 // Don't call it from a click on the list, because it removes the widgets there.
@@ -158,7 +263,8 @@ func (v *projectsView) follow(ev app.Event) {
 }
 
 // read reads the sessions of all projects away from the UI thread and shows them. The
-// CLI adds sessions too, so what was read before may be old.
+// CLI adds sessions too, so what was read before may be old. It always reads the archived
+// sessions of the open project, because the open session may be one of them.
 func (v *projectsView) read() {
 	v.again = v.reading
 	if v.reading || v.ctx.Err() != nil {
@@ -166,11 +272,16 @@ func (v *projectsView) read() {
 	}
 	v.reading = true
 	open := v.w.shownSession()
-	filters := make([]app.SessionFilter, len(v.folders))
-	for i, folder := range v.folders {
-		filters[i] = app.SessionFilter{Workspace: folder, Limit: v.limit(folder)}
+	var filters []app.SessionFilter
+	for _, folder := range v.folders {
+		active := app.SessionFilter{Workspace: folder, Limit: limit(v.limits, folder)}
+		archived := app.SessionFilter{Workspace: folder, Limit: limit(v.archiveLimits, folder), Archived: true}
 		if folder == open.Folder {
-			filters[i].Include = open.ID
+			active.Include, archived.Include = open.ID, open.ID
+		}
+		filters = append(filters, active)
+		if v.expanded[folder] || folder == open.Folder {
+			filters = append(filters, archived)
 		}
 	}
 	v.work.Go(func() {
@@ -188,20 +299,26 @@ func (v *projectsView) read() {
 	})
 }
 
-func listSessions(ctx context.Context, filters []app.SessionFilter) (map[string]app.SessionList, error) {
-	saved := map[string]app.SessionList{}
+func listSessions(ctx context.Context, filters []app.SessionFilter) (map[string]state.Saved, error) {
+	saved := map[string]state.Saved{}
 	for _, filter := range filters {
 		list, err := app.Sessions(ctx, filter)
 		if err != nil {
 			return nil, err
 		}
-		saved[filter.Workspace] = list
+		read := saved[filter.Workspace]
+		if filter.Archived {
+			read.Archived = list
+		} else {
+			read.Active = list
+		}
+		saved[filter.Workspace] = read
 	}
 	return saved, nil
 }
 
 // show shows the sessions that were read. After an error it keeps the earlier ones.
-func (v *projectsView) show(saved map[string]app.SessionList, err error) {
+func (v *projectsView) show(saved map[string]state.Saved, err error) {
 	if err == nil {
 		v.saved, v.problem = saved, ""
 	} else if problem := "The saved sessions can't be read: " + err.Error(); problem != v.problem {
@@ -215,27 +332,60 @@ func (v *projectsView) show(saved map[string]app.SessionList, err error) {
 	}
 }
 
-// draw makes the list again if it changed. The focus stays where it is.
+// draw makes the list again if it changed. The focus stays where it is, or goes to the
+// next session if its session has left the list.
 func (v *projectsView) draw() {
-	next := projectsContent{projects: state.Projects(v.folders, v.saved, v.w.shownSession()), problem: breakLong(v.problem, problemColumns)}
+	open := v.w.shownSession()
+	if saved, ok := v.saved[open.Folder]; ok && v.w.chat != nil {
+		v.w.chat.archived.Set(slices.ContainsFunc(saved.Archived.Sessions, func(s app.SessionInfo) bool { return s.ID == open.ID }))
+	}
+	next := projectsContent{projects: state.Projects(v.folders, v.saved, v.expanded, open), problem: breakLong(v.problem, problemColumns)}
 	if reflect.DeepEqual(next, v.shown) {
 		return
 	}
+	before := v.shown.projects
 	v.shown = next
 	ui := v.w.ui
 	focused := ui.Focused()
 	v.w.report("Show the projects", ui.RemoveTree("project-list"))
 	v.w.report("Show the projects", ui.AddChildTree("projects", v.element()))
 	forgetRemoved(ui)
-	if _, ok := ui.Lookup(focused); ok && focused != ui.Focused() {
-		v.w.report("Focus", ui.Focus(focused))
+	if _, ok := ui.Lookup(focused); !ok {
+		focused = v.neighbor(before, focused)
 	}
+	if focused != "" && focused != ui.Focused() {
+		ui.RestoreFocus(focused)
+	}
+}
+
+// neighbor is what takes the focus when the session that had it left the list: the same
+// button of the next session, or else of the one before, or the project. It is empty if
+// lost was not a button of a session. before is the list with that session.
+func (v *projectsView) neighbor(before []state.Project, lost string) string {
+	for i, project := range before {
+		sessions := slices.Concat(project.Sessions, project.Archive.Sessions)
+		for _, button := range []func(int, string) string{sessionRowID, sessionMenuID} {
+			at := slices.IndexFunc(sessions, func(s state.Session) bool { return button(i, s.ID) == lost })
+			if at < 0 {
+				continue
+			}
+			others := slices.Clone(sessions[:at])
+			slices.Reverse(others)
+			for _, session := range slices.Concat(sessions[at+1:], others) {
+				if _, ok := v.w.ui.Lookup(button(i, session.ID)); ok {
+					return button(i, session.ID)
+				}
+			}
+			return fmt.Sprintf("project-%d", i)
+		}
+	}
+	return ""
 }
 
 // revealOpen scrolls to the open session.
 func (v *projectsView) revealOpen() {
 	for i, project := range v.shown.projects {
-		for _, session := range project.Sessions {
+		for _, session := range slices.Concat(project.Sessions, project.Archive.Sessions) {
 			if session.Open {
 				v.w.ui.Reveal(sessionRowID(i, session.ID))
 			}

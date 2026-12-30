@@ -60,21 +60,29 @@ func trust(t *testing.T, folder string) {
 	}
 }
 
-// listed is what the sidebar shows: each project as its number, and its sessions. The
-// open one has a star.
+// listed is what the sidebar shows: each project as its number, its sessions, and in
+// brackets how many are archived and those that are listed. The open one has a star.
 func (w *testWindow) listed() string {
 	var out []string
 	for i, project := range w.projects.shown.projects {
 		out = append(out, fmt.Sprintf("%d:", i))
-		for _, session := range project.Sessions {
-			title := session.Title
-			if session.Open {
-				title = "*" + title
+		add := func(sessions []state.Session, more bool) {
+			for _, session := range sessions {
+				title := session.Title
+				if session.Open {
+					title = "*" + title
+				}
+				out = append(out, title)
 			}
-			out = append(out, title)
+			if more {
+				out = append(out, "…")
+			}
 		}
-		if project.More {
-			out = append(out, "…")
+		add(project.Sessions, project.More)
+		if archive := project.Archive; archive.Count > 0 {
+			out = append(out, fmt.Sprintf("[%d", archive.Count))
+			add(archive.Sessions, archive.More)
+			out = append(out, "]")
 		}
 	}
 	return strings.Join(out, " ")

@@ -117,9 +117,11 @@ func (v *settingsView) hide() {
 
 func (v *settingsView) leave() {
 	v.hide()
-	if v.w.chat != nil {
-		v.w.ui.Post(func() { v.w.report("Focus", v.w.chat.prompt.Focus()) })
-	}
+	v.w.ui.Post(func() {
+		if v.w.chat != nil {
+			v.w.report("Focus", v.w.chat.prompt.Focus())
+		}
+	})
 }
 
 func (v *settingsView) close() {

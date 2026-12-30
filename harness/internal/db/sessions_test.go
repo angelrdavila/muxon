@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,5 +94,75 @@ func TestSessionsOfALinkedWorkspace(t *testing.T) {
 		if got := listed(t, database, SessionQuery{Workspace: folder}); !slices.Equal(got, []string{"b=direct", "a=through the link"}) {
 			t.Errorf("Sessions(%s) = %q", folder, got)
 		}
+	}
+}
+
+func TestArchive(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	workspace, other := t.TempDir(), t.TempDir()
+	database := openTest(t)
+	for _, id := range []string{"a", "b", "c", "d"} {
+		say(t, database, workspace, id, goal(id))
+	}
+	say(t, database, other, "b", goal("elsewhere"))
+	set := func(archived bool, ids ...string) {
+		t.Helper()
+		for _, id := range ids {
+			if err := database.SetArchived(t.Context(), workspace, id, archived); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	check := func(when string, count int, active, archived []string) {
+		t.Helper()
+		if got := listed(t, database, SessionQuery{Workspace: workspace}); !slices.Equal(got, active) {
+			t.Errorf("%s: sessions = %q, want %q", when, got, active)
+		}
+		if got := listed(t, database, SessionQuery{Workspace: workspace, Archived: true}); !slices.Equal(got, archived) {
+			t.Errorf("%s: archived sessions = %q, want %q", when, got, archived)
+		}
+		if got, err := database.CountArchived(t.Context(), workspace); err != nil || got != count {
+			t.Errorf("%s: CountArchived() = %d, %v, want %d", when, got, err, count)
+		}
+		if got := listed(t, database, SessionQuery{Workspace: other}); !slices.Equal(got, []string{"b=elsewhere"}) {
+			t.Errorf("%s: sessions of the other workspace = %q", when, got)
+		}
+	}
+	set(true, "b", "c", "b")
+	check("after archiving", 2, []string{"d=d", "a=a"}, []string{"c=c", "b=b"})
+
+	for _, tt := range []struct {
+		q    SessionQuery
+		want []string
+	}{
+		{SessionQuery{Limit: 2}, []string{"d=d", "a=a"}},
+		{SessionQuery{Limit: 1, Include: "c"}, []string{"d=d"}},
+		{SessionQuery{Limit: 1, Include: "b", Archived: true}, []string{"b=b"}},
+		{SessionQuery{Limit: 1, Include: "d", Archived: true}, []string{"c=c"}},
+	} {
+		tt.q.Workspace = workspace
+		if got := listed(t, database, tt.q); !slices.Equal(got, tt.want) {
+			t.Errorf("Sessions(%+v) = %q, want %q", tt.q, got, tt.want)
+		}
+	}
+	saved, err := database.Transcript(workspace, "b")
+	if err != nil || len(saved.Messages) != 1 {
+		t.Errorf("Transcript() of an archived session = %+v, %v", saved, err)
+	}
+
+	set(false, "b", "a")
+	check("after restoring", 1, []string{"d=d", "b=b", "a=a"}, []string{"c=c"})
+	if err := database.AppendToSession(workspace, "c", []Message{{Role: ClearedRole}}); err != nil {
+		t.Fatal(err)
+	}
+	check("after clearing", 1, []string{"d=d", "b=b", "a=a"}, []string{"c="})
+	say(t, database, workspace, "c", goal("again"))
+	check("after a new goal", 0, []string{"c=again", "d=d", "b=b", "a=a"}, nil)
+
+	if err := database.SetArchived(t.Context(), workspace, "zorp", true); !errors.Is(err, ErrNoSession) {
+		t.Errorf("SetArchived() of an unknown session = %v", err)
+	}
+	if err := database.SetArchived(t.Context(), other, "a", true); !errors.Is(err, ErrNoSession) {
+		t.Errorf("SetArchived() of a session of another workspace = %v", err)
 	}
 }
