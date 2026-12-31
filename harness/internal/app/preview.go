@@ -1,31 +1,45 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
 	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
-// PreviewOpened is sent when the model shows a page to the user. The page at URL loads
-// again by itself when its files change. Path is relative to the workspace. The URL ends
-// with the session and has a secret part, so keep it out of logs. It is empty for a page of
-// an earlier session. [Session.OpenPreview] returns one that works.
+// PreviewOpened is sent when the model shows a file to the user. The page at URL shows the
+// file, and loads again by itself when it changes. Path is relative to the workspace. The URL
+// ends with the session and has a secret part, so keep it out of logs. It is empty for a file
+// of an earlier session. [Session.OpenPreview] returns one that works.
 type PreviewOpened struct {
 	Path, URL string
-	// Markdown is set for a Markdown file, which an interface may draw itself.
-	Markdown bool
+	// Kind says what the file is. An interface may draw it itself, and has to offer another
+	// program if the page can't show it. See [DocumentKind.HasPage].
+	Kind DocumentKind
+	// File is the absolute path. It is the same for a file that is shown in two ways.
+	File string
 }
 
 func (PreviewOpened) sessionEvent() {}
 
+// Root is the folder that Path is relative to.
+func (p PreviewOpened) Root() string {
+	return strings.TrimSuffix(strings.TrimSuffix(p.File, filepath.FromSlash(p.Path)), string(filepath.Separator))
+}
+
 // pages are the files that a session showed.
 type pages struct {
+	// server has the files of the workspace, and others the documents of the project that are
+	// elsewhere.
 	server *preview.Server
+	others DocumentViewer
 	// shown has the paths, the newest last.
 	shown []string
 	// mockup is the mock-up that the user is working on with the model. It is empty again
@@ -35,16 +49,16 @@ type pages struct {
 	goal int
 }
 
-// note remembers that a page was shown. A Markdown file is something to read, such as the
-// design file, so the user is still working on the same mock-up after it.
-func (p *pages) note(path string, goal int) {
-	p.shown = append(slices.DeleteFunc(p.shown, func(old string) bool { return old == path }), path)
-	if preview.IsMarkdown(path) {
+// note remembers that a file was shown. One that is not HTML is something to read, such as
+// the design file, so the user is still working on the same mock-up after it.
+func (p *pages) note(page PreviewOpened, goal int) {
+	p.shown = append(slices.DeleteFunc(p.shown, func(old string) bool { return old == page.Path }), page.Path)
+	if page.Kind != preview.HTML {
 		return
 	}
 	p.mockup, p.goal = "", goal
-	if mockup.Named(path) {
-		p.mockup = path
+	if mockup.Named(page.Path) {
+		p.mockup = page.Path
 	}
 }
 
@@ -61,41 +75,42 @@ func (p *pages) currentMockup() string {
 	if p.mockup == "" {
 		return ""
 	}
-	if _, err := p.server.Find(p.mockup); err != nil {
+	if _, err := p.server.File(p.mockup); err != nil {
 		return ""
 	}
 	return p.mockup
 }
 
 // restoreCall takes over what a tool call of an earlier run of the session did. It returns
-// the page that the call showed, or "" if it showed none that can still be shown.
-func (p *pages) restoreCall(call provider.ToolCall, goal int) string {
+// the file that the call showed, and false if it showed none that can still be shown.
+func (p *pages) restoreCall(call provider.ToolCall, goal int) (PreviewOpened, bool) {
 	var args toolArgs
 	if err := json.Unmarshal(call.Arguments, &args); err != nil {
-		return ""
+		return PreviewOpened{}, false
 	}
 	switch call.Name {
 	case "preview":
-		if file, err := p.server.Find(args.Path); err == nil {
-			p.note(file, goal)
-			return file
+		if file, err := p.server.File(args.Path); err == nil {
+			page := PreviewOpened{Path: file.Name, Kind: file.Kind, File: file.Path}
+			p.note(page, goal)
+			return page, true
 		}
-	case "write", "patch", "delete":
-		if !mockup.Named(args.Path) {
+	case "write", "patch", "delete", "export":
+		if !mockup.Named(cmp.Or(args.To, args.Path)) {
 			p.projectChanged(goal)
 		}
 	}
-	return ""
+	return PreviewOpened{}, false
 }
 
 func (s *Session) showPreview(_ context.Context, path string) (string, error) {
-	page, err := s.openPage(path)
+	page, err := openPage(s.pages.server, path)
 	if err != nil {
 		return "", err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pages.note(page.Path, s.goals)
+	s.pages.note(page, s.goals)
 	s.emitLocked(page)
 	return page.URL, nil
 }
@@ -104,23 +119,23 @@ func (s *Session) showPreview(_ context.Context, path string) (string, error) {
 // it again. From then on it counts as the page that was shown last, so if it is a mock-up,
 // the next goal is about that one. It sends no event.
 func (s *Session) OpenPreview(path string) (PreviewOpened, error) {
-	page, err := s.openPage(path)
+	page, err := openPage(s.pages.server, path)
 	if err != nil {
 		return PreviewOpened{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pages.note(page.Path, s.goals)
+	s.pages.note(page, s.goals)
 	return page, nil
 }
 
-func (s *Session) openPage(path string) (PreviewOpened, error) {
-	file, err := s.pages.server.Find(path)
+func openPage(server *preview.Server, path string) (PreviewOpened, error) {
+	file, err := server.File(path)
 	if err != nil {
 		return PreviewOpened{}, err
 	}
-	url, err := s.pages.server.Open(file)
-	return PreviewOpened{Path: file, URL: url, Markdown: preview.IsMarkdown(file)}, err
+	url, err := server.Open(file.Name)
+	return PreviewOpened{Path: file.Name, URL: url, Kind: file.Kind, File: file.Path}, err
 }
 
 // LastPreview returns the page that was shown last and can still be shown. It opens it
@@ -130,7 +145,7 @@ func (s *Session) LastPreview() (PreviewOpened, bool) {
 	shown := slices.Clone(s.pages.shown)
 	s.mu.Unlock()
 	for _, path := range slices.Backward(shown) {
-		page, err := s.openPage(path)
+		page, err := openPage(s.pages.server, path)
 		if err == nil {
 			return page, true
 		}

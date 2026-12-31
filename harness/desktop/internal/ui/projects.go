@@ -103,12 +103,25 @@ func (w *Window) openProject(folder string) {
 
 // newSession starts another session in folder, unless the open one there has no goal
 // yet.
-func (w *Window) newSession(folder string) {
-	if w.chat != nil && recent.Same(folder, w.chat.session.Workspace()) && w.chat.session.Worktree() == nil && w.chat.session.Title() == "" {
+func (w *Window) newSession(folder string) { w.startNew(folder, func() {}) }
+
+// newInWorktree is newSession for a session that gets a worktree with its first goal.
+func (w *Window) newInWorktree(folder string) {
+	w.startNew(folder, func() { w.chat.place.choose(true) })
+}
+
+// startNew calls then once the new session is on the screen.
+func (w *Window) startNew(folder string, then func()) {
+	if c := w.chat; c != nil && recent.Same(folder, c.session.Workspace()) && c.isNew() && !c.moving {
 		w.showChat()
+		then()
 		return
 	}
-	w.load(target{folder: folder}, nil)
+	w.load(target{folder: folder}, func(shown bool) {
+		if shown {
+			then()
+		}
+	})
 }
 
 // openSaved opens a session that is listed under the project in folder, or shows it if it is
@@ -124,7 +137,7 @@ func (w *Window) openSaved(folder, id string) {
 
 // showChat goes back to the prompt of the open session.
 func (w *Window) showChat() {
-	w.settings.hide()
+	w.uncover()
 	w.projects.expandOpen()
 	w.showPrompt()
 }
@@ -170,18 +183,9 @@ func (l *liveSession) processNames() []string {
 
 // load opens a session and shows it, unless the user chose another one by then. It
 // reads files, so most of it does not run on the UI thread. then, which may be nil, runs
-// at the end, also when the session can't be opened. What runs in the present session goes on.
-func (w *Window) load(to target, then func()) {
-	w.loadIn(to, nil, func(bool) {
-		if then != nil {
-			then()
-		}
-	})
-}
-
-// loadIn is load, but a new session gets a worktree of its own unless in is nil. shown tells
-// then whether the session is on the screen now.
-func (w *Window) loadIn(to target, in *app.WorktreeOptions, then func(shown bool)) {
+// at the end, also when the session can't be opened. shown tells it whether the session is on
+// the screen now. What runs in the present session goes on.
+func (w *Window) load(to target, then func(shown bool)) {
 	w.opening++
 	if _, already := w.loading[to]; already {
 		w.loading[to] = w.opening
@@ -192,14 +196,16 @@ func (w *Window) loadIn(to target, in *app.WorktreeOptions, then func(shown bool
 		w.loading[to] = number
 	}
 	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.models.connection(), Goals: w.goals}
-	work := func() {
+	go func() {
 		if left != nil {
 			<-left
 		}
-		session, start, err := w.openFolder(opt, in)
-		if errors.Is(err, app.ErrUntrusted) && in != nil {
-			w.ui.Post(func() { w.askProjectTrust(to, *in, then) })
-			return
+		session, start, err := w.openFolder(opt)
+		inWorktree := false
+		if err == nil && to.session == "" {
+			var unknown error
+			inWorktree, unknown = app.StartsInWorktree(w.ctx, to.folder)
+			w.report("Start the session", unknown)
 		}
 		if err != nil {
 			action := "Open the session"
@@ -218,19 +224,17 @@ func (w *Window) loadIn(to target, in *app.WorktreeOptions, then func(shown bool
 			case w.opening != number:
 				w.closing.Go(session.Close)
 			default:
+				w.follow(session).inWorktree = inWorktree
 				w.present(session, start)
 			}
-			then(err == nil && w.opening == number)
+			if then != nil {
+				then(err == nil && w.opening == number)
+			}
 		})
 		if !shown && err == nil {
 			session.Close()
 		}
-	}
-	if in != nil {
-		w.closing.Go(work)
-		return
-	}
-	go work()
+	}()
 }
 
 // archive takes a saved session out of the list. If it is open, a new session of its
@@ -321,7 +325,7 @@ func (w *Window) replace(from target, then func()) {
 		return
 	}
 	l.ending = true
-	w.load(target{folder: from.folder}, func() {
+	w.load(target{folder: from.folder}, func(bool) {
 		if l.view() != nil {
 			w.closeChat()
 		}
@@ -356,21 +360,14 @@ func (w *Window) hold(on target, work func()) {
 	})
 }
 
-// openFolder opens a session and puts its folder first in the list of projects. A new session
-// gets a worktree of its own unless in is nil.
-func (w *Window) openFolder(opt app.OpenOptions, in *app.WorktreeOptions) (*app.Session, app.Start, error) {
+// openFolder opens a session and puts its folder first in the list of projects.
+func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error) {
 	info, err := os.Stat(opt.Workspace)
 	if err == nil && !info.IsDir() {
 		err = fmt.Errorf("%s is a file, not a folder", opt.Workspace)
 	}
 	if err != nil {
 		return nil, app.Start{}, err
-	}
-	if in != nil {
-		if opt.Worktree, err = app.NewWorktree(w.ctx, *in); err != nil {
-			return nil, app.Start{}, err
-		}
-		opt.Trusted = in.Trusted
 	}
 	session, start, err := w.openSession(opt)
 	if err != nil {
@@ -405,13 +402,13 @@ func (w *Window) present(session *app.Session, start app.Start) {
 	}
 }
 
-// leave takes chat off the screen. Its session stays open if something runs in it, and is
-// closed otherwise.
+// leave takes chat off the screen. Its session stays open if something runs in it or its goal
+// waits for a worktree, and is closed otherwise.
 func (w *Window) leave(chat *chatView) {
 	l := chat.liveSession
 	chat.cancel()
 	chat.giveBack()
-	if l.ending || !l.session.Live() {
+	if l.ending || !l.session.Live() && !l.moving {
 		w.end(l, chat.work.Wait)
 		return
 	}
@@ -488,11 +485,33 @@ type choice struct {
 // ask shows a question. The first choice must be the safe one: it has the focus, and
 // Escape does the same.
 func (w *Window) ask(title, text string, choices ...choice) {
+	w.question(title, "ask-0", []fluidui.Element{fluidui.Text(breakLong(text, questionWidth)).FontSize(14).Muted().Fluid()}, choices)
+}
+
+// askText asks for a line of text, and suggests one. name says what the text is, and agree is
+// the label of the button that calls do with it.
+func (w *Window) askText(title, name, suggested, agree string, do func(string)) {
+	text := fluidui.NewProperty(suggested)
+	use := func() { do(strings.TrimSpace(text.Get())) }
+	var answered func(func())
+	input := fluidui.Input().ID("ask-text").Placeholder(name).AccessibleName(name).Fluid().BindValue(text)
+	input.Widget.OnKey = func(key fluidui.Key, _ fluidui.Modifiers) bool {
+		if key == fluidui.KeyEnter {
+			answered(use)
+		}
+		return key == fluidui.KeyEnter
+	}
+	answered = w.question(title, "ask-text", []fluidui.Element{input}, []choice{{label: "Cancel"}, {label: agree, variant: fluidui.Default, do: use}})
+}
+
+// question shows a dialog with body above the choices, and the focus on one of its widgets. It
+// returns what closes the dialog and then does something, or nothing if that is nil.
+func (w *Window) question(title, focus string, body []fluidui.Element, choices []choice) (answered func(do func())) {
 	w.closeQuestion()
 	w.questions++
 	number := w.questions
 	w.asking = number
-	answered := func(do func()) {
+	answered = func(do func()) {
 		w.ui.Post(func() {
 			if w.asking != number {
 				return
@@ -518,9 +537,10 @@ func (w *Window) ask(title, text string, choices ...choice) {
 				answered(nil)
 			}
 		},
-	}, fluidui.Text(breakLong(text, questionWidth)).FontSize(14).Muted().Fluid(), fluidui.FlexRow(buttons...).Gap(8)).ID("ask")))
+	}, append(body, fluidui.FlexRow(buttons...).Gap(8))...).ID("ask")))
 	w.report("Ask", w.ui.OpenOverlay("ask"))
-	w.report("Ask", w.ui.Focus("ask-0"))
+	w.report("Ask", w.ui.Focus(focus))
+	return answered
 }
 
 // closeQuestion removes the question that is shown, if there is one, without an answer.

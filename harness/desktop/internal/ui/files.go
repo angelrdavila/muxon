@@ -500,9 +500,11 @@ func (v *filesTab) resized(sizes []fluidui.ResizablePanelSize) {
 	}
 }
 
-func (v *filesTab) reveal() {
-	full := v.full(v.at)
-	go func() { v.w.report("Show the file", v.w.showFile(revealed(full))) }()
+func (v *filesTab) reveal() { v.w.reveal(v.full(v.at)) }
+
+// reveal shows a file in the file manager of the system.
+func (w *Window) reveal(file string) {
+	go func() { w.report("Show the file", w.showFile(revealed(file))) }()
 }
 
 // revealed returns what the file manager is asked for to show a path: the file itself, or

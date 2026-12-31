@@ -55,11 +55,15 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
 | Finish a [sign-in](./providers.md#sign-in-in-the-browser) with a browser on another computer | By pasting the address on which it ended | No, the browser must run on this computer. The address can be copied to another browser on it | On purpose |
 | Sign out of a provider | `muxon auth logout`, which also deletes the saved key | "Sign out", and "Remove the saved key" on its own | On purpose |
-| Open a page of the model again that is not the last one | By its address in the chat, until the session ends | A line in the chat, also in a resumed session | Not planned yet |
+| Read a PDF | In the user's program for PDF files | In the app | On purpose |
+| Change the list of [documents](./documents.md) | `muxon docs`, outside a session | Menus beside the chat | On purpose |
 | Pictures for a goal | By their whole path in the text, which dropping one writes, or pasted with `/paste` or a key. The chat names pasted ones, and `/paste drop` removes them | The same path, and pasted, dropped or chosen pictures are shown above the prompt, where they can be removed | On purpose |
 | Several sessions at once | One in each terminal | Yes, up to six goals at a time | On purpose |
 | A goal in a folder where another session works | Warns and starts | Refuses, and names the session | On purpose |
 | Offer a worktree when another session works in the folder | Names `muxon --worktree` in the warning | Asks, and takes the text and pictures along | On purpose |
+| When the worktree of a new session is made | At the start | With the first goal, so the place can be chosen in the open session | On purpose |
+| Uncommitted changes in a new worktree | `--uncommitted` takes them along | No, it always starts from the last commit | On purpose |
+| Start every new session in a worktree | By editing `config.toml`. The app's switch counts here too | Settings, General | On purpose |
 | A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
@@ -408,6 +412,8 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** The other settings, including the editor that opens a file, a command palette, shortcuts for every main action, and labels for screen readers.
 
+**Built so far:** The settings have a General page above the providers. Its first setting starts every new session in a worktree ([Step 4.2](#step-42--worktrees-start)). It is `[worktree] always` in `~/.muxon/config.toml`, so it counts for the CLI too. The app changes only that line and keeps the rest of the file with its comments. If it can't do that safely, it changes nothing and says which line to write.
+
 **Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
 
 ### Step 3.11 — Choose the model in the chat
@@ -471,6 +477,17 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Tests:** Every table with rows of a session, also tables of a newer version. The same id in two projects, ids that are not a plain name, links at every level, and a failure at each step with a second try. A missing or read-only project, a computer without git, an archived session, the open session with and without a running goal, and a session that is deleted while a goal runs in it.
 
+### Step 3.18 — Documents
+**Depends on:** 3.14, [step 12.6](./design-plan.md#step-126--docs-tab)
+
+**Read:** [documents](./documents.md)
+
+**Files:** `internal/app/documents.go`, `internal/app/library.go`, `internal/db/documents.go`, `internal/preview/`, `internal/export/`, `internal/docx/`, `cmd/muxon/docs.go`, `internal/ui/tui/docs.go`, `desktop/internal/ui/docs.go`, `desktop/internal/ui/doclist.go`, `desktop/internal/ui/documents.go`
+
+**Build:** The Docs tab lists the documents of the project, whichever session showed them, and opens each one in the app. "Documents" in the sidebar shows the same list for all projects over the chat, also when no project is open. Both have search, folders and a menu for each document: open in its default app, show in folder, copy the path, export, rename, move and remove. A type that the app can't show gets a card that says so, with a button for its default app. All pages come from one server for the whole app.
+
+**Tests:** Documents of another session and of a worktree, a file that is gone, a type that no list knows, a menu and a question over an open page, a project that is not open, and the prompt that keeps the keyboard. In the real app, because tests without a screen can't see a web view: a mock-up, Markdown, PDF, Word, a picture and an unknown type.
+
 ---
 
 ## Part 4 — Beyond the CLI (DM4)
@@ -495,14 +512,14 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 4.2 — Worktrees: start
 **Depends on:** 4.1
 
-**Files:** `internal/worktree/`, `internal/app/worktree.go`, `internal/db/worktree.go`, `internal/git/`, `desktop/internal/ui/worktrees.go`, `cmd/muxon/chat.go`
+**Files:** `internal/worktree/`, `internal/app/worktree.go`, `internal/db/worktree.go`, `internal/git/`, `desktop/internal/ui/worktrees.go`, `desktop/internal/ui/place.go`, `cmd/muxon/chat.go`
 
 **Build:** "New session in a worktree" from the current branch, optionally with uncommitted changes. It is trusted only if its trust-related files match the trusted project's. Keys come from the project's `.env`. An optional setup command in `muxon.toml` installs dependencies, and runs only in a trusted project.
 
-**Built so far:** In the desktop app, **+** beside a project that is in a git repository asks whether the new session works in the project folder or in a new worktree. Without git, it starts one in the folder at once. The menu of the project has "New session in a worktree…" too. When a goal is refused because another session works in the folder, the app offers a worktree, and starts the goal there with the same text and pictures. In the CLI, `muxon --worktree` does it, with `--uncommitted` for the changes.
+**Built so far:** In the desktop app, **+** beside a project opens a new session at once. Until its first goal, a choice below the prompt box says where it works: in the project folder or in a new worktree. Without git there is no choice. The menu of the project has "New session in a worktree", which opens one with that choice made. A setting makes it the choice for every new session. The worktree is made when the first goal is sent, and always from the last commit. The goal starts there with the same text, pictures, model and auto mode, also if the user has gone to another session meanwhile. If it can't be made, the text stays and the user can choose the folder. When a goal is refused because another session works in the folder, the app offers a worktree, and starts the goal there with the same text and pictures. In the CLI, `muxon --worktree` does it, with `--uncommitted` for the changes.
 
 - **Where:** The worktree is in `~/.muxon/worktrees/<project>/<session>`, on a new branch `muxon/<session>` that starts at the current commit. If that name can't be used, the branch gets a similar one. The files, index, stash and branches of the project stay as they are.
-- **Uncommitted changes:** Changed, deleted and new files come along and are uncommitted there too. Files that git ignores do not. With an unfinished merge, only a start from the last commit is possible.
+- **Uncommitted changes:** They come along only with `muxon --uncommitted`. Changed, deleted and new files come along and are uncommitted there too. Files that git ignores do not. With an unfinished merge, only a start from the last commit is possible.
 - **Submodules:** Those that the project has are there, as worktrees of their own repositories. Nothing is downloaded.
 - **Errors:** A folder outside of a repository, one without a commit and a computer without git get a message that says so. Nothing of the worktree is left then.
 - **Trust:** A worktree is made only of a trusted project. It is trusted too if `muxon.toml`, the check command, the instructions and the skills are the same. It may lack instructions and skills. Otherwise the usual question names what differs. When the user no longer trusts the project, the worktree is not trusted either.

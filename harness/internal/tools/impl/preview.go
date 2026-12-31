@@ -29,8 +29,8 @@ type previewTool struct {
 	options func() (browser.Options, error)
 }
 
-// NewPreview returns the tool that shows an HTML or Markdown file to the user, and tells the
-// model what an HTML page looks like. options says which browser muxon looks with.
+// NewPreview returns the tool that shows a file to the user, and tells the model what an HTML
+// page looks like. options says which browser muxon looks with.
 func NewPreview(options func() (browser.Options, error)) tools.Tool {
 	return &previewTool{options: options}
 }
@@ -40,7 +40,8 @@ func (*previewTool) Name() string { return "preview" }
 func (*previewTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name: "preview",
-		Description: "Show the user an HTML or Markdown file of the project, such as a mock-up or a document that you wrote. " +
+		Description: "Show the user a file of the project, such as a mock-up or a document that you wrote. " +
+			"It can be of any type. The project keeps it in its list of documents. " +
 			"For an HTML file it also returns pictures of the page and what is wrong with its layout",
 		Parameters: schema.FromStruct(previewArgs{}),
 	}
@@ -54,11 +55,11 @@ const (
 	pageLimits = "The page gets nothing from the internet and has no storage. It can only use files from its own folder and below."
 
 	shownText = `The user has this page now: %s
-It loads again by itself when its files change.
-` + pageLimits
+It loads again by itself when its files change.`
 
-	notShownText = `No user is here to look at it. Name this file at the end, so that they can open it: %s
-` + pageLimits
+	notShownText = "No user is here to look at it. Name this file at the end, so that they can open it: %s"
+
+	otherProgramText = "muxon can't show what is in a file of this type, so the user has to open it in another program."
 
 	firstLookText = `This was look %d of %d at this mock-up. Now review it like someone who did not make it and has to say what is wrong. Write down its three worst faults. Look for these, in this order:
 1. Broken: things that overlap, stick out, are cut off, or do not line up; columns, rows or gaps that should be equal and are not.
@@ -84,9 +85,15 @@ func (t *previewTool) Run(ctx context.Context, env *tools.Env, args json.RawMess
 			slog.Warn("could not end a preview", "err", err)
 		}
 	}()
-	file, err := server.Find(a.Path)
+	found, err := server.File(a.Path)
 	if err != nil {
 		return tools.Fail(env, "preview", err.Error()), nil
+	}
+	file := found.Name
+	if env.KeepShown != nil {
+		if err := env.KeepShown(ctx, file); err != nil {
+			slog.Warn("a shown file is not in the list of documents", "err", err)
+		}
 	}
 	text := fmt.Sprintf(notShownText, file)
 	if env.ShowPreview != nil {
@@ -100,7 +107,12 @@ func (t *previewTool) Run(ctx context.Context, env *tools.Env, args json.RawMess
 		}
 		text = fmt.Sprintf(shownText, address)
 	}
-	if preview.IsMarkdown(file) {
+	switch found.Kind {
+	case preview.HTML:
+		text += "\n" + pageLimits
+	case preview.Other:
+		return tools.OK(env, "preview", text+"\n"+otherProgramText, 0, 0), nil
+	default:
 		return tools.OK(env, "preview", text, 0, 0), nil
 	}
 	seen, err := t.look(ctx, env, server, file)

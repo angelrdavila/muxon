@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
-	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -37,7 +36,10 @@ var (
 
 // page is one opened file and what browsers got for it.
 type page struct {
-	// file is the opened file, relative to the workspace. Only its folder is served.
+	// of is the server that opened the page.
+	of *Server
+	// file is the opened file, relative to the folder of the server. Only its own folder is
+	// served.
 	file string
 	url  string
 
@@ -54,8 +56,8 @@ type page struct {
 // stamp tells two states of a file apart. The zero value is a file that is not there.
 type stamp struct{ size, modified int64 }
 
-func newPage(file, url string) *page {
-	return &page{file: file, url: url, version: 1, seen: map[string]stamp{}}
+func newPage(of *Server, file, url string) *page {
+	return &page{of: of, file: file, url: url, version: 1, seen: map[string]stamp{}}
 }
 
 // filesURL is the address of the folder that the page may use.
@@ -154,10 +156,11 @@ func (s *Server) serveFrame(w http.ResponseWriter, p *page) {
 
 // serveFile answers with a file of the folder of p. The origin that the sandbox gives the
 // page is "null", and fonts, modules and requests of scripts need a permission for it. A
-// browser that wants to show the file without the frame page is sent to that instead.
-// Markdown is drawn when it is the page, or when a link leads there. A script gets its text.
+// browser that wants to show the file without the frame page is sent to that instead. A file
+// that is not HTML is drawn when it is the page, and text documents also when a link leads
+// there. A script gets the file itself, and so does a page that asks with [rawQuery].
 func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p *page, name string) {
-	if r.Header.Get("Sec-Fetch-Dest") == "document" {
+	if r.Header.Get("Sec-Fetch-Dest") == "document" && !r.URL.Query().Has(printQuery) {
 		redirect(w, p.url)
 		return
 	}
@@ -183,28 +186,24 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p *page, name
 		return
 	}
 	defer opened.Close()
-	kind, err := contentType(file, opened)
+	kind, media, err := kindOf(file, opened)
 	if err != nil {
-		refuse(w, p, name, err)
+		refuse(w, p, name, plain(err))
 		return
 	}
-	draw := isMarkdown(kind) && (file == p.file || r.Header.Get("Sec-Fetch-Dest") == "iframe")
-	if !isHTML(kind) && !draw {
-		w.Header().Set("Content-Type", kind)
+	isPage := file == p.file && !r.URL.Query().Has(rawQuery)
+	if (kind == Markdown || kind == Word) && r.Header.Get("Sec-Fetch-Dest") == "iframe" {
+		isPage = true
+	}
+	if kind != HTML && !isPage {
+		w.Header().Set("Content-Type", media)
 		http.ServeContent(w, r, "", time.Time{}, opened)
 		return
 	}
-	source, err := io.ReadAll(opened)
+	text, charset, err := draw(name, kind, opened)
 	if err != nil {
 		refuse(w, p, name, err)
 		return
-	}
-	text, charset := decode(source)
-	if draw {
-		if text, err = markdownPage(name, text); err != nil {
-			refuse(w, p, name, err)
-			return
-		}
 	}
 	serveBytes(w, r, "text/html"+charset, withScript(text, p.url+"page.js"))
 }

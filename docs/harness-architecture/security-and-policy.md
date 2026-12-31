@@ -75,7 +75,7 @@ The approval of a `process` start also covers the restart after each check of th
 - A site name with letters outside a–z is shown the way it is sent to the network (`xn--…`), with a warning that it may look like another one. An IP address has to be written in its usual form.
 - A site that the user allowed for the session stays allowed when the session is tainted. One that only auto mode opened does not.
 - Only the site is remembered. The trace and the log get only the site too, also of an address in an error, because the rest of an address can hold a secret, such as the one of a [preview](./tools/preview.md#the-page).
-- The site of a [preview](./tools/preview.md#the-page) needs no approval once muxon has shown a page there, also in a tainted session. It is muxon's own server, on this computer, and has only files that the model can read anyway. A page there that leads to another site needs that site's approval.
+- The site of a [preview](./tools/preview.md#the-page) needs no approval once muxon has shown a page there, also in a tainted session. It is muxon's own server, on this computer, and has only files that the model can read anyway. The addresses of other sessions, and of [documents](./documents.md) that the user opens outside a session, are not in the conversation, and nobody can guess them. A page there that leads to another site needs that site's approval.
 - *Allow once* covers that one call. For the browser it lasts until the page leaves the site.
 - A redirect or a click that leads to another site needs that site's approval before it loads. For `fetch` a redirect is judged by what the session knew before the call, because the model has not read anything of the page yet.
 - The browser starts without the user's sign-ins, so one approval covers reading, clicking and typing on a site.
@@ -207,7 +207,7 @@ setup = "make deps"     # prepares a new worktree before its first goal
 timeout = "10m"         # default 10m
 ```
 
-User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots`, [`[browser]`](./tools/browser.md#which-browser) and [`[llamacpp]`](./providers.md#model-files-with-llamacpp).
+User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots`, [`[browser]`](./tools/browser.md#which-browser), [`[llamacpp]`](./providers.md#model-files-with-llamacpp) and `always` under `[worktree]`, which starts every new session [in a worktree](./cli.md#two-sessions-in-one-folder). A project can't set these.
 
 ### Worktree setup
 

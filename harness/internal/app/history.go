@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
 )
@@ -123,8 +123,8 @@ func (s *Session) restore(past director.PastSession) {
 			s.events = append(s.events, ToolActivity{director.ToolActivity{
 				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: result.Content, Images: result.Images,
 			}})
-			if page := s.pages.restoreCall(call, goal); page != "" {
-				s.events = append(s.events, PreviewOpened{Path: page, Markdown: preview.IsMarkdown(page)})
+			if page, ok := s.pages.restoreCall(call, goal); ok {
+				s.events = append(s.events, page)
 			}
 		}
 	}
@@ -181,6 +181,7 @@ func (s *Session) Undo() (director.UndoResult, error) {
 	folder, _, err := s.work(s.Title(), false)
 	if err == nil {
 		res, err = director.Undo(s.opt.Workspace, s.opt.ID)
+		s.syncMockups(context.Background())
 		folder.Release()
 	}
 	s.mu.Lock()

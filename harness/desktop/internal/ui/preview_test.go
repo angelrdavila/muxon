@@ -78,11 +78,23 @@ func (w *testWindow) pageLine(path string) string {
 	return ""
 }
 
-// showsFile waits until the view on the screen has the page of a session with that file. It
-// returns the address.
+// showsFile is showsPage for the page of a session in the Docs tab.
 func (s *systemView) showsFile(path string) string {
 	s.w.t.Helper()
-	s.until("page "+path, func() bool { return strings.Contains(s.page, "<iframe") && strings.Contains(s.page, path) })
+	address := s.showsPage(path)
+	if got, want := s.w.widget("docs-title").Text, (app.Document{Path: path}).Name(); got != want {
+		s.w.t.Errorf("the title is %q, want %q", got, want)
+	}
+	return address
+}
+
+// showsPage waits until the view on the screen has the page with that file. It returns the
+// address.
+func (s *systemView) showsPage(path string) string {
+	s.w.t.Helper()
+	s.until("page "+path, func() bool {
+		return strings.Contains(s.page, "<iframe") && strings.Contains(s.page, path) && s.shown().Props.URL != ""
+	})
 	address := s.shown().Props.URL
 	answer, err := http.Get(address + "files/" + filepath.Base(path)) //nolint:gosec // G107: the server of the session
 	if err != nil {
@@ -91,9 +103,6 @@ func (s *systemView) showsFile(path string) string {
 	defer answer.Body.Close()
 	if body, err := io.ReadAll(answer.Body); err != nil || !strings.Contains(string(body), "<p>"+path) {
 		s.w.t.Errorf("the page has %q, %v", body, err)
-	}
-	if got := s.w.widget("docs-title").Text; got != path {
-		s.w.t.Errorf("the title is %q, want %q", got, path)
 	}
 	return address
 }
@@ -459,17 +468,17 @@ func TestPageOfAnotherSessionOrProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	empty := func(what string) {
+	lists := func(what, text string) {
 		t.Helper()
-		system.draw()
-		if len(w.ui.SystemWebViews()) != 0 || w.docs().hasPage.Get() || !strings.Contains(w.text(), "Nothing to show yet") {
+		system.until(what+" with "+text, func() bool { return strings.Contains(w.text(), text) })
+		if len(w.ui.SystemWebViews()) != 0 || w.docs().hasPage.Get() {
 			t.Errorf("%s shows the page of the first:\n%s", what, w.text())
 		}
 	}
 	w.show(app.NewSession(app.SessionOptions{Workspace: first.Workspace(), Trusted: true, Connection: app.Connection{Manifest: manifest}}))
-	empty("another session of the project")
+	lists("another session of the project", "Open zorp, Mock-up")
 	w.show(newSession(t, nil))
-	empty("another project")
+	lists("another project", "No documents yet")
 	w.show(resume(t, first))
 	system.showsFile(zorpPage)
 	w.noProblems()

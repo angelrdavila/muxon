@@ -107,6 +107,21 @@ func NewWorktree(ctx context.Context, opt WorktreeOptions) (*Worktree, error) {
 // CanHaveWorktree reports whether the project is in a git repository, which [NewWorktree] needs.
 func CanHaveWorktree(project string) bool { return git.InRepository(project) }
 
+// StartsInWorktree reports whether a new chat of the project gets a worktree if the user does not
+// say where it works. That is so when the user wants one for every new chat and the project can
+// have one. A chat that starts in a worktree of muxon stays there.
+func StartsInWorktree(ctx context.Context, project string) (bool, error) {
+	user, err := config.LoadUserConfig()
+	if err != nil {
+		return false, fmt.Errorf("muxon can't tell whether new sessions get a worktree, so this one does not: read config.toml: %w", err)
+	}
+	if !user.Worktree.Always || !CanHaveWorktree(project) {
+		return false, nil
+	}
+	at, err := WorktreeOf(ctx, project)
+	return err == nil && at == nil, err
+}
+
 func (w *Worktree) save(ctx context.Context) error {
 	database, err := db.Open()
 	if err != nil {

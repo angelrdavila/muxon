@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,8 +47,13 @@ func TestPreviewShowsAPageToTheUser(t *testing.T) {
 
 func TestPreviewWithoutAUserNamesThePath(t *testing.T) {
 	env := toolEnv(t, map[string]string{
-		"docs/index.html": "<p>zorp", "docs/zorp.md": "# Zorp", "notes.txt": "zorp", ".env": "<html>", mockupPage: "<p>zorp",
+		"docs/index.html": "<p>zorp", "docs/zorp.md": "# Zorp", "notes.txt": "zorp", "zorp.zorp": "\x00\x01", ".env": "<html>", mockupPage: "<p>zorp",
 	})
+	var kept []string
+	env.KeepShown = func(_ context.Context, path string) error {
+		kept = append(kept, path)
+		return errors.New("no zorp left")
+	}
 	for _, tt := range []struct {
 		path, want string
 		ok         bool
@@ -58,7 +64,8 @@ func TestPreviewWithoutAUserNamesThePath(t *testing.T) {
 		{"docs/zorp.md", "docs/zorp.md", true},
 		{"gone.html", "gone.html", false},
 		{"../zorp.html", "inside it", false},
-		{"notes.txt", "not an HTML or Markdown file", false},
+		{"notes.txt", "notes.txt", true},
+		{"zorp.zorp", "open it in another program", true},
 		{".env", "", false},
 		{"", "", false},
 	} {
@@ -69,6 +76,9 @@ func TestPreviewWithoutAUserNamesThePath(t *testing.T) {
 		if strings.Contains(res.Text, env.Workspace.Root()) {
 			t.Errorf("preview %q names the folder of the user:\n%s", tt.path, res.Text)
 		}
+	}
+	if want := []string{"docs/index.html", "docs/index.html", mockupPage, "docs/zorp.md", "notes.txt", "zorp.zorp"}; !slices.Equal(kept, want) {
+		t.Errorf("kept = %q, want %q", kept, want)
 	}
 }
 

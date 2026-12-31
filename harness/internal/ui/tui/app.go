@@ -99,8 +99,10 @@ type Model struct {
 	width               int
 	height              int
 	session             *app.Session
-	events              <-chan tea.Msg
-	processes           *processWatch
+	// docs are the ids of the documents that /docs listed last.
+	docs      []string
+	events    <-chan tea.Msg
+	processes *processWatch
 	// attached are the pictures from the clipboard that go with the next goal, and pasting
 	// counts the reads of the clipboard that still run.
 	attached []app.Attachment
@@ -350,6 +352,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case textCopied:
 		m.appendLine(m.sessionText(msg.err))
 		return m, nil
+	case docsListed:
+		m.showDocs(msg)
+		return m, nil
+	case docFailed:
+		m.appendLine("[error] could not open the document: " + shortError(msg.err))
+		return m, nil
 	case browserStarted:
 		m.finishBrowser(msg)
 		return m, nil
@@ -466,7 +474,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyTool(msg.act)
 		return m, listen(m.events)
 	case pageShown:
-		m.showPage(msg.page, "/preview opens it in your browser · it follows every change")
+		if msg.page.Kind.HasPage() {
+			m.showPage(msg.page, "/preview opens it in your browser · it follows every change")
+		} else {
+			m.appendLine(msg.page.Path + " is ready · /preview opens it in its own program")
+		}
 		return m, listen(m.events)
 	case folderShared:
 		m.appendLine("[harness] warning: " + msg.text)
@@ -678,6 +690,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 		case "preview":
 			cmd := m.previewCommand(slash.Rest)
 			return m, cmd
+		case "docs":
+			return m, m.docsCommand(slash.Rest)
 		case "picture":
 			return m, m.pictureCommand(slash.Rest)
 		case "paste":

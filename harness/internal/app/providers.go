@@ -313,6 +313,15 @@ func (c Connection) renew(providerID string, opt ConnectOptions) (Connection, bo
 	return next, err == nil
 }
 
+// again returns c for another session. If it can't be renewed, both share the client.
+func (c Connection) again(opt ConnectOptions) Connection {
+	opt.Model = c.Model
+	if conn, ok := c.renew(c.ProviderID, opt); ok {
+		return conn
+	}
+	return c
+}
+
 // checkProvider sends one request. When no model is known, it asks the provider
 // for one, sets it in choice and returns true.
 func checkProvider(ctx context.Context, p provider.Provider, choice *ProviderChoice) (guessed bool, err error) {
