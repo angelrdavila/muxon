@@ -24,6 +24,10 @@ The CLI and the desktop app are two interfaces to one harness, and must behave t
 
 Read [`.agents/rules/interface-parity.mdc`](.agents/rules/interface-parity.mdc) before you change something a user can see. Use the `interface-parity-check` skill to review a diff or to audit both interfaces.
 
+## Pull requests
+
+Every PR follows [docs/RELEASING.md](docs/RELEASING.md) ("Every pull request"): run the tests and vet, and add a changeset per user-visible change (`pnpm changeset`, or `pnpm changeset --empty` for docs-only or internal PRs). The `changeset.yml` check refuses a PR without one.
+
 ## Go code
 
 Follow project rules in `.agents/rules/`:

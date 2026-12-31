@@ -26,3 +26,5 @@ Stdlib first (`context`, `net/http`, `encoding/json`, `log/slog`, `embed`, `os/e
 ## When implementing
 
 Read the relevant architecture doc before coding behavior. ADRs in `docs/harness-architecture/adrs.md` are binding. Follow sibling `.agents/rules/go-*.mdc` for idiomatic Go.
+
+Before opening a PR, follow `docs/RELEASING.md` ("Every pull request"): tests and vet pass, and a changeset in `.changeset/` covers each user-visible change, or `pnpm changeset --empty` when there is none. The `changeset.yml` check refuses a PR without one.

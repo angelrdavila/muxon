@@ -286,8 +286,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	var malformed int
 	var loopsDetected int
 	history := append([]provider.Message(nil), cfg.History...)
+	for i := range history {
+		history[i].Goal = false
+	}
 	if goal := strings.TrimSpace(cfg.Goal); goal != "" || len(cfg.Pictures) > 0 {
-		msg := provider.Message{Role: "user", Content: goal, Images: cfg.Pictures}
+		msg := provider.Message{Role: "user", Content: goal, Images: cfg.Pictures, Goal: true}
 		history = append(history, msg)
 		warnDB(database.AppendMessages(chatID, []db.Message{storedMessage(msg)}))
 	}

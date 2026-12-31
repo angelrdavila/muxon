@@ -52,6 +52,28 @@ func TestBuildTurnKeepsGoalAfterHistory(t *testing.T) {
 	}
 }
 
+func TestBuildTurnSendsAMarkedGoalOnce(t *testing.T) {
+	for _, protocol := range []string{"native", "two_step"} {
+		out := BuildTurn(TurnInput{
+			Goal: "where is the loop?",
+			History: []provider.Message{
+				{Role: "user", Content: "where is the loop?\n[No picture here: it is gone]", Goal: true},
+				{Role: "assistant", Content: "Let me look."},
+				{Role: "tool", Name: "read", Content: "package director"},
+			},
+			ToolProtocol:  protocol,
+			ContextWindow: 32768,
+		})
+		if n := strings.Count(messageText(out.Messages), "where is the loop?"); n != 1 {
+			t.Errorf("%s: the goal is there %d times, want once", protocol, n)
+		}
+		last := out.Messages[len(out.Messages)-1].Content
+		if !strings.HasPrefix(last, "Active: ") || (protocol == "two_step") != strings.Contains(last, "Step-2") {
+			t.Errorf("%s: the last message is %q", protocol, last)
+		}
+	}
+}
+
 func messageText(msgs []provider.Message) string {
 	var b strings.Builder
 	for _, m := range msgs {

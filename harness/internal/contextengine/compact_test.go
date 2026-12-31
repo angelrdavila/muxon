@@ -100,3 +100,30 @@ func joinContents(msgs []provider.Message) string {
 	}
 	return b.String()
 }
+
+func TestCompactKeepsTheGoalInItsPlace(t *testing.T) {
+	goal := "continue\n" + strings.Repeat("with all the zorps ", 40)
+	msgs := []provider.Message{{Role: "user", Content: goal}, {Role: "assistant", Content: "Old answer."}}
+	msgs = append(msgs, provider.Message{Role: "user", Content: goal, Goal: true})
+	for range 6 {
+		msgs = append(msgs, toolRound("read", strings.Repeat("y", 8000))...)
+	}
+	msgs = append(msgs, provider.Message{Role: "user", Content: verifyFailureMarker + ": zorp"})
+	for name, out := range map[string][]provider.Message{
+		"CompactHistory": CompactHistory(msgs, 15, 32768, nil),
+		"CompactToFit":   CompactToFit(msgs, 15, nil),
+	} {
+		if len(out) < 4 || !strings.HasPrefix(out[0].Content, "Earlier in this session:\n- user: continue\n- assistant: Old answer.") {
+			t.Fatalf("%s() starts with %+v, want what came before the goal", name, out[0])
+		}
+		if !out[1].Goal || out[1].Content != goal {
+			t.Errorf("%s() has %+v after it, want the whole goal", name, out[1])
+		}
+		if !strings.HasPrefix(out[2].Content, "Done so far for this request:\n- tool read") {
+			t.Errorf("%s() has %q after the goal, want what was done for it", name, out[2].Content)
+		}
+		if last := out[len(out)-1].Content; last != verifyFailureMarker+": zorp" {
+			t.Errorf("%s() ends with %q, want the failed check", name, last)
+		}
+	}
+}

@@ -120,7 +120,7 @@ func (c *chatView) element() fluidui.Element {
 				OnStop:      c.session.Cancel,
 				Footer:      []fluidui.Element{c.controls()},
 			}).ID("prompt").Into(&c.prompt),
-		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 20, 24),
+		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 40, 24),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
 }
 

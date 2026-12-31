@@ -27,16 +27,17 @@ Order matters: stable content first, volatile last. The stable prefix is fixed *
 │ 6. Compacted session summary + open todos    │  ← updated on compact
 │ 7. Memory hits, loaded skill bodies          │  ← per goal
 │ 8. Retrieved snippets (cited paths)          │  ← per turn
-│ 9. Recent raw turns (short window)           │  ← last K tool rounds
+│ 9. The goal, then its recent raw turns       │  ← last K tool rounds
 │10. Phase line: "Active: read, patch, ..."    │  ← per turn
 │11. Step-2 schema + example (two_step only)   │  ← per call
-│12. Current user message / tool result        │  ← volatile
 └──────────────────────────────────────────────┘
 ```
 
 Section 2 is the **tier-wide tool name catalog** plus how to call tools for this model's `tool_protocol`—not full JSON Schemas. State changes update the phase line (10), not the system message. The runtime still rejects tools outside the active phase.
 
 For `prompt_cache: explicit` (Anthropic), the adapter places the cache marker at the cache boundary above, and a second one after section 6 once the summary is stable. Nothing else in the layout changes per provider.
+
+**The goal is sent once**, where the user sent it. The newest news before the phase line is then the last tool result or failed check. A copy of the goal at the end of each request looks like the user asking again: the model answers the same question after each tool call, and does not stop when the work is done. The message is marked (`provider.Message.Goal`) and not found by its text, because the user can send the same text twice, and a note about a missing picture changes the text.
 
 ## Prompt variants
 
@@ -137,7 +138,7 @@ When `estimated_tokens > budget * threshold`:
 | **3. Summarize** | Cheap model summarizes elided window into bullet facts with **path:line citations** | Only when still over budget |
 | **4. Validate** | Async judge compares summary vs continued trajectory | Slipstream |
 
-The latest verify failure bundle and the open todo list are never elided. Prior reasoning follows the model's `reasoning_history`: stripped reasoning is never in history to begin with, and signed blocks are dropped whole with the tool round they belong to, never summarized ([providers.md](./providers.md#reasoning-content)).
+The present goal is never shortened. When older messages are folded into a summary, those before the goal and those after it get one each, and the goal stays between them, so that the model can tell what was done for it. The latest verify failure bundle and the open todo list are never elided. Prior reasoning follows the model's `reasoning_history`: stripped reasoning is never in history to begin with, and signed blocks are dropped whole with the tool round they belong to, never summarized ([providers.md](./providers.md#reasoning-content)).
 
 **TurnMemory** (Keen Code): prefer replacing **tool trace blocks** with one paragraph per turn in working memory.
 
