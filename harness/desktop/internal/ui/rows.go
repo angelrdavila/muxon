@@ -46,11 +46,16 @@ func (c *chatView) newRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 
 func (c *chatView) goalRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 	text, shown := row.Text, len(row.Pictures)
+	when := fluidui.NewProperty(whenText(row.At, time.Now()))
 	return fluidui.FlexColumn(
 			fluidui.NewBubble(text, fluidui.BubbleProps{End: true, Variant: fluidui.BubbleSecondary}).ID(row.ID+"-text"),
 			fluidui.FlexRow(c.goalPictures(row.ID, row.Pictures)...).ID(row.ID+"-pictures").Wrap().Gap(6),
-			fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
+			fluidui.FlexRow(
+				fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
+				fluidui.Text("").BindText(when).ID(row.ID+"-when").FontSize(12).Muted().NoShrink(),
+			).Gap(6).Align(fluidui.AlignCenter),
 		).ID(row.ID).AccessibleName("You: " + text).Align(fluidui.AlignEnd).Gap(2), func(row *state.Row) {
+			when.Set(whenText(row.At, time.Now()))
 			for _, button := range c.goalPictures(row.ID, row.Pictures)[shown:] {
 				c.w.report("Show a picture", c.w.ui.AddChildTree(row.ID+"-pictures", button))
 			}
@@ -66,6 +71,7 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 		thinks   = fluidui.NewProperty(row.Thinking != "")
 		finished = fluidui.NewProperty(!row.Live)
 	)
+	var when = fluidui.NewProperty(whenText(row.At, time.Now()))
 	element := fluidui.FlexColumn(
 		fluidui.NewReasoning(fluidui.ReasoningProps{Text: row.Thinking, Active: true}).ID(row.ID+"-thinking").Into(&thinking).BindVisible(thinks),
 		fluidui.NewMarkdownView(fluidui.MarkdownViewOptions{
@@ -74,7 +80,8 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 		}).ID(row.ID+"-text").Into(&view),
 		fluidui.FlexRow(
 			fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
-		).BindVisible(finished),
+			fluidui.Text("").BindText(when).ID(row.ID+"-when").FontSize(12).Muted().NoShrink(),
+		).Gap(6).Align(fluidui.AlignCenter).BindVisible(finished),
 	).ID(row.ID).Gap(4)
 	c.views[row.ID+"-text"] = view
 	return element, func(row *state.Row) {
@@ -83,6 +90,7 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 		}
 		thinks.Set(row.Thinking != "")
 		finished.Set(!row.Live)
+		when.Set(whenText(row.At, time.Now()))
 		if row.Text != text {
 			text = row.Text
 			c.w.report("Show the reply", view.SetText(text))
@@ -186,6 +194,29 @@ func callProps(call app.ToolCall) fluidui.ToolCallProps {
 		Name: call.Title, Summary: call.Summary, Status: callStatus(call),
 		Input: argumentsText(call.Input), Output: call.Text, Quiet: true,
 	}
+}
+
+// whenText says how long ago a row appeared, such as "16 hours ago", or the date of
+// an older one. It is "" for a row without a time.
+func whenText(at time.Time, now time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	if d := now.Sub(at); d < time.Minute {
+		return "just now"
+	} else if hours := int(d.Hours()); hours < 24 {
+		return fmt.Sprintf("%d hour%s ago", hours, plural(hours))
+	} else if days := int(d.Hours() / 24); days < 7 {
+		return fmt.Sprintf("%d day%s ago", days, plural(days))
+	}
+	return at.Format("Jan 2, 2006")
+}
+
+func plural(n int) string {
+	if n > 1 {
+		return "s"
+	}
+	return ""
 }
 
 // argumentsText writes the arguments of any tool for a person: one per line, and

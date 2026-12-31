@@ -48,6 +48,8 @@ type Row struct {
 	Live bool
 	// Started is when a check that runs began.
 	Started time.Time
+	// At is when the row appeared, so the interface can say how long ago it was.
+	At time.Time
 	// Tone is how good a check, note or end is.
 	Tone Tone
 	// Output is what a check printed.
@@ -352,6 +354,9 @@ func (c *Chat) last() *Row {
 }
 
 func (c *Chat) add(row Row) *Row {
+	if row.At.IsZero() {
+		row.At = time.Now()
+	}
 	if row.ID == "" {
 		row.ID = string(row.Kind) + "-" + strconv.Itoa(len(c.rows))
 	}
