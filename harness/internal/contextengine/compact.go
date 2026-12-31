@@ -1,6 +1,7 @@
 package contextengine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -13,9 +14,9 @@ const OldPicture = "it is an older one, which is not shown any more"
 
 // CompactHistory elides tool results outside the recent tail once history
 // passes half of budgetTokens, and folds that older span when the remainder
-// is still over the budget. The recent tail, verify failures and messages with a picture of
-// the user stay verbatim. Pictures of tools outside the tail are dropped, and all others,
-// the oldest first, when nothing else makes the conversation short enough.
+// is still over the budget. The recent tail, the present goal, verify failures and messages
+// with a picture of the user stay verbatim. Pictures of tools outside the tail are dropped,
+// and all others, the oldest first, when nothing else makes the conversation short enough.
 func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, est *Estimator) []provider.Message {
 	if budgetTokens <= 0 || len(msgs) == 0 {
 		return msgs
@@ -142,15 +143,32 @@ func isVerifyFailure(m provider.Message) bool {
 	return strings.Contains(m.Content, verifyFailureMarker)
 }
 
+// foldOlder folds the messages before tail. What came before the present goal and what was
+// done for it are folded apart, with the goal between them, so that the model can tell which
+// is which.
 func foldOlder(msgs []provider.Message, tail int) []provider.Message {
 	if tail <= 0 {
 		return msgs
 	}
+	var out []provider.Message
+	older := msgs[:tail]
+	if at := slices.IndexFunc(older, isGoal); at >= 0 {
+		out = append(fold("Earlier in this session:", older[:at]), older[at])
+		out = append(out, fold("Done so far for this request:", older[at+1:])...)
+	} else {
+		out = fold("Earlier in this session:", older)
+	}
+	return append(out, msgs[tail:]...)
+}
+
+// fold turns msgs into one message with a line for each, after title, and those that stay
+// verbatim.
+func fold(title string, msgs []provider.Message) []provider.Message {
 	var b strings.Builder
-	b.WriteString("Earlier in this session:")
+	b.WriteString(title)
 	wrote := false
 	var kept []provider.Message
-	for _, m := range msgs[:tail] {
+	for _, m := range msgs {
 		if isVerifyFailure(m) || m.Role == "user" && len(m.Images) > 0 {
 			kept = append(kept, m)
 			continue
@@ -161,13 +179,10 @@ func foldOlder(msgs []provider.Message, tail int) []provider.Message {
 			wrote = true
 		}
 	}
-	out := make([]provider.Message, 0, 1+len(kept)+len(msgs)-tail)
-	if wrote {
-		out = append(out, provider.Message{Role: "user", Content: b.String()})
+	if !wrote {
+		return kept
 	}
-	out = append(out, kept...)
-	out = append(out, msgs[tail:]...)
-	return out
+	return append([]provider.Message{{Role: "user", Content: b.String()}}, kept...)
 }
 
 func foldLines(m provider.Message) []string {
