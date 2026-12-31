@@ -10,6 +10,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
@@ -97,17 +98,17 @@ func (s *Status) apply(ev observability.Event) {
 	}
 }
 
-// describeCheck puts a check in words.
+// describeCheck puts a check in words, after how it went.
 func describeCheck(res verifier.Result) string {
-	result := "Checks passed"
+	result := "passed"
 	switch {
 	case res.TimedOut:
-		result = "Checks did not finish in time"
+		result = "did not finish in time"
 	case !res.Passed:
-		result = fmt.Sprintf("Checks failed with exit code %d", res.ExitCode)
+		result = fmt.Sprintf("failed with exit code %d", res.ExitCode)
 	}
 	took := time.Duration(res.DurationMS) * time.Millisecond
-	return fmt.Sprintf("%s · %s · %s", result, strings.Join(res.Command, " "), took.Round(100*time.Millisecond))
+	return fmt.Sprintf("%s · %s · %s", result, tools.FormatCommand(res.Command), took.Round(100*time.Millisecond))
 }
 
 // checkOutput is what a check printed, as far as the engine kept it.

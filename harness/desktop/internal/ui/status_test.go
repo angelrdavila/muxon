@@ -55,7 +55,7 @@ func TestStatusOfAVerifiedGoal(t *testing.T) {
 			t.Errorf("the details do not show %q:\n%s", want, text)
 		}
 	}
-	if text := w.text(); !strings.Contains(text, "Checks passed") {
+	if text := w.text(); !strings.Contains(text, "Checks, succeeded") {
 		t.Errorf("the chat does not show the check:\n%s", text)
 	}
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
 )
 
 func TestGoalInTheWindow(t *testing.T) {
@@ -26,13 +28,35 @@ func TestGoalInTheWindow(t *testing.T) {
 	}
 	w.wait("result", func() bool { return strings.Contains(w.text(), "Verified") })
 	text := w.text()
-	for _, want := range []string{"Fix the failing test", "Read ", "Edit ", "Checks passed"} {
+	for _, want := range []string{"Fix the failing test", "Read ", "Edit ", "Checks", "passed · go test"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the window does not show %q:\n%s", want, text)
 		}
 	}
 	if w.chat.prompt.Busy() || len(w.problems()) > 0 {
 		t.Errorf("busy %t, errors %v", w.chat.prompt.Busy(), w.problems())
+	}
+}
+
+func TestRunningCheck(t *testing.T) {
+	w := open(t, Options{})
+	w.show(newSession(t, nil))
+	w.layout()
+	command := []string{"zorp", "check"}
+	w.feed(app.GoalStarted{Text: "hello"}, app.AssistantText{Text: "All done."}, app.CheckStarted{Command: command, At: time.Now().Add(-time.Hour)})
+	id := w.chat.shown[2].id
+	if text := w.text(); !strings.Contains(text, "Checks, running") || !strings.Contains(text, "running for 1h0m") {
+		t.Errorf("while the check runs:\n%s", text)
+	}
+	before := w.text()
+	w.wait("later time", func() bool { text := w.text(); return text != before && strings.Contains(text, "running for 1h0m") })
+	w.feed(app.CheckFinished{Result: verifier.Result{Command: command, Passed: true, Excerpt: "zorp is fine"}})
+	if text := w.text(); !strings.Contains(text, "Checks, succeeded") || strings.Contains(text, "running for") || w.chat.shown[2].id != id {
+		t.Errorf("after the check:\n%s", text)
+	}
+	w.click(id + "::header")
+	if !w.ui.Visible(id + "::output") {
+		t.Errorf("the output is not shown:\n%s", w.text())
 	}
 }
 

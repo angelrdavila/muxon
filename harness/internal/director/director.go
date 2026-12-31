@@ -116,6 +116,9 @@ type Config struct {
 	// reply has Reset set, and OnAssistant with the complete text may follow.
 	OnDelta func(provider.Delta)
 	OnTool  func(ToolActivity)
+	// OnCheckStart receives the command of a check of the work before it runs. OnCheck
+	// follows, unless the check could not run or the goal was cancelled.
+	OnCheckStart func(command []string)
 	// OnCheck receives each check of the work with its output, which the trace and
 	// OnEvent leave out.
 	OnCheck func(verifier.Result)
@@ -1046,6 +1049,9 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			session.VerifyAttempts++
 			if session.VerifyAttempts > caps.MaxVerifyAttempts {
 				return finish(Outcome{State: StateFailed, Reason: "verify_exhausted", ExitCode: 1}, fmt.Sprintf("attempts %d max %d", session.VerifyAttempts, caps.MaxVerifyAttempts)), nil
+			}
+			if cfg.OnCheckStart != nil {
+				cfg.OnCheckStart(slices.Clone(verifyArgv))
 			}
 			tested, started := records.identify(ctx), time.Now()
 			processes.Pause()

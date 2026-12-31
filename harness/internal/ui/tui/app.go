@@ -188,6 +188,13 @@ func (e worktreeSetup) line() string {
 	return strings.TrimSpace("[error] " + e.Describe() + "\n" + e.Output)
 }
 
+// checkStarted tells that a check of the work runs.
+type checkStarted struct{ command []string }
+
+func (e checkStarted) line() string {
+	return "[harness] verify running: " + tools.FormatCommand(e.command)
+}
+
 // folderShared warns that another session works in the same folder.
 type folderShared struct{ text string }
 
@@ -413,6 +420,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, listen(m.events)
 	case folderShared:
 		m.appendLine("[harness] warning: " + msg.text)
+		return m, listen(m.events)
+	case checkStarted:
+		m.appendLine(msg.line())
 		return m, listen(m.events)
 	case worktreeSetup:
 		m.appendLine(msg.line())
@@ -692,6 +702,8 @@ func eventMsg(ev app.Event) tea.Msg {
 		return folderShared{text: ev.Describe() + ": muxon --worktree"}
 	case app.WorktreeSetup:
 		return worktreeSetup{ev}
+	case app.CheckStarted:
+		return checkStarted{command: ev.Command}
 	case app.GoalFinished:
 		return goalDone{out: ev.Outcome, err: ev.Error}
 	default:

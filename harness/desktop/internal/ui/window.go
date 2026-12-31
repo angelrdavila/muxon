@@ -203,6 +203,7 @@ func (w *Window) show(session *app.Session) {
 	w.report("Show the chat", w.ui.AddChildTree("main", w.chat.element()))
 	w.report("Show the status", w.ui.AddChildTree("status-holder", w.chat.status.element()))
 	w.chat.status.draw()
+	w.chat.time()
 	w.panel.follow(w.chat)
 	w.chat.takeBack()
 	w.showPrompt()

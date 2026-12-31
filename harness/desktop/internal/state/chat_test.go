@@ -76,7 +76,15 @@ func TestChat(t *testing.T) {
 			engine(observability.Event{Type: "verify.run"}),
 			app.CheckFinished{Result: verifier.Result{Command: []string{"zz", "check"}, ExitCode: 3, DurationMS: 1234}},
 			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, TimedOut: true}},
-		}, "check: Checks failed with exit code 3 · zz check · 1.2s\ncheck: Checks did not finish in time · zz · 0s"},
+		}, "check: failed with exit code 3 · zz check · 1.2s\ncheck: did not finish in time · zz · 0s"},
+		{"a check that runs", []app.Event{app.AssistantText{Text: "All done."}, app.CheckStarted{Command: []string{"zz", "check"}}}, "reply: All done.\ncheck: zz check…"},
+		{"the result of a check replaces the running one", []app.Event{
+			app.CheckStarted{Command: []string{"zz"}}, engine(observability.Event{Type: "loop.detected"}),
+			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, Passed: true, DurationMS: 1234}}, done,
+		}, "check: passed · zz · 1.2s\nnote: The model was repeating itself, so muxon told it to try something else\nend: Verified"},
+		{"a goal that is stopped during a check", []app.Event{
+			app.CheckStarted{Command: []string{"zz"}}, app.GoalFinished{Outcome: director.Outcome{State: director.StateCancelled, Reason: "user_cancel"}},
+		}, "check: did not finish · zz\nend: Stopped"},
 		{"a cancelled goal", []app.Event{app.GoalFinished{Outcome: director.Outcome{State: director.StateCancelled, Reason: "user_cancel"}}}, "end: Stopped"},
 		{"a skill that was left out", []app.Event{engine(observability.Event{Type: "skill.skipped", Error: "zorp/SKILL.md: no description"})}, "note: Skill left out: zorp/SKILL.md: no description"},
 		{"a design file that was left out", []app.Event{engine(observability.Event{Type: "design.skipped", Error: "zorp is not a file"})}, "note: Design file left out: zorp is not a file"},
@@ -231,7 +239,7 @@ func TestEventsInAnyOrder(t *testing.T) {
 		app.GoalStarted{Text: "a"}, app.GoalStarted{Text: "b"}, piece("x", ""), piece("", "y"), reset, reset, app.AssistantText{Text: "z"},
 		tool("1", "read", `{}`, false, false), tool("1", "read", `{}`, true, true), tool("2", "read", `[]`, true, false), tool("3", "todo", `7`, true, true),
 		ask, app.CommandAsked{ID: "2"}, app.SiteAsked{ID: "3"}, app.RequestClosed{ID: "1"}, app.RequestClosed{ID: "2"}, app.RequestClosed{ID: "3"},
-		app.CheckFinished{}, engine(observability.Event{Type: "loop.detected"}), done, done,
+		app.CheckStarted{Command: []string{"zz"}}, app.CheckFinished{}, engine(observability.Event{Type: "loop.detected"}), done, done,
 	}
 	random := rand.New(rand.NewPCG(1, 2))
 	for range 2000 {

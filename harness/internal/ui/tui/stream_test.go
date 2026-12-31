@@ -4,8 +4,16 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 )
+
+func TestRunningCheckNamesItsCommand(t *testing.T) {
+	msg, ok := eventMsg(app.CheckStarted{Command: []string{"zorp", "check"}}).(checkStarted)
+	if want := "[harness] verify running: zorp check"; !ok || msg.line() != want {
+		t.Errorf("line() = %q, want %q", msg.line(), want)
+	}
+}
 
 func TestSkippedFilesAreShown(t *testing.T) {
 	for want, ev := range map[string]observability.Event{
