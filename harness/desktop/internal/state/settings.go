@@ -46,6 +46,7 @@ type Field struct {
 var apiNames = map[string]string{
 	"openai_chat": "OpenAI chat completions", "openai_responses": "OpenAI Responses",
 	"anthropic_messages": "Anthropic Messages", "ollama_chat": "Ollama",
+	"llama_cpp": "Model files with llama.cpp",
 }
 
 var providerFields = []Field{
@@ -137,6 +138,18 @@ func ApplyFields(own config.ProviderDef, values map[string]string) (config.Provi
 		}
 	}
 	return own, nil
+}
+
+// Where says where muxon sends the requests for p.
+func Where(p app.ProviderInfo) string {
+	switch {
+	case p.Def.BaseURL != "":
+		return p.Def.BaseURL
+	case p.RunsFiles():
+		return "runs in muxon"
+	default:
+		return "no address"
+	}
 }
 
 // KeyShort says in a few words whether p has a key.

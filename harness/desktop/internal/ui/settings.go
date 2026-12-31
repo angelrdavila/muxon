@@ -38,6 +38,7 @@ type settingsView struct {
 	typed map[page]map[string]*fluidui.Property[string]
 
 	signIn *signIn
+	adding *addingModels
 
 	list    *fluidui.VirtualList
 	said    *fluidui.Property[string]
@@ -46,7 +47,7 @@ type settingsView struct {
 
 func newSettingsView(m *models) *settingsView {
 	return &settingsView{
-		models: m, signIn: newSignIn(),
+		models: m, signIn: newSignIn(), adding: newAddingModels(),
 		open: fluidui.NewProperty(false), closed: fluidui.NewProperty(true), ready: fluidui.NewProperty(true),
 		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false),
 		typed: map[page]map[string]*fluidui.Property[string]{},

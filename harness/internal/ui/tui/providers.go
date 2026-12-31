@@ -12,9 +12,11 @@ import (
 )
 
 type providerConnected struct {
-	title string
-	conn  app.Connection
-	err   error
+	choice app.ProviderChoice
+	conn   app.Connection
+	err    error
+	// chosen is set when the user picked the provider, and not muxon.
+	chosen bool
 }
 
 func modelLabel(c app.ProviderChoice) string {
@@ -32,6 +34,11 @@ func (m *Model) providersCommand(rest string) tea.Cmd {
 		return nil
 	}
 	choice, ok := app.FindProvider(rest)
+	if name, source, found := strings.Cut(rest, " "); !ok && found {
+		if c, known := app.FindProvider(name); known && c.RunsFiles() {
+			return m.addModels(c, source)
+		}
+	}
 	if !ok {
 		m.appendLine("[error] unknown provider " + rest + " · try /providers")
 		return nil
@@ -46,7 +53,18 @@ func (m *Model) selectProvider(c app.ProviderChoice) tea.Cmd {
 		m.keyInput.SetValue("")
 		return m.keyInput.Focus()
 	}
-	return m.beginConnect(c, "")
+	connect := m.beginConnect(c, "")
+	if connect == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		msg := connect()
+		if connected, ok := msg.(providerConnected); ok {
+			connected.chosen = true
+			return connected
+		}
+		return msg
+	}
 }
 
 func (m Model) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -70,6 +88,12 @@ func (m Model) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m, nil
+	case "a":
+		if c := choices[m.pickerIndex]; c.RunsFiles() {
+			cmd := m.askSource(c)
+			return m, cmd
+		}
+		return m, nil
 	}
 	if c, ok := app.FindProvider(msg.String()); ok {
 		cmd := m.selectProvider(c)
@@ -89,6 +113,9 @@ func (m Model) pickerView() string {
 			title = accentStyle.Bold(true).Render(c.Title)
 			if c.CanSignIn() {
 				hint = "↑↓ select · enter connect · s sign in · esc close"
+			}
+			if c.RunsFiles() {
+				hint = "↑↓ select · enter connect · a add a model · esc close"
 			}
 		}
 		status := mutedStyle.Render("needs key")
@@ -115,6 +142,11 @@ func (m Model) pickerView() string {
 // beginConnect connects c in the background, with what muxon has for it if secret is
 // empty. [providerConnected] brings the result.
 func (m *Model) beginConnect(c app.ProviderChoice, secret string) tea.Cmd {
+	return m.connectModel(c, secret, "")
+}
+
+// connectModel is beginConnect with a model to use. An empty one lets muxon choose.
+func (m *Model) connectModel(c app.ProviderChoice, secret, model string) tea.Cmd {
 	m.awaitingKey = ""
 	m.keyInput.SetValue("")
 	if secret == "" && !c.Ready() {
@@ -122,17 +154,17 @@ func (m *Model) beginConnect(c app.ProviderChoice, secret string) tea.Cmd {
 		return nil
 	}
 	m.connecting = c.Title
-	opt := app.ConnectOptions{Manifest: m.conn().Manifest, SessionID: m.opt.SessionID, Version: displayVersion(m.opt.Version)}
+	opt := app.ConnectOptions{Manifest: m.conn().Manifest, SessionID: m.opt.SessionID, Version: displayVersion(m.opt.Version), Model: model}
 	return func() tea.Msg {
 		conn, err := app.Connect(context.Background(), c, secret, opt)
-		return providerConnected{title: c.Title, conn: conn, err: err}
+		return providerConnected{choice: c, conn: conn, err: err}
 	}
 }
 
 func (m *Model) finishConnect(msg providerConnected) {
 	m.connecting = ""
 	if msg.err != nil {
-		m.appendLine("[error] could not connect to " + msg.title + ": " + msg.err.Error())
+		m.appendLine("[error] could not connect to " + msg.choice.Title + ": " + msg.err.Error())
 		return
 	}
 	m.session.CancelEscalation()
@@ -144,7 +176,7 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.modelsNonChat = nil
 	m.modelsUnknownKind = 0
 	m.modelPicker = false
-	m.appendLine("[connected] " + msg.title + " · " + m.conn().Model)
+	m.appendLine("[connected] " + msg.choice.Title + " · " + m.conn().Model)
 }
 
 // autoConnect reconnects the provider saved by the last session when it is ready.

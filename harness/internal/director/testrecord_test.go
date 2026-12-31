@@ -80,7 +80,9 @@ func TestCompanyServerSession(t *testing.T) {
 				if id != "acme" {
 					def.BaseURL = outside.URL
 					manifest.Providers[id] = def
-					t.Setenv(def.APIKeyEnv, "outside-key")
+					if def.APIKeyEnv != "" {
+						t.Setenv(def.APIKeyEnv, "outside-key")
+					}
 				}
 			}
 

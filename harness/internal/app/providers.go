@@ -34,7 +34,7 @@ type ProviderChoice struct {
 }
 
 // ProviderChoices lists every provider of the manifest and the user's
-// catalog.json, the user's muxon-servers first, and then Ollama.
+// catalog.json, the user's muxon-servers first and those on this computer last.
 func ProviderChoices() []ProviderChoice {
 	manifest, err := config.LoadMergedManifest()
 	if err != nil {
@@ -46,7 +46,7 @@ func ProviderChoices() []ProviderChoice {
 }
 
 func providerChoices(manifest *config.Manifest) []ProviderChoice {
-	var servers, others []ProviderChoice
+	var servers, others, local []ProviderChoice
 	for _, id := range manifest.ProviderIDs() {
 		def := manifest.Providers[id]
 		if id == router.OllamaProvider {
@@ -54,14 +54,18 @@ func providerChoices(manifest *config.Manifest) []ProviderChoice {
 		}
 		choice := ProviderChoice{ID: id, Title: cmp.Or(def.Title, id), Def: def}
 		choice.Model, _ = manifest.DefaultModelFor(id)
-		if def.MuxonServer {
+		switch {
+		case router.IsLocal(id, def):
+			choice.Local = true
+			local = append(local, choice)
+		case def.MuxonServer:
 			servers = append(servers, choice)
-		} else {
+		default:
 			others = append(others, choice)
 		}
 	}
-	local := ProviderChoice{ID: router.OllamaProvider, Title: "Ollama", Local: true}
-	return append(append(servers, others...), local)
+	local = append(local, ProviderChoice{ID: router.OllamaProvider, Title: "Ollama", Local: true})
+	return slices.Concat(servers, others, local)
 }
 
 // FindProvider returns the choice with that id, number in [ProviderChoices] or title.
@@ -148,7 +152,7 @@ func Connect(ctx context.Context, c ProviderChoice, key string, opt ConnectOptio
 	}
 	conn := Connection{ProviderID: c.ID, Title: c.Title, Manifest: manifest}
 	if c.Local {
-		err = conn.connectLocal(ctx, opt.Model)
+		err = conn.connectLocal(ctx, c, opt.Model)
 	} else {
 		err = conn.connectKey(ctx, c, key, opt)
 	}
@@ -290,8 +294,11 @@ func (c Connection) renew(providerID string, opt ConnectOptions) (Connection, bo
 	}
 	next := Connection{ProviderID: choice.ID, Title: choice.Title, Manifest: manifest}
 	if choice.Local {
+		if router.LocalDef(choice.ID, choice.Def).BaseURL != c.Manifest.Providers[providerID].BaseURL {
+			return Connection{}, false
+		}
 		local := slices.DeleteFunc(slices.Clone(c.Manifest.Models), func(m config.ModelDef) bool { return m.Provider != providerID })
-		err := next.useLocal(local, opt.Model)
+		err := next.useLocal(choice, local, opt.Model)
 		return next, err == nil
 	}
 	// The definition also says whether a plan pays, so it changes with a sign-in.
@@ -355,7 +362,7 @@ func (c ProviderChoice) LocalModels(ctx context.Context) ([]string, error) {
 	if !c.Local {
 		return nil, fmt.Errorf("%s is not a server on this computer", c.Title)
 	}
-	models, err := router.LocalModels(ctx)
+	models, err := router.ModelsOf(ctx, c.ID, c.Def)
 	if err != nil {
 		return nil, err
 	}
@@ -366,31 +373,37 @@ func (c ProviderChoice) LocalModels(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-// connectLocal asks Ollama for its models and connects wanted, or one of them if that is
-// empty.
-func (c *Connection) connectLocal(ctx context.Context, wanted string) error {
-	models, err := router.LocalModels(ctx)
+// connectLocal asks a local provider for its models and connects wanted, or one of them if
+// that is empty.
+func (c *Connection) connectLocal(ctx context.Context, choice ProviderChoice, wanted string) error {
+	models, err := router.ModelsOf(ctx, choice.ID, choice.Def)
 	if err != nil {
 		return err
 	}
-	return c.useLocal(models, wanted)
+	if err := c.useLocal(choice, models, wanted); err != nil {
+		return err
+	}
+	return router.StartLocal(ctx, choice.ID, choice.Def)
 }
 
 // useLocal connects wanted, which has to be one of models. If that is empty, it connects
 // the one used last, or the first that can call tools.
-func (c *Connection) useLocal(models []config.ModelDef, wanted string) error {
+func (c *Connection) useLocal(choice ProviderChoice, models []config.ModelDef, wanted string) error {
 	last := wanted
 	if last == "" && config.LastProvider() == c.ProviderID {
 		last = config.LastModel()
 	}
 	model, remembered, ok := pickLocalModel(models, last)
+	if !ok && choice.RunsFiles() {
+		return ErrNoModels
+	}
 	if !ok {
 		return errors.New("no models installed; get one with: ollama pull <model>")
 	}
 	if wanted != "" && !remembered {
 		return fmt.Errorf("%s is not installed", wanted)
 	}
-	router.InstallLocalModels(c.Manifest, models)
+	router.InstallLocal(c.Manifest, choice.ID, choice.Def, models)
 	c.Manifest.Roles["worker"] = config.RoleDef{ModelID: model.ID}
 	bind, err := router.ResolveWorker(c.Manifest, "")
 	if err != nil {
