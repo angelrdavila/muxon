@@ -150,6 +150,11 @@ func (m *Model) answerQuestion(line string) {
 	if err := m.sendAnswer(line); err != nil {
 		m.appendLine("[error] " + shortError(err))
 	}
+	m.requestDone()
+}
+
+// requestDone shows that the goal goes on after a request.
+func (m *Model) requestDone() {
 	m.asking = nil
 	m.state = director.StateActing
 	m.input.Blur()
@@ -199,6 +204,12 @@ func (e checkStarted) line() string {
 
 // folderShared warns that another session works in the same folder.
 type folderShared struct{ text string }
+
+// requestApproved tells that auto mode answered the open request.
+type requestApproved struct{ id string }
+
+// autoPaused tells that the goal asks although auto mode is on.
+type autoPaused struct{ text string }
 
 type goalDone struct {
 	out director.Outcome
@@ -446,6 +457,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = director.StateBlocked
 		m.appendLine("[question] " + formatQuestion(msg.question, msg.choices))
 		return m, tea.Batch(m.input.Focus(), listen(m.events))
+	case requestApproved:
+		if m.asking != nil && m.asking.id == msg.id {
+			m.appendLine("[harness] approved, because auto mode is on")
+			m.requestDone()
+		}
+		return m, listen(m.events)
+	case autoPaused:
+		m.appendLine("[harness] " + msg.text)
+		return m, listen(m.events)
 	case goalDone:
 		m.asking = nil
 		m.lastOutcome = msg.out
@@ -714,6 +734,13 @@ func eventMsg(ev app.Event) tea.Msg {
 		return askApproval(ev.Describe())
 	case app.SiteAsked:
 		return askApproval(ev.Describe())
+	case app.RequestClosed:
+		if ev.Answer == "" {
+			return nil
+		}
+		return requestApproved{id: ev.ID}
+	case app.AutoPaused:
+		return autoPaused{text: ev.Describe()}
 	case app.PreviewOpened:
 		return pageShown{page: ev}
 	case app.FolderShared:
@@ -1021,7 +1048,9 @@ func (m Model) footerView(width int) string {
 		right += mutedStyle.Render(" · " + m.conn().ProviderID)
 	}
 	right += mutedStyle.Render(" · ")
-	if m.session.Auto() {
+	if m.session.AutoPaused() {
+		right += warnStyle.Render("auto paused")
+	} else if m.session.Auto() {
 		right += warnStyle.Render("auto")
 	} else {
 		right += mutedStyle.Render(m.session.Permission())

@@ -112,12 +112,14 @@ type Session struct {
 	// pasted is the number of the last picture from the clipboard.
 	pasted int
 	// reserved keeps goals from starting while undo or clear runs.
-	reserved  bool
-	cancel    context.CancelFunc
-	finished  chan struct{}
-	requests  int
-	questions map[string]chan string
-	decisions map[string]chan tools.Answer
+	reserved bool
+	cancel   context.CancelFunc
+	finished chan struct{}
+	// webContent is set once content from the web has entered the running goal.
+	webContent bool
+	requests   int
+	questions  map[string]request[string]
+	decisions  map[string]request[tools.Answer]
 }
 
 // NewSession returns a session that has not run anything yet.
@@ -143,8 +145,8 @@ func NewSession(opt SessionOptions) *Session {
 		claim:       opt.Claim,
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted) || opt.Worktree.trustedNow(),
 		subscribers: map[*subscriber]struct{}{},
-		questions:   map[string]chan string{},
-		decisions:   map[string]chan tools.Answer{},
+		questions:   map[string]request[string]{},
+		decisions:   map[string]request[tools.Answer]{},
 		skipped:     map[string]bool{},
 		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
@@ -298,6 +300,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		OnTool:            s.onTool(s.goals),
 		OnCheckStart:      func(command []string) { s.emit(CheckStarted{Command: command, At: time.Now()}) },
 		OnCheck:           func(res verifier.Result) { s.emit(CheckFinished{res}) },
+		OnWebContent:      s.onWebContent,
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,
 		AskSite:           s.askSite,
@@ -363,6 +366,7 @@ func (s *Session) run(ctx context.Context, cfg director.Config, pictures []Attac
 	defer s.mu.Unlock()
 	s.cancel()
 	s.cancel = nil
+	s.webContent = false
 	s.outcome = out
 	if out.Changed {
 		s.pages.projectChanged(s.goals)

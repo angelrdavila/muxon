@@ -155,10 +155,23 @@ type SessionState struct {
 	// CommandsRun counts model commands that started, whether or not they changed files.
 	CommandsRun int
 	// Tainted is set once web content enters the goal. Commands and new sites then
-	// always need approval.
+	// always need approval. Tools set it with [SessionState.Taint].
 	Tainted bool
+	// OnTaint is called when Tainted is set. Nil when the caller doesn't need that.
+	OnTaint func()
 	// reviews are the mock-ups that the goal works on, by name. See [Env.MissingReview].
 	reviews map[string]mockupReview
+}
+
+// Taint marks that content from the web has entered the goal.
+func (s *SessionState) Taint() {
+	if s == nil || s.Tainted {
+		return
+	}
+	s.Tainted = true
+	if s.OnTaint != nil {
+		s.OnTaint()
+	}
 }
 
 // SetProtectedTestEdit marks that a protected test file was edited.

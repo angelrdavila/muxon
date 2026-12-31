@@ -127,8 +127,8 @@ func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv []stri
 
 // noteWeb taints the goal when argv can load content from the web.
 func noteWeb(env *tools.Env, argv []string) {
-	if env.Session != nil && fetchesWeb(argv) {
-		env.Session.Tainted = true
+	if fetchesWeb(argv) {
+		env.Session.Taint()
 	}
 }
 

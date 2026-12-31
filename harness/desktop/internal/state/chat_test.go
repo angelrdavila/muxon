@@ -69,6 +69,7 @@ func TestChat(t *testing.T) {
 			tool("2", "read", `{"path":"b"}`, false, false), tool("3", "patch", `{"path":"b"}`, false, false),
 			tool("2", "read", `{"path":"b"}`, true, true),
 		}, "tools: [Read a true][Read b true]\ntools: [Edit b false]"},
+		{"the pause of auto mode keeps an unfinished reply", []app.Event{piece("Hel", ""), app.AutoPaused{}, piece("lo", "")}, "note: " + app.AutoPaused{}.Describe() + "\nreply: Hello…"},
 		{"questions and the end of a goal have their own rows", []app.Event{tool("1", "ask_user", `{}`, false, false), ask, app.RequestClosed{ID: "1"}}, "request: Really? open=false"},
 		{"the end closes requests", []app.Event{ask, app.GoalFinished{Outcome: director.Outcome{State: director.StateFailed, Reason: "model_error"}, Error: "no network"}}, "request: Really? open=false\nend: Model error\nno network"},
 		{"a tool that no list mentions", []app.Event{tool("1", "zorp-frobnicate", `{"x":"y"}`, true, true)}, "tools: [Zorp frobnicate y true]"},

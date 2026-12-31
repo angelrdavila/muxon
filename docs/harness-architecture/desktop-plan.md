@@ -378,7 +378,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.6 — Approvals and questions
 **Depends on:** 3.3, 1.2
 
-**Build:** Cards showing the exact command and folder as plain text. Decline, allow once or allow for this session. A card never takes keyboard focus, so Enter in the prompt box cannot approve a command. Auto mode is always visible while on.
+**Build:** Cards showing the exact command and folder as plain text. Decline, allow once or allow for this session. A card never takes keyboard focus, so Enter in the prompt box cannot approve a command. Auto mode is always visible while on, and shows when web content has paused it.
 
 **Tests:** A card arriving mid-typing. A command containing Markdown, line breaks or control characters.
 
