@@ -120,3 +120,65 @@ func TestRunAllAnswerStopsAsking(t *testing.T) {
 		t.Errorf("both commands should show:\n%s", model.transcriptText())
 	}
 }
+
+func TestAutoModeDuringARequest(t *testing.T) {
+	m := sessionModel(t.TempDir())
+	m.asking = &askUserMsg{id: "2"}
+	m.state = director.StateBlocked
+	if msg := eventMsg(app.RequestClosed{ID: "2"}); msg != nil {
+		t.Errorf("a request that the user answered shows %#v", msg)
+	}
+	closed := func(id string) Model {
+		updated, _ := m.Update(eventMsg(app.RequestClosed{ID: id, Answer: app.AllowAllLabel}))
+		return updated.(Model)
+	}
+	if m = closed("1"); m.asking == nil {
+		t.Fatal("an earlier request closed the open one")
+	}
+	if m = closed("2"); m.asking != nil || !m.inputBusy() || !strings.Contains(m.transcriptText(), "approved, because auto mode is on") {
+		t.Errorf("asking %t, state %q:\n%s", m.asking != nil, m.state, m.transcriptText())
+	}
+}
+
+func TestAutoModePauseIsShown(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(argv ...string) provider.Response {
+		args, _ := json.Marshal(map[string]any{"argv": argv})
+		return provider.Response{ToolCalls: []provider.ToolCall{{ID: "1", Name: "shell", Arguments: args}}, FinishReason: "tool_calls"}
+	}
+	m := sessionModel(testutil.CopyFixture(t, "go-failing-test"))
+	t.Cleanup(m.session.Close)
+	prov := scripted.New([]provider.Response{call("go", "help", "https://docs.example/x"), call("go", "version"), {Text: "Done."}})
+	setConn(m, func(c *app.Connection) { c.Manifest, c.Provider = manifest, prov })
+	m = pressKey(t, m, tea.KeyMsg{Type: tea.KeyShiftTab})
+	m.input.SetValue("look")
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, asked := updated.(Model), false
+	for i := 0; i < 200 && cmd != nil; i++ {
+		msg := cmd()
+		updated, cmd = model.Update(msg)
+		model = updated.(Model)
+		switch msg.(type) {
+		case askUserMsg:
+			asked = true
+			if footer := model.footerView(100); !strings.Contains(footer, "auto paused") {
+				t.Errorf("footer = %q", footer)
+			}
+			model.input.SetValue("1")
+			model = pressKey(t, model, tea.KeyMsg{Type: tea.KeyEnter})
+			cmd = listen(model.events)
+		case goalDone:
+			cmd = nil
+		}
+	}
+	if !asked || !strings.Contains(model.transcriptText(), app.AutoPaused{}.Describe()) {
+		t.Errorf("asked %t:\n%s", asked, model.transcriptText())
+	}
+	if footer := model.footerView(100); strings.Contains(footer, "paused") || !strings.Contains(footer, "auto") {
+		t.Errorf("footer after the goal = %q", footer)
+	}
+}

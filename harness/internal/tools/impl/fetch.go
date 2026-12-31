@@ -111,8 +111,8 @@ func (t *fetchTool) Run(ctx context.Context, env *tools.Env, args json.RawMessag
 	if loaded {
 		page, err = t.load(ctx, env, address)
 	}
-	if page.outside && env.Session != nil {
-		env.Session.Tainted = true
+	if page.outside {
+		env.Session.Taint()
 	}
 	if err != nil && page.refused {
 		return tools.Fail(env, "fetch", err.Error()), nil

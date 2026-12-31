@@ -124,6 +124,10 @@ type Config struct {
 	// OnCheck receives each check of the work with its output, which the trace and
 	// OnEvent leave out.
 	OnCheck func(verifier.Result)
+	// OnWebContent is called once, when content from the web has entered the goal.
+	// Commands and new sites then need approval until the goal ends, also in auto mode.
+	// Evals and muxon run leave it nil, because no user is present.
+	OnWebContent func()
 	// Processes holds what runs in the background, which goes on after the goal. Nil
 	// ends the processes of the goal with it.
 	Processes *process.Set
@@ -283,7 +287,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		chatID = started
 	}
 
-	session := &tools.SessionState{}
+	session := &tools.SessionState{OnTaint: cfg.OnWebContent}
 	var totals observability.UsageTotals
 	var malformed int
 	var loopsDetected int

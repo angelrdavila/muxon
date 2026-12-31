@@ -94,8 +94,8 @@ func (t *browserTool) Run(ctx context.Context, env *tools.Env, args json.RawMess
 }
 
 func taint(env *tools.Env, outside []string) {
-	if len(outside) > 0 && env.Session != nil {
-		env.Session.Tainted = true
+	if len(outside) > 0 {
+		env.Session.Taint()
 	}
 }
 
