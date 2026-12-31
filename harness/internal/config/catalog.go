@@ -77,7 +77,9 @@ func LoadMergedManifest() (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return MergeCatalog(base, cat), nil
+	merged := MergeCatalog(base, cat)
+	merged.MarkPlans()
+	return merged, nil
 }
 
 // MergeCatalog overlays catalog providers and models onto base.
@@ -112,6 +114,7 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 		existing.ResponsesURL = cmp.Or(p.ResponsesURL, existing.ResponsesURL)
 		existing.ResponsesModels = slices.Concat(existing.ResponsesModels, p.ResponsesModels)
 		existing.MuxonServer = existing.MuxonServer || p.MuxonServer
+		existing.SignIn = cmp.Or(p.SignIn, existing.SignIn)
 		out.Providers[id] = existing
 	}
 	for _, cm := range cat.Models {

@@ -68,7 +68,7 @@ func TestEveryProviderHasPricedModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]string{"anthropic", "deepinfra", "openai", "opencode-go"}, ProviderNames(manifest)); diff != "" {
+	if diff := cmp.Diff([]string{"anthropic", "deepinfra", "openai", "opencode-go", "openrouter"}, ProviderNames(manifest)); diff != "" {
 		t.Fatalf("ProviderNames (-want +got):\n%s", diff)
 	}
 	for _, name := range ProviderNames(manifest) {

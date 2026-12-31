@@ -21,7 +21,8 @@ func values(p app.ProviderInfo) map[string]string {
 // TestFieldsKeepEverySetting fills in every setting of a provider, so that one that
 // is new in the catalog must get a field here or a reason not to have one.
 func TestFieldsKeepEverySetting(t *testing.T) {
-	noField := map[string]bool{"MaxConc": true, "MuxonServer": true}
+	// A sign-in is set up in catalog.json, and whether a plan pays is not a setting.
+	noField := map[string]bool{"MaxConc": true, "MuxonServer": true, "SignIn": true, "PlanPays": true}
 	var own config.ProviderDef
 	def := reflect.ValueOf(&own).Elem()
 	for i := range def.NumField() {
@@ -34,6 +35,8 @@ func TestFieldsKeepEverySetting(t *testing.T) {
 			at.SetBool(true)
 		case reflect.Slice:
 			at.Set(reflect.ValueOf([]string{"zorp-*", "other"}))
+		case reflect.Pointer:
+			at.Set(reflect.New(at.Type().Elem()))
 		default:
 			t.Fatalf("no value for %s", def.Type().Field(i).Name)
 		}
@@ -86,6 +89,10 @@ func TestKeyTexts(t *testing.T) {
 	}
 	local := app.ProviderInfo{}
 	local.Local = true
+	browser := provider(config.KeyNotFound, false, nil)
+	browser.Def.SignIn = &config.SignInDef{}
+	signedIn := browser
+	signedIn.SignedIn, signedIn.KeyFrom = true, config.KeyInEnv
 	for _, tt := range []struct {
 		name           string
 		p              app.ProviderInfo
@@ -93,6 +100,8 @@ func TestKeyTexts(t *testing.T) {
 		tone           Tone
 	}{
 		{"none", provider(config.KeyNotFound, false, nil), "Needs a key", "no key", Plain},
+		{"browser", browser, "Needs a sign-in or a key", "no key", Plain},
+		{"signed in", signedIn, "Signed in", "uses your sign-in", Good},
 		{"local", local, "No key needed", "", Plain},
 		{"variable", provider(config.KeyInEnv, false, nil), "Key found", "variable ZORP_KEY.", Good},
 		{"variable and saved", provider(config.KeyInEnv, true, nil), "Key found", "before the saved key", Good},
@@ -105,6 +114,23 @@ func TestKeyTexts(t *testing.T) {
 		}
 		if got := KeyDetails(tt.p); !strings.Contains(got, tt.details) {
 			t.Errorf("%s: KeyDetails() = %q, want %q in it", tt.name, got, tt.details)
+		}
+	}
+}
+
+func TestSignInDetails(t *testing.T) {
+	for want, change := range map[string]func(*app.ProviderInfo){
+		"in place of a key":    func(*app.ProviderInfo) {},
+		"plan of your account": func(p *app.ProviderInfo) { p.Def.SignIn.Plan = true },
+		"a key of its own":     func(p *app.ProviderInfo) { p.Def.SignIn.Flow = config.SignInKey },
+		"You are signed in.":   func(p *app.ProviderInfo) { p.SignedIn = true },
+		"as ada@example.com":   func(p *app.ProviderInfo) { p.SignedIn, p.Account = true, "ada@example.com" },
+	} {
+		p := app.ProviderInfo{}
+		p.Def.SignIn = &config.SignInDef{}
+		change(&p)
+		if got := SignInDetails(p); !strings.Contains(got, want) {
+			t.Errorf("SignInDetails() = %q, want %q in it", got, want)
 		}
 	}
 }

@@ -123,7 +123,7 @@ func checkProvider(id string, own ProviderDef, shipped bool) error {
 	case own.APIKeyEnv != "" && !envName.MatchString(own.APIKeyEnv):
 		return errors.New("the environment variable must be a name such as MY_API_KEY, not the key")
 	}
-	return errors.Join(checkAddress(own.BaseURL), checkAddress(own.ResponsesURL))
+	return errors.Join(checkAddress(own.BaseURL), checkAddress(own.ResponsesURL), checkSignIn(own.SignIn))
 }
 
 // checkAddress never repeats the address, because a login in it is a secret.

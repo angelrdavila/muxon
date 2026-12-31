@@ -37,6 +37,8 @@ type settingsView struct {
 	// typed holds what the user filled in on each page and did not save.
 	typed map[page]map[string]*fluidui.Property[string]
 
+	signIn *signIn
+
 	list    *fluidui.VirtualList
 	said    *fluidui.Property[string]
 	hasSaid *fluidui.Property[bool]
@@ -44,8 +46,8 @@ type settingsView struct {
 
 func newSettingsView(m *models) *settingsView {
 	return &settingsView{
-		models: m,
-		open:   fluidui.NewProperty(false), closed: fluidui.NewProperty(true), ready: fluidui.NewProperty(true),
+		models: m, signIn: newSignIn(),
+		open: fluidui.NewProperty(false), closed: fluidui.NewProperty(true), ready: fluidui.NewProperty(true),
 		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false),
 		typed: map[page]map[string]*fluidui.Property[string]{},
 	}
@@ -92,8 +94,10 @@ func (v *settingsView) show() {
 	v.run("", nil, nil)
 }
 
-// hide shows the chat again. It forgets what the user typed, which may be a key.
+// hide shows the chat again. It forgets what the user typed, which may be a key, and does
+// not wait for a sign-in any longer.
 func (v *settingsView) hide() {
+	v.signIn.stop()
 	v.open.Set(false)
 	v.closed.Set(true)
 	clear(v.typed)

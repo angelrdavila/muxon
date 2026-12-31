@@ -13,7 +13,7 @@ func RatesFromModel(m *config.ModelDef) Rates {
 		CachedInputPerM: m.CachedInputPerM,
 		CacheWritePerM:  m.CacheWritePerM,
 		ReasoningPerM:   m.ReasoningPerM,
-		Free:            m.Free,
+		Free:            m.Free || m.PlanPays,
 	}
 }
 

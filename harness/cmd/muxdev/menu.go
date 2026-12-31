@@ -63,7 +63,7 @@ func runMenu(cmd *cobra.Command) error {
 // loadManifest returns the models of muxon and of a running Ollama. The first
 // error says why there are no local models, which matters only if one is wanted.
 func loadManifest(ctx context.Context) (manifest *config.Manifest, localErr, err error) {
-	manifest, err = config.LoadMergedManifest()
+	manifest, err = eval.LoadManifest()
 	if err != nil {
 		return nil, nil, err
 	}

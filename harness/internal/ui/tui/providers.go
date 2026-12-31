@@ -41,13 +41,12 @@ func (m *Model) providersCommand(rest string) tea.Cmd {
 
 func (m *Model) selectProvider(c app.ProviderChoice) tea.Cmd {
 	m.pickerOpen = false
-	secret := c.Key()
-	if secret == "" && !c.Local {
+	if !c.Ready() {
 		m.awaitingKey = c.ID
 		m.keyInput.SetValue("")
 		return m.keyInput.Focus()
 	}
-	return m.beginConnect(c, secret)
+	return m.beginConnect(c, "")
 }
 
 func (m Model) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -65,6 +64,12 @@ func (m Model) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		cmd := m.selectProvider(choices[m.pickerIndex])
 		return m, cmd
+	case "s":
+		if c := choices[m.pickerIndex]; c.CanSignIn() {
+			cmd := m.beginSignIn(c)
+			return m, cmd
+		}
+		return m, nil
 	}
 	if c, ok := app.FindProvider(msg.String()); ok {
 		cmd := m.selectProvider(c)
@@ -75,23 +80,31 @@ func (m Model) updatePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) pickerView() string {
 	rows := []string{textStyle.Bold(true).Render("Connect a provider"), ""}
+	hint := "↑↓ select · enter connect · esc close"
 	for i, c := range app.ProviderChoices() {
 		cursor := "  "
 		title := textStyle.Render(c.Title)
 		if i == m.pickerIndex {
 			cursor = accentStyle.Render("› ")
 			title = accentStyle.Bold(true).Render(c.Title)
+			if c.CanSignIn() {
+				hint = "↑↓ select · enter connect · s sign in · esc close"
+			}
 		}
 		status := mutedStyle.Render("needs key")
 		switch {
 		case c.Local:
 			status = successStyle.Render("free, no key")
+		case c.SignedIn():
+			status = successStyle.Render("signed in")
 		case c.Key() != "":
 			status = successStyle.Render("key found")
+		case c.CanSignIn():
+			status = mutedStyle.Render("sign in or key")
 		}
 		rows = append(rows, fmt.Sprintf("%s%s  %s  %s", cursor, padRight(title, 14), mutedStyle.Render(padRight(modelLabel(c), 16)), status))
 	}
-	rows = append(rows, "", mutedStyle.Render("↑↓ select · enter connect · esc close"))
+	rows = append(rows, "", mutedStyle.Render(hint))
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colorAccent).
@@ -99,11 +112,12 @@ func (m Model) pickerView() string {
 		Render(strings.Join(rows, "\n"))
 }
 
-// beginConnect connects c in the background. [providerConnected] brings the result.
+// beginConnect connects c in the background, with what muxon has for it if secret is
+// empty. [providerConnected] brings the result.
 func (m *Model) beginConnect(c app.ProviderChoice, secret string) tea.Cmd {
 	m.awaitingKey = ""
 	m.keyInput.SetValue("")
-	if secret == "" && !c.Local {
+	if secret == "" && !c.Ready() {
 		m.appendLine("[error] an API key is required for " + c.Title)
 		return nil
 	}
@@ -133,11 +147,11 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.appendLine("[connected] " + msg.title + " · " + m.conn().Model)
 }
 
-// autoConnect reconnects the provider saved by the last session when its key is available.
+// autoConnect reconnects the provider saved by the last session when it is ready.
 func (m *Model) autoConnect(id string) tea.Cmd {
 	c, ok := app.FindProvider(id)
 	if !ok || !c.Ready() {
 		return nil
 	}
-	return m.beginConnect(c, c.Key())
+	return m.beginConnect(c, "")
 }

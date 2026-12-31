@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,6 +20,8 @@ type ModelInfo struct {
 	Kind string
 	// Vision is set when the provider says that the model sees pictures.
 	Vision bool
+	// Position is the place of the model in the list of the provider.
+	Position int
 }
 
 // maxListBytes bounds a model list. The ones of large gateways have about a megabyte.
@@ -55,10 +58,14 @@ var typeKinds = map[string]bool{
 }
 
 type modelEntry struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	Metadata struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Slug is the id in the list for a plan of OpenAI. Visibility is then "list" for the
+	// models to offer.
+	Slug       string `json:"slug"`
+	Visibility string `json:"visibility"`
+	Type       string `json:"type"`
+	Metadata   struct {
 		Tags []string `json:"tags"`
 	} `json:"metadata"`
 	// What a model takes. The forms differ, so [modelEntry.vision] reads them.
@@ -160,15 +167,12 @@ func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
 	seen := map[string]bool{}
 	var models []ModelInfo
 	for _, entry := range entries {
-		id := entry.ID
-		if id == "" {
-			id = entry.Name
-		}
-		if id == "" || seen[id] {
+		id := cmp.Or(entry.ID, entry.Slug, entry.Name)
+		if id == "" || seen[id] || entry.Slug != "" && entry.Visibility != "" && entry.Visibility != "list" {
 			continue
 		}
 		seen[id] = true
-		models = append(models, ModelInfo{ID: id, Kind: entry.kind(), Vision: entry.vision()})
+		models = append(models, ModelInfo{ID: id, Kind: entry.kind(), Vision: entry.vision(), Position: len(models)})
 	}
 	if len(models) == 0 {
 		return nil, fmt.Errorf("list models: empty")

@@ -43,10 +43,12 @@ type responsesHTTP struct {
 	Tools           []responsesTool `json:"tools,omitempty"`
 	MaxOutputTokens int             `json:"max_output_tokens,omitempty"`
 	Store           bool            `json:"store"`
+	Stream          bool            `json:"stream,omitempty"`
+	Include         []string        `json:"include,omitempty"`
 }
 
 func (c *Client) completeResponses(ctx context.Context, req provider.Request, calls *callSession) (provider.Response, error) {
-	body, err := encodeResponses(req)
+	body, err := c.encodeResponses(req)
 	if err != nil {
 		return provider.Response{}, err
 	}
@@ -57,9 +59,14 @@ func (c *Client) completeResponses(ctx context.Context, req provider.Request, ca
 			return err
 		}
 		c.authorize(httpReq)
+		send := c.HTTPClient.Do
+		if c.StreamOnly {
+			httpReq.Header.Set("Accept", "text/event-stream")
+			send = c.doStream
+		}
 		attempt := calls.start()
 		out = provider.Response{}
-		resp, err := c.HTTPClient.Do(httpReq)
+		resp, err := send(httpReq)
 		if resp != nil {
 			attempt.record.StatusCode = resp.StatusCode
 			attempt.record.ProviderRequestID = providerRequestID(resp.Header)
@@ -68,6 +75,13 @@ func (c *Client) completeResponses(ctx context.Context, req provider.Request, ca
 			return attempt.end(out, fmt.Errorf("responses: %w", err))
 		}
 		defer resp.Body.Close()
+		if c.StreamOnly && resp.StatusCode < 400 {
+			live := liveAttempt{show: req.OnDelta}
+			if out, err = readResponsesStream(resp.Body, live.delta); err != nil {
+				live.fail()
+			}
+			return attempt.end(out, err)
+		}
 		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if err != nil {
 			return attempt.end(out, fmt.Errorf("responses: %w", err))
@@ -86,7 +100,7 @@ func (c *Client) completeResponses(ctx context.Context, req provider.Request, ca
 	return out, err
 }
 
-func encodeResponses(req provider.Request) ([]byte, error) {
+func (c *Client) encodeResponses(req provider.Request) ([]byte, error) {
 	var instructions []string
 	var input []any
 	for _, msg := range req.Messages {
@@ -100,6 +114,9 @@ func encodeResponses(req provider.Request) ([]byte, error) {
 				var items []any
 				if err := json.Unmarshal(msg.Replay, &items); err != nil {
 					return nil, fmt.Errorf("responses replay: %w", err)
+				}
+				if c.StreamOnly {
+					items = slices.DeleteFunc(items, lostReasoning)
 				}
 				input = append(input, items...)
 				continue
@@ -153,6 +170,12 @@ func encodeResponses(req provider.Request) ([]byte, error) {
 		MaxOutputTokens: req.MaxOutputTokens,
 		Store:           false,
 	}
+	if c.StreamOnly {
+		wire.Stream, wire.Include = true, []string{encryptedReasoning}
+	}
+	if c.NoOutputLimit {
+		wire.MaxOutputTokens = 0
+	}
 	return json.Marshal(wire)
 }
 
@@ -185,11 +208,9 @@ type responsesUsageWire struct {
 }
 
 type responsesBody struct {
-	ID     string            `json:"id"`
-	Output []json.RawMessage `json:"output"`
-	Error  *struct {
-		Message string `json:"message"`
-	} `json:"error"`
+	ID                string            `json:"id"`
+	Output            []json.RawMessage `json:"output"`
+	Error             *responsesError   `json:"error"`
 	IncompleteDetails *struct {
 		Reason string `json:"reason"`
 	} `json:"incomplete_details"`
@@ -226,9 +247,13 @@ func decodeResponses(body []byte) (provider.Response, error) {
 	if err := json.Unmarshal(body, &wire); err != nil {
 		return responseMetadata(wire), fmt.Errorf("responses: %w", err)
 	}
+	return readResponses(wire)
+}
+
+func readResponses(wire responsesBody) (provider.Response, error) {
 	out := responseMetadata(wire)
-	if wire.Error != nil && wire.Error.Message != "" {
-		return out, fmt.Errorf("responses: %s", wire.Error.Message)
+	if wire.Error != nil && (wire.Error.Message != "" || wire.Error.Code != "") {
+		return out, wire.Error.asError()
 	}
 	var text []string
 	for _, raw := range wire.Output {

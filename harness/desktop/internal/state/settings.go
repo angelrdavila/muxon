@@ -144,12 +144,32 @@ func KeyShort(p app.ProviderInfo) (string, Tone) {
 	switch {
 	case p.Local:
 		return "No key needed", Plain
+	case p.SignedIn:
+		return "Signed in", Good
 	case p.KeyFrom != config.KeyNotFound:
 		return "Key found", Good
 	case p.KeyErr != nil:
 		return "Key can't be read", Bad
+	case p.CanSignIn():
+		return "Needs a sign-in or a key", Plain
 	default:
 		return "Needs a key", Plain
+	}
+}
+
+// SignInDetails says whether the user is signed in to p, and what a sign-in does.
+func SignInDetails(p app.ProviderInfo) string {
+	switch {
+	case p.SignedIn && p.Account != "":
+		return "You are signed in as " + p.Account + "."
+	case p.SignedIn:
+		return "You are signed in."
+	case p.Def.SignIn.GivesKey():
+		return "Your browser opens, and " + p.Title + " gives muxon a key of its own, which replaces the saved one."
+	case p.Def.SignIn.Plan:
+		return "Your browser opens. muxon then uses the plan of your account in place of a key."
+	default:
+		return "Your browser opens. muxon then uses your account in place of a key."
 	}
 }
 
@@ -162,6 +182,9 @@ func KeyDetails(p app.ProviderInfo) string {
 }
 
 func keyPlace(p app.ProviderInfo) string {
+	if p.SignedIn {
+		return "muxon uses your sign-in, not a key. A key that you connect or save here ends the sign-in."
+	}
 	switch p.KeyFrom {
 	case config.KeyInEnv:
 		if p.KeySaved {

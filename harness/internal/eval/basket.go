@@ -291,7 +291,7 @@ func basketManifest(opt *BasketOptions, models []ModelSpec) (*config.Manifest, [
 	manifest := opt.Manifest
 	var err error
 	if manifest == nil {
-		manifest, err = config.LoadMergedManifest()
+		manifest, err = LoadManifest()
 		if err != nil {
 			return nil, nil, err
 		}

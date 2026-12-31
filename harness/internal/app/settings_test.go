@@ -99,7 +99,7 @@ func TestAddConnectAndRemoveAProvider(t *testing.T) {
 	if err := AddProvider("zorp", def); err == nil {
 		t.Error("the provider was added twice")
 	}
-	if err := SaveKey("zorp", key); err != nil {
+	if err := SaveKey(t.Context(), "zorp", key); err != nil {
 		t.Fatal(err)
 	}
 
@@ -115,7 +115,7 @@ func TestAddConnectAndRemoveAProvider(t *testing.T) {
 		t.Errorf("ModelDef() = %+v, %v; the connection uses %q", model, err, conn.Model)
 	}
 
-	if err := RemoveProvider("zorp"); err != nil {
+	if err := RemoveProvider(t.Context(), "zorp"); err != nil {
 		t.Fatal(err)
 	}
 	if saved, _ := config.SavedProviderKey("zorp"); saved != "" || config.LastProvider() != "" {

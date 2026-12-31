@@ -31,9 +31,12 @@ type Client struct {
 	ResponsesModels []string
 	// ResponsesURL replaces BaseURL + "/responses".
 	ResponsesURL string
-	retryBackoff time.Duration
-	limits       outputLimits
-	streams      streamSupport
+	// StreamOnly and NoOutputLimit are for a Responses endpoint that takes only
+	// streamed requests, and none with a limit for the output.
+	StreamOnly, NoOutputLimit bool
+	retryBackoff              time.Duration
+	limits                    outputLimits
+	streams                   streamSupport
 }
 
 // NewClient returns a client with sane defaults.
@@ -384,6 +387,9 @@ func classifyHTTPError(resp *http.Response, body string) error {
 	code := resp.StatusCode
 	if message, ok := serverRefusal(code, body); ok {
 		return &provider.APIError{Kind: provider.APIErrorRefused, StatusCode: code, Message: message}
+	}
+	if err := planRefusal(code, errorCode(body)); err != nil {
+		return err
 	}
 	low := strings.ToLower(body)
 	if code == 400 && (strings.Contains(low, "response_format") || strings.Contains(low, "json_schema")) {

@@ -164,6 +164,7 @@ cost_usd = ( uncached_in        * rate_in
 - `reasoning_tokens` (from `completion_tokens_details`) is recorded separately for display but already sits inside `output_tokens`; it is not added twice. A model with `reasoning_per_m` set prices that slice at its own rate instead.
 - When the provider returns its own cost (OpenRouter `usage.cost`, a LiteLLM-style gateway, or muxon-server), observability records both and the provider figure wins for display.
 - Missing rates show `$—`; token counts are still recorded.
+- While a [sign-in](./providers.md#sign-in-in-the-browser) lets the user's plan pay, calls cost nothing here, and the price of a model is "included in your plan".
 
 Display **cumulative session cost** in CLI status line.
 

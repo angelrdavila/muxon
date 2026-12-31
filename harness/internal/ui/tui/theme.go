@@ -47,7 +47,7 @@ type commandDoc struct {
 }
 
 var commandDocs = []commandDoc{
-	{"/providers", "connect a model provider (OpenCode Go, DeepInfra)"},
+	{"/providers", "connect a model provider with a key or a sign-in"},
 	{"/model", "switch the worker model"},
 	{"/clear", "clear the current chat"},
 	{"/help", "show commands"},

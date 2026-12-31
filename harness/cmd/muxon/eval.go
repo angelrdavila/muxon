@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
@@ -36,7 +35,7 @@ var evalRunCmd = &cobra.Command{
 		modelID, _ := cmd.Flags().GetString("model")
 		timeoutS, _ := cmd.Flags().GetInt("timeout")
 		outDir, _ := cmd.Flags().GetString("out")
-		manifest, err := config.LoadMergedManifest()
+		manifest, err := eval.LoadManifest()
 		if err != nil {
 			return err
 		}
@@ -162,7 +161,7 @@ var evalBasketCmd = &cobra.Command{
 			}
 			gradingExecutor = eval.NewDockerExecutor("")
 		}
-		manifest, err := config.LoadMergedManifest()
+		manifest, err := eval.LoadManifest()
 		if err != nil {
 			return err
 		}

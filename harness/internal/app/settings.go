@@ -32,11 +32,17 @@ type ProviderInfo struct {
 	KeyFrom  config.KeySource
 	KeySaved bool
 	KeyErr   error
+	// SignedIn is set when the user is signed in, which comes before a key. Account is
+	// the name of the account, if it is known.
+	SignedIn bool
+	Account  string
 }
 
 // Ready reports whether the provider can be connected without asking for a key. Unlike
 // [ProviderChoice.Ready], it uses what [LoadSettings] found and reads no key.
-func (p ProviderInfo) Ready() bool { return p.Local || p.KeyFrom != config.KeyNotFound }
+func (p ProviderInfo) Ready() bool {
+	return p.Local || p.SignedIn || p.KeyFrom != config.KeyNotFound
+}
 
 // Settings are the providers and models of muxon and of the user's catalog.json.
 type Settings struct {
@@ -64,6 +70,7 @@ func LoadSettings() (Settings, error) {
 	}
 	catalog, catalogErr := config.LoadCatalog()
 	manifest := config.MergeCatalog(shipped, catalog)
+	manifest.MarkPlans()
 	settings := Settings{Path: path, Models: manifest.Models, Worker: catalog.Worker, Escalated: catalog.Escalated}
 	for _, choice := range providerChoices(manifest) {
 		info := ProviderInfo{ProviderChoice: choice}
@@ -90,6 +97,12 @@ func (p *ProviderInfo) findKey() {
 		saved, err := config.SavedProviderKey(p.ID)
 		p.KeySaved, p.KeyErr = saved != "", err
 	}
+	if !p.CanSignIn() || p.Def.SignIn.GivesKey() {
+		return
+	}
+	saved, err := config.LoadSignIn(p.ID)
+	p.SignedIn, p.Account = saved.Active(), saved.Account
+	p.KeyErr = cmp.Or(p.KeyErr, err)
 }
 
 // changed returns entry without the values that are the same in shipped. Connecting a
@@ -128,10 +141,21 @@ func AddProvider(id string, def config.ProviderDef) error {
 	return config.SaveProvider(id, def)
 }
 
-// RemoveProvider forgets a provider that the user added, its models and its saved key.
-func RemoveProvider(id string) error {
+// RemoveProvider forgets a provider that the user added, its models, its saved key and its
+// sign-in.
+func RemoveProvider(ctx context.Context, id string) error {
+	manifest, err := config.LoadMergedManifest()
+	if err != nil {
+		return err
+	}
+	choice, known := findChoice(manifest, id)
 	if err := config.RemoveProvider(id); err != nil {
 		return err
+	}
+	if known && choice.SignedIn() {
+		if err := endSignIn(ctx, choice); err != nil {
+			return err
+		}
 	}
 	return forgetProvider(id)
 }
@@ -140,20 +164,29 @@ func forgetProvider(id string) error {
 	if err := config.DeleteProviderKey(id); err != nil {
 		return fmt.Errorf("delete key: %w", err)
 	}
+	if err := config.DeleteSignIn(id); err != nil {
+		return err
+	}
 	if config.LastProvider() == id {
 		return config.SaveLastProvider("")
 	}
 	return nil
 }
 
-// SaveKey saves the key of a provider in the keyring, without checking it.
-func SaveKey(providerID, key string) error {
+// SaveKey saves the key of a provider in the keyring, without checking it. It replaces a
+// sign-in.
+func SaveKey(ctx context.Context, providerID, key string) error {
 	if err := config.StoreProviderKey(providerID, key); err != nil {
 		return withoutKey(fmt.Errorf("save key: %w", err), key)
 	}
 	manifest, err := config.LoadMergedManifest()
 	if err != nil {
 		return err
+	}
+	if choice, ok := findChoice(manifest, providerID); ok && choice.SignedIn() {
+		if err := endSignIn(ctx, choice); err != nil {
+			return err
+		}
 	}
 	def := manifest.Providers[providerID]
 	return config.RememberProvider(providerID, def.BaseURL, def.APIKeyEnv)

@@ -111,7 +111,7 @@ go build -o muxon ./harness/cmd/muxon
 | A picture dropped on a session, or its full path in a goal | Shows the model what you mean. Needs a model that sees pictures |
 | A copied picture, with `/paste`, Alt+V or Ctrl+V in a session | The same. Some terminals keep Ctrl+V for themselves. On Linux it needs `wl-clipboard` or `xclip` |
 | `/picture` in a session | Open the last screenshot that the model took of a page |
-| `muxon auth login <provider>` | Keyring entry; catalog records the provider id only |
+| `muxon auth login <provider>` | Sign in in the browser if the provider offers it (OpenAI with a ChatGPT plan, OpenRouter), or save a key in the keyring. `muxon auth logout <provider>` undoes both |
 | `muxon connect <address>` | Log in to a company [muxon-server](docs/api/README.md) and use its models; `muxon disconnect` undoes it |
 | `muxon trace record\|replay\|export` | Scripted replay file, load it, or redact a trace |
 | `muxon eval run\|report` | Local basket row and aggregate report |

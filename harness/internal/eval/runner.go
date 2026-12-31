@@ -388,11 +388,23 @@ func normalizeTrial(opt TrialOptions) TrialOptions {
 	return opt
 }
 
+// LoadManifest returns the models of muxon and of the user for evals. They run with API
+// keys only, because a sign-in lets the user's own plan pay, and its models and limits
+// would change the results.
+func LoadManifest() (*config.Manifest, error) {
+	manifest, err := config.LoadMergedManifest()
+	if err != nil {
+		return nil, err
+	}
+	manifest.KeysOnly()
+	return manifest, nil
+}
+
 func trialManifest(opt *TrialOptions) (*config.Manifest, error) {
 	manifest := opt.Manifest
 	var err error
 	if manifest == nil {
-		manifest, err = config.LoadMergedManifest()
+		manifest, err = LoadManifest()
 		if err != nil {
 			return nil, err
 		}

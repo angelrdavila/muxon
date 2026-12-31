@@ -57,7 +57,8 @@ muxon resume [session-id]      # interactive; latest in cwd or its worktrees if 
 muxon doctor                   # keys, providers, rg, optional LSP, tool-parser hints
 muxon cost [--last]            # session totals from trace
 
-muxon auth login [provider]    # keychain / catalog
+muxon auth login <provider>    # sign in in the browser, or save a key in the keychain
+muxon auth logout <provider>   # sign out and delete the saved key
 muxon connect [address]        # log in to a company muxon-server; no address = refresh its models
 muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
