@@ -1,7 +1,9 @@
 package config
 
 import (
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,6 +16,7 @@ var stateFile sync.RWMutex
 type uiState struct {
 	LastProvider string `json:"last_provider,omitempty"`
 	LastModel    string `json:"last_model,omitempty"`
+	InstallID    string `json:"install_id,omitempty"`
 }
 
 func statePath() (string, error) {
@@ -106,4 +109,26 @@ func SaveLastModel(model string) error {
 	}
 	s.LastModel = model
 	return saveUIState(s)
+}
+
+// InstallID returns the random id of this installation of muxon, a UUID. It says nothing
+// about the user or the computer. The first call makes it.
+func InstallID() (string, error) {
+	stateFile.Lock()
+	defer stateFile.Unlock()
+	s, err := loadUIState()
+	if err != nil {
+		return "", err
+	}
+	if s.InstallID != "" {
+		return s.InstallID, nil
+	}
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	s.InstallID = fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+	return s.InstallID, saveUIState(s)
 }

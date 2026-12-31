@@ -118,7 +118,7 @@ func TestProvidersListsTheUsersOwn(t *testing.T) {
 	for _, c := range app.ProviderChoices() {
 		got = append(got, c.Title+"="+modelLabel(c))
 	}
-	want := []string{"bare=", "My GPU=org/one", "OpenCode Go=kimi-k2.7-code", "DeepInfra=Qwen/Qwen4-35B-A3B", "OpenAI=gpt-5", "Anthropic=claude-sonnet-5-6", "Ollama=local models"}
+	want := []string{"bare=", "My GPU=org/one", "OpenCode Go=kimi-k2.7-code", "DeepInfra=Qwen/Qwen4-35B-A3B", "OpenAI=gpt-5", "Anthropic=claude-sonnet-5-6", "OpenRouter=qwen/qwen4-35b-a3b", "Ollama=local models"}
 	if !slices.Equal(got, want) {
 		t.Errorf("choices = %q, want %q", got, want)
 	}

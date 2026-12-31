@@ -104,7 +104,7 @@ func (c ProviderChoice) Key() string {
 }
 
 // Ready reports whether the provider can be connected without asking for a key.
-func (c ProviderChoice) Ready() bool { return c.Local || c.Key() != "" }
+func (c ProviderChoice) Ready() bool { return c.Local || c.SignedIn() || c.Key() != "" }
 
 // Connection is a provider, the model in use and the manifest that describes both.
 // Its methods never change a manifest that was handed out, so a copy stays valid
@@ -135,12 +135,16 @@ type ConnectOptions struct {
 }
 
 // Connect connects c and checks it with one request. It saves key, and remembers
-// the provider and model for the next session once the check passed. A local
-// provider needs no key.
+// the provider and model for the next session once the check passed. An empty key
+// means the sign-in of the user, or else the key that muxon already has. A new key
+// replaces a sign-in. A local provider needs neither.
 func Connect(ctx context.Context, c ProviderChoice, key string, opt ConnectOptions) (Connection, error) {
 	manifest, err := manifestCopy(opt.Manifest)
 	if err != nil {
 		return Connection{}, err
+	}
+	if key == "" && !c.Local && !c.SignedIn() {
+		key = c.Key()
 	}
 	conn := Connection{ProviderID: c.ID, Title: c.Title, Manifest: manifest}
 	if c.Local {
@@ -155,32 +159,82 @@ func Connect(ctx context.Context, c ProviderChoice, key string, opt ConnectOptio
 	return conn, nil
 }
 
+// connectKey connects with key, or with the sign-in of the user if that is empty.
 func (c *Connection) connectKey(ctx context.Context, choice ProviderChoice, key string, opt ConnectOptions) error {
-	if key == "" {
+	signedIn := choice.SignedIn()
+	if key == "" && !signedIn {
 		return errors.New("an API key is required")
 	}
-	if err := config.StoreProviderKey(choice.ID, key); err != nil {
-		return fmt.Errorf("save key: %w", err)
+	if key != "" {
+		if err := config.StoreProviderKey(choice.ID, key); err != nil {
+			return fmt.Errorf("save key: %w", err)
+		}
 	}
 	if err := config.RememberProvider(choice.ID, choice.Def.BaseURL, choice.Def.APIKeyEnv); err != nil {
 		return fmt.Errorf("save provider: %w", err)
 	}
-	p, err := newClient(choice, opt)
+	client := choice
+	if key != "" {
+		client.Def.SignIn = nil
+	}
+	p, err := newClient(client, opt)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	check, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
-	guessed := false
-	if opt.Model != "" {
-		err = ping(ctx, p, opt.Model)
+	model, guessed := opt.Model, false
+	if model == "" && key == "" {
+		if model, guessed, err = signedInModel(check, p, choice); err != nil {
+			return err
+		}
+	}
+	if model != "" {
+		err = ping(check, p, model)
 	} else {
-		guessed, err = checkProvider(ctx, p, &choice)
+		guessed, err = checkProvider(check, p, &choice)
 	}
 	if err != nil {
 		return err
 	}
-	return c.use(p, choice, opt.Model, guessed)
+	if key != "" && signedIn {
+		if err := endSignIn(ctx, choice); err != nil {
+			return err
+		}
+	}
+	c.Manifest.SetPlan(choice.ID, key == "" && choice.Def.SignIn.Plan)
+	choice.Def.PlanPays = c.Manifest.Providers[choice.ID].PlanPays
+	choice.Model.PlanPays = choice.Def.PlanPays
+	return c.use(p, choice, model, guessed)
+}
+
+// signedInModel returns the model to start with after a sign-in: the last one of the user
+// or the usual one, if the account may use it, and else the first that the provider lists.
+// It is empty when the provider can't be asked.
+func signedInModel(ctx context.Context, p provider.Provider, choice ProviderChoice) (model string, guessed bool, err error) {
+	client, ok := p.(*openai.Client)
+	if !ok {
+		return "", false, nil
+	}
+	models, err := client.ListModels(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	models = slices.DeleteFunc(models, openai.ModelInfo.NonChat)
+	if len(models) == 0 {
+		return "", false, errors.New("the provider lists no chat models for this account")
+	}
+	wanted := []string{choice.Model.Model}
+	if config.LastProvider() == choice.ID {
+		wanted = []string{config.LastModel(), choice.Model.Model}
+	}
+	for _, name := range wanted {
+		if name != "" && slices.ContainsFunc(models, func(m openai.ModelInfo) bool { return m.ID == name }) {
+			return name, false, nil
+		}
+	}
+	first := slices.MinFunc(models, func(a, b openai.ModelInfo) int { return cmp.Compare(a.Position, b.Position) })
+	return first.ID, true, nil
 }
 
 // newClient returns a client for choice that names muxon and the session.
@@ -240,6 +294,7 @@ func (c Connection) renew(providerID string, opt ConnectOptions) (Connection, bo
 		err := next.useLocal(local, opt.Model)
 		return next, err == nil
 	}
+	// The definition also says whether a plan pays, so it changes with a sign-in.
 	if !reflect.DeepEqual(c.Manifest.Providers[providerID], choice.Def) {
 		return Connection{}, false
 	}

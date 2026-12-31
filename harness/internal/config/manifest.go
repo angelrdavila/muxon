@@ -47,6 +47,10 @@ type ProviderDef struct {
 	ResponsesURL string `yaml:"responses_url" json:"responses_url,omitempty"`
 	// MuxonServer marks a company's muxon-server.
 	MuxonServer bool `yaml:"-" json:"muxon_server,omitempty"`
+	// SignIn is set for a provider that the user can sign in to in the browser.
+	SignIn *SignInDef `yaml:"sign_in" json:"sign_in,omitempty"`
+	// PlanPays is set by [Manifest.SetPlan].
+	PlanPays bool `yaml:"-" json:"-"`
 }
 
 // RoleDef binds a logical role to a manifest model id.
@@ -56,16 +60,18 @@ type RoleDef struct {
 
 // ModelDef describes one model entry.
 type ModelDef struct {
-	ID              string       `yaml:"id" json:"id"`
-	Provider        string       `yaml:"provider" json:"provider"`
-	Model           string       `yaml:"model" json:"model"`
-	InputPerM       float64      `yaml:"input_per_m" json:"input_per_m"`
-	OutputPerM      float64      `yaml:"output_per_m" json:"output_per_m"`
-	CachedInputPerM float64      `yaml:"cached_input_per_m" json:"cached_input_per_m"`
-	CacheWritePerM  float64      `yaml:"cache_write_per_m" json:"cache_write_per_m"`
-	ReasoningPerM   float64      `yaml:"reasoning_per_m" json:"reasoning_per_m"`
-	Free            bool         `yaml:"free,omitempty" json:"free,omitempty"`
-	Capabilities    Capabilities `yaml:"capabilities" json:"capabilities"`
+	ID              string  `yaml:"id" json:"id"`
+	Provider        string  `yaml:"provider" json:"provider"`
+	Model           string  `yaml:"model" json:"model"`
+	InputPerM       float64 `yaml:"input_per_m" json:"input_per_m"`
+	OutputPerM      float64 `yaml:"output_per_m" json:"output_per_m"`
+	CachedInputPerM float64 `yaml:"cached_input_per_m" json:"cached_input_per_m"`
+	CacheWritePerM  float64 `yaml:"cache_write_per_m" json:"cache_write_per_m"`
+	ReasoningPerM   float64 `yaml:"reasoning_per_m" json:"reasoning_per_m"`
+	Free            bool    `yaml:"free,omitempty" json:"free,omitempty"`
+	// PlanPays is set by [Manifest.SetPlan].
+	PlanPays     bool         `yaml:"-" json:"-"`
+	Capabilities Capabilities `yaml:"capabilities" json:"capabilities"`
 }
 
 // Capabilities holds model capability profile fields.

@@ -147,6 +147,9 @@ func ModelPrice(models []config.ModelDef, providerID, name string) string {
 		if md.Provider != providerID || md.Model != name {
 			continue
 		}
+		if md.PlanPays {
+			return "included in your plan"
+		}
 		if md.Free {
 			return "free"
 		}
@@ -241,6 +244,7 @@ func installWorkerModel(manifest *config.Manifest, providerID, modelName string)
 		Provider:     providerID,
 		Model:        modelName,
 		Capabilities: caps,
+		PlanPays:     manifest.Providers[providerID].PlanPays,
 	})
 	manifest.Roles["worker"] = config.RoleDef{ModelID: id}
 }

@@ -3,6 +3,7 @@ version: 1
 # DeepInfra (https://deepinfra.com/pricing): Qwen3.5-9B $0.10/$0.15, Qwen3-32B $0.08/$0.28 per 1M tokens.
 # OpenAI gpt-5: $1.25 input, $0.125 cached input, $10 output per 1M tokens.
 # OpenCode Go (https://opencode.ai/docs/go/, short-context tier): Kimi K2.7 Code $0.95/$0.19 cached/$4.00, GPT 6 Luna $0.10/$0.01 cached/$0.50.
+# OpenRouter (https://openrouter.ai/api/v1/models) checked 2026-12-31: Qwen4 35B $0.06/$0.003 cached/$0.36, Qwen4 Max $1.425/$0.0713 cached/$4.275.
 # Anthropic (https://platform.claude.com/docs/en/about-claude/pricing) checked 2026-12-26: Opus 5.6 $4/$20, Sonnet 5.6 $2/$10, Haiku 5.5 $0.10/$0.50.
 providers:
   deepinfra:
@@ -18,6 +19,24 @@ providers:
     api: openai_chat
     base_url: https://api.openai.com/v1
     api_key_env: OPENAI_API_KEY
+    # https://developers.openai.com/siwc/token-sharing-open-source, checked 2026-12-31.
+    # The token is only for this address, whatever base_url the user sets above.
+    sign_in:
+      label: Sign in with ChatGPT
+      flow: oauth_agent
+      issuer: https://auth.openai.com
+      authorize_url: https://auth.openai.com/api/accounts/authorize
+      token_url: https://auth.openai.com/api/accounts/oauth/token
+      client_id: dynamic_agent_client
+      scopes: [openid, profile, email, offline_access, resource.invoke, chatgpt.tokens.use.direct]
+      required_scope: chatgpt.tokens.use.direct
+      resource: https://api.openai.com/v1
+      redirect: http://127.0.0.1:1455/auth/callback
+      base_url: https://api.openai.com/v1
+      api: openai_responses
+      stream_only: true
+      no_output_limit: true
+      plan: true
   opencode-go:
     title: OpenCode Go
     order: 1
@@ -43,6 +62,22 @@ providers:
     api: anthropic_messages
     base_url: https://api.anthropic.com
     api_key_env: ANTHROPIC_API_KEY
+  openrouter:
+    title: OpenRouter
+    order: 5
+    default_model: openrouter-qwen4-35b
+    escalated_model: openrouter-qwen4-max
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    # https://openrouter.ai/docs/guides/overview/auth/oauth, checked 2026-12-31.
+    sign_in:
+      label: Sign in with OpenRouter
+      flow: key
+      authorize_url: https://openrouter.ai/auth
+      token_url: https://openrouter.ai/api/v1/auth/keys
+      redirect: http://localhost/callback
+      params:
+        key_label: muxon
 roles:
   worker:
     model_id: qwen4-35b
@@ -196,3 +231,32 @@ models:
       edit_format: search_replace
       prompt_variant: standard
       parallel_tool_calls: true
+  # The model takes 1M tokens; the window is smaller to bound the cost of a long session.
+  - id: openrouter-qwen4-35b
+    provider: openrouter
+    model: qwen/qwen4-35b-a3b
+    input_per_m: 0.06
+    cached_input_per_m: 0.003
+    output_per_m: 0.36
+    capabilities:
+      context_window: 131072
+      vision: true
+      max_output_tokens: 16000
+      tool_protocol: native
+      parallel_tool_calls: true
+      edit_format: search_replace
+      prompt_variant: compact
+  - id: openrouter-qwen4-max
+    provider: openrouter
+    model: qwen/qwen4-max
+    input_per_m: 1.425
+    cached_input_per_m: 0.0713
+    output_per_m: 4.275
+    capabilities:
+      context_window: 131072
+      vision: true
+      max_output_tokens: 16000
+      tool_protocol: native
+      parallel_tool_calls: true
+      edit_format: search_replace
+      prompt_variant: standard

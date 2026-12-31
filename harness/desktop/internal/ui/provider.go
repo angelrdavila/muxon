@@ -90,6 +90,7 @@ func (v *settingsView) provider(p app.ProviderInfo) []fluidui.Element {
 	if company.SentInClear(p.Def.BaseURL) {
 		parts = append(parts, warning(clearWarning))
 	}
+	parts = append(parts, v.signInSection(p)...)
 	parts = append(parts, v.keySection(p)...)
 	parts = append(parts, v.modelSection(p)...)
 	switch {
@@ -307,14 +308,14 @@ func (v *settingsView) reset(p app.ProviderInfo) {
 }
 
 func (v *settingsView) remove(p app.ProviderInfo) {
-	at, text := v.at, "Its settings, its models and its saved key are deleted."
+	at, text := v.at, "Its settings, its models and its saved key or sign-in are deleted."
 	if v.connected(p) {
 		text += " This chat keeps using it until you connect another one."
 	}
 	v.w.ask("Remove "+p.Title+"?", text,
 		choice{label: "Keep it"},
 		choice{label: "Remove", variant: fluidui.Destructive, do: func() {
-			v.run("", func(context.Context) error { return app.RemoveProvider(p.ID) }, func() string {
+			v.run("", func(ctx context.Context) error { return app.RemoveProvider(ctx, p.ID) }, func() string {
 				v.forget(at)
 				return "Removed " + p.Title + "."
 			})
@@ -327,7 +328,7 @@ func (v *settingsView) saveKey(p app.ProviderInfo) {
 		v.fail(errors.New("paste a key first"))
 		return
 	}
-	v.run("", func(context.Context) error { return app.SaveKey(p.ID, key) }, func() string {
+	v.run("", func(ctx context.Context) error { return app.SaveKey(ctx, p.ID, key) }, func() string {
 		delete(v.typed[at], "key")
 		return "The key is saved. muxon did not check it."
 	})
@@ -348,7 +349,11 @@ func (v *settingsView) connect(p app.ProviderInfo) {
 	}
 	key, at := v.typedKey(), v.at
 	if key == "" && !p.Ready() {
-		v.fail(errors.New("paste a key first"))
+		first := "paste a key first"
+		if p.CanSignIn() {
+			first = "sign in or paste a key first"
+		}
+		v.fail(errors.New(first))
 		return
 	}
 	work, said, err := v.connecting(p, key, "")

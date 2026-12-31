@@ -56,6 +56,8 @@ type Model struct {
 	input       textarea.Model
 	keyInput    textinput.Model
 	awaitingKey string
+	// signIn is set while the user signs in to a provider in the browser.
+	signIn      *signingIn
 	pickerOpen  bool
 	pickerIndex int
 	connecting  string
@@ -230,7 +232,7 @@ func NewModel(opt Options) Model {
 	ti.Focus()
 	keyIn := textinput.New()
 	keyIn.Prompt = ""
-	keyIn.Placeholder = "paste your API key"
+	keyIn.Placeholder = keyHint
 	keyIn.PlaceholderStyle = mutedStyle
 	keyIn.EchoMode = textinput.EchoPassword
 	keyIn.EchoCharacter = '•'
@@ -303,6 +305,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m, nil
+	case signInStarted:
+		cmd := m.waitForSignIn(msg)
+		return m, cmd
+	case signInEnded:
+		cmd := m.endSignIn(msg)
+		return m, cmd
+	case signInCopied:
+		m.signInCopied(msg)
+		return m, nil
 	case pasted:
 		cmd := m.finishPaste(msg)
 		return m, cmd
@@ -324,6 +335,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.viewport, cmd = m.viewport.Update(msg)
 		return m, cmd
 	case tea.KeyMsg:
+		if m.signIn != nil {
+			return m.updateSignIn(msg)
+		}
 		if m.awaitingKey != "" {
 			return m.updateKeyPrompt(msg)
 		}
@@ -471,6 +485,10 @@ func (m Model) updateKeyPrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !ok {
 			m.appendLine("[error] unknown provider")
 			cmd := m.input.Focus()
+			return m, cmd
+		}
+		if secret == "" && choice.CanSignIn() {
+			cmd := m.beginSignIn(choice)
 			return m, cmd
 		}
 		cmd := m.beginConnect(choice, secret)
@@ -925,6 +943,9 @@ func (m Model) activityView() string {
 	if m.modelPicker {
 		return mutedStyle.Render(m.modelPickerHint())
 	}
+	if m.signIn != nil {
+		return accentStyle.Render("● ") + textStyle.Render(m.signIn.note)
+	}
 	if m.connecting != "" {
 		return accentStyle.Render("● ") + textStyle.Render("connecting to "+m.connecting+"…")
 	}
@@ -969,12 +990,18 @@ func (m Model) inputView(width int) string {
 		BorderForeground(border).
 		Padding(0, 1).
 		Width(width - 2)
+	if m.signIn != nil {
+		return box.Render(m.signInView())
+	}
 	if m.awaitingKey != "" {
-		title := m.awaitingKey
+		title, keys := "API key · "+m.awaitingKey, "   enter save · esc cancel"
 		if c, ok := app.FindProvider(m.awaitingKey); ok {
-			title = c.Title
+			title = "API key · " + c.Title
+			if c.CanSignIn() && m.keyInput.Value() == "" {
+				title, keys = c.SignInLabel(), "   enter opens your browser · or paste an API key · esc cancel"
+			}
 		}
-		label := accentStyle.Render("API key · "+title) + mutedStyle.Render("   enter save · esc cancel")
+		label := accentStyle.Render(title) + mutedStyle.Render(keys)
 		return box.Render(label + "\n" + m.keyInput.View())
 	}
 	return box.Render(m.input.View())

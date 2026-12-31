@@ -53,6 +53,8 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | How long a check has been running | No, only that it runs and its command | Yes | Not planned yet |
 | The model's task list | Single tool calls only | Yes | Not planned yet |
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
+| Finish a [sign-in](./providers.md#sign-in-in-the-browser) with a browser on another computer | By pasting the address on which it ended | No, the browser must run on this computer. The address can be copied to another browser on it | On purpose |
+| Sign out of a provider | `muxon auth logout`, which also deletes the saved key | "Sign out", and "Remove the saved key" on its own | On purpose |
 | Open a page of the model again that is not the last one | By its address in the chat, until the session ends | A line in the chat, also in a resumed session | Not planned yet |
 | Pictures for a goal | By their whole path in the text, which dropping one writes, or pasted with `/paste` or a key. The chat names pasted ones, and `/paste drop` removes them | The same path, and pasted, dropped or chosen pictures are shown above the prompt, where they can be removed | On purpose |
 | Several sessions at once | One in each terminal | Yes, up to six goals at a time | On purpose |

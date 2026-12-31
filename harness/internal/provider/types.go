@@ -187,8 +187,8 @@ const (
 	APIErrorToolsRejected      APIErrorKind = "tools_rejected"
 	APIErrorConstraintRejected APIErrorKind = "constraint_rejected"
 	APIErrorContextLength      APIErrorKind = "context_length"
-	// APIErrorRefused means that a muxon-server won't serve the request, however
-	// often it is sent.
+	// APIErrorRefused means that the server won't serve the request, however often it
+	// is sent, and that the message tells the user why.
 	APIErrorRefused APIErrorKind = "refused"
 )
 

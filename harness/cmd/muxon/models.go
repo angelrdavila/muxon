@@ -74,6 +74,9 @@ var modelsProbeCmd = &cobra.Command{
 			return err
 		}
 		key, _ := config.ResolveProviderKey(pd.APIKeyEnv, md.Provider)
+		if active, _ := config.SignedIn(md.Provider); active && key == "" {
+			return fmt.Errorf("a probe needs an API key, because it does not use your sign-in to %s; set %s", md.Provider, pd.APIKeyEnv)
+		}
 		sn, err := router.ProbeChat(context.Background(), pd.BaseURL, key, md.ID)
 		if err != nil {
 			return err

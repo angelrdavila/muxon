@@ -100,7 +100,7 @@ func (w *Worktree) SessionOptions(trusted bool) SessionOptions {
 	return SessionOptions{Workspace: w.Folder, ID: w.id, Worktree: w, Trusted: trusted && w.trusted}
 }
 
-// Reconnect connects a provider with the key that muxon has for it.
+// Reconnect connects a provider with the sign-in or key that muxon has for it.
 func (s *Session) Reconnect(ctx context.Context, providerID string) error {
 	conn, err := ConnectProvider(ctx, providerID, "", ConnectOptions{SessionID: s.ID(), Version: s.opt.Version})
 	if err != nil {
@@ -111,7 +111,7 @@ func (s *Session) Reconnect(ctx context.Context, providerID string) error {
 }
 
 // ConnectProvider is [Connect] for a provider's id and the present settings of the
-// user. An empty key means the one that muxon already has.
+// user.
 func ConnectProvider(ctx context.Context, providerID, key string, opt ConnectOptions) (Connection, error) {
 	manifest, err := config.LoadMergedManifest()
 	if err != nil {
@@ -121,9 +121,6 @@ func ConnectProvider(ctx context.Context, providerID, key string, opt ConnectOpt
 	choice, ok := findChoice(manifest, providerID)
 	if !ok {
 		return Connection{}, fmt.Errorf("unknown provider %q", providerID)
-	}
-	if key == "" {
-		key = choice.Key()
 	}
 	return Connect(ctx, choice, key, opt)
 }

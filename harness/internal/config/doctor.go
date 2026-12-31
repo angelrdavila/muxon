@@ -39,6 +39,14 @@ func RunDoctor(m *Manifest) DoctorReport {
 		} else {
 			lines = append(lines, fmt.Sprintf("role %s: provider=%s model=%s (no key required)", role, md.Provider, md.Model))
 		}
+		if pd.SignIn != nil && !pd.SignIn.GivesKey() {
+			active, err := SignedIn(md.Provider)
+			line := fmt.Sprintf("  signed in: %t", active)
+			if err != nil {
+				line = fmt.Sprintf("  signed in: unknown, %v", err)
+			}
+			lines = append(lines, line)
+		}
 		if pd.BaseURL != "" {
 			lines = append(lines, fmt.Sprintf("  base_url: %s", pd.BaseURL))
 		}

@@ -18,12 +18,59 @@ We don't sell or host inference. Companies whose code can't leave their network 
 
 ### Credential resolution order
 
-1. Per-provider `api_key_env` in `models.yaml` or `catalog.json` (e.g. `DEEPINFRA_API_KEY`). At startup `muxon` loads the nearest `.env` at or above the current directory (stopping at the directory that holds `.git`). It never overrides variables already set in the environment.
-2. Generic fallbacks where documented (e.g. `OPENAI_API_KEY` for OpenAI-compatible base URLs)—explicit in config, not magic.
-3. OS keychain entries via `muxon auth login <provider>`.
-4. **(team)** CI/org secret injection—same env-based contract.
+1. A [sign-in](#sign-in-in-the-browser) of the user, until they sign out or enter a key.
+2. Per-provider `api_key_env` in `models.yaml` or `catalog.json` (e.g. `DEEPINFRA_API_KEY`). At startup `muxon` loads the nearest `.env` at or above the current directory (stopping at the directory that holds `.git`). It never overrides variables already set in the environment.
+3. Generic fallbacks where documented (e.g. `OPENAI_API_KEY` for OpenAI-compatible base URLs)—explicit in config, not magic.
+4. OS keychain entries via `muxon auth login <provider>`, `/providers` or the settings of the desktop app.
+5. **(team)** CI/org secret injection—same env-based contract.
 
 `muxon doctor` should report which providers are configured (key present, base URL reachable) without printing secret values.
+
+### Sign-in in the browser
+
+A provider entry with `sign_in` lets the user sign in instead of pasting a key: with `muxon auth login <provider>`, `/providers` or the settings of the desktop app. The shared code is in `internal/signin` (protocol, tokens) and `internal/app/signin.go` (what both interfaces call).
+
+| Provider | What the user gets | `flow` |
+|----------|--------------------|--------|
+| OpenAI | [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/sign-in): the ChatGPT plan pays for the requests | `oauth_agent` |
+| OpenRouter | [A key of its own for muxon](https://openrouter.ai/docs/guides/overview/auth/oauth), saved like a pasted one | `key` |
+| Anthropic | Nothing. [Its terms](https://code.claude.com/docs/en/legal-and-compliance) don't let other apps offer the Claude.ai login | — |
+
+Other providers with standard OAuth need only an entry in `catalog.json`:
+
+```json
+{
+  "providers": {
+    "my-gateway": {
+      "base_url": "https://llm.example.com/v1",
+      "sign_in": { "issuer": "https://login.example.com", "client_id": "muxon", "scopes": ["openid", "offline_access"] }
+    }
+  }
+}
+```
+
+| Field of `sign_in` | Meaning |
+|--------------------|---------|
+| `label` | Text of the button. Default: "Sign in to" and the title |
+| `flow` | `oauth` (default): authorization code with PKCE. `oauth_agent`: the same, for a server that gives each installation its own client id at the first sign-in. `key`: the exchange returns an API key |
+| `issuer` | Address of the OAuth server. Its published description fills in the addresses that are missing |
+| `authorize_url`, `token_url`, `revoke_url` | Those addresses, if the server has no description |
+| `client_id`, `scopes`, `resource`, `params` | What muxon sends. `params` are extra parameters of the page |
+| `required_scope` | The scope without which the sign-in is of no use, because users can leave some out |
+| `redirect` | Address on this computer to which the browser returns. If the port is taken or missing, muxon uses a free one |
+| `api`, `base_url` | Replace those of the provider while the user is signed in |
+| `stream_only`, `no_output_limit` | For `openai_responses`: the server takes only streamed requests, or none with a limit for the output |
+| `plan` | A plan pays, so muxon shows "included in your plan" and counts no cost |
+
+Rules:
+
+- **Where tokens go.** They are kept in the OS keychain, in parts, because Windows takes only 2560 bytes per entry. They are sent only to the scheme and host of the API, never after a redirect to another site, and only over https or to this computer. They are never in the catalog, traces, logs or errors.
+- **Renewal.** A token is replaced five minutes before it ends, or when the server refuses it. A server may accept each refresh token only once, so one muxon renews at a time, with a lock in `~/.muxon/locks`, and the others use the result. A server that is down does not end a sign-in; one that refuses the refresh token does, and the user is asked to sign in again.
+- **Return of the browser.** muxon listens only on this computer, and only until the sign-in ends (ten minutes at most). It checks `state` and PKCE. If the browser runs elsewhere, for example over SSH, the user pastes the address on which it ended (CLI only).
+- **ID token.** It comes straight from the token address over TLS, so muxon checks its issuer, audience, nonce and expiry, but not its signature ([OpenID Connect Core 3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)). It only supplies the name of the account.
+- **Installation id.** `oauth_agent` sends a random id of this installation, which is kept in `~/.muxon/state.json` and says nothing about the user or the computer.
+- **Model.** An account may not have the usual model. muxon asks for the list and starts with the last model of the user, the usual one, or the first of the list.
+- **Evals and `muxon models probe` use API keys only.** The models and limits of a plan would change the results.
 
 ### User provider registry: `catalog.json`
 
@@ -35,10 +82,6 @@ Ante-style file (default `~/.muxon/catalog.json` or path in `muxon.toml`) for pr
     "my-deepinfra": {
       "base_url": "https://api.deepinfra.com/v1/openai",
       "api_key_env": "DEEPINFRA_API_KEY"
-    },
-    "openrouter": {
-      "base_url": "https://openrouter.ai/api/v1",
-      "api_key_env": "OPENROUTER_API_KEY"
     },
     "company-gateway": {
       "base_url": "https://llm.internal.example/v1",
@@ -61,8 +104,9 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 | `responses_models` | Models that speak the Responses API although `api` is `openai_chat`. `*` matches part of a name, as in `gpt-6-*`. Adds to the shipped list |
 | `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses` |
 | `session_header` | HTTP header in which the provider wants a session id |
+| `sign_in` | How the user can [sign in in the browser](#sign-in-in-the-browser) |
 
-The settings of the [desktop app](./desktop-plan.md) change the same fields.
+The settings of the [desktop app](./desktop-plan.md) change the same fields, except `sign_in`.
 
 Project `muxon.toml` cannot register providers or redirect base URLs; that would let a repo route your code to its own endpoint. Provider config is user-level only ([security-and-policy.md](./security-and-policy.md#workspace-trust)).
 
@@ -75,9 +119,9 @@ Project `muxon.toml` cannot register providers or redirect base URLs; that would
 | Provider | Typical use | Notes |
 |----------|-------------|--------|
 | **DeepInfra** | Default OSS worker/router SKUs | User’s `DEEPINFRA_API_KEY`; caching, flex tier — [research](../research/01-deepinfra.md) |
-| **OpenRouter** | Failover / model variety | User’s `OPENROUTER_API_KEY` |
+| **OpenRouter** | Failover / model variety | User’s `OPENROUTER_API_KEY`, or a [sign-in](#sign-in-in-the-browser) |
 | **Anthropic** | Frontier escalation | User’s `ANTHROPIC_API_KEY`; native `anthropic_messages` adapter |
-| **OpenAI** | Frontier escalation | User’s `OPENAI_API_KEY`; native `openai_responses` adapter for reasoning models, chat completions otherwise |
+| **OpenAI** | Frontier escalation | User’s `OPENAI_API_KEY`, or a [sign-in](#sign-in-in-the-browser) with a ChatGPT plan; native `openai_responses` adapter for reasoning models, chat completions otherwise |
 | **OpenCode Zen and similar** | Curated hosted models | OpenAI-compatible; user’s key |
 | **Ollama / vLLM / llama.cpp / LM Studio** | Offline / on-prem | Often no key; `base_url` only. See [Local and self-hosted servers](#local-and-self-hosted-servers) |
 | **LiteLLM-style gateways** | Team or company proxy | OpenAI-compatible; may publish capabilities on `GET /v1/models` |
@@ -200,7 +244,7 @@ Harness still does not log bodies; provider choice reduces subprocessors.
 - A server that refuses to stream, whose streams keep breaking, or that leaves token counts out of streams only, gets normal requests for that model from then on. Each failed attempt is in the trace.
 - While a reply streams, the request timeout limits the silence between two pieces, not the whole reply.
 - Models that write tool calls as text show the tool's name while they write, not the JSON.
-- Only `openai_chat` streams today. Other adapters return the reply at once.
+- `openai_chat` streams, and `openai_responses` with `stream_only`. Other adapters return the reply at once.
 - Tool calls: accumulate until finish_reason complete; validate JSON args before tool runtime. Text is buffered for the salvage parser when no native call arrived.
 - Reasoning deltas (`reasoning_content`, `<think>` spans, thinking blocks) are routed to a separate channel as they stream, so the UI can show or hide them and parsers never see them.
 - `finish_reason: length` inside a tool call means the arguments were cut off. Salvage may close a final brace; otherwise the call is retried once with a larger `max_tokens`, not sent to repair.
@@ -228,6 +272,8 @@ Request `stream_options.include_usage` when streaming on `openai_chat`. Cost for
 | 429 `engine_overloaded` + fail_fast | Retry on backup provider |
 | 408, 409, 425, 429, 5xx, network error | Retry with backoff. Wait as long as `Retry-After` asks, up to a minute |
 | Other 4xx, such as a wrong key | Fail at once |
+| 401 with a sign-in | Renew the token and try once more. If that is refused, ask the user to sign in again |
+| The plan of a sign-in is used up or not eligible | Fail at once and say so |
 | Context length (413, or a 400, 422 or 500 that says so in any wording) | Shorten the history to about half, retry up to twice; use the size that failed as the context window for the rest of the run |
 | Provider rejects `max_tokens` | Send `max_completion_tokens`, else no limit, and remember it for the model |
 | Tool parse error | Salvage, then return error to model; do not crash session (rules in [tools/README.md](./tools/README.md#salvage-before-repair)) |
