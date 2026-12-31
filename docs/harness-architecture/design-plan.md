@@ -19,8 +19,8 @@ The idea comes from [Open Design](https://github.com/nexu-io/open-design) (Apach
 | G3 | The model writes `DESIGN.md` by reading the project. There is no scanner. | Open Design's scanner mainly knows CSS variables, Tailwind and `package.json`. A project without them must work as well ([rule](../../.agents/rules/general-solutions.mdc)). |
 | G4 | Only a note that `DESIGN.md` exists goes into the prompt. The model reads the file when it needs it. | Open Design puts about 68 KB of rules in front of a prototype. That does not fit a small model. |
 | G5 | The guidance for both tasks is a **skill**, loaded only when needed. | The [skills](./tools/skills.md) tool is specified and general, and only names cost tokens. |
-| G6 | Mock-ups live in `.muxon/mockups/<name>/index.html`. | They are throwaway, and must not end up in a commit, the repo map or the test run. |
-| G7 | muxon shows a page over a small server on this computer, for any HTML or Markdown file of the workspace. | The Docs tab and every browser can open it, so both interfaces work the same way. |
+| G6 | Mock-ups live in `.muxon/mockups/<name>/index.html`. | They must not end up in a commit, the repo map or the test run. Since 12.7 muxon also keeps them [for the whole project](./documents.md#mock-ups). |
+| G7 | muxon shows a page over a small server on this computer, for any file of the workspace. | The Docs tab and every browser can open it, so both interfaces work the same way. |
 | G8 | The page has no connection to muxon and none to the internet. | It is written by a model, and may hold text from anywhere. |
 | G9 | When there is no `DESIGN.md`, muxon offers to write one at the first mock-up. The user may decline. | Mock-ups without it are less consistent, but must work. |
 
@@ -31,7 +31,7 @@ The idea comes from [Open Design](https://github.com/nexu-io/open-design) (Apach
 Each step is one pull request, based on the one before it, in this order. PR title: `[12.N] short description`. The rules, the allowed dependencies and the step template of the [implementation plan](./implementation-plan.md) apply. Only 12.6 adds a dependency.
 
 ```text
-main ← plan ← 12.1 ← 12.2 ← 12.3 ← 12.4 ← 12.5 ← 12.6
+main ← plan ← 12.1 ← 12.2 ← 12.3 ← 12.4 ← 12.5 ← 12.6 ← 12.7
 ```
 
 12.1 and 12.2 can be built at the same time, because they share no files. 12.2 is then rebased onto 12.1.
@@ -260,21 +260,34 @@ func (s *Session) OpenPreview(path string) (PreviewOpened, error)
 ```go
 package app
 
-// PreviewOpened.Markdown is set for a Markdown file, which an interface may draw itself.
+// PreviewOpened.Kind says how an interface can show the file. It may draw Markdown itself.
 type PreviewOpened struct {
-	Path, URL string
-	Markdown  bool
+	Path, URL, File string
+	Kind            DocumentKind
 }
-
-package preview
-
-// IsMarkdown reports whether a file is Markdown, by its name.
-func IsMarkdown(name string) bool
 ```
 
 **Tests:** Those of 12.5 in the new tab. A Markdown file that changes, goes away and comes back, is empty, too large or not text. Its links to another page, to another file, to the web and out of the project. A mock-up and a document in one session. The page of the user in the Browser tab, before and after a page of the model.
 
 **Done when:** `/design` ends with the design file on the screen, and a mock-up opens beside it without a trace in the Browser tab.
+
+### Step 12.7 — Documents
+
+**Depends on:** 12.6
+
+**Read:** [documents](./documents.md), [desktop plan](./desktop-plan.md), step 3.18
+
+**Build:** What the model shows belongs to the project and not to one session.
+
+- *The list.* Every file that `preview` shows is saved as a document of the project. Both interfaces list them for a project and for all projects, with search and folders.
+- *Any type.* `preview` takes any file. This replaces the limit to HTML and Markdown of 12.2 and 12.6.
+- *Mock-ups.* muxon keeps the mock-ups of a project in its own folder and brings them to each session. This changes G6: `.muxon/mockups/` in the workspace is now a copy to work on.
+- *One server.* All sessions share the server of 12.2.
+- *Export.* The tool `export` and both interfaces make PDF and Word files.
+
+**Tests:** Two sessions with one project, a worktree that is deleted, one mock-up that two sessions changed, `git clean`, and files that no list of types knows.
+
+**Done when:** A mock-up that was made in a worktree opens in another session, and in the list of all projects, inside the app.
 
 ---
 
@@ -282,4 +295,4 @@ func IsMarkdown(name string) bool
 
 - **Click an element and comment on it.** The best part of Open Design, but the page would need a way back to muxon, which the Docs tab rules out on purpose. It needs a decision of its own.
 - **A second model that judges the mock-up.** The model reviews [its own page](./tools/preview.md#the-look), with pictures and measured layout problems from muxon. A stronger model that sees only the request and the pictures may find more, but costs more.
-- A catalog of brands, slides, video, exports, and a panel of reviewers.
+- A catalog of brands, slides, video, and a panel of reviewers.

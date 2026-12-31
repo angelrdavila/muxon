@@ -95,11 +95,14 @@ type Config struct {
 	// DisableSkills runs the goal as if there were no skills. Evals set it, because
 	// skills change the prompt.
 	DisableSkills bool
-	// ShowPreview shows an HTML or Markdown file of the workspace to the user, and returns its
-	// address. Leave it nil when no user is present.
+	// ShowPreview shows a file of the workspace to the user, and returns its address. Leave it
+	// nil when no user is present.
 	ShowPreview func(ctx context.Context, path string) (url string, err error)
-	// DisablePreview leaves out the tool that shows a page. Evals set it, because each
-	// tool changes the prompt.
+	// KeepShown stores a file as a document of the project before it is shown, also when no
+	// user is present. Nil means that it is not stored.
+	KeepShown func(ctx context.Context, path string) error
+	// DisablePreview leaves out the tools that show and export a file. Evals set it, because
+	// each tool changes the prompt.
 	DisablePreview bool
 	// Mockup is the mock-up that the user is looking at, relative to the workspace. The
 	// model then knows what a goal such as "make it bigger" is about.
@@ -421,11 +424,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				web = browser.New(browser.Options{})
 				defer closeBrowser(web)
 			}
-			reg.Register(impl.NewBrowser(web, browserOptions))
+			reg.Register(impl.NewBrowser(web, BrowserOptions))
 		}
 		reg.Register(impl.NewCheckpoint())
 		if !cfg.DisablePreview {
-			reg.Register(impl.NewPreview(browserOptions))
+			reg.Register(impl.NewPreview(BrowserOptions))
+			reg.Register(impl.NewExport(BrowserOptions))
 		}
 	}
 	if len(library) > 0 {
@@ -455,6 +459,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		AskCommand:      cfg.AskCommand,
 		AskSite:         cfg.AskSite,
 		ShowPreview:     cfg.ShowPreview,
+		KeepShown:       cfg.KeepShown,
 		Checkpoints:     checkpoints,
 		SavePicture:     func(png []byte) (string, error) { return sessionstore.SavePicture(ws.Root(), sid, png) },
 		CommandTimeout:  eff.VerifyTimeout,

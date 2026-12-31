@@ -98,6 +98,7 @@ flowchart TB
 | Context engine | [context-engine.md](./context-engine.md) | Retrieval, prompt layout, compaction, cache-friendly prefixes |
 | Model router | [model-router.md](./model-router.md) | Classifier / worker / escalator roles, triggers, manifests |
 | Tool runtime | [tool-runtime.md](./tool-runtime.md) | Execution, permissions, token caps. Tools: [tools/README.md](./tools/README.md) |
+| Documents | [documents.md](./documents.md) | Files that a project keeps for the user, folders, shared mock-ups, PDF and Word files |
 | Verifier | [verifier.md](./verifier.md) | Test/lint hooks, `finish` gate, failure → router |
 | Providers | [providers.md](./providers.md) | BYOK, adapters, streaming, tiers, failover |
 | Observability | [observability.md](./observability.md) | Traces, cost accounting, eval basket |

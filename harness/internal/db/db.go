@@ -32,7 +32,7 @@ import (
 var schemaSQL string
 
 const (
-	schemaVersion = 6
+	schemaVersion = 7
 
 	busyTimeout   = 10 * time.Second
 	openRetryWait = 20 * time.Millisecond
@@ -293,6 +293,34 @@ var upgrades = [schemaVersion - 1]string{
 		setup_at TEXT
 	);
 	CREATE INDEX IF NOT EXISTS worktrees_project ON worktrees (project)`,
+	`CREATE TABLE IF NOT EXISTS documents (
+			id TEXT PRIMARY KEY,
+			project TEXT NOT NULL,
+			path TEXT NOT NULL,
+			workspace TEXT NOT NULL,
+			title TEXT NOT NULL DEFAULT '',
+			folder TEXT NOT NULL DEFAULT '',
+			session_id TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			UNIQUE (project, path)
+	);
+	CREATE TABLE IF NOT EXISTS document_folders (
+			project TEXT NOT NULL,
+			name TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			PRIMARY KEY (project, name)
+	);
+	CREATE TABLE IF NOT EXISTS document_projects (
+			project TEXT PRIMARY KEY,
+			imported_at TEXT NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS mockup_copies (
+			workspace TEXT NOT NULL,
+			name TEXT NOT NULL,
+			digest TEXT NOT NULL,
+			PRIMARY KEY (workspace, name)
+	)`,
 }
 
 // rowQuerier is the database or a transaction.

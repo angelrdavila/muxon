@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -43,7 +45,10 @@ type Window struct {
 	models *models
 	// settings covers the chat while it is open.
 	settings *settingsView
-	projects *projectsView
+	// documents also covers the chat while it is open. uncovered is set while neither does.
+	documents *documentsView
+	uncovered *fluidui.Property[bool]
+	projects  *projectsView
 	// opening counts the sessions that the user chose to open, and loading has the number of
 	// each saved one that is still being read. leaving holds the IDs of those that are still
 	// being closed or changed, and closing waits for them.
@@ -63,10 +68,17 @@ type Window struct {
 	openURL func(string) error
 	// showFile selects a file in the file manager of the system.
 	showFile func(string) error
+	// openProgram opens a file in the program that the user has for it.
+	openProgram func(string) error
 	// pickFolder asks for a folder. It returns "" when the user picks none.
 	pickFolder func() (string, error)
 	// pickFiles asks for files. It returns none when the user picks none.
 	pickFiles func() ([]string, error)
+	// pickDocuments is pickFiles for documents, and starts in a folder.
+	pickDocuments func(folder string) ([]string, error)
+	// saveFile asks where to write a file, for which it suggests a name. It returns "" when the
+	// user does not want it.
+	saveFile func(name string) (string, error)
 	// openSession is [app.Open], except in tests.
 	openSession func(app.OpenOptions) (*app.Session, app.Start, error)
 }
@@ -74,12 +86,12 @@ type Window struct {
 // NewWindow returns a window that is not on screen yet.
 func NewWindow(opt Options) *Window {
 	w := &Window{
-		opt: opt, openSession: app.Open, goals: app.NewGoals(app.MaxGoals),
+		opt: opt, openSession: app.Open, openProgram: app.OpenInProgram, uncovered: fluidui.NewProperty(true), goals: app.NewGoals(app.MaxGoals),
 		loading: map[target]int{}, leaving: map[string]<-chan struct{}{},
 	}
 	w.ctx, w.stop = context.WithCancel(context.Background())
 	w.models = newModels(w)
-	w.settings, w.projects = newSettingsView(w.models), newProjectsView(w)
+	w.settings, w.documents, w.projects = newSettingsView(w.models), newDocumentsView(w), newProjectsView(w)
 	w.panel = newPanel(w, panelTabs(w))
 	return w
 }
@@ -103,6 +115,13 @@ func Run(opt Options) error {
 	w.showFile = func(file string) error { return desktop.Env.OpenFileManager(file, true) }
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
 	w.pickFiles = desktop.Dialog.OpenFile().SetTitle("Add pictures").CanChooseFiles(true).PromptForMultipleSelection
+	w.pickDocuments = func(folder string) ([]string, error) {
+		return desktop.Dialog.OpenFile().SetTitle("Add documents").SetDirectory(folder).CanChooseFiles(true).PromptForMultipleSelection()
+	}
+	w.saveFile = func(name string) (string, error) {
+		extension := filepath.Ext(name)
+		return desktop.Dialog.SaveFile().SetFilename(name).AddFilter(strings.ToUpper(strings.TrimPrefix(extension, ".")), "*"+extension).PromptForSingleSelection()
+	}
 	var attached atomic.Pointer[fluidui.UI]
 	shown := desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
 		Title: "muxon", Width: 1280, Height: 820, MinWidth: minWindow, MinHeight: 480, EnableFileDrop: true,
@@ -122,9 +141,27 @@ func Run(opt Options) error {
 // focused shows what may have changed while the user was in another program.
 func (w *Window) focused() {
 	w.projects.refresh()
+	w.refreshDocuments()
 	if w.chat != nil {
 		w.chat.design.refresh()
 	}
+}
+
+// cover hides the chat and the panel while the settings or the documents of all projects are
+// open.
+func (w *Window) cover() {
+	uncovered := !w.settings.open.Get() && !w.documents.isOpen.Get()
+	w.uncovered.Set(uncovered)
+	// The property changes the widget with the next frame, and the prompt may get the focus now.
+	if work, ok := w.ui.Lookup("work"); ok {
+		work.Hidden = !uncovered
+	}
+}
+
+// uncover shows the chat and the panel again.
+func (w *Window) uncover() {
+	w.settings.hide()
+	w.documents.hide()
 }
 
 // attach connects the window to the UI that shows its content.
@@ -149,6 +186,7 @@ func (w *Window) close() {
 		w.chat.close()
 	}
 	w.closing.Wait()
+	w.documents.close()
 	w.projects.close()
 }
 
@@ -161,8 +199,9 @@ func (w *Window) content() fluidui.Element {
 				w.panel.button(),
 			).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 12, 8, 16),
 			w.panel.beside(fluidui.FlexColumn(w.welcome())),
-		).ID("work").Grow(1).Basis(fluidui.Px(0)).BindVisible(w.settings.closed),
+		).ID("work").Grow(1).Basis(fluidui.Px(0)).BindVisible(w.uncovered),
 		w.settings.element().BindVisible(w.settings.open),
+		w.documents.element().BindVisible(w.documents.isOpen),
 	).OnFileDrop(w.dropped)
 }
 
@@ -174,6 +213,7 @@ func (w *Window) sidebar() fluidui.Element {
 		).Gap(8).Align(fluidui.AlignCenter),
 		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
 		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projects.element()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
+		fluidui.Button("Documents").Icon("library").ID("documents-open").AccessibleName("Documents of all projects").Variant(fluidui.Ghost).OnClick(w.documents.show),
 		fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show),
 	).ID("sidebar").Width(fluidui.Px(sidebarWidth)).NoShrink().Gap(12).Padding(16).
 		Background(fluidui.Paint{Theme: fluidui.ColorSidebar})
@@ -188,7 +228,7 @@ func (w *Window) welcome() fluidui.Element {
 // show replaces the main area with the chat of session, which may be a live one.
 func (w *Window) show(session *app.Session) {
 	w.closeQuestion()
-	w.settings.hide()
+	w.uncover()
 	old := "welcome"
 	if w.chat != nil {
 		old = "session"
@@ -235,7 +275,7 @@ func (w *Window) closeChat() {
 
 func (w *Window) key(key fluidui.Key, mods fluidui.Modifiers) bool {
 	if key == fluidui.KeyJ && (mods.Control || mods.Meta) && !mods.Alt && !mods.Shift {
-		if w.asking == 0 && !w.settings.open.Get() {
+		if w.asking == 0 && w.uncovered.Get() {
 			w.panel.toggle()
 		}
 		return true

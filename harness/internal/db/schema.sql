@@ -115,3 +115,43 @@ CREATE TABLE IF NOT EXISTS worktrees (
 );
 
 CREATE INDEX IF NOT EXISTS worktrees_project ON worktrees (project);
+
+-- Files that the model showed to the user, or that the user added. The files are elsewhere.
+CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY,
+    -- The folder of the project. All its sessions share its documents.
+    project TEXT NOT NULL,
+    -- The file, relative to the folder that a session works in, with slashes.
+    path TEXT NOT NULL,
+    -- Where the session that showed it last worked: the project or one of its worktrees.
+    workspace TEXT NOT NULL,
+    -- The name and the folder that the user gave it. The folder is not one on disk.
+    title TEXT NOT NULL DEFAULT '',
+    folder TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (project, path)
+);
+
+-- Folders for documents, also the empty ones.
+CREATE TABLE IF NOT EXISTS document_folders (
+    project TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project, name)
+);
+
+-- Projects whose sessions from before version 7 were searched for documents.
+CREATE TABLE IF NOT EXISTS document_projects (
+    project TEXT PRIMARY KEY,
+    imported_at TEXT NOT NULL
+);
+
+-- How a mock-up was when the copy in a workspace and the one of the project were last the same.
+CREATE TABLE IF NOT EXISTS mockup_copies (
+    workspace TEXT NOT NULL,
+    name TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    PRIMARY KEY (workspace, name)
+);

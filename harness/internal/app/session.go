@@ -305,7 +305,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		AskCommand:        s.askCommand,
 		AskSite:           s.askSite,
 		ShowPreview:       s.showPreview,
-		Mockup:            s.pages.currentMockup(),
+		KeepShown:         s.keepShown,
 	}
 	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
 	if shared != nil {
@@ -350,6 +350,11 @@ func (s *Session) runGoal(ctx context.Context, cfg director.Config, pictures []A
 		cfg.History = append(cfg.History, *note)
 	}
 	cfg.Pictures = s.takePictures(cfg.Goal, pictures)
+	s.syncMockups(ctx)
+	defer s.syncMockups(context.WithoutCancel(ctx))
+	s.mu.Lock()
+	cfg.Mockup = s.pages.currentMockup()
+	s.mu.Unlock()
 	return director.Run(ctx, cfg)
 }
 
@@ -414,7 +419,7 @@ func (s *Session) Close() {
 		}
 	})
 	stopping.Go(func() {
-		if err := s.pages.server.Close(); err != nil {
+		if err := errors.Join(s.pages.server.Close(), s.pages.others.Close()); err != nil {
 			slog.Warn("could not stop the preview server", "err", err)
 		}
 	})

@@ -43,8 +43,8 @@ func approvedToolsOffered(cfg Config, canAsk bool) bool {
 	}
 }
 
-// browserOptions reads how the user wants the browser to start.
-func browserOptions() (browser.Options, error) {
+// BrowserOptions reads how the user wants the browser to start.
+func BrowserOptions() (browser.Options, error) {
 	uc, err := config.LoadUserConfig()
 	return browser.Options{Path: uc.Browser.Path, Visible: uc.Browser.Visible, Args: uc.Browser.Args}, err
 }

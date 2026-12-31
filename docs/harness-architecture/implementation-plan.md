@@ -159,7 +159,8 @@ testdata/fixtures/, testdata/traces/, testdata/provider/
 | Path | Purpose |
 |------|---------|
 | `$MUXON_HOME/config.toml`, `catalog.json`, `trust.json` | User config |
-| `$MUXON_HOME/muxon.sqlite` (with `-wal`, `-shm`) | Chat history of every workspace on the machine |
+| `$MUXON_HOME/muxon.sqlite` (with `-wal`, `-shm`) | Chat history and the list of [documents](./documents.md) of every workspace on the machine |
+| `$MUXON_HOME/documents/<project>-<hash>/` | The mock-ups of a project, shared by its sessions |
 | `<ws>/.muxon/sessions/<id>/trace.jsonl` | Trace |
 | `<ws>/.muxon/sessions/<id>/verify-<n>.log` | Verify log |
 | `<ws>/.muxon/shadow/git` | Snapshots of the workspace, apart from the user's repository |

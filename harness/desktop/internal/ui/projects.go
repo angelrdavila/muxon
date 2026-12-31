@@ -124,7 +124,7 @@ func (w *Window) openSaved(folder, id string) {
 
 // showChat goes back to the prompt of the open session.
 func (w *Window) showChat() {
-	w.settings.hide()
+	w.uncover()
 	w.projects.expandOpen()
 	w.showPrompt()
 }
@@ -488,11 +488,33 @@ type choice struct {
 // ask shows a question. The first choice must be the safe one: it has the focus, and
 // Escape does the same.
 func (w *Window) ask(title, text string, choices ...choice) {
+	w.question(title, "ask-0", []fluidui.Element{fluidui.Text(breakLong(text, questionWidth)).FontSize(14).Muted().Fluid()}, choices)
+}
+
+// askText asks for a line of text, and suggests one. name says what the text is, and agree is
+// the label of the button that calls do with it.
+func (w *Window) askText(title, name, suggested, agree string, do func(string)) {
+	text := fluidui.NewProperty(suggested)
+	use := func() { do(strings.TrimSpace(text.Get())) }
+	var answered func(func())
+	input := fluidui.Input().ID("ask-text").Placeholder(name).AccessibleName(name).Fluid().BindValue(text)
+	input.Widget.OnKey = func(key fluidui.Key, _ fluidui.Modifiers) bool {
+		if key == fluidui.KeyEnter {
+			answered(use)
+		}
+		return key == fluidui.KeyEnter
+	}
+	answered = w.question(title, "ask-text", []fluidui.Element{input}, []choice{{label: "Cancel"}, {label: agree, variant: fluidui.Default, do: use}})
+}
+
+// question shows a dialog with body above the choices, and the focus on one of its widgets. It
+// returns what closes the dialog and then does something, or nothing if that is nil.
+func (w *Window) question(title, focus string, body []fluidui.Element, choices []choice) (answered func(do func())) {
 	w.closeQuestion()
 	w.questions++
 	number := w.questions
 	w.asking = number
-	answered := func(do func()) {
+	answered = func(do func()) {
 		w.ui.Post(func() {
 			if w.asking != number {
 				return
@@ -518,9 +540,10 @@ func (w *Window) ask(title, text string, choices ...choice) {
 				answered(nil)
 			}
 		},
-	}, fluidui.Text(breakLong(text, questionWidth)).FontSize(14).Muted().Fluid(), fluidui.FlexRow(buttons...).Gap(8)).ID("ask")))
+	}, append(body, fluidui.FlexRow(buttons...).Gap(8))...).ID("ask")))
 	w.report("Ask", w.ui.OpenOverlay("ask"))
-	w.report("Ask", w.ui.Focus("ask-0"))
+	w.report("Ask", w.ui.Focus(focus))
+	return answered
 }
 
 // closeQuestion removes the question that is shown, if there is one, without an answer.

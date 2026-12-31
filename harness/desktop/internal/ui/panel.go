@@ -31,7 +31,7 @@ type panelTab interface {
 	element() fluidui.Element
 	// shown says that the tab is on the screen now.
 	shown()
-	// hidden says that it no longer is: the user went to another tab or the settings,
+	// hidden says that it no longer is: the user went to another tab, or something covers it,
 	// or closed the panel, or the window became too narrow for it. A tab starts hidden.
 	hidden()
 	// follow says which session is open. It is nil when none is, as at the start. The
@@ -103,7 +103,7 @@ func (p *panel) button() fluidui.Element {
 
 // beside returns the chat with the panel beside it.
 func (p *panel) beside(chat fluidui.Element) fluidui.Element {
-	p.w.settings.open.Watch(func(bool) { p.w.ui.Post(p.tell) })
+	p.w.uncovered.Watch(func(bool) { p.w.ui.Post(p.tell) })
 	var items []fluidui.TabItem
 	for _, tab := range p.tabs {
 		name, icon := tab.label()
@@ -276,7 +276,7 @@ func (p *panel) tell() {
 	p.pressed.Set(p.side > 0)
 	p.refocus()
 	now := p.at
-	if p.side == 0 || p.w.settings.open.Get() {
+	if p.side == 0 || !p.w.uncovered.Get() {
 		now = nil
 	}
 	if now == p.told {

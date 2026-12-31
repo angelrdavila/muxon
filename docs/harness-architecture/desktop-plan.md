@@ -55,7 +55,8 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
 | Finish a [sign-in](./providers.md#sign-in-in-the-browser) with a browser on another computer | By pasting the address on which it ended | No, the browser must run on this computer. The address can be copied to another browser on it | On purpose |
 | Sign out of a provider | `muxon auth logout`, which also deletes the saved key | "Sign out", and "Remove the saved key" on its own | On purpose |
-| Open a page of the model again that is not the last one | By its address in the chat, until the session ends | A line in the chat, also in a resumed session | Not planned yet |
+| Read a PDF | In the user's program for PDF files | In the app | On purpose |
+| Change the list of [documents](./documents.md) | `muxon docs`, outside a session | Menus beside the chat | On purpose |
 | Pictures for a goal | By their whole path in the text, which dropping one writes, or pasted with `/paste` or a key. The chat names pasted ones, and `/paste drop` removes them | The same path, and pasted, dropped or chosen pictures are shown above the prompt, where they can be removed | On purpose |
 | Several sessions at once | One in each terminal | Yes, up to six goals at a time | On purpose |
 | A goal in a folder where another session works | Warns and starts | Refuses, and names the session | On purpose |
@@ -469,6 +470,17 @@ An older database goes through one upgrade for each version, in order. An upgrad
 **Build:** "Delete…" in the menu of each saved session, archived or not. One question names the session and says what is lost, also that a running goal stops. The conversation leaves the database, and the trace, the undo history and the refs of the session leave the project. Its files stay as they are. Deleting follows no links. Files go first and the database last, so whatever is left stays in the list and can be deleted again. When files can't be deleted, the app says which, and can also take the session off the list. Deleting the open session shows a new one. A goal in a session that was deleted elsewhere, such as in a CLI that has it open, ends and saves nothing.
 
 **Tests:** Every table with rows of a session, also tables of a newer version. The same id in two projects, ids that are not a plain name, links at every level, and a failure at each step with a second try. A missing or read-only project, a computer without git, an archived session, the open session with and without a running goal, and a session that is deleted while a goal runs in it.
+
+### Step 3.18 — Documents
+**Depends on:** 3.14, [step 12.6](./design-plan.md#step-126--docs-tab)
+
+**Read:** [documents](./documents.md)
+
+**Files:** `internal/app/documents.go`, `internal/app/library.go`, `internal/db/documents.go`, `internal/preview/`, `internal/export/`, `internal/docx/`, `cmd/muxon/docs.go`, `internal/ui/tui/docs.go`, `desktop/internal/ui/docs.go`, `desktop/internal/ui/doclist.go`, `desktop/internal/ui/documents.go`
+
+**Build:** The Docs tab lists the documents of the project, whichever session showed them, and opens each one in the app. "Documents" in the sidebar shows the same list for all projects over the chat, also when no project is open. Both have search, folders and a menu for each document: open in its default app, show in folder, copy the path, export, rename, move and remove. A type that the app can't show gets a card that says so, with a button for its default app. All pages come from one server for the whole app.
+
+**Tests:** Documents of another session and of a worktree, a file that is gone, a type that no list knows, a menu and a question over an open page, a project that is not open, and the prompt that keeps the keyboard. In the real app, because tests without a screen can't see a web view: a mock-up, Markdown, PDF, Word, a picture and an unknown type.
 
 ---
 

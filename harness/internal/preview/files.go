@@ -4,10 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"mime"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -32,6 +30,7 @@ var webTypes = map[string]string{
 	".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
 	".svg": "image/svg+xml", ".wasm": "application/wasm",
 	".md": "text/markdown", ".markdown": "text/markdown",
+	".docx": wordType, ".docm": wordType, ".dotx": wordType,
 }
 
 // open opens a file for reading, if it really lies in the folder dir and is not secret.
@@ -168,22 +167,6 @@ func plain(err error) error {
 	}
 }
 
-// contentType returns the media type of a file by its name, or else by its first bytes.
-func contentType(name string, file io.ReadSeeker) (string, error) {
-	if kind := typeByName(name); kind != "" {
-		return kind, nil
-	}
-	head := make([]byte, 512)
-	n, err := io.ReadFull(file, head)
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return "", err
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return "", err
-	}
-	return http.DetectContentType(head[:n]), nil
-}
-
 // typeByName returns the media type that belongs to the extension of name, or "" if neither
 // muxon nor the system knows one.
 func typeByName(name string) string {
@@ -194,6 +177,3 @@ func typeByName(name string) string {
 func isHTML(kind string) bool { return strings.HasPrefix(kind, "text/html") }
 
 func isMarkdown(kind string) bool { return strings.HasPrefix(kind, "text/markdown") }
-
-// IsMarkdown reports whether a file is Markdown, by its name.
-func IsMarkdown(name string) bool { return isMarkdown(typeByName(name)) }

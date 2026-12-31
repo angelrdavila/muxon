@@ -41,6 +41,7 @@ var editingTools = map[string]bool{
 	"browser":    true,
 	"skill":      true,
 	"preview":    true,
+	"export":     true,
 }
 
 // CheckPhase returns an error when the tool is not allowed in the phase.

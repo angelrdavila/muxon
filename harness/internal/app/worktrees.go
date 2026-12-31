@@ -12,6 +12,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 	"github.com/PLACEHOLDER/muxon/harness/internal/git"
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/security"
 	"github.com/PLACEHOLDER/muxon/harness/internal/worktree"
 )
@@ -333,17 +334,7 @@ func DescribeWorktreesError(err error) string {
 }
 
 // Size writes a number of bytes the way that people read it, such as "16.2 MB".
-func Size(bytes int64) string {
-	if bytes < 1000 {
-		return plural(int(bytes), "byte", "bytes")
-	}
-	size, unit := float64(bytes)/1000, 0
-	units := []string{"kB", "MB", "GB", "TB"}
-	for ; size >= 999.95 && unit < len(units)-1; unit++ {
-		size /= 1000
-	}
-	return strings.TrimSuffix(fmt.Sprintf("%.1f", size), ".0") + " " + units[unit]
-}
+func Size(bytes int64) string { return preview.Size(bytes) }
 
 // Ago says how long before now something was, such as "16 hours ago", or the date when that is
 // a week or more. It is empty without a time.

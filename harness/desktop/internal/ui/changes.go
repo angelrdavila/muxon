@@ -437,15 +437,32 @@ func (v *changesTab) paintFile(r *fluidui.Renderer, index int, b fluidui.Rect, r
 // latest runs work of which only the last result counts.
 type latest struct{ cancel context.CancelFunc }
 
-// run does work away from the UI thread and then what work returns on it, unless a later
-// call or [latest.stop] came first, or c is no longer the open session.
-func (l *latest) run(c *chatView, work func(context.Context) func()) {
+// place is what work belongs to: a chat or the whole window. The work ends with it.
+type place struct {
+	ctx context.Context
+	// background runs work away from the UI thread, and post something on it.
+	background, post func(func())
+}
+
+func (c *chatView) place() place { return place{c.ctx, c.background, c.post} }
+
+func (w *Window) place() place {
+	return place{w.ctx, w.closing.Go, func(do func()) { w.ui.Post(do) }}
+}
+
+// run is [latest.runIn] for the open session.
+func (l *latest) run(c *chatView, work func(context.Context) func()) { l.runIn(c.place(), work) }
+
+// runIn does work away from the UI thread and then what work returns on it, unless a later
+// call or [latest.stop] came first, or the place is gone, such as a session that is no longer
+// open.
+func (l *latest) runIn(at place, work func(context.Context) func()) {
 	l.stop()
-	ctx, cancel := context.WithCancel(c.ctx)
+	ctx, cancel := context.WithCancel(at.ctx)
 	l.cancel = cancel
-	c.background(func() {
+	at.background(func() {
 		show := work(ctx)
-		c.post(func() {
+		at.post(func() {
 			if ctx.Err() == nil {
 				show()
 			}

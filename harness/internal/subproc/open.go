@@ -26,6 +26,22 @@ func OpenFile(path string) error {
 	return launchFirst(openCommands(runtime.GOOS, os.Getenv, path))
 }
 
+// ErrProgram means that a file is not something to look at, but would run.
+var ErrProgram = errors.New("the file is a program")
+
+// OpenDocument is [OpenFile] for a file that someone else made, such as a model. It returns
+// [ErrProgram] if opening the file would run it.
+func OpenDocument(path string) error {
+	runs, err := isProgram(path)
+	if err != nil {
+		return err
+	}
+	if runs {
+		return ErrProgram
+	}
+	return OpenFile(path)
+}
+
 // launchFirst runs the first of the commands that works.
 func launchFirst(commands [][]string) error {
 	var failed []error
