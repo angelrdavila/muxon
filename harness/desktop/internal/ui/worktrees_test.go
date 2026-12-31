@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,7 +130,7 @@ func TestWorktreeFromTheMenu(t *testing.T) {
 	w.wait("end of the goal", func() bool { return !w.chat.session.Running() && w.chat.session.Title() != "" })
 	w.lists("0: *Paint it red")
 
-	w.click("new-session-0")
+	w.newSession(folder)
 	w.lists("0: *" + state.Untitled + " Paint it red")
 	if w.chat.session.Workspace() != folder {
 		t.Errorf("a plain new session is in %s", w.chat.session.Workspace())
@@ -153,9 +154,69 @@ func TestWorktreeFromTheMenu(t *testing.T) {
 	menu()
 	w.click("ask-2")
 	unused := w.inWorktree(folder)
-	w.click("new-session-0")
+	w.newSession(folder)
 	w.wait("session in the project", func() bool { return w.chat.session.Worktree() == nil })
 	w.wait("end of the unused worktree", func() bool { return !exists(t, unused.Folder) })
+	w.noProblems()
+}
+
+func TestNewSessionInTheFolderOrAWorktree(t *testing.T) {
+	const inFolder, inWorktree = "In the project folder", "In a new worktree…"
+	w := openProjects(t, Options{})
+	folder := w.openRepository()
+	w.lists("0: *" + state.Untitled)
+	first := w.chat.session
+
+	w.click("new-session-0")
+	var entries []string
+	for _, entry := range w.menu() {
+		entries = append(entries, entry.Name)
+	}
+	if want := []string{inFolder, inWorktree}; !slices.Equal(entries, want) || w.chat.session != first {
+		t.Fatalf("the menu has %q, want %q", entries, want)
+	}
+	w.choose(inFolder)
+	if w.chat.session != first || w.ui.Focused() != "prompt::input" {
+		t.Errorf("a session without a goal was replaced: %t; the focus is on %q", w.chat.session != first, w.ui.Focused())
+	}
+
+	w.submit("Paint it red")
+	w.wait("end of the goal", func() bool { return !first.Running() })
+	w.lists("0: *Paint it red")
+	w.click("new-session-0")
+	w.choose(inFolder)
+	w.lists("0: *" + state.Untitled + " Paint it red")
+	if w.chat.session.Workspace() != folder {
+		t.Errorf("the new session is in %s", w.chat.session.Workspace())
+	}
+
+	w.click("new-session-0")
+	w.choose(inWorktree)
+	w.wait("question", w.shows("From the last commit"))
+	w.click("ask-1")
+	w.inWorktree(folder)
+	w.noProblems()
+}
+
+// Without git there is nothing to choose, until the project gets a repository.
+func TestNewSessionWithoutGit(t *testing.T) {
+	w := openProjects(t, Options{})
+	folder := w.openWith("One")
+	w.openSaved(folder, "One")
+	w.lists("0: *One")
+	w.click("new-session-0")
+	w.lists("0: *" + state.Untitled + " One")
+	if len(w.menu()) != 0 {
+		t.Errorf("a menu is open: %+v", w.menu())
+	}
+
+	write(t, folder, "a.zz", "one\n")
+	repository(t, folder)
+	w.projects.refresh()
+	w.layout()
+	w.click("new-session-0")
+	w.choose("In a new worktree…")
+	w.wait("question", w.shows("From the last commit"))
 	w.noProblems()
 }
 

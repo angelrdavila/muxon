@@ -54,6 +54,8 @@ type projectsView struct {
 
 	// collapsed holds those of folders whose sessions are hidden.
 	folders, collapsed []string
+	// repositories holds those of folders in which a session can have a worktree.
+	repositories []string
 	// saved is what was last read, by folder, and problem says why it is not up to
 	// date.
 	saved   map[string]state.Saved
@@ -69,15 +71,17 @@ type projectsView struct {
 	reveal bool
 	// making has a project for each worktree that is being made.
 	making []string
+	// menu is the one of the list that was opened last.
+	menu string
 	// shown is what is on the screen.
 	shown projectsContent
 }
 
 // projectsContent is everything that the list of projects shows.
 type projectsContent struct {
-	projects []state.Project
-	making   []string
-	problem  string
+	projects             []state.Project
+	repositories, making []string
+	problem              string
 }
 
 func newProjectsView(w *Window) *projectsView {
@@ -162,14 +166,28 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 		parts = append(parts[:1], open, look.dot(fmt.Sprintf("activity-%d", i)))
 	}
 	return fluidui.FlexRow(append(parts,
-		fluidui.Button("").Icon("plus").ID(fmt.Sprintf("new-session-%d", i)).AccessibleName("New session in "+folder).WithTooltip("New session").WithTooltipOptions(besideRow(menuWidth)).
-			Variant(fluidui.Ghost).Small().OnClick(func() { v.w.newSession(folder) }),
-		fluidui.NewDropdownMenu("", menuOf([]sessionAction{
+		v.newSessionButton(i, folder),
+		v.keepOpen(fmt.Sprintf("project-menu-%d", i), fluidui.NewDropdownMenu("", menuOf([]sessionAction{
 			{fluidui.SelectOption{Value: "worktree", Label: "New session in a worktree…", Icons: fluidui.IconSlots{Leading: lucide.GitBranchPlus}}, func(on target) { v.w.askWorktree(on.folder) }},
 			{fluidui.SelectOption{Value: "forget", Label: "Remove from this list", Icons: fluidui.IconSlots{Leading: lucide.X}}, func(on target) { v.w.forget(on.folder) }},
-		}, target{folder: folder})).ID(fmt.Sprintf("project-menu-%d", i)).AccessibleName("Actions for the project "+folder).
+		}, target{folder: folder}))).AccessibleName("Actions for the project "+folder).
 			WithTooltip("Actions").WithTooltipOptions(besideRow()).Icon("ellipsis").Variant(fluidui.Ghost).Width(fluidui.Px(menuWidth)).NoShrink(),
 	)...).Align(fluidui.AlignCenter).Gap(rowGap).NoShrink()
+}
+
+// newSessionButton starts a session in a project. In a git repository it is a menu, because
+// the session can work in the folder of the project or in a worktree.
+func (v *projectsView) newSessionButton(i int, folder string) fluidui.Element {
+	id := fmt.Sprintf("new-session-%d", i)
+	button := fluidui.Button("").ID(id).OnClick(func() { v.w.newSession(folder) })
+	if slices.Contains(v.shown.repositories, folder) {
+		button = v.keepOpen(id, fluidui.NewDropdownMenu("", menuOf([]sessionAction{
+			{fluidui.SelectOption{Value: "folder", Label: "In the project folder", Icons: fluidui.IconSlots{Leading: lucide.Folder}}, func(on target) { v.w.newSession(on.folder) }},
+			{fluidui.SelectOption{Value: "worktree", Label: "In a new worktree…", Icons: fluidui.IconSlots{Leading: lucide.GitBranchPlus}}, func(on target) { v.w.askWorktree(on.folder) }},
+		}, target{folder: folder})))
+	}
+	return button.Icon("plus").AccessibleName("New session in " + folder).
+		WithTooltip("New session").WithTooltipOptions(besideRow(menuWidth)).Variant(fluidui.Ghost).Small()
 }
 
 // sessionRow is the line of a session, under its project: a button that opens it, and
@@ -227,9 +245,22 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 		return row
 	}
 	menu := menuOf(actions, on)
-	button := fluidui.NewDropdownMenu("", menu).ID(sessionMenuID(i, session.ID)).AccessibleName("Actions for the " + kind + ": " + session.Title).
+	button := v.keepOpen(sessionMenuID(i, session.ID), fluidui.NewDropdownMenu("", menu)).AccessibleName("Actions for the " + kind + ": " + session.Title).
 		WithTooltip("Actions").WithTooltipOptions(besideRow()).Icon("ellipsis").Variant(fluidui.Ghost).Width(fluidui.Px(menuWidth)).NoShrink()
-	return actionArea(fmt.Sprintf("session-area-%d-%s", i, session.ID), menu, row.Fluid().WithChildren(button))
+	area := fmt.Sprintf("session-area-%d-%s", i, session.ID)
+	return v.keepOpen(area, actionArea(area, menu, row.Fluid().WithChildren(button)))
+}
+
+// keepOpen gives a menu its id, and makes [projectsView.draw] wait while it is open, because
+// that would close it.
+func (v *projectsView) keepOpen(id string, menu fluidui.Element) fluidui.Element {
+	return menu.ID(id).OnOpenChange(func(open bool) {
+		if open {
+			v.menu = id
+			return
+		}
+		v.w.ui.Post(v.draw)
+	})
 }
 
 // actionArea opens menu on a right click on content, and on the menu key while the focus
@@ -420,6 +451,7 @@ func (v *projectsView) refresh() {
 		}
 	}
 	v.folders, v.collapsed = folders, collapsed
+	v.repositories = slices.DeleteFunc(slices.Clone(folders), func(folder string) bool { return !app.CanHaveWorktree(folder) })
 	v.draw()
 	v.read()
 }
@@ -514,7 +546,8 @@ func (v *projectsView) show(saved map[string]state.Saved, err error) {
 }
 
 // draw makes the list again if it changed. The focus stays where it is, or goes to the
-// next session if its session has left the list.
+// next session if its session has left the list. While a menu of the list is open, the change
+// waits until it closes.
 func (v *projectsView) draw() {
 	live := v.live()
 	for _, open := range live {
@@ -522,8 +555,11 @@ func (v *projectsView) draw() {
 			v.w.chat.archived.Set(slices.ContainsFunc(saved.Archived.Sessions, func(s app.SessionInfo) bool { return s.ID == open.ID }))
 		}
 	}
-	next := projectsContent{projects: state.Projects(v.folders, v.collapsed, v.saved, v.expanded, live), making: slices.Clone(v.making), problem: breakLong(v.problem, problemColumns)}
-	if reflect.DeepEqual(next, v.shown) {
+	next := projectsContent{
+		projects: state.Projects(v.folders, v.collapsed, v.saved, v.expanded, live), repositories: v.repositories,
+		making: slices.Clone(v.making), problem: breakLong(v.problem, problemColumns),
+	}
+	if reflect.DeepEqual(next, v.shown) || v.w.ui.SelectOpen(v.menu) {
 		return
 	}
 	before := v.shown.projects

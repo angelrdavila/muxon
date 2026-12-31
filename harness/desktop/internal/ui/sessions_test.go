@@ -364,16 +364,49 @@ func TestTheListKeepsTheFocus(t *testing.T) {
 	}
 }
 
+func TestTheListKeepsAMenuOpen(t *testing.T) {
+	w := openProjects(t, Options{})
+	folder := w.openRepository()
+	saveSession(t, folder, "1", "One")
+	w.projects.refresh()
+	w.lists("0: *" + state.Untitled + " One")
+	area := "session-area-0-1"
+	for i, open := range map[string]func() error{
+		"new-session-0":       func() error { return w.ui.OpenMenu("new-session-0") },
+		"project-menu-0":      func() error { return w.ui.OpenMenu("project-menu-0") },
+		sessionMenuID(0, "1"): func() error { return w.ui.OpenMenu(sessionMenuID(0, "1")) },
+		area:                  func() error { return w.ui.OpenContextMenu(area, 10, 10) },
+	} {
+		t.Run(i, func(t *testing.T) {
+			before := w.listed()
+			if err := open(); err != nil {
+				t.Fatal(err)
+			}
+			w.layout()
+			saveSession(t, folder, "new "+i, "New "+i)
+			w.projects.refresh()
+			w.wait("sessions", func() bool { return !w.projects.reading })
+			if !w.ui.SelectOpen(i) || w.listed() != before {
+				t.Errorf("the menu is open: %t; the list has %s", w.ui.SelectOpen(i), w.listed())
+			}
+			w.ui.CloseSelect()
+			w.wait("new session", w.shows("New "+i))
+		})
+	}
+}
+
 // The hint of a row is to its right, past its last button, whatever the row has.
 func TestHintsAreBesideTheRow(t *testing.T) {
 	w := openProjects(t, Options{})
 	project := state.Project{Folder: "p"}
+	w.projects.shown.repositories = []string{"r"}
 	const width = 300.0
 	for name, row := range map[string]struct {
 		element  fluidui.Element
 		triggers []string
 	}{
 		"project":  {w.projects.projectRow(0, "p", project), []string{"new-session-0", "project-menu-0"}},
+		"git":      {w.projects.projectRow(0, "r", state.Project{Folder: "r"}), []string{"new-session-0", "project-menu-0"}},
 		"saved":    {w.projects.sessionRow(0, project, state.Session{ID: "1", Title: "one", Active: time.Now()}), []string{sessionRowID(0, "1"), sessionMenuID(0, "1")}},
 		"active":   {w.projects.sessionRow(0, project, state.Session{ID: "1", Title: "one", Active: time.Now(), Activity: state.Works}), []string{sessionRowID(0, "1"), sessionMenuID(0, "1")}},
 		"archived": {w.projects.sessionRow(0, project, state.Session{ID: "1", Title: "one", Active: time.Now(), Archived: true}), []string{sessionRowID(0, "1"), sessionMenuID(0, "1")}},
