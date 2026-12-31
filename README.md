@@ -190,7 +190,7 @@ A mock-up looks like your app but does not run its code. It works for any projec
 
 ### Two sessions in one project
 
-Two sessions that edit the same files get in each other's way. In a git repository, a session can have a worktree instead: a copy of the project on a branch of its own. Start one with `muxon --worktree`, and add `--uncommitted` to take your uncommitted changes along. In the desktop app, choose "New session in a worktree…" in the menu of the project. The chat shows the branch and the folder. To get the changes, commit them there and merge the branch.
+Two sessions that edit the same files get in each other's way. In a git repository, a session can have a worktree instead: a copy of the project on a branch of its own. Start one with `muxon --worktree`, and add `--uncommitted` to take your uncommitted changes along. In the desktop app, click **+** beside the project and choose "In a new worktree…". The chat shows the branch and the folder. To get the changes, commit them there and merge the branch.
 
 Files that git ignores, such as installed dependencies, are not in a new worktree. A command in `muxon.toml` can make them:
 

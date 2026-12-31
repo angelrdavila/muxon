@@ -495,7 +495,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** "New session in a worktree" from the current branch, optionally with uncommitted changes. It is trusted only if its trust-related files match the trusted project's. Keys come from the project's `.env`. An optional setup command in `muxon.toml` installs dependencies, and runs only in a trusted project.
 
-**Built so far:** In the desktop app, the menu of a project has "New session in a worktree…". When a goal is refused because another session works in the folder, the app offers a worktree, and starts the goal there with the same text and pictures. In the CLI, `muxon --worktree` does it, with `--uncommitted` for the changes.
+**Built so far:** In the desktop app, **+** beside a project that is in a git repository asks whether the new session works in the project folder or in a new worktree. Without git, it starts one in the folder at once. The menu of the project has "New session in a worktree…" too. When a goal is refused because another session works in the folder, the app offers a worktree, and starts the goal there with the same text and pictures. In the CLI, `muxon --worktree` does it, with `--uncommitted` for the changes.
 
 - **Where:** The worktree is in `~/.muxon/worktrees/<project>/<session>`, on a new branch `muxon/<session>` that starts at the current commit. If that name can't be used, the branch gets a similar one. The files, index, stash and branches of the project stay as they are.
 - **Uncommitted changes:** Changed, deleted and new files come along and are uncommitted there too. Files that git ignores do not. With an unfinished merge, only a start from the last commit is possible.
