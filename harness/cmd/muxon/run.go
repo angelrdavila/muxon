@@ -69,7 +69,7 @@ var runCmd = &cobra.Command{
 		if err != nil {
 			return exitError{code: 3, msg: err.Error()}
 		}
-		prov, workerModelID, err := loadRunProvider(manifest, model)
+		prov, workerModelID, err := loadRunProvider(cmd.Context(), manifest, model)
 		if err != nil {
 			return exitError{code: 3, msg: err.Error()}
 		}
@@ -167,7 +167,7 @@ func init() {
 	runCmd.Flags().Float64("cost-budget-usd", 0, "Override session cost budget")
 }
 
-func loadRunProvider(manifest *config.Manifest, modelOverride string) (provider.Provider, string, error) {
+func loadRunProvider(ctx context.Context, manifest *config.Manifest, modelOverride string) (provider.Provider, string, error) {
 	if path := os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE"); path != "" {
 		p, err := scripted.FromEnv()
 		if err != nil {
@@ -178,6 +178,9 @@ func loadRunProvider(manifest *config.Manifest, modelOverride string) (provider.
 			return nil, "", err
 		}
 		return p, w.Model.ID, nil
+	}
+	if err := router.InstallNamed(ctx, manifest, modelOverride); err != nil {
+		return nil, "", err
 	}
 	p, bind, err := router.NewProviderForRole(manifest, "worker", modelOverride)
 	if err != nil {

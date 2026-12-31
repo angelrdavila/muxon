@@ -259,7 +259,7 @@ func (m *models) listed(conn app.Connection, list app.ModelList, err error) stri
 // The provider in use is left to [models.readModels].
 func (m *models) askLocal() {
 	for _, p := range m.found.Providers {
-		if !p.Local || m.connected(p) || m.asking[p.ID] {
+		if !p.Local || !p.Ready() || m.connected(p) || m.asking[p.ID] {
 			continue
 		}
 		m.asking[p.ID] = true

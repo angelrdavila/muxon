@@ -21,8 +21,9 @@ func values(p app.ProviderInfo) map[string]string {
 // TestFieldsKeepEverySetting fills in every setting of a provider, so that one that
 // is new in the catalog must get a field here or a reason not to have one.
 func TestFieldsKeepEverySetting(t *testing.T) {
-	// A sign-in is set up in catalog.json, and whether a plan pays is not a setting.
-	noField := map[string]bool{"MaxConc": true, "MuxonServer": true, "SignIn": true, "PlanPays": true}
+	// A sign-in is set up in catalog.json, whether a plan pays is not a setting, and model
+	// files have their own part of the page.
+	noField := map[string]bool{"MaxConc": true, "MuxonServer": true, "SignIn": true, "PlanPays": true, "ModelPaths": true}
 	var own config.ProviderDef
 	def := reflect.ValueOf(&own).Elem()
 	for i := range def.NumField() {

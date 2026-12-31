@@ -43,6 +43,9 @@ var modelsShowCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if err := router.InstallNamed(cmd.Context(), m, args[0]); err != nil {
+			return err
+		}
 		md, err := m.ResolveModel(args[0])
 		if err != nil {
 			return err

@@ -78,12 +78,7 @@ func LocalModels(ctx context.Context) ([]config.ModelDef, error) {
 
 // InstallLocalModels adds the Ollama provider and the models m doesn't have yet.
 func InstallLocalModels(m *config.Manifest, models []config.ModelDef) {
-	m.Providers[OllamaProvider] = config.ProviderDef{API: "ollama_chat", BaseURL: OllamaURL(), MaxConc: 1}
-	for _, model := range models {
-		if _, err := m.ResolveModel(model.ID); err != nil {
-			m.Models = append(m.Models, model)
-		}
-	}
+	InstallLocal(m, OllamaProvider, config.ProviderDef{}, models)
 }
 
 // AddLocalModels adds the models installed in Ollama to m, at no cost. When

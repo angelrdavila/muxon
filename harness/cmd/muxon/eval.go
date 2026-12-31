@@ -39,7 +39,7 @@ var evalRunCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		prov, resolved, err := loadRunProvider(manifest, modelID)
+		prov, resolved, err := loadRunProvider(cmd.Context(), manifest, modelID)
 		if err != nil {
 			return exitError{code: 3, msg: err.Error()}
 		}
@@ -183,7 +183,7 @@ var evalBasketCmd = &cobra.Command{
 			GradingImage:    gradingImage,
 			Progress:        eval.NewTrialProgress(cmd.ErrOrStderr()),
 			ProviderFor: func(modelID string) (provider.Provider, error) {
-				p, _, err := loadRunProvider(manifest, modelID)
+				p, _, err := loadRunProvider(cmd.Context(), manifest, modelID)
 				return p, err
 			},
 		})

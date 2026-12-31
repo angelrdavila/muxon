@@ -61,7 +61,7 @@ func openDocs(t *testing.T, files map[string]string) (*testWindow, *systemView, 
 	session := newSession(t, nil)
 	ids := with(t, session.Workspace(), files)
 	w.show(session)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.turnToTab("Docs")
 	for _, id := range ids {
@@ -341,7 +341,7 @@ func TestManyDocuments(t *testing.T) {
 	session := newSession(t, nil)
 	with(t, session.Workspace(), files)
 	w.show(session)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.turnToTab("Docs")
 	v := w.docs().docsView

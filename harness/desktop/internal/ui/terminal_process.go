@@ -117,11 +117,7 @@ func (w *Window) showProcess() {
 		if !ok {
 			continue
 		}
-		if w.panel.side == 0 {
-			w.panel.toggle()
-		}
-		name, _ := v.label()
-		w.report("Show the process", w.ui.SetTabsValue("panel-tabs", name))
+		w.panel.bring(v, true)
 		live := w.chat.session.LiveProcesses()
 		if len(live) == 0 {
 			return

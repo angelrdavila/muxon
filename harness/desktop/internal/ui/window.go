@@ -79,6 +79,9 @@ type Window struct {
 	// saveFile asks where to write a file, for which it suggests a name. It returns "" when the
 	// user does not want it.
 	saveFile func(name string) (string, error)
+	// pickModel asks for a model file, or for a folder with models. It returns "" when the
+	// user picks none.
+	pickModel func(folder bool) (string, error)
 	// openSession is [app.Open], except in tests.
 	openSession func(app.OpenOptions) (*app.Session, app.Start, error)
 }
@@ -121,6 +124,13 @@ func Run(opt Options) error {
 	w.saveFile = func(name string) (string, error) {
 		extension := filepath.Ext(name)
 		return desktop.Dialog.SaveFile().SetFilename(name).AddFilter(strings.ToUpper(strings.TrimPrefix(extension, ".")), "*"+extension).PromptForSingleSelection()
+	}
+	w.pickModel = func(folder bool) (string, error) {
+		dialog := desktop.Dialog.OpenFile().SetTitle("Add models").CanChooseDirectories(folder).CanChooseFiles(!folder)
+		if !folder {
+			dialog.AddFilter("Models", "*.gguf")
+		}
+		return dialog.PromptForSingleSelection()
 	}
 	var attached atomic.Pointer[fluidui.UI]
 	shown := desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
@@ -188,6 +198,7 @@ func (w *Window) close() {
 	w.closing.Wait()
 	w.documents.close()
 	w.projects.close()
+	app.StopServers()
 }
 
 func (w *Window) content() fluidui.Element {
@@ -196,8 +207,8 @@ func (w *Window) content() fluidui.Element {
 		fluidui.FlexColumn(
 			fluidui.FlexRow(
 				fluidui.FlexRow().ID("status-holder").Grow(1).Basis(fluidui.Px(0)),
-				w.panel.button(),
-			).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 12, 8, 16),
+				w.panel.icons(),
+			).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignStart).Padding(12, 12, 8, 16),
 			w.panel.beside(fluidui.FlexColumn(w.welcome())),
 		).ID("work").Grow(1).Basis(fluidui.Px(0)).BindVisible(w.uncovered),
 		w.settings.element().BindVisible(w.settings.open),

@@ -21,7 +21,7 @@ func (w *testWindow) changes() *changesTab { return w.panel.tabs[0].(*changesTab
 func (w *testWindow) openChanges(view string) {
 	w.t.Helper()
 	if w.panel.side == 0 {
-		w.click("panel-toggle")
+		w.togglePanel()
 	}
 	w.layout()
 	w.layout()
@@ -218,10 +218,10 @@ func TestChangesFollowTheProject(t *testing.T) {
 		t.Errorf("after the second project was opened the panel shows:\n%s", text)
 	}
 
-	w.click("panel-toggle")
+	w.togglePanel()
 	write(t, two.Workspace(), "three.txt", "3\n")
 	w.layout()
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.wait("file made while the panel was closed", w.shows("three.txt"))
 	if len(w.problems()) > 0 {
 		t.Errorf("errors: %v", w.problems())

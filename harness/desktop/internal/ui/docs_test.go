@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wailsapp/wails/v3/pkg/fluidui"
-
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 )
 
@@ -147,62 +145,4 @@ func TestLinksOfADocument(t *testing.T) {
 	w.docs().follows("../main.zz")
 	w.wait("file", func() bool { return w.turnedTo() == "Files" && strings.Contains(w.text(), "main.zz") })
 	w.noProblems()
-}
-
-func TestTabsWithAndWithoutTheirNames(t *testing.T) {
-	w := open(t, Options{})
-	w.click("panel-toggle")
-	expect := func(all bool, open string) {
-		t.Helper()
-		w.layout()
-		w.layout()
-		read := map[string]string{}
-		for _, node := range w.ui.AccessibilityTree() {
-			read[node.WidgetID] = node.Name
-		}
-		for _, tab := range w.panel.tabs {
-			name, _ := tab.label()
-			id := "panel-tabs::tab:" + name
-			text, tooltip := name, ""
-			if !all && name != open {
-				text, tooltip = "", name
-			}
-			if trigger := w.widget(id); trigger.Text != text || trigger.Tooltip != tooltip || read[id] != name {
-				t.Errorf("%s shows %q with the tooltip %q, and is called %q", id, trigger.Text, trigger.Tooltip, read[id])
-			}
-		}
-	}
-	expect(false, "Changes")
-	w.resize(sidebarWidth + minChat + divider + minPanel)
-	expect(false, "Changes")
-	if err := w.ui.SetTabsValue("panel-tabs", "Files"); err != nil {
-		t.Fatal(err)
-	}
-	expect(false, "Files")
-	w.panel.width = minNames
-	w.resize(1280)
-	expect(true, "")
-	w.noProblems()
-}
-
-func TestNamesOfTheTabsFit(t *testing.T) {
-	r, err := fluidui.NewRenderer(1, 1, 1, fluidui.Theme{})
-	if err != nil {
-		t.Skip("this system can't measure text:", err)
-	}
-	const besidePanel, aroundRow, aroundName, icon = 24, 6, 18, 16 + 6
-	icons, names, longest := float64(besidePanel+aroundRow), 0.0, 0.0
-	for _, tab := range NewWindow(Options{}).panel.tabs {
-		name, _ := tab.label()
-		width, _ := r.Measure(name, 14, 500)
-		icons += aroundName + icon
-		names += width
-		longest = max(longest, width)
-	}
-	if need := icons + names; need > minNames {
-		t.Errorf("the names of the tabs need %.0f, but are shown from %d", need, minNames)
-	}
-	if need := icons + longest; need > minPanel {
-		t.Errorf("the tabs need %.0f with one name, but the panel can have %d", need, minPanel)
-	}
 }

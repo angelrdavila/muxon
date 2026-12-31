@@ -187,3 +187,42 @@ func TestFindProviderKey(t *testing.T) {
 		t.Errorf("ResolveProviderKey() = %v, want the variable and the reason", err)
 	}
 }
+
+func TestChangeProvider(t *testing.T) {
+	writeCatalog(t, `{"providers":{"zorp":{"base_url":"https://zorp.example/v1"}}}`)
+	change := func(do func(*ProviderDef)) {
+		t.Helper()
+		if err := ChangeProvider("llamacpp", do); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change(func(own *ProviderDef) { own.ModelPaths = []string{"/a", "/b"} })
+	change(func(own *ProviderDef) { own.BaseURL = "http://localhost:1/v1" })
+	got := merged(t).Providers["llamacpp"]
+	if !slices.Equal(got.ModelPaths, []string{"/a", "/b"}) || got.BaseURL != "http://localhost:1/v1" || got.API != "llama_cpp" || got.Title != "llama.cpp" {
+		t.Errorf("after two changes: %+v", got)
+	}
+	change(func(own *ProviderDef) { own.ModelPaths, own.BaseURL = nil, "" })
+	catalog, err := LoadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, left := catalog.Providers["llamacpp"]; left || catalog.Providers["zorp"].BaseURL == "" {
+		t.Errorf("after taking everything back: %+v", catalog.Providers)
+	}
+}
+
+func TestChangeProviderLeavesABrokenCatalogAlone(t *testing.T) {
+	const broken = `{"providers":`
+	writeCatalog(t, broken)
+	if err := ChangeProvider("llamacpp", func(own *ProviderDef) { own.ModelPaths = []string{"/a"} }); err == nil {
+		t.Error("a broken catalog.json was changed")
+	}
+	path, err := CatalogPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != broken {
+		t.Errorf("catalog.json is now %q, %v", got, err)
+	}
+}

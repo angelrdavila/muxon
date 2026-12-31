@@ -253,7 +253,7 @@ func (s *Session) OpenPreview(path string) (PreviewOpened, error)
 - *Markdown.* The tool `preview` also takes a Markdown file. The app draws it like the chat, without a web view, and follows changes to the file. For a browser, as in the CLI, the server turns it into a page under the same rules as HTML. New dependency: `yuin/goldmark`, which Wails already uses.
 - *The design file.* The skill `design-file` calls `preview` at the end, so both interfaces show the file.
 - *The mock-up in work.* A Markdown file that is shown does not end the work on a mock-up. "Make the buttons bigger" still changes the mock-up after a look at `DESIGN.md`.
-- *The row of tabs.* The names of all tabs do not fit in a narrow panel. There only the open tab shows its name. The others are icons, with the name as a tooltip.
+- *The row of tabs.* The names of all tabs do not fit in a narrow panel. The tabs are icons at the top of the window, with the name as a tooltip ([step 3.12](./desktop-plan.md#step-312--panel-and-git-changes)).
 
 **Contract:**
 

@@ -26,9 +26,11 @@ func (c ModelChoice) priced() bool {
 }
 
 // ProviderNames lists the names ModelChoice.Provider accepts for m. A shorter
-// name is accepted too when only one provider starts with it.
+// name is accepted too when only one provider starts with it. Providers on this
+// computer are left out, because their models have no price to limit a run by.
 func ProviderNames(m *config.Manifest) []string {
-	return slices.Sorted(maps.Keys(m.Providers))
+	names := slices.Sorted(maps.Keys(m.Providers))
+	return slices.DeleteFunc(names, func(id string) bool { return router.IsLocal(id, m.Providers[id]) })
 }
 
 // PricedModels returns the models of a named provider that have prices.

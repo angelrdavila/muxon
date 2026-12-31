@@ -55,7 +55,7 @@ func TestWaitingLeadsToTheQuestion(t *testing.T) {
 	w.submit("ask me")
 	w.request()
 	w.resize(minWindow)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.wait("button", func() bool { return !w.widget("status-waiting").Hidden })
 	if !w.widget("main").Hidden {

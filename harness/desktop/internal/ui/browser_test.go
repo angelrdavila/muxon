@@ -124,7 +124,7 @@ func openBrowser(t *testing.T) (*testWindow, *systemView) {
 	t.Helper()
 	w := open(t, Options{})
 	w.show(newSession(t, nil))
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.turnToTab("Browser")
 	return w, &systemView{w: w}
@@ -355,7 +355,7 @@ func TestPageEndsWhenItIsNotOnTheScreen(t *testing.T) {
 	w.visit(address)
 	expect("another tab", func() { w.turnToTab("Changes") }, func() { w.turnToTab("Browser") })
 	expect("the settings", w.settings.show, func() { w.click("settings-close") })
-	expect("closing the panel", func() { w.click("panel-toggle") }, func() { w.click("panel-toggle") })
+	expect("closing the panel", w.togglePanel, w.togglePanel)
 	expect("a narrow window", func() { w.resize(minWindow) }, func() { w.resize(1280) })
 	system.shows("zorp / 5")
 	if system.made != 1 {
@@ -481,7 +481,7 @@ func TestWhatIsAboveThePage(t *testing.T) {
 		t.Errorf("a wider panel changed the page from %+v to %+v", before, now)
 	}
 	w.resize(minWindow)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	fills("instead of the chat")
 

@@ -1,6 +1,10 @@
 package tui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+)
 
 // Slash is a parsed interactive command.
 type Slash struct {
@@ -48,6 +52,9 @@ func HelpText() string {
 	rows := make([]string, len(commandDocs))
 	for i, c := range commandDocs {
 		rows[i] = padRight(c.name, 12) + c.desc
+	}
+	if c, err := app.FileProvider(); err == nil {
+		rows = append(rows, "", "To run a model on this computer: /providers "+c.ID+" and "+app.SourceHint+".")
 	}
 	rows = append(rows, "", "To show the model a picture, copy it and press ctrl+v, or alt+v where the terminal keeps ctrl+v for",
 		"itself, or type /paste. You can also drop a picture here, or write its full path.")

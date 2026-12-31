@@ -545,8 +545,7 @@ func (w *Window) openInFiles(name string) {
 	for _, tab := range w.panel.tabs {
 		if v, ok := tab.(*filesTab); ok {
 			v.goTo(name)
-			title, _ := v.label()
-			w.report("Open the file", w.ui.SetTabsValue("panel-tabs", title))
+			w.panel.turn(v)
 			w.ui.FocusWidget("files-tree")
 		}
 	}

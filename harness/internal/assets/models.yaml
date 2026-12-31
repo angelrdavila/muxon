@@ -62,6 +62,12 @@ providers:
     api: anthropic_messages
     base_url: https://api.anthropic.com
     api_key_env: ANTHROPIC_API_KEY
+  # Models in GGUF files, which muxon runs itself.
+  llamacpp:
+    title: llama.cpp
+    order: 6
+    api: llama_cpp
+    max_concurrency: 1
   openrouter:
     title: OpenRouter
     order: 5

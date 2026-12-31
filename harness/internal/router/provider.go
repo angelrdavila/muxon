@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/llamacpp"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/anthropic"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/ollama"
@@ -15,8 +16,8 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/signin"
 )
 
-// companyTimeout allows for a company's own GPUs, which can be slow and busy.
-const companyTimeout = 10 * time.Minute
+// ownTimeout allows for the hardware of a company or of the user, which can be slow and busy.
+const ownTimeout = 10 * time.Minute
 
 // NewProvider builds a provider client for a binding. A sign-in of the user comes before
 // any key.
@@ -41,7 +42,7 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 			client.Headers = map[string]string{def.SessionHeader: session.NewID()}
 		}
 		if def.MuxonServer {
-			client.HTTPClient.Timeout = companyTimeout
+			client.HTTPClient.Timeout = ownTimeout
 		}
 		if transport != nil {
 			client.HTTPClient.Transport = transport
@@ -62,6 +63,13 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 		client := ollama.NewClient(def.BaseURL, b.Model.Capabilities.ContextWindow)
 		if transport != nil {
 			client.HTTPClient.Transport = transport
+		}
+		return client, nil
+	case config.LlamaCppAPI:
+		client := openai.NewClient(cmp.Or(def.BaseURL, llamacpp.BaseURL), "")
+		client.HTTPClient.Timeout = ownTimeout
+		if def.BaseURL == "" {
+			client.HTTPClient.Transport = llamacpp.For(b.ProviderName).Transport()
 		}
 		return client, nil
 	default:
