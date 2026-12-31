@@ -37,7 +37,8 @@ The rule that actually gates `finish` is **"did the session change the workspace
 | `escalating` | Router triggered upscale | New worker model bound → `acting` |
 | `blocked` | Needs human: approval, clarification (`ask_user`), plan approval, or interrupt | User input → `acting`; double interrupt → `cancelled` |
 | `done` | `finish` accepted (verifier passed, or `question` session with no changes) | — terminal success |
-| `failed` | Harness gives up: budget, caps, unrecoverable parse streak, headless needs-human | — terminal non-success |
+| `paused` | An interactive goal reached a budget or the tool round limit | `/continue` or a new message, as a fresh goal |
+| `failed` | Harness gives up: budget or caps in a headless run, unrecoverable parse streak, headless needs-human | — terminal non-success |
 | `cancelled` | User aborts | — terminal non-success |
 
 `blocked` is resumable. `done`, `failed`, and `cancelled` are terminal for the **goal**; in an interactive session the user can type a new goal, which starts a fresh goal (counters reset, worker model restored) inside the same session and trace.
@@ -69,15 +70,15 @@ stateDiagram-v2
   cancelled --> [*]
 ```
 
-Any state can move to `failed` when a budget runs out, and to `cancelled` on a double interrupt. The diagram shows the common edges.
+Any state can move to `failed` when a budget runs out (`paused` in an interactive session), and to `cancelled` on a double interrupt. The diagram shows the common edges.
 
 ## Caps and budgets
 
-Configured in `muxon.toml` under `[session]`. Defaults are tuned for small workers, which burn budget on retry loops; one structured failure beats another full-context resend.
+Configured under `[session]`. `token_budget`, `cost_budget_usd`, `max_tool_rounds`, `max_escalations` and `escalate_after_verify_fails` are read from `~/.muxon/config.toml`; the others cannot be set yet. Defaults are tuned for small workers, which burn budget on retry loops; one structured failure beats another full-context resend.
 
 ```toml
 [session]
-token_budget = 2_000_000        # input + output, all roles
+token_budget = 2_000_000        # per goal: uncached input + output, all roles
 cost_budget_usd = 2.00          # optional; see "Dollar budget"
 wall_clock_minutes = 45
 max_tool_rounds = 40            # per goal; interactive default is 100 when this is unset
@@ -92,7 +93,7 @@ Order of operations when things go wrong:
 2. **Tool rounds.** Each turn's tail shows `Tool rounds: N/M`. From the earlier of 80% of `max_tool_rounds` and the last five rounds, the tail tells the model to finish the current change and call `finish`. At 60% of `max_tool_rounds` with no verify progress, the router treats it as an escalation trigger. At `max_tool_rounds`, a headless run ends as `failed` (`tool_rounds_exhausted`). An interactive run makes one tool-free summary call, then ends as `paused` (`tool_rounds_exhausted`). `/continue` starts another goal with the same history and a fresh round budget. Interactive sessions default to 100 rounds when neither `[session] max_tool_rounds` nor `--max-tool-rounds` is set. Headless runs keep 40.
 3. **Malformed tool calls.** Several native calls in one reply are not malformed ([tools/README.md](./tools/README.md)). Salvage first ([tools/README.md](./tools/README.md#salvage-before-repair)); a salvaged call is not a failure. Otherwise one repair turn. A second consecutive failure escalates. If the escalated model also produces two consecutive malformed calls, end as `failed` (`tool_parse_exhausted`).
 4. **Loops.** See [Loop detection](#loop-detection). Nudge once, then escalate, then end as `failed` (`loop_detected`).
-5. **Budgets.** The director checks before each model call: estimated input plus `max_tokens` (and its estimated $) must fit what remains. If not, it compacts once; if it still does not fit, end as `failed` (`budget_exhausted`, with which budget). An escalation that would not fit the remaining dollar budget is skipped, not attempted.
+5. **Budgets.** The director checks before each model call: estimated input plus `max_tokens` (and its estimated $) must fit what remains. If not, it compacts once; if it still does not fit, a headless run ends as `failed` (`budget_exhausted`, with which budget). An interactive run ends as `paused`, after one tool-free summary call like the one at the tool round limit. To have room for it, an interactive goal keeps back enough for one more call once it did some work. `/continue` or a new message starts another goal with the same history and fresh budgets. Input that the provider reports as cached does not count toward `token_budget`, because each call sends the whole conversation again. All input counts when the provider does not report it. An escalation that would not fit the remaining dollar budget is skipped, not attempted.
 
 ### Loop detection
 

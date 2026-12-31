@@ -181,7 +181,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/processes [name]` | List what the model runs in the background, or show the latest output of one. `/processes stop [name]` ends one ([process](./tools/process.md)). The footer shows how many run. Also `/ps`. |
 | `/undo` | Undo the latest file changes; repeat to go further back ([session-director](./session-director.md#checkpoints--resume)). |
 | `/escalate [on\|off]` | Use the stronger model for the next goal, or say why there is none ([model-router](./model-router.md#escalation-triggers)). The footer shows `next goal: <model>` until that goal starts. A second `/escalate`, `/model`, `/providers` or `/clear` cancels it. `off` also stops automatic escalation for the session, and `on` allows it again. |
-| `/continue` | After `paused`, `failed` or a crash, resume the same history with a fresh tool-round budget. |
+| `/continue` | After `paused`, `failed` or a crash, resume the same history with fresh budgets and tool rounds. |
 | `/cost` | Print session totals (same as status bar, more detail). |
 | `/session` | Copy the session id to the clipboard and print it with the trace path, and the branch and folder of its worktree, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
 | `/compact` | Request context compaction now (director may still compact automatically). |

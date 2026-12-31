@@ -188,7 +188,7 @@ While the user works on a [mock-up](./tools/preview.md#mock-ups), section 4 has 
 
 ## Budgets
 
-- `session_token_budget` — hard stop in session director.
+- `token_budget` — limit per goal in the [session director](./session-director.md#caps-and-budgets).
 - `turn_input_budget` — derived from the bound model's `context_window` minus `max_output_tokens` minus a 10% safety margin, capped by config. The context engine must fit assembly under this before calling provider.
 - Reserve headroom for **output tokens**, reasoning tokens when `reasoning != none`, and the step-2 schema.
 - The window is the smaller of `context_window` and `served_context`. A model advertised at 128k behind a server that honors 32k is budgeted at 32k.

@@ -495,11 +495,17 @@ func TestAskUserShowsQuestionAndSendsAnswer(t *testing.T) {
 
 func TestPausedOutcomeOffersContinue(t *testing.T) {
 	m := sessionModel(t.TempDir())
-	m.appendLine("[paused] tool_rounds_exhausted")
-	view := m.View()
-	for _, want := range []string{"paused", "tool round limit reached", "/continue to keep going"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("View() missing %q:\n%s", want, view)
+	for _, tt := range []struct {
+		out  director.Outcome
+		want string
+	}{
+		{director.Outcome{State: director.StatePaused, Reason: "tool_rounds_exhausted"}, "paused · tool rounds exhausted · /continue to keep going"},
+		{director.Outcome{State: director.StatePaused, Reason: "budget_exhausted", Limit: "token limit of 500 per goal (zorp_budget)"}, "paused · budget exhausted: token limit of 500 per goal (zorp_budget) · /continue to keep going"},
+		{director.Outcome{State: director.StatePaused, Reason: "zorp_limit"}, "paused · zorp limit · /continue to keep going"},
+	} {
+		updated, _ := m.Update(goalDone{out: tt.out})
+		if view := updated.(Model).View(); !strings.Contains(strings.Join(strings.Fields(view), " "), tt.want) {
+			t.Errorf("View() missing %q:\n%s", tt.want, view)
 		}
 	}
 	updated, _ := m.submit("/continue")

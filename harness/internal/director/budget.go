@@ -1,6 +1,11 @@
 package director
 
-import "github.com/PLACEHOLDER/muxon/harness/internal/config"
+import (
+	"fmt"
+
+	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+)
 
 // DefaultInteractiveMaxToolRounds is the per-goal cap for an interactive
 // session when neither config nor a flag sets one.
@@ -50,6 +55,9 @@ func ResolveCaps(interactive bool, cfgCaps SessionCaps, maxRounds int, uc config
 		caps.MaxToolRounds = uc.Session.MaxToolRounds
 		fromDefault = false
 	}
+	if uc.Session.TokenBudget > 0 {
+		caps.TokenBudget = uc.Session.TokenBudget
+	}
 	if uc.Session.CostBudgetUSD > 0 && caps.CostBudgetUSD == 0 {
 		caps.CostBudgetUSD = uc.Session.CostBudgetUSD
 	}
@@ -80,7 +88,7 @@ func outputCap(caps SessionCaps, model *config.ModelDef) int {
 // NewBudget creates a budget tracker.
 func NewBudget(caps SessionCaps) Budget {
 	if caps.TokenBudget <= 0 {
-		caps = DefaultCaps()
+		caps.TokenBudget = DefaultCaps().TokenBudget
 	}
 	return Budget{Caps: caps, Remaining: caps.TokenBudget}
 }
@@ -90,9 +98,18 @@ func (b *Budget) FitsModelCall(estimatedInput, maxOutput int) bool {
 	return estimatedInput+maxOutput <= b.Remaining
 }
 
-// Charge subtracts usage after a model call.
-func (b *Budget) Charge(input, output int) {
-	b.Remaining -= input + output
+// Charge subtracts what a model call used. Cached input is free, because each call sends
+// the whole conversation again. All input counts if the provider reports no cached tokens.
+func (b *Budget) Charge(u provider.Usage) {
+	b.Remaining -= max(u.InputTokens-max(u.CachedTokens, 0), 0) + u.OutputTokens
+}
+
+func (b *Budget) tokenLimit() string {
+	return fmt.Sprintf("token limit of %d per goal (token_budget)", b.Caps.TokenBudget)
+}
+
+func (b *Budget) costLimit() string {
+	return fmt.Sprintf("cost limit of $%g per goal (cost_budget_usd)", b.Caps.CostBudgetUSD)
 }
 
 // FitsCost reports whether estimated dollars fit the session cost cap.

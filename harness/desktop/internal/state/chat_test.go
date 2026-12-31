@@ -208,6 +208,11 @@ func TestOnlyPassedChecksLookGood(t *testing.T) {
 	if end := chat.Rows()[2]; end.Text != "Not verified: "+director.PreexistingFailuresDetail {
 		t.Errorf("end: %+v", end)
 	}
+	paused := NewChat(app.Snapshot{})
+	paused.Apply(app.GoalFinished{Outcome: director.Outcome{State: director.StatePaused, Reason: "budget_exhausted", Limit: "token limit of 500 per goal (zorp_budget)"}})
+	if end := paused.Rows()[0]; end.Text != "Paused: budget exhausted: token limit of 500 per goal (zorp_budget)" || end.Tone != Warning {
+		t.Errorf("paused: %+v", end)
+	}
 	failed, passed := chat.Rows()[0], chat.Rows()[1]
 	if failed.Tone != Bad || failed.Output != "FAIL a\n⋯\nend" || passed.Tone != Good || passed.Output != "ok" {
 		t.Errorf("checks: %+v and %+v", failed, passed)

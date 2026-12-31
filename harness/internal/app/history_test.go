@@ -294,3 +294,29 @@ func TestChangesCountFromTheFirstGoal(t *testing.T) {
 		t.Errorf("Patch() = %q, %v", patch, err)
 	}
 }
+
+func TestContinueGetsAFreshTokenBudget(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte("[session]\ntoken_budget = 500_000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := testSession(t)
+	events := watch(t, s)
+	read := toolCall(t, "read", map[string]any{"path": "sum.go", "start_line": 1, "end_line": 5})
+	read.Usage = provider.Usage{OutputTokens: 499_999}
+	if err := send(t, s, "explain the sum", scripted.New([]provider.Response{read})); err != nil {
+		t.Fatal(err)
+	}
+	got := finished(t, events).Outcome
+	if got.State != director.StatePaused || got.Reason != "budget_exhausted" || !strings.Contains(got.Caveat(), "500000") {
+		t.Fatalf("outcome = %+v, want paused at the limit of the config", got)
+	}
+	connect(t, s, scripted.New([]provider.Response{{Text: "It adds two numbers."}}))
+	if err := s.Continue(); err != nil {
+		t.Fatal(err)
+	}
+	if got := finished(t, events).Outcome; got.State != director.StateDone {
+		t.Errorf("after Continue: %+v, want done", got)
+	}
+}

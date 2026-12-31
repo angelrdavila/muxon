@@ -60,7 +60,7 @@ var commandDocs = []commandDoc{
 	{"/cost", "session cost and tokens"},
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},
-	{"/continue", "resume after the tool round limit"},
+	{"/continue", "go on with a goal that paused or failed"},
 	{"/processes", "what runs in the background; add a name, or stop and a name"},
 	{"/undo", "undo the latest file changes; repeat to go further back"},
 	{"/abort", "cancel the running goal"},
@@ -215,7 +215,7 @@ func renderLine(line, kind string, width int) string {
 	case "harness":
 		return infoStyle.Italic(true).Width(width).Render(strings.TrimPrefix(line, "[harness] "))
 	case "outcome":
-		return "  " + renderOutcome(line)
+		return lipgloss.NewStyle().PaddingLeft(2).Width(width).Render(renderOutcome(line))
 	case "warn":
 		return "  " + warnStyle.Render(line)
 	case "error":
@@ -239,10 +239,13 @@ func renderOutcome(line string) string {
 		return line
 	}
 	state := line[1:end]
-	reason := strings.ReplaceAll(strings.TrimSpace(line[end+1:]), "_", " ")
+	reason, caveat, explained := strings.Cut(strings.TrimSpace(line[end+1:]), ": ")
 	label := state
 	if reason != "" {
-		label += " · " + reason
+		label += " · " + strings.ReplaceAll(reason, "_", " ")
+	}
+	if explained {
+		label += ": " + caveat
 	}
 	switch state {
 	case "done":
@@ -250,7 +253,7 @@ func renderOutcome(line string) string {
 	case "failed":
 		return errorStyle.Render("● " + label)
 	case "paused":
-		return warnStyle.Render("● paused · tool round limit reached · /continue to keep going")
+		return warnStyle.Render("● " + label + " · /continue to keep going")
 	default:
 		return warnStyle.Render("● " + label)
 	}
