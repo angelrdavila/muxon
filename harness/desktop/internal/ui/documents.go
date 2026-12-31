@@ -37,7 +37,7 @@ func (v *documentsView) show() {
 		return
 	}
 	v.w.settings.hide()
-	v.reset(&v.viewer, v.w.place())
+	v.reset(&v.viewer, v.w.scope())
 	v.list("", true)
 	v.isOpen.Set(true)
 	v.w.cover()

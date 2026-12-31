@@ -38,8 +38,8 @@ Flags of `muxon` and `muxon chat`:
 
 | Flag | Effect |
 |------|--------|
-| `--worktree` | Start in a new git worktree on a branch of its own ([below](#two-sessions-in-one-folder)). |
-| `--uncommitted` | With `--worktree`: take the uncommitted changes along, without the files that git ignores. |
+| `--worktree` | Start in a new git worktree on a branch of its own ([below](#two-sessions-in-one-folder)). `--worktree=false` works in the folder itself, also with `[worktree] always`. |
+| `--uncommitted` | With `--worktree` or `[worktree] always`: take the uncommitted changes along, without the files that git ignores. |
 
 Environment mirrors flags where noted: `MUXON_TRUST`, `MUXON_*` per [security-and-policy.md](./security-and-policy.md#config-precedence).
 
@@ -109,6 +109,8 @@ Interactive session inherits the same caps from `muxon.toml` and `~/.muxon/confi
 When another session, also one of the desktop app, works in the same folder, `muxon` and `muxon run` print a warning that names it and continue. Two goals there can overwrite each other's changes. `/undo` is refused until the other goal ends. `muxon resume` does not open a session that is already open somewhere else, and ends with exit code 3. [How folders are compared](./desktop-plan.md#step-26--safe-beside-the-cli).
 
 `muxon --worktree` avoids this. It makes a git worktree of the project and works there, so both sessions can go on at the same time. The project must be a trusted git repository with a commit. The branch and the folder are at the top of the chat, in `/session` and in what muxon prints at the end. `muxon resume` in the project finds the session and continues in the worktree. To get its changes, commit them there and merge the branch. [Details](./desktop-plan.md#step-42--worktrees-start).
+
+With `always = true` under `[worktree]` in `~/.muxon/config.toml`, `muxon` and `muxon chat` do this without the flag. The setting does not count in a folder without git or in a worktree that muxon made, nor for `muxon run` and `muxon resume`. If the file can't be read, muxon says so and works in the folder.
 
 `muxon worktrees` lists the worktrees of the repository, also those that other programs made, and marks the one you are in with `*`. It shows what the [Worktrees tab](./desktop-plan.md#step-48--worktrees-list) shows, and changes nothing. With `--json` it prints one object per worktree. What could not be found out is `null` there, and `problems` says why. The exit code is 3 when the folder is not trusted or not in a git repository.
 

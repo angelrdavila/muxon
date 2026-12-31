@@ -44,10 +44,10 @@ type docsView struct {
 	w *Window
 	// name starts the IDs of the widgets.
 	name string
-	// from opens the documents, and is nil when there is nothing to open. at is where the work
-	// for them belongs.
+	// from opens the documents, and is nil when there is nothing to open. in is what the work
+	// for them belongs to.
 	from     documentOpener
-	at       place
+	in       scope
 	onScreen bool
 
 	docList
@@ -154,12 +154,12 @@ func (v *docsView) stop() {
 }
 
 // reset forgets every page, because the addresses of the last session no longer lead anywhere.
-func (v *docsView) reset(from documentOpener, at place) {
+func (v *docsView) reset(from documentOpener, in scope) {
 	v.stop()
 	v.view.remove()
 	v.removeText()
 	v.removePDF()
-	v.from, v.at = from, at
+	v.from, v.in = from, in
 	v.pages, v.page = state.Pages{}, app.PreviewOpened{}
 }
 
@@ -193,7 +193,7 @@ func (v *docsView) showList() {
 // open shows a document of the list.
 func (v *docsView) open(d app.Document) {
 	from := v.from
-	v.opening.runIn(v.at, func(ctx context.Context) func() {
+	v.opening.runIn(v.in, func(ctx context.Context) func() {
 		page, err := from.OpenDocument(ctx, d.ID)
 		return func() {
 			if err != nil {
@@ -286,12 +286,12 @@ func (v *docsView) current() app.Document {
 // present shows what read returned.
 func (v *docsView) readFile(read func(project files.Project, name string) (present func())) {
 	name, project := v.page.Path, files.In(v.page.Root())
-	v.reading.runIn(v.at, func(context.Context) func() {
+	v.reading.runIn(v.in, func(context.Context) func() {
 		before := project.Stamp(name)
 		present := read(project, name)
 		return func() {
 			present()
-			v.watching.runIn(v.at, func(ctx context.Context) func() {
+			v.watching.runIn(v.in, func(ctx context.Context) func() {
 				for project.Stamp(name) == before {
 					select {
 					case <-ctx.Done():
@@ -487,12 +487,12 @@ func (v *docsTab) follow(c *chatView) {
 	v.unfollow()
 	v.c, v.unfollow = c, func() {}
 	if c == nil {
-		v.reset(nil, v.w.place())
+		v.reset(nil, v.w.scope())
 		v.list("", false)
 		v.load()
 		return
 	}
-	v.reset(c.session, c.place())
+	v.reset(c.session, c.scope())
 	v.list(c.session.Project(), true)
 	v.inFiles = func(file string) bool {
 		if !c.session.InWorkspace(v.page) {

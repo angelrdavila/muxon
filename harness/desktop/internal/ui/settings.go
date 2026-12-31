@@ -15,18 +15,24 @@ import (
 
 // The pages of the settings that are not a provider.
 const (
-	noPage     = ""
-	addPage    = "add a provider"
-	serverPage = "connect a server"
-	rolesPage  = "models for all providers"
+	noPage      = ""
+	generalPage = "general"
+	addPage     = "add a provider"
+	serverPage  = "connect a server"
+	rolesPage   = "models for all providers"
 )
+
+// pageButtons are the IDs of the buttons that open these pages.
+var pageButtons = map[string]string{
+	generalPage: "settings-general", addPage: "settings-add", serverPage: "settings-server", rolesPage: "settings-roles",
+}
 
 // page is what the settings show beside the list: a provider, or one of the pages
 // above.
 type page struct{ provider, name string }
 
-// settingsView shows every provider and changes what the user set for it. Its fields
-// belong to the UI thread.
+// settingsView shows the general settings and every provider, and changes what the user set.
+// Its fields belong to the UI thread.
 type settingsView struct {
 	*models
 
@@ -39,6 +45,8 @@ type settingsView struct {
 
 	signIn *signIn
 	adding *addingModels
+	// worktree is whether new sessions start in a worktree.
+	worktree *fluidui.Property[bool]
 
 	list    *fluidui.VirtualList
 	said    *fluidui.Property[string]
@@ -47,7 +55,7 @@ type settingsView struct {
 
 func newSettingsView(m *models) *settingsView {
 	return &settingsView{
-		models: m, signIn: newSignIn(), adding: newAddingModels(),
+		models: m, signIn: newSignIn(), adding: newAddingModels(), worktree: fluidui.NewProperty(false),
 		open: fluidui.NewProperty(false), ready: fluidui.NewProperty(true),
 		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false),
 		typed: map[page]map[string]*fluidui.Property[string]{},
@@ -55,25 +63,27 @@ func newSettingsView(m *models) *settingsView {
 }
 
 func (v *settingsView) element() fluidui.Element {
-	other := func(id, label, icon, name string) fluidui.Element {
-		button := fluidui.Button(label).Icon(icon).ID(id).Variant(fluidui.Ghost).Small().OnClick(func() { v.turnTo(page{name: name}) })
+	other := func(name, label, icon string) fluidui.Element {
+		button := fluidui.Button(label).Icon(icon).ID(pageButtons[name]).Variant(fluidui.Ghost).Small().OnClick(func() { v.turnTo(page{name: name}) })
 		button.Widget.LabelStart = true
 		return button
 	}
 	fill := &fluidui.FlexStyle{Width: fluidui.Percent(100), Grow: 1, Basis: fluidui.Px(0), MinHeight: fluidui.Px(0)}
 	return fluidui.FlexColumn(
 		fluidui.FlexRow(
-			fluidui.Text("Providers").FontSize(16).Weight(700).Grow(1),
+			fluidui.Text("Settings").FontSize(16).Weight(700).Grow(1),
 			fluidui.Button("Close").Icon("x").ID("settings-close").AccessibleName("Close the settings").Variant(fluidui.Ghost).Small().OnClick(v.leave),
 		).Align(fluidui.AlignCenter).NoShrink(),
 		fluidui.FlexRow(
 			fluidui.FlexColumn(
+				other(generalPage, "General", "settings"),
+				fluidui.Text("Providers").FontSize(12).Weight(600).Muted().NoShrink().Padding(12, 0, 4, 10),
 				fluidui.NewVirtualList(fluidui.VirtualListOptions{
 					Flex: fill, RowHeight: 44, Paint: v.paintProvider, AccessibleLabel: v.describeProvider, OnSelect: v.selectProvider,
 				}).ID("settings-providers").Into(&v.list),
-				other("settings-add", "Add a provider", "plus", addPage),
-				other("settings-server", "Connect a muxon-server", "server", serverPage),
-				other("settings-roles", "Models for all providers", "cpu", rolesPage),
+				other(addPage, "Add a provider", "plus"),
+				other(serverPage, "Connect a muxon-server", "server"),
+				other(rolesPage, "Models for all providers", "cpu"),
 			).Width(fluidui.Px(240)).NoShrink().Gap(4),
 			fluidui.FlexColumn(
 				fluidui.Text("").BindText(v.said).ID("settings-said").FontSize(13).MaxWidth(fluidui.Px(pageWidth)).NoShrink().BindVisible(v.hasSaid),
@@ -184,7 +194,11 @@ func (v *settingsView) refresh() {
 	v.mark()
 	v.draw(false)
 	if v.w.asking == 0 && v.open.Get() {
-		v.w.report("Focus", v.w.ui.Focus("settings-providers"))
+		focus := "settings-providers"
+		if v.at.name == generalPage {
+			focus = "settings-worktree"
+		}
+		v.w.report("Focus", v.w.ui.Focus(focus))
 	}
 }
 
@@ -204,7 +218,7 @@ func (v *settingsView) firstShown() string {
 	return v.found.Providers[0].ID
 }
 
-// mark selects the row of the provider that is shown, or no row.
+// mark selects the row of the provider or the button of the page that is shown.
 func (v *settingsView) mark() {
 	selected := -1
 	for i, p := range v.found.Providers {
@@ -213,6 +227,14 @@ func (v *settingsView) mark() {
 		}
 	}
 	v.list.Select(selected)
+	for name, id := range pageButtons {
+		if button, ok := v.w.ui.Lookup(id); ok {
+			button.Variant = fluidui.Ghost
+			if name == v.at.name {
+				button.Variant = fluidui.Secondary
+			}
+		}
+	}
 }
 
 func (v *settingsView) selectProvider(index int) {

@@ -225,7 +225,15 @@ func (s *Session) SendPictures(text string, pictures []Attachment) error {
 	return s.sendLocked(text, nil, pictures)
 }
 
-// readyLocked returns why no goal can start now, or nil.
+// Ready returns why no goal can start now, or nil. [ErrUntrusted] means that only the trust of
+// the user is missing.
+func (s *Session) Ready() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readyLocked()
+}
+
+// readyLocked is [Session.Ready] for a caller that holds s.mu.
 func (s *Session) readyLocked() error {
 	switch {
 	case s.closed:

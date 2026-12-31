@@ -53,15 +53,19 @@ func (b *designButton) refresh() {
 
 func (b *designButton) start() {
 	c := b.c
+	if c.wantsWorktree() {
+		c.w.startInWorktree(c, designGoal())
+		return
+	}
 	err := c.session.WriteDesign()
 	switch {
 	case errors.Is(err, app.ErrUntrusted):
 		c.w.askTrust(c.session, b.start)
-	case c.w.offerWorktree(c, err, func(c *chatView, _ string) { c.design.start() }):
+	case c.w.offerWorktree(c, err, designGoal()):
 	case err != nil:
 		c.w.report(b.label.Get(), err)
 	default:
 		c.toNewest()
-		c.w.report("Focus", c.prompt.Focus())
+		c.focus()
 	}
 }

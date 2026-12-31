@@ -34,6 +34,10 @@ type liveSession struct {
 	// it is being closed.
 	ending, over bool
 
+	// inWorktree is set when the session gets a worktree with its first goal, and placed once
+	// the user has chosen whether it does. moving is set while the worktree is being made.
+	inWorktree, placed, moving bool
+
 	// draft and pictures are what the user had in the prompt box, and pages are what the model
 	// showed, while the window showed something else.
 	draft    string
@@ -125,7 +129,7 @@ func (l *liveSession) activity() state.Activity {
 	switch {
 	case status.Waiting:
 		return state.WaitsForUser
-	case status.Running:
+	case status.Running, l.moving:
 		return state.Works
 	case l.unseen:
 		return state.HasEnded

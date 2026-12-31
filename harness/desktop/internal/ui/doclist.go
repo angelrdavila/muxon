@@ -112,7 +112,7 @@ func (v *docsView) refresh() {
 		return
 	}
 	project := v.project
-	v.listing.runIn(v.at, func(ctx context.Context) func() {
+	v.listing.runIn(v.in, func(ctx context.Context) func() {
 		found, err := app.Documents(ctx, project)
 		return func() {
 			if err != nil {

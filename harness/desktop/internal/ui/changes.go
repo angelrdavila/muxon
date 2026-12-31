@@ -437,32 +437,32 @@ func (v *changesTab) paintFile(r *fluidui.Renderer, index int, b fluidui.Rect, r
 // latest runs work of which only the last result counts.
 type latest struct{ cancel context.CancelFunc }
 
-// place is what work belongs to: a chat or the whole window. The work ends with it.
-type place struct {
+// scope is what work belongs to: a chat or the whole window. The work ends with it.
+type scope struct {
 	ctx context.Context
 	// background runs work away from the UI thread, and post something on it.
 	background, post func(func())
 }
 
-func (c *chatView) place() place { return place{c.ctx, c.background, c.post} }
+func (c *chatView) scope() scope { return scope{c.ctx, c.background, c.post} }
 
-func (w *Window) place() place {
-	return place{w.ctx, w.closing.Go, func(do func()) { w.ui.Post(do) }}
+func (w *Window) scope() scope {
+	return scope{w.ctx, w.closing.Go, func(do func()) { w.ui.Post(do) }}
 }
 
 // run is [latest.runIn] for the open session.
-func (l *latest) run(c *chatView, work func(context.Context) func()) { l.runIn(c.place(), work) }
+func (l *latest) run(c *chatView, work func(context.Context) func()) { l.runIn(c.scope(), work) }
 
 // runIn does work away from the UI thread and then what work returns on it, unless a later
-// call or [latest.stop] came first, or the place is gone, such as a session that is no longer
+// call or [latest.stop] came first, or the scope is gone, such as a session that is no longer
 // open.
-func (l *latest) runIn(at place, work func(context.Context) func()) {
+func (l *latest) runIn(in scope, work func(context.Context) func()) {
 	l.stop()
-	ctx, cancel := context.WithCancel(at.ctx)
+	ctx, cancel := context.WithCancel(in.ctx)
 	l.cancel = cancel
-	at.background(func() {
+	in.background(func() {
 		show := work(ctx)
-		at.post(func() {
+		in.post(func() {
 			if ctx.Err() == nil {
 				show()
 			}

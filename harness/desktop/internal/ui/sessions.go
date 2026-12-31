@@ -165,29 +165,23 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 		open = open.AccessibleName(action + ", where a session " + look.says)
 		parts = append(parts[:1], open, look.dot(fmt.Sprintf("activity-%d", i)))
 	}
+	var actions []sessionAction
+	if slices.Contains(v.shown.repositories, folder) {
+		actions = append(actions, sessionAction{
+			fluidui.SelectOption{Value: "worktree", Label: "New session in a worktree", Icons: fluidui.IconSlots{Leading: lucide.GitBranchPlus}},
+			func(on target) { v.w.newInWorktree(on.folder) },
+		})
+	}
+	actions = append(actions, sessionAction{
+		fluidui.SelectOption{Value: "forget", Label: "Remove from this list", Icons: fluidui.IconSlots{Leading: lucide.X}},
+		func(on target) { v.w.forget(on.folder) },
+	})
 	return fluidui.FlexRow(append(parts,
-		v.newSessionButton(i, folder),
-		v.keepOpen(fmt.Sprintf("project-menu-%d", i), fluidui.NewDropdownMenu("", menuOf([]sessionAction{
-			{fluidui.SelectOption{Value: "worktree", Label: "New session in a worktree…", Icons: fluidui.IconSlots{Leading: lucide.GitBranchPlus}}, func(on target) { v.w.askWorktree(on.folder) }},
-			{fluidui.SelectOption{Value: "forget", Label: "Remove from this list", Icons: fluidui.IconSlots{Leading: lucide.X}}, func(on target) { v.w.forget(on.folder) }},
-		}, target{folder: folder}))).AccessibleName("Actions for the project "+folder).
+		fluidui.Button("").Icon("plus").ID(fmt.Sprintf("new-session-%d", i)).AccessibleName("New session in "+folder).
+			WithTooltip("New session").WithTooltipOptions(besideRow(menuWidth)).Variant(fluidui.Ghost).Small().OnClick(func() { v.w.newSession(folder) }),
+		v.keepOpen(fmt.Sprintf("project-menu-%d", i), fluidui.NewDropdownMenu("", menuOf(actions, target{folder: folder}))).AccessibleName("Actions for the project "+folder).
 			WithTooltip("Actions").WithTooltipOptions(besideRow()).Icon("ellipsis").Variant(fluidui.Ghost).Width(fluidui.Px(menuWidth)).NoShrink(),
 	)...).Align(fluidui.AlignCenter).Gap(rowGap).NoShrink()
-}
-
-// newSessionButton starts a session in a project. In a git repository it is a menu, because
-// the session can work in the folder of the project or in a worktree.
-func (v *projectsView) newSessionButton(i int, folder string) fluidui.Element {
-	id := fmt.Sprintf("new-session-%d", i)
-	button := fluidui.Button("").ID(id).OnClick(func() { v.w.newSession(folder) })
-	if slices.Contains(v.shown.repositories, folder) {
-		button = v.keepOpen(id, fluidui.NewDropdownMenu("", menuOf([]sessionAction{
-			{fluidui.SelectOption{Value: "folder", Label: "In the project folder", Icons: fluidui.IconSlots{Leading: lucide.Folder}}, func(on target) { v.w.newSession(on.folder) }},
-			{fluidui.SelectOption{Value: "worktree", Label: "In a new worktree…", Icons: fluidui.IconSlots{Leading: lucide.GitBranchPlus}}, func(on target) { v.w.askWorktree(on.folder) }},
-		}, target{folder: folder})))
-	}
-	return button.Icon("plus").AccessibleName("New session in " + folder).
-		WithTooltip("New session").WithTooltipOptions(besideRow(menuWidth)).Variant(fluidui.Ghost).Small()
 }
 
 // sessionRow is the line of a session, under its project: a button that opens it, and
