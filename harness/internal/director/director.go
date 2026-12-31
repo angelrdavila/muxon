@@ -51,15 +51,17 @@ type Outcome struct {
 	// Changed reports whether the goal changed files that the project's check may cover,
 	// which mock-ups are not.
 	Changed bool
+	// Limit names the budget that a goal ran out of, and the setting for it.
+	Limit string
 }
 
-// Caveat tells the user what a goal that ended as done did not prove, if its reason alone
-// does not say it.
+// Caveat tells the user what the reason of an outcome leaves out: what a goal that ended
+// as done did not prove, or which budget ran out.
 func (o Outcome) Caveat() string {
 	if o.Reason == ReasonPreexistingFailures {
 		return PreexistingFailuresDetail
 	}
-	return ""
+	return o.Limit
 }
 
 // Config drives a director run.
@@ -635,19 +637,33 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		return next
 	}
 
-	pauseForRoundLimit := func() (Outcome, error) {
+	costOf := func(input, output int) float64 {
+		rates := router.RatesFromModel(model)
+		return (float64(input)*rates.InputPerM + float64(output)*rates.OutputPerM) / 1e6
+	}
+	affordable := func(calls, input, output int) bool {
+		return budget.FitsModelCall(calls*input, calls*output) && budget.FitsCost(float64(calls)*costOf(input, output))
+	}
+
+	pause := func(o Outcome, limit, detail string) (Outcome, error) {
 		if err := ctx.Err(); err != nil && errors.Is(err, context.Canceled) {
 			return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
 		}
 		history = currentPictures(history, ws.Root(), seesPictures)
-		msgs := append(append([]provider.Message(nil), history...), provider.Message{Role: "user", Content: toolRoundLimitSummary})
-		if maxOutput := maxOutputTokens(); budget.FitsModelCall(estimator.EstimateMessages(msgs), maxOutput) {
-			history = msgs
-			appendMsg(history[len(history)-1])
+		ask := provider.Message{Role: "user", Content: summaryRequest(limit)}
+		maxOutput := maxOutputTokens()
+		sent := append(slices.Clone(history), ask)
+		if input := estimator.EstimateMessages(sent); !affordable(1, input, maxOutput) && !cfg.DisableCompaction {
+			room := budget.Remaining - maxOutput - estimator.EstimateMessages([]provider.Message{ask})
+			sent = append(contextengine.CompactToFit(history, min(room, input/2), estimator), ask)
+		}
+		if affordable(1, estimator.EstimateMessages(sent), maxOutput) {
+			history = append(history, ask)
+			appendMsg(ask)
 			onDelta, endReply := liveReply(cfg.OnDelta)
 			resp, err := activeProv.Complete(ctx, provider.Request{
 				ModelID:         model.Model,
-				Messages:        history,
+				Messages:        sent,
 				MaxOutputTokens: maxOutput,
 				OnDelta:         onDelta,
 			})
@@ -668,8 +684,16 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				}
 			}
 		}
-		emit(observability.StateTransitionEvent(state, StatePaused, "tool_rounds_exhausted"))
-		return finish(Outcome{State: StatePaused, Reason: "tool_rounds_exhausted", ExitCode: 0}, fmt.Sprintf("rounds %d max %d", session.ToolRounds, caps.MaxToolRounds)), nil
+		o.State, o.ExitCode = StatePaused, 0
+		emit(observability.StateTransitionEvent(state, o.State, o.Reason))
+		return finish(o, detail), nil
+	}
+	outOfBudget := func(limit, detail string) (Outcome, error) {
+		o := Outcome{State: StateFailed, Reason: reasonBudgetExhausted, ExitCode: 1, Limit: limit}
+		if !cfg.Interactive {
+			return finish(o, detail), nil
+		}
+		return pause(o, limit, detail)
 	}
 
 	for round := 0; (round < caps.MaxToolRounds || state == StateVerifying) && state != StateDone && state != StateFailed && state != StateCancelled; round++ {
@@ -724,30 +748,25 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				openingNote = ""
 			}
 			rates := router.RatesFromModel(model)
-			costOf := func(output int) float64 {
-				return (float64(turn.EstimatedInputTokens)*rates.InputPerM + float64(output)*rates.OutputPerM) / 1e6
-			}
-			affordable := func(output int) bool {
-				return budget.FitsModelCall(turn.EstimatedInputTokens, output) && budget.FitsCost(costOf(output))
-			}
-			if outputFloor > 0 && !affordable(outputFloor) {
+			calls := callsToFit(cfg.Interactive, session.ToolRounds)
+			if outputFloor > 0 && !affordable(calls, turn.EstimatedInputTokens, outputFloor) {
 				outputFloor = -1
 			}
 			maxOutput := maxOutputTokens()
-			if !budget.FitsModelCall(turn.EstimatedInputTokens, maxOutput) {
+			if !budget.FitsModelCall(calls*turn.EstimatedInputTokens, calls*maxOutput) {
 				if !budget.Compacted {
 					history = compactHistory(history, turn.EstimatedInputTokens/2, window)
 					budget.Compacted = true
 					continue
 				}
-				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("token budget: estimated input %d + max output %d exceeds remaining %d", turn.EstimatedInputTokens, maxOutput, budget.Remaining)), nil
+				return outOfBudget(budget.tokenLimit(), fmt.Sprintf("token budget: %d calls of estimated input %d + max output %d exceed remaining %d", calls, turn.EstimatedInputTokens, maxOutput, budget.Remaining))
 			}
 			if caps.CostBudgetUSD > 0 && !rates.CanEnforce() {
-				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, "cost_unknown: no price basis for paid model call"), nil
+				return finish(Outcome{State: StateFailed, Reason: reasonBudgetExhausted, ExitCode: 1}, "cost_unknown: no price basis for paid model call"), nil
 			}
-			estUSD := costOf(maxOutput)
+			estUSD := float64(calls) * costOf(turn.EstimatedInputTokens, maxOutput)
 			if !budget.FitsCost(estUSD) {
-				return finish(Outcome{State: StateFailed, Reason: "budget_exhausted", ExitCode: 1}, fmt.Sprintf("cost budget: estimated %.4f + spent %.4f exceeds cap %.4f", estUSD, budget.CostSpentUSD, caps.CostBudgetUSD)), nil
+				return outOfBudget(budget.costLimit(), fmt.Sprintf("cost budget: %d calls estimated %.4f + spent %.4f exceeds cap %.4f", calls, estUSD, budget.CostSpentUSD, caps.CostBudgetUSD))
 			}
 			onDelta, endReply := liveReply(cfg.OnDelta)
 			req := provider.Request{
@@ -809,7 +828,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				continue
 			}
 			if outputFloor == 0 && cutOff(resp, err) {
-				if raised := min(maxOutput*4, window/2); raised > maxOutput && affordable(raised) {
+				if raised := min(maxOutput*4, window/2); raised > maxOutput && affordable(calls, turn.EstimatedInputTokens, raised) {
 					outputFloor = raised
 					recordChatLog(database, chatID, "warn", "reply hit the output limit", "provider", fmt.Sprintf("raised from %d to %d tokens", maxOutput, outputFloor))
 					openingNote = sentNote
@@ -1133,10 +1152,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		return finish(Outcome{State: StateDone, Reason: reason, ExitCode: 0}, ""), nil
 	}
+	o := Outcome{State: StateFailed, Reason: "tool_rounds_exhausted", ExitCode: 1}
+	detail := fmt.Sprintf("rounds %d max %d", session.ToolRounds, caps.MaxToolRounds)
 	if !cfg.Interactive {
-		return finish(Outcome{State: StateFailed, Reason: "tool_rounds_exhausted", ExitCode: 1}, fmt.Sprintf("rounds %d max %d", session.ToolRounds, caps.MaxToolRounds)), nil
+		return finish(o, detail), nil
 	}
-	return pauseForRoundLimit()
+	return pause(o, "tool round limit", detail)
 }
 
 // maxOverflowRetries is how often in a row a request that the server refused as
@@ -1164,7 +1185,20 @@ func openHistory(path string) (*db.DB, error) {
 	return db.OpenAt(path)
 }
 
-const toolRoundLimitSummary = "Tool round limit reached. Briefly summarize what you changed, what is left, and the next step."
+const reasonBudgetExhausted = "budget_exhausted"
+
+// callsToFit is how many calls like the next one the budget must hold. Once an interactive
+// goal did some work, it keeps one back, so that the model can still say where it stopped.
+func callsToFit(interactive bool, toolRounds int) int {
+	if interactive && toolRounds > 0 {
+		return 2
+	}
+	return 1
+}
+
+func summaryRequest(limit string) string {
+	return "You reached the " + limit + ". Briefly summarize what you changed, what is left, and the next step."
+}
 
 func visibleAssistantText(text string) string {
 	text = strings.TrimSpace(text)

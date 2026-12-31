@@ -31,7 +31,7 @@ func (a *callAccounting) record(record provider.CallRecord) error {
 	listCost, listKnown := router.CostUSD(rates, record.Usage)
 	enforcementCost, enforcementKnown := router.EnforcementCostUSD(rates, record.Usage)
 	a.totals.AddCost(record.Usage, listCost, listKnown, enforcementCost, enforcementKnown)
-	a.budget.Charge(record.Usage.InputTokens, record.Usage.OutputTokens)
+	a.budget.Charge(record.Usage)
 	a.budget.ChargeCost(enforcementCost)
 	event := observability.CallRecordEvent(record)
 	if enforcementKnown {

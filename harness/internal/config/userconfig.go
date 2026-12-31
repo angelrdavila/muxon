@@ -13,7 +13,10 @@ type UserConfig struct {
 		Catalog string `toml:"catalog"`
 	} `toml:"providers"`
 	Session struct {
-		MaxToolRounds            int     `toml:"max_tool_rounds"`
+		MaxToolRounds int `toml:"max_tool_rounds"`
+		// TokenBudget limits the uncached input and the output of one goal. Zero keeps
+		// the default.
+		TokenBudget              int     `toml:"token_budget"`
 		CostBudgetUSD            float64 `toml:"cost_budget_usd"`
 		EscalateAfterVerifyFails int     `toml:"escalate_after_verify_fails"`
 		// MaxEscalations is nil when unset. Zero turns escalation off.

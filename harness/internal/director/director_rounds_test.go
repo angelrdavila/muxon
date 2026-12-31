@@ -48,7 +48,7 @@ func TestInteractivePausesAtToolRoundLimit(t *testing.T) {
 		t.Fatalf("outcome %+v", out)
 	}
 	joined := historyText(out.History)
-	if !strings.Contains(joined, summary) || !strings.Contains(joined, toolRoundLimitSummary) {
+	if !strings.Contains(joined, summary) || !strings.Contains(joined, summaryRequest("tool round limit")) {
 		t.Fatalf("history missing summary: %s", joined)
 	}
 	if len(said) != 1 || said[0] != summary {
@@ -62,7 +62,7 @@ func TestHeadlessFailsAtToolRoundLimit(t *testing.T) {
 	if out.State != StateFailed || out.Reason != "tool_rounds_exhausted" || out.ExitCode != 1 {
 		t.Fatalf("outcome %+v", out)
 	}
-	if strings.Contains(historyText(out.History), summary) || strings.Contains(historyText(out.History), toolRoundLimitSummary) {
+	if strings.Contains(historyText(out.History), summary) || strings.Contains(historyText(out.History), summaryRequest("tool round limit")) {
 		t.Fatalf("headless history included the summary: %s", historyText(out.History))
 	}
 	if len(said) != 0 {

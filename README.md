@@ -152,6 +152,8 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 
 **Stronger model:** when the worker is stuck, muxon switches once per goal to a stronger model, which costs more. Set `"escalated": "<model id>"` in `~/.muxon/catalog.json` to choose it, or `max_escalations = 0` under `[session]` in `~/.muxon/config.toml` to never switch. In a chat, `/escalate` uses it for the next goal, a second `/escalate` cancels that, and `/escalate off` stops all switching for the session.
 
+**Limits:** one goal may use 2 million tokens, not counting input that the provider had cached. Set `token_budget` under `[session]` in `~/.muxon/config.toml` to change that, and `cost_budget_usd` to limit the cost as well. At a limit a chat pauses, and `/continue` or a new message goes on with a fresh budget. `muxon run` fails.
+
 **Browser:** the model can try the app that it builds, in a Chromium browser that is installed on your machine, such as Chrome, Edge or Brave. It gets an empty profile, without your sign-ins, and no window. In `~/.muxon/config.toml`, `visible = true` under `[browser]` shows the window, and `path = "<program>"` names another browser. See [browser](docs/harness-architecture/tools/browser.md).
 
 ### Skills
