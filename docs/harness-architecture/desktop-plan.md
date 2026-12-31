@@ -60,6 +60,9 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Several sessions at once | One in each terminal | Yes, up to six goals at a time | On purpose |
 | A goal in a folder where another session works | Warns and starts | Refuses, and names the session | On purpose |
 | Offer a worktree when another session works in the folder | Names `muxon --worktree` in the warning | Asks, and takes the text and pictures along | On purpose |
+| When the worktree of a new session is made | At the start | With the first goal, so the place can be chosen in the open session | On purpose |
+| Uncommitted changes in a new worktree | `--uncommitted` takes them along | No, it always starts from the last commit | On purpose |
+| Start every new session in a worktree | By editing `config.toml`. The app's switch counts here too | Settings, General | On purpose |
 | A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
@@ -407,6 +410,8 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** The other settings, including the editor that opens a file, a command palette, shortcuts for every main action, and labels for screen readers.
 
+**Built so far:** The settings have a General page above the providers. Its first setting starts every new session in a worktree ([Step 4.2](#step-42--worktrees-start)). It is `[worktree] always` in `~/.muxon/config.toml`, so it counts for the CLI too. The app changes only that line and keeps the rest of the file with its comments. If it can't do that safely, it changes nothing and says which line to write.
+
 **Done when:** You have used only the desktop app for a week of real muxon work, and its list of blocking problems is empty.
 
 ### Step 3.11 — Choose the model in the chat
@@ -494,14 +499,14 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 4.2 — Worktrees: start
 **Depends on:** 4.1
 
-**Files:** `internal/worktree/`, `internal/app/worktree.go`, `internal/db/worktree.go`, `internal/git/`, `desktop/internal/ui/worktrees.go`, `cmd/muxon/chat.go`
+**Files:** `internal/worktree/`, `internal/app/worktree.go`, `internal/db/worktree.go`, `internal/git/`, `desktop/internal/ui/worktrees.go`, `desktop/internal/ui/place.go`, `cmd/muxon/chat.go`
 
 **Build:** "New session in a worktree" from the current branch, optionally with uncommitted changes. It is trusted only if its trust-related files match the trusted project's. Keys come from the project's `.env`. An optional setup command in `muxon.toml` installs dependencies, and runs only in a trusted project.
 
-**Built so far:** In the desktop app, **+** beside a project that is in a git repository asks whether the new session works in the project folder or in a new worktree. Without git, it starts one in the folder at once. The menu of the project has "New session in a worktree…" too. When a goal is refused because another session works in the folder, the app offers a worktree, and starts the goal there with the same text and pictures. In the CLI, `muxon --worktree` does it, with `--uncommitted` for the changes.
+**Built so far:** In the desktop app, **+** beside a project opens a new session at once. Until its first goal, a choice below the prompt box says where it works: in the project folder or in a new worktree. Without git there is no choice. The menu of the project has "New session in a worktree", which opens one with that choice made. A setting makes it the choice for every new session. The worktree is made when the first goal is sent, and always from the last commit. The goal starts there with the same text, pictures, model and auto mode, also if the user has gone to another session meanwhile. If it can't be made, the text stays and the user can choose the folder. When a goal is refused because another session works in the folder, the app offers a worktree, and starts the goal there with the same text and pictures. In the CLI, `muxon --worktree` does it, with `--uncommitted` for the changes.
 
 - **Where:** The worktree is in `~/.muxon/worktrees/<project>/<session>`, on a new branch `muxon/<session>` that starts at the current commit. If that name can't be used, the branch gets a similar one. The files, index, stash and branches of the project stay as they are.
-- **Uncommitted changes:** Changed, deleted and new files come along and are uncommitted there too. Files that git ignores do not. With an unfinished merge, only a start from the last commit is possible.
+- **Uncommitted changes:** They come along only with `muxon --uncommitted`. Changed, deleted and new files come along and are uncommitted there too. Files that git ignores do not. With an unfinished merge, only a start from the last commit is possible.
 - **Submodules:** Those that the project has are there, as worktrees of their own repositories. Nothing is downloaded.
 - **Errors:** A folder outside of a repository, one without a commit and a computer without git get a message that says so. Nothing of the worktree is left then.
 - **Trust:** A worktree is made only of a trusted project. It is trusted too if `muxon.toml`, the check command, the instructions and the skills are the same. It may lack instructions and skills. Otherwise the usual question names what differs. When the user no longer trusts the project, the worktree is not trusted either.

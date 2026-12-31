@@ -43,6 +43,7 @@ type chatView struct {
 	status   *statusLine
 	picker   *modelPicker
 	design   *designButton
+	place    *placePicker
 	// attachments go with the next goal.
 	attachments *attachments
 	// auto is whether commands run and sites open without asking.
@@ -62,7 +63,7 @@ func newChatView(l *liveSession) *chatView {
 	c := &chatView{liveSession: l, views: map[string]*fluidui.MarkdownView{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignButton(c)
-	c.attachments = newAttachments(c)
+	c.attachments, c.place = newAttachments(c), newPlacePicker(c)
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
 	c.auto = fluidui.NewProperty(l.session.Auto())
@@ -122,7 +123,7 @@ func (c *chatView) element() fluidui.Element {
 				OnSubmit:    c.send,
 				OnStop:      c.session.Cancel,
 				Footer:      []fluidui.Element{c.controls()},
-			}).ID("prompt").Into(&c.prompt),
+			}).ID("prompt").Into(&c.prompt).BindEnabled(c.place.ready),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 40, 24),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
 }
@@ -130,7 +131,7 @@ func (c *chatView) element() fluidui.Element {
 // controls are the settings and actions below the prompt. They take more lines where the
 // chat is narrow.
 func (c *chatView) controls() fluidui.Element {
-	return fluidui.FlexRow(c.picker.element(), c.attachments.button(), c.design.element(), c.autoSwitch()).ID("controls").
+	return fluidui.FlexRow(c.picker.element(), c.attachments.button(), c.design.element(), c.autoSwitch(), c.place.element()).ID("controls").
 		Wrap().GapXY(4, 8).Align(fluidui.AlignCenter).MinWidth(fluidui.Px(0))
 }
 
@@ -171,6 +172,7 @@ func (c *chatView) sync() {
 	running := c.chat.Status().Running
 	c.prompt.SetBusy(running)
 	c.design.draw(running)
+	c.place.draw()
 	c.tasks.SetActive(running)
 	c.w.report("Show the tasks", c.tasks.SetTasks(c.plan()))
 	c.planned.Set(len(c.chat.Tasks()) > 0)
@@ -338,6 +340,11 @@ func (c *chatView) send(text string) {
 		c.w.report("Send", errors.New("your pictures are not ready yet. Send again in a moment"))
 		return
 	}
+	if c.wantsWorktree() {
+		c.prompt.SetValue(text)
+		c.w.startInWorktree(c, typedGoal())
+		return
+	}
 	err := c.session.SendPictures(text, c.attachments.pictures())
 	if err == nil {
 		c.attachments.clear()
@@ -352,10 +359,7 @@ func (c *chatView) send(text string) {
 		})
 		return
 	}
-	if c.w.offerWorktree(c, err, func(c *chatView, text string) {
-		c.prompt.SetValue("")
-		c.send(text)
-	}) {
+	if c.w.offerWorktree(c, err, typedGoal()) {
 		return
 	}
 	c.w.report("Send", err)

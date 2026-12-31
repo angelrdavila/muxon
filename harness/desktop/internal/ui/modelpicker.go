@@ -191,7 +191,7 @@ func (p *modelPicker) pick(id string) {
 		return
 	}
 	p.close()
-	p.c.w.report("Focus", p.c.prompt.Focus())
+	p.c.focus()
 	m := p.c.w.models
 	conn := m.connection()
 	switch {

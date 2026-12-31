@@ -89,7 +89,7 @@ func (c *chatView) approvalRow(row *state.Row) (fluidui.Element, func(*state.Row
 func (c *chatView) answered(requestID, answer string) {
 	c.chat.Answered(requestID, answer)
 	c.sync()
-	c.w.report("Focus", c.prompt.Focus())
+	c.focus()
 }
 
 // decisionValue is the value of the choice with that label. Other answers refuse.

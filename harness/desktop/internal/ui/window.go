@@ -134,6 +134,7 @@ func (w *Window) focused() {
 	w.projects.refresh()
 	if w.chat != nil {
 		w.chat.design.refresh()
+		w.chat.place.draw()
 	}
 }
 
@@ -226,7 +227,14 @@ func (w *Window) show(session *app.Session) {
 // the panel goes.
 func (w *Window) showPrompt() {
 	w.panel.uncover()
-	w.report("Focus", w.chat.prompt.Focus())
+	w.chat.focus()
+}
+
+// focus moves the focus to the prompt box, unless that waits for a worktree.
+func (c *chatView) focus() {
+	if !c.moving {
+		c.w.report("Focus", c.prompt.Focus())
+	}
 }
 
 // closeChat goes back to the window without a session.
