@@ -57,3 +57,6 @@ require (
 )
 
 replace github.com/PLACEHOLDER/muxon/harness => ../
+
+// v3.2.0 with https://github.com/wailsapp/wails/pull/6951, without which web pages stay empty on Windows.
+replace github.com/wailsapp/wails/v3 => github.com/angelrdavila/wails/v3 v3.2.1-0.20261231154517-056aa5efdf7f
