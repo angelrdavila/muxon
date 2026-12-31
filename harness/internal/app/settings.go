@@ -55,10 +55,12 @@ type Settings struct {
 	Worker, Escalated string
 	// Next is the provider that a new session starts with, or "" when none is ready.
 	Next string
+	// AlwaysWorktree is what [StartsInWorktree] follows.
+	AlwaysWorktree bool
 }
 
-// LoadSettings reads the settings. When catalog.json can't be read, it returns what
-// muxon ships together with the error.
+// LoadSettings reads the settings. When catalog.json or config.toml can't be read, it returns
+// what muxon ships together with the error.
 func LoadSettings() (Settings, error) {
 	shipped, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -71,7 +73,13 @@ func LoadSettings() (Settings, error) {
 	catalog, catalogErr := config.LoadCatalog()
 	manifest := config.MergeCatalog(shipped, catalog)
 	manifest.MarkPlans()
-	settings := Settings{Path: path, Models: manifest.Models, Worker: catalog.Worker, Escalated: catalog.Escalated}
+	user, userErr := config.LoadUserConfig()
+	if userErr != nil {
+		userErr = fmt.Errorf("read config.toml: %w", userErr)
+	}
+	settings := Settings{
+		Path: path, Models: manifest.Models, Worker: catalog.Worker, Escalated: catalog.Escalated, AlwaysWorktree: user.Worktree.Always,
+	}
 	for _, choice := range providerChoices(manifest) {
 		info := ProviderInfo{ProviderChoice: choice}
 		info.Defaults, info.Shipped = shipped.Providers[choice.ID]
@@ -87,7 +95,7 @@ func LoadSettings() (Settings, error) {
 	if start.Provider != nil || start.Reconnect != "" {
 		settings.Next = cmp.Or(start.Reconnect, start.ProviderID)
 	}
-	return settings, errors.Join(catalogErr, err)
+	return settings, errors.Join(catalogErr, userErr, err)
 }
 
 func (p *ProviderInfo) findKey() {

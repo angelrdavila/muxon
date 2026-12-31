@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
@@ -24,6 +25,10 @@ type OpenOptions struct {
 	// Worktree is a new one from [NewWorktree] for a new session, which then works there
 	// instead of in Workspace. After an error, it is gone.
 	Worktree *Worktree
+	// From is a session that the user has set up and that a new one in a worktree replaces. The
+	// new one starts with its connection, also if the settings say otherwise, and with auto mode
+	// as it is there.
+	From *Session
 	// Trusted lets goals run in a new session without a question. It is for a user who has just
 	// answered it. In a worktree with other trust-related files than the project, it has no effect.
 	Trusted bool
@@ -68,17 +73,25 @@ func Open(opt OpenOptions) (opened *Session, start Start, err error) {
 		}
 		next.Past = &past
 	}
-	start, err = StartConnection(manifest)
-	if err != nil {
+	client := ConnectOptions{Manifest: manifest, SessionID: next.ID, Version: opt.Version}
+	if opt.From != nil && opt.From.Connection().Provider != nil {
+		start.Connection = opt.From.Connection().again(client)
+	} else if start, err = StartConnection(manifest); err != nil {
 		return nil, Start{}, err
 	}
 	if start.Reconnect != "" {
-		if conn, ok := opt.Connection.renew(start.Reconnect, ConnectOptions{Manifest: manifest, SessionID: next.ID, Version: opt.Version}); ok {
+		if conn, ok := opt.Connection.renew(start.Reconnect, client); ok {
 			start.Connection, start.Reconnect = conn, ""
 		}
 	}
 	next.Connection = start.Connection
-	return NewSession(next), start, nil
+	opened = NewSession(next)
+	if opt.From != nil && opened.Auto() != opt.From.Auto() {
+		if err := opened.SetAuto(opt.From.Auto()); err != nil {
+			slog.Warn("the session in the worktree asks before it runs commands", "err", err)
+		}
+	}
+	return opened, start, nil
 }
 
 // place says where a session works, and whether the user trusts that place already.

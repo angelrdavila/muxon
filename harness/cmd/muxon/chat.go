@@ -29,7 +29,7 @@ func init() {
 	}
 	rootCmd.AddCommand(chatCmd)
 	for _, cmd := range []*cobra.Command{rootCmd, chatCmd} {
-		cmd.Flags().Bool("worktree", false, "Work in a new git worktree on its own branch, beside other sessions")
+		cmd.Flags().Bool("worktree", false, "Work in a new git worktree on its own branch, beside other sessions (default: [worktree] always in ~/.muxon/config.toml)")
 		cmd.Flags().Bool("uncommitted", false, "With --worktree: take the uncommitted changes along")
 	}
 }
@@ -79,10 +79,17 @@ func startChat(cmd *cobra.Command, args []string) error {
 }
 
 // sessionPlace says where a new session works: in dir, or in a new worktree of it if the user
-// asked for one.
+// asked for one, now or in the settings.
 func sessionPlace(ctx context.Context, cmd *cobra.Command, dir string) (app.SessionOptions, error) {
 	wanted, _ := cmd.Flags().GetBool("worktree")
 	uncommitted, _ := cmd.Flags().GetBool("uncommitted")
+	if !cmd.Flags().Changed("worktree") {
+		always, err := app.StartsInWorktree(ctx, dir)
+		if err != nil {
+			fmt.Fprintln(cmd.ErrOrStderr(), "muxon: "+err.Error())
+		}
+		wanted = always
+	}
 	switch {
 	case uncommitted && !wanted:
 		return app.SessionOptions{}, exitError{code: 3, msg: "--uncommitted needs --worktree"}
@@ -92,11 +99,12 @@ func sessionPlace(ctx context.Context, cmd *cobra.Command, dir string) (app.Sess
 	}
 	fmt.Fprintln(cmd.ErrOrStderr(), "Making a worktree of "+dir)
 	made, err := app.NewWorktree(ctx, app.WorktreeOptions{Project: dir, Uncommitted: uncommitted})
+	const inFolder = "start muxon with --worktree=false to work in the folder itself"
 	if errors.Is(err, app.ErrUntrusted) {
-		return app.SessionOptions{}, exitError{code: 3, msg: err.Error() + ". Start muxon there without --worktree, or run muxon trust add"}
+		return app.SessionOptions{}, exitError{code: 3, msg: err.Error() + ". Run muxon trust add, or " + inFolder}
 	}
 	if err != nil {
-		return app.SessionOptions{}, exitError{code: 3, msg: err.Error()}
+		return app.SessionOptions{}, exitError{code: 3, msg: err.Error() + ". Or " + inFolder}
 	}
 	return made.SessionOptions(false), nil
 }

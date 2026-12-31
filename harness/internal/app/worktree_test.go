@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
+	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/db"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/git"
@@ -474,5 +475,86 @@ func TestWorktreeOfAWorktree(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(second.Folder, "a.zz")); string(got) != "two\n" {
 		t.Errorf("a.zz = %q, %v", got, err)
+	}
+}
+
+func TestStartsInWorktree(t *testing.T) {
+	project := gitProject(t, nil)
+	plain := t.TempDir()
+	starts := func(folder string) bool {
+		t.Helper()
+		found, err := StartsInWorktree(t.Context(), folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	if starts(project) {
+		t.Error("without the setting, a session starts in a worktree")
+	}
+	if err := config.SetAlwaysWorktree(true); err != nil {
+		t.Fatal(err)
+	}
+	w := newWorktree(t, WorktreeOptions{Project: project})
+	if !starts(project) || starts(plain) || starts(w.Folder) {
+		t.Errorf("with the setting, a session starts in a worktree of a project: %t, of a folder without git: %t, of a worktree: %t", starts(project), starts(plain), starts(w.Folder))
+	}
+	if settings, err := LoadSettings(); err != nil || !settings.AlwaysWorktree {
+		t.Errorf("LoadSettings() = %t, %v", settings.AlwaysWorktree, err)
+	}
+
+	home, err := config.MuxonHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, home, "config.toml", "[worktree\n")
+	if found, err := StartsInWorktree(t.Context(), project); found || err == nil || !strings.Contains(err.Error(), "config.toml") {
+		t.Errorf("with a broken file, StartsInWorktree() = %t, %v", found, err)
+	}
+	if settings, err := LoadSettings(); err == nil || len(settings.Providers) == 0 {
+		t.Errorf("with a broken file, LoadSettings() has %d providers, %v", len(settings.Providers), err)
+	}
+}
+
+func TestAWorktreeGoesOnFromASession(t *testing.T) {
+	for name, test := range map[string]struct {
+		toml       string
+		auto, want bool
+	}{
+		"auto mode on":             {"", true, true},
+		"auto mode off":            {"", false, false},
+		"auto mode is not allowed": {"[security]\nmax_permission = \"edit\"\n", true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			project := gitProject(t, map[string]string{"muxon.toml": test.toml})
+			if err := os.Remove(filepath.Join(project, "muxon.toml")); err != nil {
+				t.Fatal(err)
+			}
+			from := openIn(t, OpenOptions{Workspace: project})
+			model := answer("Yes.")
+			connect(t, from, model)
+			if err := errors.Join(from.SetAuto(test.auto), from.Ready()); err != nil {
+				t.Fatal(err)
+			}
+			w := newWorktree(t, WorktreeOptions{Project: project})
+			s, start, err := Open(OpenOptions{Workspace: project, Worktree: w, From: from})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(s.Close)
+			if s.Connection().Provider != model || start.Reconnect != "" || start.Hint != "" || s.Auto() != test.want {
+				t.Errorf("the session has the model: %t, auto mode: %t, start %+v", s.Connection().Provider == model, s.Auto(), start)
+			}
+		})
+	}
+}
+
+func TestReadyWithoutTrust(t *testing.T) {
+	project := gitProject(t, nil)
+	distrust(t, project)
+	s := openIn(t, OpenOptions{Workspace: project})
+	connect(t, s, answer("Yes."))
+	if err := s.Ready(); !errors.Is(err, ErrUntrusted) {
+		t.Errorf("Ready() = %v", err)
 	}
 }

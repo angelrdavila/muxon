@@ -26,7 +26,7 @@ func openProjects(t *testing.T, opt Options) *testWindow {
 	w := open(t, Options{})
 	w.openSession = func(opt app.OpenOptions) (*app.Session, app.Start, error) {
 		session, _, err := app.Open(opt)
-		if err == nil {
+		if err == nil && opt.From == nil {
 			session.SetConnection(app.Connection{Provider: scripted.New(scripted.FixtureFix()), Manifest: manifest})
 		}
 		return session, app.Start{}, err

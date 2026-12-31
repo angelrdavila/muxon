@@ -126,9 +126,11 @@ func (a *attachments) clear() {
 	}
 }
 
-func (a *attachments) pictures() []app.Attachment {
+func (a *attachments) pictures() []app.Attachment { return picturesOf(a.items) }
+
+func picturesOf(items []attachment) []app.Attachment {
 	var all []app.Attachment
-	for _, item := range a.items {
+	for _, item := range items {
 		all = append(all, item.Attachment)
 	}
 	return all

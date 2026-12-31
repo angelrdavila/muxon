@@ -28,6 +28,8 @@ const (
 func (v *settingsView) page() fluidui.Element {
 	var parts []fluidui.Element
 	switch v.at.name {
+	case generalPage:
+		parts = v.general()
 	case addPage:
 		parts = v.addProvider()
 	case serverPage:
@@ -40,6 +42,36 @@ func (v *settingsView) page() fluidui.Element {
 		}
 	}
 	return fluidui.FlexColumn(parts...).ID("settings-page").MaxWidth(fluidui.Px(pageWidth)).Gap(16).Padding(4, 16, 24, 2)
+}
+
+// general has the settings that are not about models. Each one is saved when it changes.
+func (v *settingsView) general() []fluidui.Element {
+	v.worktree.Set(v.found.AlwaysWorktree)
+	const always = "Start every new session in a worktree"
+	return []fluidui.Element{
+		fluidui.Text("General").FontSize(18).Weight(700).Fluid(),
+		fluidui.FlexRow(
+			fluidui.Switch().ID("settings-worktree").AccessibleName(always).BindChecked(v.worktree).BindEnabled(v.ready).OnChange(v.setWorktree),
+			fluidui.Text(always).FontSize(14),
+		).Gap(10).Align(fluidui.AlignCenter),
+		plain("In a git repository, a new session then works in a copy of the project on a branch of its own, which starts from the last commit. " +
+			"You can still choose the project folder below the prompt. This also holds for muxon in the terminal."),
+	}
+}
+
+// setWorktree follows the switch. If the setting can't be saved, the switch goes back with the
+// next [settingsView.refresh].
+func (v *settingsView) setWorktree(on bool) {
+	if on == v.found.AlwaysWorktree {
+		return
+	}
+	v.run("", func(context.Context) error { return config.SetAlwaysWorktree(on) }, func() string {
+		v.w.placeNew(on)
+		if on {
+			return "Saved. New sessions start in a worktree."
+		}
+		return "Saved. New sessions start in the project folder."
+	})
 }
 
 func heading(title string) fluidui.Element {

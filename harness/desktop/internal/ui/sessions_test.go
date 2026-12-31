@@ -372,7 +372,6 @@ func TestTheListKeepsAMenuOpen(t *testing.T) {
 	w.lists("0: *" + state.Untitled + " One")
 	area := "session-area-0-1"
 	for i, open := range map[string]func() error{
-		"new-session-0":       func() error { return w.ui.OpenMenu("new-session-0") },
 		"project-menu-0":      func() error { return w.ui.OpenMenu("project-menu-0") },
 		sessionMenuID(0, "1"): func() error { return w.ui.OpenMenu(sessionMenuID(0, "1")) },
 		area:                  func() error { return w.ui.OpenContextMenu(area, 10, 10) },

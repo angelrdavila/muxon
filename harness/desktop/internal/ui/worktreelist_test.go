@@ -88,9 +88,9 @@ func TestWorktreesTab(t *testing.T) {
 		t.Errorf("after a refresh, %d is selected", tab.rows.Selected())
 	}
 
-	w.askWorktree(folder)
-	w.wait("question", w.shows("From the last commit"))
-	w.click("ask-1")
+	w.newInWorktree(folder)
+	w.place(inWorktree)
+	w.submit("Paint it red")
 	made := w.inWorktree(folder)
 	w.wait("the new worktree", tab.knows(4))
 	w.wait("its mark", w.shows(made.Branch+" · this session"))

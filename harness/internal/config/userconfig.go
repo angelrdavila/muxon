@@ -1,8 +1,16 @@
 package config
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
 
 	"github.com/BurntSushi/toml"
 )
@@ -22,7 +30,11 @@ type UserConfig struct {
 		// MaxEscalations is nil when unset. Zero turns escalation off.
 		MaxEscalations *int `toml:"max_escalations"`
 	} `toml:"session"`
-	Browser BrowserConfig `toml:"browser"`
+	Browser  BrowserConfig `toml:"browser"`
+	Worktree struct {
+		// Always gives every new chat a git worktree of its own, where there can be one.
+		Always bool `toml:"always"`
+	} `toml:"worktree"`
 }
 
 // BrowserConfig says which browser muxon drives for the model, and how it starts. A
@@ -39,11 +51,10 @@ type BrowserConfig struct {
 
 // LoadUserConfig reads user config when present.
 func LoadUserConfig() (UserConfig, error) {
-	home, err := MuxonHome()
+	path, err := UserConfigPath()
 	if err != nil {
 		return UserConfig{}, err
 	}
-	path := filepath.Join(home, "config.toml")
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
 			return UserConfig{}, nil
@@ -55,4 +66,87 @@ func LoadUserConfig() (UserConfig, error) {
 		return UserConfig{}, err
 	}
 	return uc, nil
+}
+
+// UserConfigPath returns the path of config.toml, which may not exist.
+func UserConfigPath() (string, error) {
+	home, err := MuxonHome()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, "config.toml"), nil
+}
+
+// userConfigFile keeps two changes in this process from losing each other.
+var userConfigFile sync.Mutex
+
+// SetAlwaysWorktree saves whether every new chat gets a git worktree of its own.
+func SetAlwaysWorktree(on bool) error { return setUserSwitch("worktree", "always", on) }
+
+// setUserSwitch changes one setting in config.toml that is true or false. The rest of the file
+// stays as the user wrote it, with its comments. A file in which that can't be done safely is
+// not changed.
+func setUserSwitch(table, key string, on bool) error {
+	userConfigFile.Lock()
+	defer userConfigFile.Unlock()
+	path, err := UserConfigPath()
+	if err != nil {
+		return err
+	}
+	before, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	want := map[string]any{}
+	if _, err := toml.Decode(string(before), &want); err != nil {
+		return fmt.Errorf("%s has a mistake, so it was not changed: %w", path, err)
+	}
+	section, ok := want[table].(map[string]any)
+	if !ok {
+		section = map[string]any{}
+		want[table] = section
+	}
+	section[key] = on
+	after := withSwitch(string(before), table, key, on, ok)
+	got := map[string]any{}
+	if _, err := toml.Decode(after, &got); err != nil || !reflect.DeepEqual(got, want) {
+		return fmt.Errorf("muxon can't change %s without touching other settings. Set %s = %t under [%s] there yourself", path, key, on, table)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(after), 0o644)
+}
+
+// withSwitch returns text with the setting on the line that has it, or else on a new line of
+// its table. exists says whether text has that table. withSwitch knows the usual way to write
+// one, and leaves text as it is if the table is written in another way, so the caller checks
+// the result.
+func withSwitch(text, table, key string, on, exists bool) string {
+	header := regexp.MustCompile(`^\s*\[\s*` + regexp.QuoteMeta(table) + `\s*\]\s*(#.*)?$`)
+	setting := regexp.MustCompile(`^(\s*` + regexp.QuoteMeta(key) + `\s*=\s*)(?:true|false)\b`)
+	end := "\n"
+	if strings.Contains(text, "\r\n") {
+		end = "\r\n"
+	}
+	line := fmt.Sprintf("%s = %t", key, on)
+	lines := strings.Split(text, "\n")
+	at := slices.IndexFunc(lines, header.MatchString)
+	if at < 0 {
+		if exists {
+			return text
+		}
+		if text != "" {
+			text = strings.TrimRight(text, "\r\n") + end + end
+		}
+		return text + "[" + table + "]" + end + line + end
+	}
+	for i := at + 1; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "["); i++ {
+		if setting.MatchString(lines[i]) {
+			lines[i] = setting.ReplaceAllString(lines[i], fmt.Sprintf("${1}%t", on))
+			return strings.Join(lines, "\n")
+		}
+	}
+	lines[at] = strings.TrimRight(lines[at], "\r") + end + line + strings.TrimSuffix(end, "\n")
+	return strings.Join(lines, "\n")
 }

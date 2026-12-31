@@ -249,7 +249,7 @@ func (p *panel) refocus() {
 	}
 	switch {
 	case p.side == 0 && p.w.chat != nil && inside("panel"):
-		p.w.report("Focus", p.w.chat.prompt.Focus())
+		p.w.chat.focus()
 	case p.chat == 0 && inside("main"):
 		name, _ := p.at.label()
 		p.w.ui.FocusWidget("panel-tabs::tab:" + name)
