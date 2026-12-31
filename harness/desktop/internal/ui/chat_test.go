@@ -175,7 +175,7 @@ func TestLongChat(t *testing.T) {
 		t.Error("the newest message is not in view")
 	}
 	loaded := len(w.chat.shown)
-	first := w.chat.shown[0].id
+	first := holderID(w.chat.shown[0].id)
 	if err := w.ui.ScrollTo("messages::viewport", 0, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +183,8 @@ func TestLongChat(t *testing.T) {
 	if err := w.chat.scroller.ScrollToMessage(first); err != nil {
 		t.Errorf("the first loaded message is gone: %v", err)
 	}
-	if ids := w.chat.scroller.State().MessageIDs; len(ids) != len(w.chat.shown) || ids[0] != w.chat.shown[0].id {
-		t.Errorf("the list starts with %s, want %s", ids[0], w.chat.shown[0].id)
+	if ids := w.chat.scroller.State().MessageIDs; len(ids) != len(w.chat.shown) || ids[0] != holderID(w.chat.shown[0].id) {
+		t.Errorf("the list starts with %s, want %s", ids[0], holderID(w.chat.shown[0].id))
 	}
 	w.feed(app.AssistantText{Text: "one more"})
 	w.chat.scroller.JumpToLatest()
@@ -262,6 +262,172 @@ func TestScrollThroughALongChat(t *testing.T) {
 	}
 	if len(w.problems()) > 0 {
 		t.Errorf("errors: %v", w.problems())
+	}
+}
+
+// TestWheelThroughALongChat turns the wheel without a rest, up to the first message and back to
+// the last one, while others load. A fast wheel is past the last loaded message before that.
+func TestWheelThroughALongChat(t *testing.T) {
+	for name, reduced := range map[string]bool{"smooth": false, "reduced motion": true} {
+		for _, turn := range []float64{40, 400} {
+			t.Run(fmt.Sprintf("%s, %v pixels a turn", name, turn), func(t *testing.T) { wheelThroughALongChat(t, reduced, turn) })
+		}
+	}
+}
+
+func wheelThroughALongChat(t *testing.T, reducedMotion bool, pixels float64) {
+	w := open(t, Options{})
+	w.ui.ReducedMotion = reducedMotion
+	w.show(newSession(t, nil))
+	w.layout()
+	var all []app.Event
+	for i := range 200 {
+		all = append(all, app.AssistantText{Text: fmt.Sprintf("Message %d.\n\nMore text.", i)})
+	}
+	w.feed(all...)
+	seen, _ := w.ui.PartBounds("messages::viewport", fluidui.Rect{W: 600, H: 400})
+	wheel := func(pixels float64, arrived func() bool) {
+		t.Helper()
+		still := 0
+		for turn := 0; !arrived(); turn++ {
+			if turn == 5000 {
+				t.Fatal("the end is not reached")
+			}
+			before := w.chat.scroller.State().Offset
+			w.ui.Wheel(seen.X+seen.W/2, seen.Y+seen.H/2, 0, pixels)
+			w.ui.StepScroll(1. / 60)
+			moved := w.chat.scroller.State().Offset != before
+			w.layout()
+			if moved {
+				still = 0
+			} else if still++; still > 5 {
+				t.Fatalf("at turn %d of %v pixels, the chat ignores the wheel", turn, pixels)
+			}
+		}
+	}
+	wheel(-pixels, func() bool { before, _ := w.chat.loaded.Hidden(); return before == 0 })
+	wheel(pixels, func() bool { _, after := w.chat.loaded.Hidden(); return after == 0 && w.chat.scroller.State().AtLatest })
+	if len(w.problems()) > 0 {
+		t.Errorf("errors: %v", w.problems())
+	}
+}
+
+// TestFarMessagesSleep has no contents in the list for messages far from the user, except for
+// the one with the focus.
+func TestFarMessagesSleep(t *testing.T) {
+	w := open(t, Options{})
+	w.show(newSession(t, nil))
+	w.layout()
+	var all []app.Event
+	for i := range w.chat.loaded.Page() {
+		all = append(all, app.AssistantText{Text: fmt.Sprintf("Message %d.", i) + strings.Repeat("\n\nMore text.", 8)})
+	}
+	w.feed(all...)
+	w.layout()
+	awake := func(at int) bool { return w.ui.Visible(w.chat.shown[at].id) }
+	scroll := func(y float64) {
+		t.Helper()
+		if err := w.ui.ScrollTo("messages::viewport", 0, y); err != nil {
+			t.Fatal(err)
+		}
+		w.layout()
+		w.layout()
+	}
+	last := len(w.chat.shown) - 1
+	if awake(0) || !awake(last) {
+		t.Errorf("at the end, the first message is awake: %t, and the last one: %t", awake(0), awake(last))
+	}
+	height := w.chat.scroller.State().ContentHeight
+	if err := w.ui.Focus(w.chat.shown[last].id + "-copy"); err != nil {
+		t.Fatal(err)
+	}
+	scroll(0)
+	if !awake(0) || awake(last/2) || !awake(last) || !strings.Contains(w.text(), "Message 0.") {
+		t.Errorf("at the start, awake are the first message: %t, one in the middle: %t, the one with the focus: %t", awake(0), awake(last/2), awake(last))
+	}
+	if now := w.chat.scroller.State().ContentHeight; now != height {
+		t.Errorf("the messages take %v pixels, and %v before", now, height)
+	}
+	w.ui.Blur()
+	scroll(1)
+	if awake(last) {
+		t.Error("the last message is awake without the focus")
+	}
+}
+
+// TestShortMessagesFillATallWindow has more messages than those that load at first, which do not
+// fill the window. The user could not scroll to the others.
+func TestShortMessagesFillATallWindow(t *testing.T) {
+	w := open(t, Options{})
+	w.screen.H = 4000
+	w.show(newSession(t, nil))
+	w.layout()
+	for i := range 400 {
+		w.chat.chat.Note(fmt.Sprintf("Note %d", i), false)
+	}
+	w.chat.sync()
+	for range 200 {
+		w.layout()
+	}
+	at := w.chat.scroller.State()
+	if at.ContentHeight <= at.ViewportHeight || !at.AtLatest {
+		t.Errorf("%d messages take %v of %v pixels, at the newest: %t", len(w.chat.shown), at.ContentHeight, at.ViewportHeight, at.AtLatest)
+	}
+	for i := range 300 {
+		w.feed(app.AssistantText{Text: fmt.Sprintf("Message %d", i)})
+	}
+	if at := w.chat.scroller.State(); at.ContentHeight <= at.ViewportHeight || at.ContentHeight > at.ViewportHeight+2*keepNear || !at.AtLatest {
+		t.Errorf("after 300 more, %d messages take %v of %v pixels, at the newest: %t", len(w.chat.shown), at.ContentHeight, at.ViewportHeight, at.AtLatest)
+	}
+}
+
+// TestUnloadedMessagesComeBack goes far away from messages that the user changed, and back.
+func TestUnloadedMessagesComeBack(t *testing.T) {
+	w := open(t, Options{})
+	w.show(newSession(t, nil))
+	w.layout()
+	var all []app.Event
+	for i := range 100 {
+		all = append(all, app.AssistantText{Text: fmt.Sprintf("Message %d.\n\nMore text.", i)})
+	}
+	w.feed(append(all, reading("1", "a.zz", true), app.QuestionAsked{ID: "q", Text: "Which color?"})...)
+	last := len(w.chat.shown) - 1
+	tools, question := w.chat.shown[last-1].id, w.chat.shown[last].id
+	w.click("call-1::header")
+	if !w.ui.Visible("call-1::output") {
+		t.Fatalf("the output is not open:\n%s", w.text())
+	}
+	field := question + "-answer::input"
+	if err := w.ui.Focus(field); err != nil {
+		t.Fatal(err)
+	}
+	w.typeText("Dark re")
+	w.ui.Blur()
+	for step := 0; ; step++ {
+		if before, _ := w.chat.loaded.Hidden(); before == 0 {
+			break
+		}
+		if step == 500 {
+			t.Fatalf("the start is not reached; %d messages are loaded", len(w.chat.shown))
+		}
+		if err := w.ui.ScrollTo("messages::viewport", 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		w.layout()
+	}
+	for _, id := range []string{tools, question} {
+		if _, ok := w.ui.Lookup(id); ok {
+			t.Fatalf("%s is still loaded at the start, with %d messages", id, len(w.chat.shown))
+		}
+	}
+	w.chat.toNewest()
+	w.layout()
+	w.layout()
+	if !w.ui.Visible("call-1::output") {
+		t.Errorf("the output is closed after coming back:\n%s", w.text())
+	}
+	if typed, ok := w.ui.Lookup(field); !ok || typed.Text != "Dark re" {
+		t.Errorf("the answer that was typed is %q after coming back", typed.Text)
 	}
 }
 

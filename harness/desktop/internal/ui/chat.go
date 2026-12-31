@@ -35,6 +35,10 @@ type chatView struct {
 	shown  []shownRow
 	// views are the texts of the loaded replies, by widget ID.
 	views map[string]*fluidui.MarkdownView
+	// opened and written have what the user opened in the messages and typed in them, by widget
+	// ID, for when they load again.
+	opened  map[string]bool
+	written map[string]string
 
 	scroller *fluidui.MessageScroller
 	tasks    *fluidui.TaskList
@@ -59,7 +63,7 @@ type chatView struct {
 
 // newChatView shows l. The caller adds [chatView.element] to the window.
 func newChatView(l *liveSession) *chatView {
-	c := &chatView{liveSession: l, views: map[string]*fluidui.MarkdownView{}}
+	c := &chatView{liveSession: l, views: map[string]*fluidui.MarkdownView{}, opened: map[string]bool{}, written: map[string]string{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignButton(c)
 	c.attachments = newAttachments(c)
@@ -92,7 +96,7 @@ func (c *chatView) showRequest() {
 	if c.loaded.Reach(row) {
 		c.rebuild()
 	}
-	c.w.report("Show the question", c.scroller.ScrollToMessage(row.ID))
+	c.w.report("Show the question", c.scroller.ScrollToMessage(holderID(row.ID)))
 }
 
 // background runs work that the window waits for before it closes. It must end when c.ctx does.
@@ -153,8 +157,8 @@ func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
 	)
 	for _, row := range rows {
 		element, update := c.newRow(row)
-		elements = append(elements, element)
-		added = append(added, shownRow{id: row.ID, rev: row.Rev, update: update})
+		elements = append(elements, hold(row.ID, element))
+		added = append(added, shownRow{id: row.ID, rev: row.Rev, content: element.Widget, update: update})
 	}
 	if after {
 		c.shown = append(c.shown, added...)
@@ -178,10 +182,11 @@ func (c *chatView) sync() {
 	c.autoState.Set(autoState(c.session))
 	at := c.scroller.State()
 	switch {
-	case at.AtLatest && c.loaded.Trim():
-		c.rebuild()
-		return
-	case !at.AtLatest && below(at) > loadNear && c.loaded.Hold(len(c.shown)):
+	case at.AtLatest && len(c.loaded.Rows()) > len(c.shown)+c.loaded.Page():
+		c.loaded.Trim()
+	case at.AtLatest:
+		c.unloadOldest()
+	case below(at) > loadNear && c.loaded.Hold(len(c.shown)):
 		c.scroller.SetFollow(false)
 	}
 	c.removeUnloaded()
@@ -231,7 +236,7 @@ func (c *chatView) removeUnloaded() {
 			return false
 		}
 		delete(c.views, shown.id+"-text")
-		c.w.report("Remove a message", c.w.ui.Remove(shown.id))
+		c.w.report("Remove a message", c.w.ui.Remove(holderID(shown.id)))
 		return true
 	})
 }
@@ -265,24 +270,34 @@ func below(at fluidui.MessageScrollerState) float64 {
 // scrolled loads more messages when the user comes near the first or the last loaded one, and
 // unloads those at the other end. It follows new messages again once the user is at the end.
 func (c *chatView) scrolled(at fluidui.MessageScrollerState) {
+	c.rest()
 	if c.loading {
 		return
 	}
-	var do func()
 	switch before, after := c.loaded.Hidden(); {
 	case after > 0 && below(at) <= loadNear:
-		do = c.loadLater
-	case before > 0 && !at.Following && at.Offset.Y <= loadNear:
-		do = c.loadEarlier
+		c.load(c.loadLater)
+	case before > 0 && at.Offset.Y <= loadNear:
+		c.load(c.loadEarlier)
 	case after == 0 && at.AtLatest && !at.FollowEnabled:
-		do = func() { c.scroller.SetFollow(true) }
-	default:
-		return
+		c.loading = true
+		c.post(func() {
+			c.scroller.SetFollow(true)
+			c.loading = false
+		})
 	}
+}
+
+// load runs do, which loads other messages. It looks whether to load more only after the window
+// laid out the new ones, because before that the user still seems to be near the end of the list.
+func (c *chatView) load(do func()) {
 	c.loading = true
 	c.post(func() {
 		do()
-		c.loading = false
+		c.post(func() {
+			c.loading = false
+			c.scrolled(c.scroller.State())
+		})
 	})
 }
 
@@ -301,8 +316,13 @@ func (c *chatView) loadEarlier() {
 
 func (c *chatView) loadLater() {
 	c.w.report("Load later messages", c.scroller.Append(c.elements(c.loaded.Later(), true)...))
+	c.unloadOldest()
+}
+
+// unloadOldest unloads messages from the start of the list that are far away, if there are too many.
+func (c *chatView) unloadOldest() {
 	far := 0
-	for excess := c.loaded.Excess(); far < excess && c.isFar(c.shown[far].id); far++ {
+	for excess := min(c.loaded.Excess(), len(c.shown)); far < excess && c.isFar(c.shown[far].id); far++ {
 	}
 	if far > 0 {
 		c.loaded.Unload(far, 0)
@@ -311,16 +331,20 @@ func (c *chatView) loadLater() {
 	}
 }
 
+// remember keeps whether the user opened the widget id.
+func (c *chatView) remember(id string) func(bool) {
+	return func(open bool) { c.opened[id] = open }
+}
+
+// rememberText keeps what the user types in the field id.
+func (c *chatView) rememberText(id string) func(string) {
+	return func(text string) { c.written[id] = text }
+}
+
 // isFar reports whether a message is more than [keepNear] away from what the user sees.
 func (c *chatView) isFar(id string) bool {
-	message, ok := c.w.ui.Lookup(id)
-	view, inUse := c.w.ui.Lookup("messages::viewport")
-	if !ok || !inUse {
-		return false
-	}
-	at, _ := c.w.ui.PartBounds(id, fluidui.Rect{H: message.Bounds.H})
-	seen, _ := c.w.ui.PartBounds(view.ID, fluidui.Rect{H: view.Bounds.H})
-	return at.Y+at.H < seen.Y-keepNear || at.Y > seen.Y+seen.H+keepNear
+	away, ok := c.away(id)
+	return ok && away > keepNear
 }
 
 // toNewest goes to the newest message and follows those that come.

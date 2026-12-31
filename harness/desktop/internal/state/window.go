@@ -3,13 +3,14 @@ package state
 import "slices"
 
 const (
-	// page is how many rows are loaded at first.
-	page = 40
-	// step is how many more rows are loaded at a time while the user scrolls. A whole page
-	// takes so long that the window skips frames.
-	step = 10
-	// most is how many rows may stay loaded. Beyond that, scrolling gets slow.
-	most = 80
+	// page is how many rows are loaded at first. If they don't fill the window, more are.
+	page = 20
+	// step is how many more rows are loaded at a time while the user scrolls. More take so long
+	// that the window skips frames.
+	step = 5
+	// most is how many rows may stay loaded, if they are far from what the user sees. Each one
+	// makes every frame slower, also while it is out of view.
+	most = 30
 )
 
 // Window is the part of a chat that is loaded on the screen: its newest rows, or those
@@ -87,6 +88,9 @@ func (w *Window) Hold(shown int) bool {
 	w.Unload(0, more)
 	return true
 }
+
+// Page is how many rows are loaded at first.
+func (w *Window) Page() int { return page }
 
 // Trim unloads all but the newest rows when there are too many, and reports whether
 // it did. Call it only while the user looks at the newest rows.
