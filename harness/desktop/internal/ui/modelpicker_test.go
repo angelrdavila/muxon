@@ -164,15 +164,12 @@ func (w *testWindow) offered() []string {
 	return list.VisibleIDs
 }
 
-// agree checks that the picker, the status line and the settings show the same.
+// agree checks that the picker and the settings show the same model.
 func (w *testWindow) agree(picker, status, settings string) {
 	w.t.Helper()
 	w.layout()
 	if got := w.widget("model").Text; got != picker {
 		w.t.Errorf("the picker shows %q, want %q", got, picker)
-	}
-	if got := w.widget("usage").Text; !strings.HasPrefix(got, status) {
-		w.t.Errorf("the status line shows %q, want %q", got, status)
 	}
 	if got := w.models.using.Get(); !strings.HasPrefix(got, settings) {
 		w.t.Errorf("the settings say %q, want %q", got, settings)

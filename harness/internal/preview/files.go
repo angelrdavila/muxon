@@ -94,6 +94,15 @@ func openRegular(root *os.Root, name string) (*os.File, error) {
 // realName follows every link in name and returns where it leads, relative to root, with
 // slashes and as the folders spell it.
 func realName(root *os.Root, name string) (string, error) {
+	// A part that its folder does not have is not there, whatever the system calls
+	// the error for it. Names that the system cannot spell fall here too.
+	parts := strings.Split(name, "/")
+	for i := range parts {
+		dir := path.Join(parts[:i]...)
+		if _, err := root.Lstat(path.Join(dir, parts[i])); err != nil {
+			return "", errMissing
+		}
+	}
 	real, err := filepath.EvalSymlinks(filepath.Join(root.Name(), filepath.FromSlash(name)))
 	if err != nil {
 		return "", plain(err)
@@ -105,21 +114,21 @@ func realName(root *os.Root, name string) (string, error) {
 	if rel == "." {
 		return rel, nil
 	}
-	parts := strings.Split(filepath.ToSlash(rel), "/")
-	for i := range parts {
-		dir := path.Join(parts[:i]...)
-		info, err := root.Lstat(path.Join(dir, parts[i]))
+	named := strings.Split(filepath.ToSlash(rel), "/")
+	for i := range named {
+		dir := path.Join(named[:i]...)
+		info, err := root.Lstat(path.Join(dir, named[i]))
 		if err != nil {
 			return "", plain(err)
 		}
-		if i < len(parts)-1 && !info.IsDir() {
+		if i < len(named)-1 && !info.IsDir() {
 			return "", errOutside
 		}
-		if parts[i], err = spelling(root, dir, parts[i], info); err != nil {
+		if named[i], err = spelling(root, dir, named[i], info); err != nil {
 			return "", err
 		}
 	}
-	return path.Join(parts...), nil
+	return path.Join(named...), nil
 }
 
 // spelling returns the name that the folder dir has for a file that was found as name.
@@ -149,7 +158,8 @@ func spelling(root *os.Root, dir, name string, info fs.FileInfo) (string, error)
 func plain(err error) error {
 	var withPath *fs.PathError
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrInvalid):
+		// A name that the system cannot spell names no file.
 		return errMissing
 	case errors.As(err, &withPath):
 		return withPath.Err

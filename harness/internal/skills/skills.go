@@ -94,6 +94,10 @@ type library struct {
 // read returns the skills by the name of their folder. Folders with a leading dot and
 // plain files are not skills.
 func (l library) read() (found []Skill, problems []error) {
+	if info, err := fs.Stat(l.files, l.dir); err == nil && !info.IsDir() {
+		// Some systems read a plain file as an empty folder without an error.
+		return nil, []error{fmt.Errorf("%s: this is not a folder", l.source(l.dir))}
+	}
 	entries, err := fs.ReadDir(l.files, l.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
