@@ -3,6 +3,7 @@
 package state
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ type Row struct {
 	Approval *app.Approval
 	// Open is set while the goal waits for the answer.
 	Open bool
-	// Answer is what the user replied, if this screen sent the reply.
+	// Answer is what the user replied, if this screen sent the reply or auto mode gave it.
 	Answer string
 }
 
@@ -148,6 +149,10 @@ func (c *Chat) Apply(ev app.Event) {
 		c.reply, c.pieces = nil, provider.Delta{}
 		return
 	}
+	if paused, ok := ev.(app.AutoPaused); ok {
+		c.Note(paused.Describe(), false)
+		return
+	}
 	c.dropReply()
 	switch ev := ev.(type) {
 	case app.GoalStarted:
@@ -193,6 +198,7 @@ func (c *Chat) Apply(ev app.Event) {
 	case app.RequestClosed:
 		if row := c.requests[ev.ID]; row != nil && row.Open {
 			row.Open = false
+			row.Answer = cmp.Or(row.Answer, ev.Answer)
 			c.touch(row)
 		}
 	case app.GoalFinished:

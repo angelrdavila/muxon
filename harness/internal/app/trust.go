@@ -36,12 +36,56 @@ func (s *Session) Permission() string {
 // Auto reports whether commands run and sites open without asking.
 func (s *Session) Auto() bool { return s.approvals.Auto() }
 
-// SetAuto turns auto mode on or off, also for a goal that is running.
+// SetAuto turns auto mode on or off, also for a goal that is running. Turning it on also
+// approves the request that waits for the user, unless content from the web has entered
+// the goal. [AutoPaused] is sent then.
 func (s *Session) SetAuto(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was := s.approvals.Auto()
 	if !s.approvals.SetAuto(on) {
 		return fmt.Errorf("auto mode is not allowed: max_permission is %s", s.opt.MaxPermission)
 	}
+	if !on {
+		return nil
+	}
+	if s.webContent && !was {
+		s.emitLocked(AutoPaused{})
+	}
+	for id, open := range s.decisions {
+		if open.auto != nil {
+			closeLocked(s, s.decisions, *open.auto, RequestClosed{ID: id, Answer: AllowAllLabel})
+		}
+	}
 	return nil
+}
+
+// AutoPaused is sent when auto mode is on but the running goal asks anyway, because
+// content from the web has entered it and may have steered the model.
+type AutoPaused struct{}
+
+func (AutoPaused) sessionEvent() {}
+
+// Describe says why muxon asks and until when.
+func (AutoPaused) Describe() string {
+	return "Auto mode is paused: the model has read content from the web, so muxon asks before each command and new site until this goal ends."
+}
+
+// AutoPaused reports whether auto mode is on but the running goal asks anyway. See the
+// event [AutoPaused].
+func (s *Session) AutoPaused() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.webContent && s.approvals.Auto()
+}
+
+func (s *Session) onWebContent() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.webContent = true
+	if s.approvals.Auto() {
+		s.emitLocked(AutoPaused{})
+	}
 }
 
 // Trusted reports whether goals may run in the workspace.

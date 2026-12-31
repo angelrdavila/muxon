@@ -14,8 +14,8 @@ import (
 // Event is one change in a session: a [GoalStarted], [GoalPictures], [AssistantDelta],
 // [AssistantText], [ToolActivity], [EngineEvent], [CheckStarted], [CheckFinished],
 // [QuestionAsked], [CommandAsked], [SiteAsked], [RequestClosed], [PreviewOpened], [FolderShared],
-// [WorktreeOpened], [WorktreeSetup] or [GoalFinished]. Events are plain data and are not
-// changed after they are sent.
+// [WorktreeOpened], [WorktreeSetup], [AutoPaused] or [GoalFinished]. Events are plain data
+// and are not changed after they are sent.
 type Event interface{ sessionEvent() }
 
 // GoalStarted is sent when a goal begins to run.
