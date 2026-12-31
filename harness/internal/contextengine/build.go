@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/index"
@@ -17,6 +18,7 @@ const wrapUpNudge = "You are near the tool round limit. Finish the current chang
 
 // TurnInput builds one model turn.
 type TurnInput struct {
+	// Goal is sent after History, unless a message there is marked as the goal.
 	Goal          string
 	History       []provider.Message
 	ToolProtocol  string
@@ -128,13 +130,10 @@ func BuildTurn(in TurnInput) TurnOutput {
 	msgs := []provider.Message{{Role: "system", Content: system}}
 	msgs = append(msgs, skillMessages(in.LoadedSkills)...)
 	msgs = append(msgs, history...)
-	tail := phaseLine + step2
-	if tail != "" {
-		msgs = append(msgs, provider.Message{Role: "user", Content: tail})
+	if in.Goal != "" && !slices.ContainsFunc(history, isGoal) {
+		msgs = append(msgs, provider.Message{Role: "user", Content: in.Goal, Goal: true})
 	}
-	if in.Goal != "" && !historyEndsWithGoal(history, in.Goal) {
-		msgs = append(msgs, provider.Message{Role: "user", Content: in.Goal})
-	}
+	msgs = append(msgs, provider.Message{Role: "user", Content: phaseLine + step2})
 
 	out := TurnOutput{
 		Messages:             msgs,
@@ -168,13 +167,7 @@ func hashPrefixSections(s1, s2, s3, s4, s5 string) string {
 	return hex.EncodeToString(h[:16])
 }
 
-func historyEndsWithGoal(history []provider.Message, goal string) bool {
-	if len(history) == 0 {
-		return false
-	}
-	last := history[len(history)-1]
-	return last.Role == "user" && last.Content == goal
-}
+func isGoal(m provider.Message) bool { return m.Goal }
 
 func activeToolsForPhase(phase string, specs []tools.Spec) string {
 	if phase == "" {

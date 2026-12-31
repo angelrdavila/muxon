@@ -115,6 +115,9 @@ type Message struct {
 	Images []Image `json:",omitempty"`
 	// Replay is provider output that must be sent back unchanged on the next turn.
 	Replay json.RawMessage
+	// Goal marks the message of the user that started the present goal. It is for muxon
+	// itself and is never sent.
+	Goal bool `json:"-"`
 }
 
 // ToolDef describes a tool for native protocol.
