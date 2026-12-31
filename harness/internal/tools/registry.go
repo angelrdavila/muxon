@@ -33,6 +33,8 @@ type WorkspaceOps interface {
 	ReadFile(string) ([]byte, error)
 	WriteFile(string, []byte) error
 	CheckFresh(string) error
+	// Seen reports whether the file was read or written in this goal.
+	Seen(string) bool
 	NoteRead(string, []byte)
 	NoteReadRange(string, []byte, int, int)
 	NoteMutation(paths ...string)
@@ -100,9 +102,12 @@ type Env struct {
 	AskCommand func(context.Context, CommandRequest) (Answer, error)
 	// AskSite blocks until the user decides about a site. Nil when no user is present.
 	AskSite func(context.Context, SiteRequest) (Answer, error)
-	// ShowPreview shows an HTML or Markdown file of the workspace to the user, and returns its
-	// address. Nil when no user is present.
+	// ShowPreview shows a file of the workspace to the user, and returns its address. Nil when
+	// no user is present.
 	ShowPreview func(ctx context.Context, path string) (url string, err error)
+	// KeepShown stores a file as a document of the project before it is shown. Nil means that
+	// it is not stored.
+	KeepShown func(ctx context.Context, path string) error
 }
 
 // EnsureSecurity fills default policy/ignore when unset.

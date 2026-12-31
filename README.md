@@ -109,6 +109,7 @@ go build -o muxon ./harness/cmd/muxon
 | `/auto` or Shift+Tab in a session | Auto mode: run commands, and open web addresses, also in a browser, without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
 | `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
 | `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |
+| `/docs` in a session, or `muxon docs` | List the [documents](#documents) of the project and open one. `muxon docs --all` lists those of every project |
 | A picture dropped on a session, or its full path in a goal | Shows the model what you mean. Needs a model that sees pictures |
 | A copied picture, with `/paste`, Alt+V or Ctrl+V in a session | The same. Some terminals keep Ctrl+V for themselves. On Linux it needs `wl-clipboard` or `xclip` |
 | `/picture` in a session | Open the last screenshot that the model took of a page |
@@ -190,6 +191,14 @@ Ask for one before you change real code: "Mock up a new settings page". The mode
 Before the model is done, it has to look at its page and fix what is wrong. muxon gives it pictures of the page, wide and narrow, and lists text that is cut off and content that sticks out. This needs Chrome, Edge or another [browser](docs/harness-architecture/tools/browser.md#which-browser) like them. Without one you still get the mock-up, but nothing checks how it looks.
 
 A mock-up looks like your app but does not run its code. It works for any project, also for one without a web page. The files are in `.muxon/mockups/`, stay out of your commits, and `/undo` covers them. The page can't load anything from the internet. See [the details](docs/harness-architecture/tools/preview.md).
+
+### Documents
+
+Every mock-up, report or other file that the model shows you becomes a document of the project, whichever session made it. In the desktop app, the Docs tab beside the chat lists them and opens them in the app: web pages, Markdown, Word, PDF, pictures, sound, video and text. Other types open in their own program. "Documents" in the sidebar shows those of all your projects. In the terminal, use `/docs` or `muxon docs`.
+
+You can search, add files of your own, rename documents and sort them into folders. That changes only the list and never moves a file in your project. Ask for a Word file or a PDF, or export a document yourself. A PDF needs Chrome, Edge or another [browser](docs/harness-architecture/tools/browser.md#which-browser) like them.
+
+Mock-ups are not in your commits, so muxon keeps them in `~/.muxon/documents/` and gives each session a copy. A mock-up from a worktree is still there when the worktree is gone. See [the details](docs/harness-architecture/documents.md).
 
 ### Two sessions in one project
 

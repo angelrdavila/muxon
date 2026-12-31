@@ -46,7 +46,9 @@ func rowsOf(t *testing.T, database *DB) map[string]int {
 	columns := map[string]string{"chats": "id"}
 	rows, err := database.sql.Query(`
 		SELECT t.name, COALESCE((SELECT k."from" FROM pragma_foreign_key_list(t.name) AS k WHERE k."table" = 'chats'), '')
-		FROM sqlite_schema AS t WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' AND t.name <> 'worktrees'`)
+		FROM sqlite_schema AS t WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' AND t.name <> 'worktrees'
+			-- Documents belong to the project, so they stay when a session is deleted.
+			AND t.name NOT LIKE 'document%' AND t.name <> 'mockup_copies'`)
 	if err != nil {
 		t.Fatal(err)
 	}

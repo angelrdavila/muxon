@@ -40,6 +40,7 @@ type ToolCall struct {
 type toolArgs struct {
 	Name      string   `json:"name"`
 	Path      string   `json:"path"`
+	To        string   `json:"to"`
 	Pattern   string   `json:"pattern"`
 	Glob      string   `json:"glob"`
 	Action    string   `json:"action"`
@@ -106,6 +107,8 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 		return "Repo map " + orDot(a.Path)
 	case "patch":
 		return "Edit " + a.Path
+	case "export":
+		return words("Export", a.Path, "to", a.To)
 	case "shell":
 		return "Run " + tools.FormatCommand(a.Argv)
 	case "fetch":
@@ -231,6 +234,8 @@ func toolSummary(act director.ToolActivity, a toolArgs, text string) string {
 		return "loaded"
 	case "preview":
 		return "shown"
+	case "export":
+		return "written"
 	default:
 		return firstLine(text)
 	}

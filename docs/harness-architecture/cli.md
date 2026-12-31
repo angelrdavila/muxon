@@ -67,6 +67,8 @@ muxon models local|remove      # what was added, and take it back
 
 muxon trust list|add|rm        # ~/.muxon/trust.json
 muxon worktrees                # git worktrees of the project: uncommitted work, size, last session
+muxon docs [text]              # documents of the project; --all for every project, --json for scripts
+muxon docs open|add|rename|move|remove|export|folder
 muxon memory list|show|rm|review
 
 muxon trace export|record|replay
@@ -111,6 +113,8 @@ When another session, also one of the desktop app, works in the same folder, `mu
 With `always = true` under `[worktree]` in `~/.muxon/config.toml`, `muxon` and `muxon chat` do this without the flag. The setting does not count in a folder without git or in a worktree that muxon made, nor for `muxon run` and `muxon resume`. If the file can't be read, muxon says so and works in the folder.
 
 `muxon worktrees` lists the worktrees of the repository, also those that other programs made, and marks the one you are in with `*`. It shows what the [Worktrees tab](./desktop-plan.md#step-48--worktrees-list) shows, and changes nothing. With `--json` it prints one object per worktree. What could not be found out is `null` there, and `problems` says why. The exit code is 3 when the folder is not trusted or not in a git repository.
+
+`muxon docs` lists the [documents](./documents.md) of the project, and with `--all` those of every project. The other commands take a document by its name, path or id, and say which ones fit when that is not clear. `open` shows the page until Ctrl+C. `remove` asks for `--yes` before it deletes a mock-up, and `export` for `--replace` before it replaces a file.
 
 ---
 
@@ -197,6 +201,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run and sites open without asking. Shift+Tab does the same, also while a goal runs. A command or site that already waits for approval is approved too, unless web content has entered the goal. The footer shows `auto`, or `auto paused` when the goal asks anyway because of web content. Refused when `max_permission` is below `full`. |
 | `/design` | Start a goal that writes the [design file](./context-engine.md#design-file) of the project, or updates it if there is one. In a workspace that is not trusted it asks for trust first. Refused while a goal runs, and without a provider. |
 | `/preview` | Open the page that the model [showed](./tools/preview.md) last in the user's browser, also after `muxon resume`. Prints the address, also if no browser can be started. |
+| `/docs [number\|name]` | List the [documents](./documents.md) of the project, also those of its other sessions, or open one: in the user's browser, or in its own program if a browser can't show it. |
 | `/picture [name]` | Open the picture that the model took last of a page, or the one with that name, in the user's program for pictures, also after `muxon resume` ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |
 | `/paste` | Add the copied picture, or the copied picture files, to the next goal. `/paste drop` takes all of them back, and `/paste drop <name>` one ([pasting](#pasting-pictures)). |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |

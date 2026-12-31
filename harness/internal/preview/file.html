@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.File}}</title>
+<style>
+:root { color-scheme: light dark }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; overflow-wrap: anywhere }
+pre { margin: 0; padding: 1rem; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; tab-size: 4 }
+.center { min-height: 100vh; box-sizing: border-box; padding: 1rem; display: grid; place-content: center; justify-items: center; text-align: center }
+.center > * { max-width: 100% }
+img { max-height: calc(100vh - 2rem) }
+video { max-height: calc(100vh - 2rem) }
+h1 { font-size: 1.2rem; margin: 0 }
+p { margin: .3rem 0 0; opacity: .75 }
+[hidden] { display: none !important }
+</style>
+</head>
+<body>
+{{- $card := printf "%s, %s" .File (size .Size) -}}
+{{if eq .Kind "text"}}
+{{if .Text}}<pre>
+{{.Text}}</pre>{{else}}<div class="center"><h1>{{.File}}</h1><p>This file is empty.</p></div>{{end}}
+{{else if eq .Kind "picture"}}
+<div class="center">
+<img src="{{.Source}}" alt="{{$card}}" onerror="this.hidden = true; document.getElementById('unknown').hidden = false">
+<div id="unknown" hidden><h1>{{.File}}</h1><p>{{size .Size}}. This browser can't show pictures of this type.</p></div>
+</div>
+{{else if eq .Kind "media"}}
+<div class="center">
+<video src="{{.Source}}" controls aria-label="{{$card}}" onerror="this.hidden = true; document.getElementById('unknown').hidden = false"></video>
+<div id="unknown" hidden><h1>{{.File}}</h1><p>{{size .Size}}. This browser can't play files of this type.</p></div>
+</div>
+{{else}}
+<div class="center"><h1>{{.File}}</h1><p>{{size .Size}}. A page can't show files of this type. Open it in its own program.</p></div>
+{{end}}
+</body>
+</html>

@@ -54,7 +54,8 @@ var commandDocs = []commandDoc{
 	{"/trust", "trust this workspace so goals can run"},
 	{"/auto", "run commands and open sites without asking (shift+tab)"},
 	{"/design", "write or update DESIGN.md: how your project looks"},
-	{"/preview", "open the last mock-up or page in your browser"},
+	{"/preview", "open the last mock-up or document that was shown"},
+	{"/docs", "list the documents of the project; add a name to open one"},
 	{"/picture", "open the last screenshot; add a name for another one"},
 	{"/paste", "show the model a copied picture (alt+v); drop to take it back"},
 	{"/cost", "session cost and tokens"},
@@ -74,6 +75,7 @@ var commandAliases = map[string][]string{
 	"/session":   {"id"},
 	"/processes": {"ps"},
 	"/picture":   {"screenshot"},
+	"/docs":      {"documents"},
 	"/exit":      {"quit"},
 }
 

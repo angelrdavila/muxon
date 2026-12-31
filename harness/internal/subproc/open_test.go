@@ -1,10 +1,12 @@
 package subproc
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -60,5 +62,30 @@ func TestLaunchFirstSaysWhyItFailed(t *testing.T) {
 	works := []string{os.Args[0], "-test.run=^$"}
 	if err := launchFirst([][]string{fails, works}); err != nil {
 		t.Errorf("the second program works: %v", err)
+	}
+}
+
+func TestOpenDocumentRunsNoProgram(t *testing.T) {
+	programs := map[string]bool{"zorp.sh": true, "zorp.desktop": true, "zorp.txt": false}
+	if runtime.GOOS == "windows" {
+		programs = map[string]bool{"zorp.bat": true, "zorp.EXE": true, "zorp.lnk": true, "zorp.txt": false, "zorp.docx": false, "zorp": false}
+	}
+	for name, want := range programs {
+		file := filepath.Join(t.TempDir(), name)
+		mode := os.FileMode(0o644)
+		if want {
+			mode = 0o755
+		}
+		if err := os.WriteFile(file, []byte("echo zorp"), mode); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := isProgram(file); err != nil || got != want {
+			t.Errorf("isProgram(%s) = %t, %v, want %t", name, got, err, want)
+		}
+		if want {
+			if err := OpenDocument(file); !errors.Is(err, ErrProgram) {
+				t.Errorf("OpenDocument(%s) = %v", name, err)
+			}
+		}
 	}
 }

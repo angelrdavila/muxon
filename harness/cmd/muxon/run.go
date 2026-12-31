@@ -101,6 +101,12 @@ var runCmd = &cobra.Command{
 		if shared != nil {
 			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+shared.Describe())
 		}
+		var keepShown func(context.Context, string) error
+		if evalPath == "" {
+			keep, done := app.ShareDocuments(ctx, dir, sid)
+			defer done()
+			keepShown = keep
+		}
 		out, err := director.Run(ctx, director.Config{
 			Goal:                prompt,
 			Workspace:           dir,
@@ -119,6 +125,7 @@ var runCmd = &cobra.Command{
 			Caps:                caps,
 			RegisterAllTools:    true,
 			OnEvent:             present.Handle,
+			KeepShown:           keepShown,
 		})
 		if err != nil {
 			return err

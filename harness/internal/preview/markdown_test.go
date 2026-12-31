@@ -50,12 +50,12 @@ func TestMarkdownBesideAPage(t *testing.T) {
 	}
 }
 
-func TestIsMarkdown(t *testing.T) {
+func TestMarkdownByName(t *testing.T) {
 	for name, want := range map[string]bool{
 		"DESIGN.md": true, "a/b.MD": true, "a.markdown": true, "a.html": false, "md": false, "a.md/index.html": false, "a.zorp": false, "": false,
 	} {
-		if got := IsMarkdown(name); got != want {
-			t.Errorf("IsMarkdown(%q) = %t, want %t", name, got, want)
+		if got := isMarkdown(typeByName(name)); got != want {
+			t.Errorf("%q is Markdown = %t, want %t", name, got, want)
 		}
 	}
 }

@@ -146,6 +146,12 @@ func (w *Workspace) ReadFile(rel string) ([]byte, error) {
 	return os.ReadFile(abs)
 }
 
+// Seen reports whether the file was read or written here.
+func (w *Workspace) Seen(rel string) bool {
+	_, ok := w.track.seen[rel]
+	return ok
+}
+
 // CheckFresh returns an error if the file changed since it was last read or written here.
 func (w *Workspace) CheckFresh(rel string) error {
 	abs, err := w.Resolve(rel)

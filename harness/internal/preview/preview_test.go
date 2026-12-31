@@ -270,8 +270,6 @@ func TestOpenRefuses(t *testing.T) {
 		"gone.html":                      "does not exist",
 		"empty":                          "does not exist",
 		"a/page.html/index.html":         "",
-		"notes.txt":                      "not an HTML or Markdown file, but text/plain",
-		"words":                          "not an HTML or Markdown file, but text/plain",
 		".ssh":                           security.DenyReadMessage,
 		"private/index.html":             security.DenyReadMessage,
 		".ssh/no-hint-that-it-is-absent": security.DenyReadMessage,
@@ -281,8 +279,8 @@ func TestOpenRefuses(t *testing.T) {
 			t.Errorf("Open(%q) = %q, %v, want an error with %q", name, address, err, want)
 		}
 	}
-	if server.server != nil {
-		t.Error("the server listens without a page to show")
+	if shared.server != nil {
+		t.Error("the program listens without a page to show")
 	}
 
 	link(t, root, filepath.Join(outside, "page.html"), "outside.html")
@@ -368,14 +366,14 @@ func TestSpellingOfASecretFile(t *testing.T) {
 func TestWhoDoesNotKnowTheAddressGetsNothing(t *testing.T) {
 	_, server := workspace(t, map[string]string{"index.html": simplePage})
 	address := open(t, server, "index.html")
-	base := address[:strings.Index(address, "/")] + "//" + server.host
+	base := address[:strings.Index(address, "/")] + "//" + shared.address
 	nothing := func(what string, got answer, status int) {
 		t.Helper()
 		if got.status != status || got.body != "" {
 			t.Errorf("%s: %d %q, want %d and nothing", what, got.status, got.body, status)
 		}
 	}
-	for _, host := range []string{"evil.example", "localhost", "127.0.0.1", "evil.example" + server.host[strings.Index(server.host, ":"):]} {
+	for _, host := range []string{"evil.example", "localhost", "127.0.0.1", "evil.example" + shared.address[strings.Index(shared.address, ":"):]} {
 		for _, path := range []string{"", "files/index.html", "changes", "page.js"} {
 			nothing("Host "+host+" "+path, ask(t, http.MethodGet, address+path, func(r *http.Request) { r.Host = host }), http.StatusNotFound)
 		}
@@ -553,7 +551,7 @@ func TestPageThatIsNotShownSaysWhy(t *testing.T) {
 }
 
 func TestTheNumberOfComparedFilesIsLimited(t *testing.T) {
-	p := newPage("index.html", "http://127.0.0.1:1/x/")
+	p := newPage(nil, "index.html", "http://127.0.0.1:1/x/")
 	for i := range maxWatched + 1 {
 		if p.full {
 			t.Fatalf("full after %d files", i)
@@ -603,7 +601,7 @@ func TestClose(t *testing.T) {
 	for range 100 {
 		stacks := make([]byte, 1<<20)
 		left = string(stacks[:runtime.Stack(stacks, true)])
-		if !strings.Contains(left, "preview.(*Server)") && !strings.Contains(left, "http.(*conn).serve") {
+		if !strings.Contains(left, "preview.(*host)") && !strings.Contains(left, "http.(*conn).serve") {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -639,7 +637,7 @@ func TestManyBrowsersAtOnce(t *testing.T) {
 	}
 	all.Wait()
 	http.DefaultClient.CloseIdleConnections()
-	if len(server.pages) != 2 {
-		t.Errorf("two pages have %d addresses", len(server.pages))
+	if len(shared.pages) != 2 {
+		t.Errorf("two pages have %d addresses", len(shared.pages))
 	}
 }

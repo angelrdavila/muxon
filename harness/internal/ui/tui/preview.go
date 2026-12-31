@@ -32,7 +32,7 @@ func (m *Model) previewCommand(arg string) tea.Cmd {
 		m.appendLine("no page to open yet · ask for a mock-up of a screen")
 		return nil
 	}
-	return func() tea.Msg { return browserStarted{page: page, err: openBrowser(page.URL)} }
+	return func() tea.Msg { return openShown(page) }
 }
 
 func (m *Model) showPage(page app.PreviewOpened, note string) {
@@ -40,6 +40,14 @@ func (m *Model) showPage(page app.PreviewOpened, note string) {
 }
 
 func (m *Model) finishBrowser(msg browserStarted) {
+	if !msg.page.Kind.HasPage() {
+		if msg.err != nil {
+			m.appendLine("[error] could not open " + msg.page.File + ": " + shortError(msg.err))
+			return
+		}
+		m.appendLine("opened " + msg.page.Path + " in its own program")
+		return
+	}
 	if msg.err != nil {
 		m.appendLine("[error] could not open a browser: " + shortError(msg.err))
 		m.showPage(msg.page, "open this address yourself to see "+msg.page.Path)

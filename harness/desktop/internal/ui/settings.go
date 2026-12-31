@@ -36,7 +36,7 @@ type page struct{ provider, name string }
 type settingsView struct {
 	*models
 
-	open, closed *fluidui.Property[bool]
+	open *fluidui.Property[bool]
 	// ready is unset while work runs.
 	ready *fluidui.Property[bool]
 	at    page
@@ -56,7 +56,7 @@ type settingsView struct {
 func newSettingsView(m *models) *settingsView {
 	return &settingsView{
 		models: m, signIn: newSignIn(), adding: newAddingModels(), worktree: fluidui.NewProperty(false),
-		open: fluidui.NewProperty(false), closed: fluidui.NewProperty(true), ready: fluidui.NewProperty(true),
+		open: fluidui.NewProperty(false), ready: fluidui.NewProperty(true),
 		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false),
 		typed: map[page]map[string]*fluidui.Property[string]{},
 	}
@@ -99,8 +99,9 @@ func (v *settingsView) scrollArea(content fluidui.Element) fluidui.Element {
 
 // show opens the settings over the chat.
 func (v *settingsView) show() {
+	v.w.documents.hide()
 	v.open.Set(true)
-	v.closed.Set(false)
+	v.w.cover()
 	v.say("", state.Plain)
 	v.run("", nil, nil)
 }
@@ -110,7 +111,7 @@ func (v *settingsView) show() {
 func (v *settingsView) hide() {
 	v.signIn.stop()
 	v.open.Set(false)
-	v.closed.Set(true)
+	v.w.cover()
 	clear(v.typed)
 }
 

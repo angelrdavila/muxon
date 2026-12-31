@@ -15,6 +15,7 @@ import (
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
 	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
@@ -287,12 +288,12 @@ func TestPreviewOfOtherPages(t *testing.T) {
 	seen, sent := goal(t, s, events, "native", "Show me the docs", nil,
 		previewStep("gone.html"), previewStep("../zorp.html"), previewStep("notes.txt"), previewStep("docs"), step{text: "There."})
 	pages := opened(seen)
-	if len(pages) != 1 {
-		t.Fatalf("pages = %+v, want only the docs", pages)
+	if len(pages) != 2 || pages[0].Path != "notes.txt" {
+		t.Fatalf("pages = %+v, want the notes and the docs", pages)
 	}
-	wantPage(t, pages[0], "docs/index.html", "docs")
+	wantPage(t, pages[1], "docs/index.html", "docs")
 	last := prompt(sent[len(sent)-1])
-	for _, want := range []string{`preview "gone.html"`, "inside it", "this is not an HTML or Markdown file"} {
+	for _, want := range []string{`preview "gone.html"`, "inside it"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("the model did not learn %q:\n%s", want, last)
 		}
@@ -310,7 +311,7 @@ func TestMarkdownIsShownNextToAMockup(t *testing.T) {
 	seen, _ := goal(t, s, events, "native", "Mock up the zorp page", nil,
 		writeStep(zorpPage, "<p>zorp"), previewStep(zorpPage), previewStep("docs/zorp.md"), step{text: "There."})
 	pages := opened(seen)
-	if len(pages) != 2 || pages[0].Markdown || !pages[1].Markdown || pages[1].Path != "docs/zorp.md" {
+	if len(pages) != 2 || pages[0].Kind == DocumentMarkdown || pages[1].Kind != DocumentMarkdown || pages[1].Path != "docs/zorp.md" {
 		t.Fatalf("pages = %+v", pages)
 	}
 	if text, err := get(t, pages[1].URL+"files/zorp.md"); err != nil || !strings.Contains(text, ">Zorp notes</h1>") {
@@ -422,7 +423,7 @@ func TestOpenPreviewAgain(t *testing.T) {
 	if err := os.Remove(filepath.Join(s.Workspace(), filepath.FromSlash(zorpPage))); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{zorpPage, "../zorp.html", "muxon.toml", ""} {
+	for _, path := range []string{zorpPage, "../zorp.html", "gone.toml", ""} {
 		if page, err := s.OpenPreview(path); err == nil {
 			t.Errorf("OpenPreview(%q) = %+v, want an error", path, page)
 		}
@@ -455,7 +456,8 @@ func TestPagesInTheHistoryOfAResumedSession(t *testing.T) {
 	t.Cleanup(next.Close)
 	snapshot, stop := next.Subscribe(func(Event) {})
 	defer stop()
-	if got := opened(snapshot.Events); !slices.Equal(got, []PreviewOpened{{Path: zorpPage}}) {
+	file := filepath.Join(s.Workspace(), filepath.FromSlash(zorpPage))
+	if got := opened(snapshot.Events); !slices.Equal(got, []PreviewOpened{{Path: zorpPage, Kind: preview.HTML, File: file}}) {
 		t.Fatalf("the history has %+v, want the page that is still there, without an address", got)
 	}
 	page, err := next.OpenPreview(zorpPage)
