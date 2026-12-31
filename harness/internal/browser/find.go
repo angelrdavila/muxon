@@ -39,10 +39,13 @@ func lookUp(name string) (string, error) {
 		return "", fmt.Errorf("%s is a folder; name the program in it", name)
 	}
 	program, err := exec.LookPath(name)
-	if errors.Is(err, exec.ErrDot) {
+	switch {
+	case errors.Is(err, exec.ErrDot):
 		return "", fmt.Errorf("%s is in the current folder; write its whole path", name)
+	case err != nil:
+		return "", fmt.Errorf("%s: %w", name, err)
 	}
-	return program, err
+	return program, nil
 }
 
 // installed lists where the common Chromium browsers are, the most likely first. It is
