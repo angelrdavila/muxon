@@ -42,6 +42,17 @@ type SessionInfo struct {
 	// Folder and Branch are those of the worktree that the session works in. They are empty
 	// if it works in the project itself.
 	Folder, Branch string
+	// Project is the folder of the project that lists the session.
+	Project string
+	// Archived is set for a session that [Archive] took out of the list.
+	Archived bool
+}
+
+func sessionInfo(s db.SavedSession) SessionInfo {
+	return SessionInfo{
+		ID: s.SessionID, Title: title(s.Goal), Active: s.Active, Deleted: s.Deleted,
+		Folder: s.Folder, Branch: s.Branch, Project: s.Project, Archived: s.Archived,
+	}
 }
 
 // SessionList is a part of the sessions of a workspace, the last used one first.
@@ -86,7 +97,7 @@ func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 	}
 	for i, s := range saved {
 		if i != extra {
-			list.Sessions = append(list.Sessions, SessionInfo{ID: s.SessionID, Title: title(s.Goal), Active: s.Active, Deleted: s.Deleted, Folder: s.Folder, Branch: s.Branch})
+			list.Sessions = append(list.Sessions, sessionInfo(s))
 		}
 	}
 	return list, nil

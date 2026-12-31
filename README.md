@@ -194,6 +194,8 @@ A mock-up looks like your app but does not run its code. It works for any projec
 
 Two sessions that edit the same files get in each other's way. In a git repository, a session can have a worktree instead: a copy of the project on a branch of its own. Start one with `muxon --worktree`, and add `--uncommitted` to take your uncommitted changes along. In the desktop app, click **+** beside the project and choose "In a new worktree…". The chat shows the branch and the folder. To get the changes, commit them there and merge the branch.
 
+To see which worktrees a project has, run `muxon worktrees`, or open the Worktrees tab beside the chat in the desktop app. Both list every git worktree of the repository, also those that other programs made, with its uncommitted files, the commits that are not in your main branch yet, its size and its last session.
+
 Files that git ignores, such as installed dependencies, are not in a new worktree. A command in `muxon.toml` can make them:
 
 ```toml

@@ -79,3 +79,46 @@ func TestWorktree(t *testing.T) {
 		t.Errorf("after RemoveWorktree(), Worktree() = %v", err)
 	}
 }
+
+func TestSessionsIn(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	database := openTest(t)
+	project, tree := t.TempDir(), t.TempDir()
+	part, inside, beside := filepath.Join(project, "part"), filepath.Join(project, "inside"), project+"-beside"
+	if err := database.AddWorktree(t.Context(), Worktree{Folder: filepath.Join(tree, "part"), Root: tree, Project: part, Branch: "b", Commit: "c"}); err != nil {
+		t.Fatal(err)
+	}
+	for id, folder := range map[string]string{"1": project, "2": part, "3": filepath.Join(inside, "part"), "4": beside, "5": filepath.Join(tree, "part"), "6": tree} {
+		say(t, database, folder, id, goal("goal "+id))
+	}
+	if err := database.SetArchived(t.Context(), tree, "6", true); err != nil {
+		t.Fatal(err)
+	}
+	folders := []string{project, inside, tree, t.TempDir()}
+	got, err := database.SessionsIn(t.Context(), folders)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range [][]string{{"1", "2"}, {"3"}, {"5", "6"}, nil} {
+		var ids []string
+		for _, s := range got[folders[i]] {
+			ids = append(ids, s.SessionID)
+			if s.Goal != "goal "+s.SessionID || s.Archived != (s.SessionID == "6") {
+				t.Errorf("session %s = %+v", s.SessionID, s)
+			}
+		}
+		slices.Sort(ids)
+		if !slices.Equal(ids, want) {
+			t.Errorf("the sessions in %s are %q, want %q", folders[i], ids, want)
+		}
+	}
+	if last := got[tree][1]; last.SessionID != "6" {
+		t.Errorf("the archived session is not the last one: %+v", got[tree])
+	}
+	if first := got[tree][0]; first.Project != canonicalPath(part) || first.Branch != "b" {
+		t.Errorf("the session in the worktree = %+v, want the project %s", first, part)
+	}
+	if none, err := database.SessionsIn(t.Context(), nil); err != nil || len(none) != 0 {
+		t.Errorf("SessionsIn() of nothing = %v, %v", none, err)
+	}
+}

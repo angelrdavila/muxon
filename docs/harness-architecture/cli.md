@@ -64,6 +64,7 @@ muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
 
 muxon trust list|add|rm        # ~/.muxon/trust.json
+muxon worktrees                # git worktrees of the project: uncommitted work, size, last session
 muxon memory list|show|rm|review
 
 muxon trace export|record|replay
@@ -104,6 +105,8 @@ Interactive session inherits the same caps from `muxon.toml` and `~/.muxon/confi
 When another session, also one of the desktop app, works in the same folder, `muxon` and `muxon run` print a warning that names it and continue. Two goals there can overwrite each other's changes. `/undo` is refused until the other goal ends. `muxon resume` does not open a session that is already open somewhere else, and ends with exit code 3. [How folders are compared](./desktop-plan.md#step-26--safe-beside-the-cli).
 
 `muxon --worktree` avoids this. It makes a git worktree of the project and works there, so both sessions can go on at the same time. The project must be a trusted git repository with a commit. The branch and the folder are at the top of the chat, in `/session` and in what muxon prints at the end. `muxon resume` in the project finds the session and continues in the worktree. To get its changes, commit them there and merge the branch. [Details](./desktop-plan.md#step-42--worktrees-start).
+
+`muxon worktrees` lists the worktrees of the repository, also those that other programs made, and marks the one you are in with `*`. It shows what the [Worktrees tab](./desktop-plan.md#step-48--worktrees-list) shows, and changes nothing. With `--json` it prints one object per worktree. What could not be found out is `null` there, and `problems` says why. The exit code is 3 when the folder is not trusted or not in a git repository.
 
 ---
 
