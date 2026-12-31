@@ -47,6 +47,8 @@ type chatView struct {
 	attachments *attachments
 	// auto is whether commands run and sites open without asking.
 	auto *fluidui.Property[bool]
+	// autoState says next to the switch whether auto mode is on or paused.
+	autoState *fluidui.Property[string]
 	// archived is whether the session is archived.
 	archived *fluidui.Property[bool]
 	// timing is set while a tick is due that updates how long a check has been running.
@@ -64,6 +66,7 @@ func newChatView(l *liveSession) *chatView {
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
 	c.auto = fluidui.NewProperty(l.session.Auto())
+	c.autoState = fluidui.NewProperty(autoState(l.session))
 	c.archived = fluidui.NewProperty(false)
 	return c
 }
@@ -172,6 +175,7 @@ func (c *chatView) sync() {
 	c.w.report("Show the tasks", c.tasks.SetTasks(c.plan()))
 	c.planned.Set(len(c.chat.Tasks()) > 0)
 	c.auto.Set(c.session.Auto())
+	c.autoState.Set(autoState(c.session))
 	at := c.scroller.State()
 	switch {
 	case at.AtLatest && c.loaded.Trim():

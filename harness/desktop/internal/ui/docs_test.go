@@ -152,7 +152,7 @@ func TestLinksOfADocument(t *testing.T) {
 func TestTabsWithAndWithoutTheirNames(t *testing.T) {
 	w := open(t, Options{})
 	w.click("panel-toggle")
-	expect := func(shown bool) {
+	expect := func(all bool, open string) {
 		t.Helper()
 		w.layout()
 		w.layout()
@@ -164,7 +164,7 @@ func TestTabsWithAndWithoutTheirNames(t *testing.T) {
 			name, _ := tab.label()
 			id := "panel-tabs::tab:" + name
 			text, tooltip := name, ""
-			if !shown {
+			if !all && name != open {
 				text, tooltip = "", name
 			}
 			if trigger := w.widget(id); trigger.Text != text || trigger.Tooltip != tooltip || read[id] != name {
@@ -172,11 +172,16 @@ func TestTabsWithAndWithoutTheirNames(t *testing.T) {
 			}
 		}
 	}
-	expect(true)
+	expect(false, "Changes")
 	w.resize(sidebarWidth + minChat + divider + minPanel)
-	expect(false)
+	expect(false, "Changes")
+	if err := w.ui.SetTabsValue("panel-tabs", "Files"); err != nil {
+		t.Fatal(err)
+	}
+	expect(false, "Files")
+	w.panel.width = minNames
 	w.resize(1280)
-	expect(true)
+	expect(true, "")
 	w.noProblems()
 }
 
@@ -186,13 +191,18 @@ func TestNamesOfTheTabsFit(t *testing.T) {
 		t.Skip("this system can't measure text:", err)
 	}
 	const besidePanel, aroundRow, aroundName, icon = 24, 6, 18, 16 + 6
-	need := float64(besidePanel + aroundRow)
+	icons, names, longest := float64(besidePanel+aroundRow), 0.0, 0.0
 	for _, tab := range NewWindow(Options{}).panel.tabs {
 		name, _ := tab.label()
 		width, _ := r.Measure(name, 14, 500)
-		need += width + aroundName + icon
+		icons += aroundName + icon
+		names += width
+		longest = max(longest, width)
 	}
-	if need > minNames {
+	if need := icons + names; need > minNames {
 		t.Errorf("the names of the tabs need %.0f, but are shown from %d", need, minNames)
+	}
+	if need := icons + longest; need > minPanel {
+		t.Errorf("the tabs need %.0f with one name, but the panel can have %d", need, minPanel)
 	}
 }

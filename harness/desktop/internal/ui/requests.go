@@ -159,8 +159,16 @@ func (c *chatView) autoSwitch() fluidui.Element {
 	return fluidui.FlexRow(
 		fluidui.Switch().ID("auto").AccessibleName(app.AllowAllLabel).BindChecked(c.auto).OnChange(c.setAuto),
 		fluidui.Text("Commands and sites without asking").FontSize(12).Muted(),
-		fluidui.Text("On").ID("auto-on").FontSize(12).Weight(600).Tone(fluidui.ToneWarning).BindVisible(c.auto),
+		fluidui.Text("").BindText(c.autoState).ID("auto-on").FontSize(12).Weight(600).Tone(fluidui.ToneWarning).BindVisible(c.auto),
 	).Gap(8).Align(fluidui.AlignCenter)
+}
+
+// autoState is what the text next to the switch says while auto mode is on.
+func autoState(session *app.Session) string {
+	if session.AutoPaused() {
+		return "Paused after web content"
+	}
+	return "On"
 }
 
 // setAuto follows the switch, which goes back when the session refuses. The switch
@@ -173,4 +181,5 @@ func (c *chatView) setAuto(on bool) {
 		c.w.report("Change auto mode", err)
 		c.w.ui.Post(func() { c.auto.Set(c.session.Auto()) })
 	}
+	c.autoState.Set(autoState(c.session))
 }

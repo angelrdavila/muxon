@@ -37,7 +37,19 @@ type SiteAsked struct {
 
 // RequestClosed is sent when a [QuestionAsked], [CommandAsked] or [SiteAsked] was
 // answered or its goal was cancelled.
-type RequestClosed struct{ ID string }
+type RequestClosed struct {
+	ID string
+	// Answer is [AllowAllLabel] when the request was approved because the user turned
+	// auto mode on. Otherwise it is empty.
+	Answer string
+}
+
+// request waits for an answer.
+type request[T any] struct {
+	answers chan T
+	// auto is the answer once auto mode is on. Nil leaves the request to the user.
+	auto *T
+}
 
 func (QuestionAsked) sessionEvent() {}
 func (CommandAsked) sessionEvent()  {}
@@ -55,30 +67,43 @@ func (s *Session) Decide(id string, answer tools.Answer) error {
 }
 
 func (s *Session) askUser(ctx context.Context, text string, choices []string) (string, error) {
-	return ask(ctx, s, s.questions, func(id string) Event {
+	return ask(ctx, s, s.questions, nil, func(id string) Event {
 		return QuestionAsked{ID: id, Text: text, Choices: append([]string(nil), choices...)}
 	})
 }
 
 func (s *Session) askCommand(ctx context.Context, req tools.CommandRequest) (tools.Answer, error) {
-	return ask(ctx, s, s.decisions, func(id string) Event {
+	return ask(ctx, s, s.decisions, autoAnswer(req.MayAllowAll), func(id string) Event {
 		return CommandAsked{ID: id, CommandRequest: req}
 	})
 }
 
 func (s *Session) askSite(ctx context.Context, req tools.SiteRequest) (tools.Answer, error) {
-	return ask(ctx, s, s.decisions, func(id string) Event {
+	return ask(ctx, s, s.decisions, autoAnswer(req.MayAllowAll), func(id string) Event {
 		return SiteAsked{ID: id, SiteRequest: req}
 	})
 }
 
-// ask opens a request in open and waits until the user replies or ctx ends.
-func ask[T any](ctx context.Context, s *Session, open map[string]chan T, event func(id string) Event) (T, error) {
+// autoAnswer is what auto mode answers to a request that offers it.
+func autoAnswer(mayAllowAll bool) *tools.Answer {
+	if !mayAllowAll {
+		return nil
+	}
+	return &tools.Answer{Decision: tools.AllowOnce}
+}
+
+// ask opens a request in open and waits until the user replies or ctx ends. It returns
+// auto instead when that is set and auto mode was turned on in the meantime.
+func ask[T any](ctx context.Context, s *Session, open map[string]request[T], auto *T, event func(id string) Event) (T, error) {
 	answers := make(chan T, 1)
 	s.mu.Lock()
+	if auto != nil && s.approvals.Auto() {
+		s.mu.Unlock()
+		return *auto, nil
+	}
 	s.requests++
 	id := strconv.Itoa(s.requests)
-	open[id] = answers
+	open[id] = request[T]{answers: answers, auto: auto}
 	s.emitLocked(event(id))
 	s.mu.Unlock()
 	select {
@@ -96,15 +121,19 @@ func ask[T any](ctx context.Context, s *Session, open map[string]chan T, event f
 	}
 }
 
-func reply[T any](s *Session, open map[string]chan T, id string, answer T) error {
+func reply[T any](s *Session, open map[string]request[T], id string, answer T) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	answers, waiting := open[id]
-	if !waiting {
+	if _, waiting := open[id]; !waiting {
 		return ErrRequestClosed
 	}
-	delete(open, id)
-	answers <- answer
-	s.emitLocked(RequestClosed{ID: id})
+	closeLocked(s, open, answer, RequestClosed{ID: id})
 	return nil
+}
+
+// closeLocked gives answer to the open request that closed names.
+func closeLocked[T any](s *Session, open map[string]request[T], answer T, closed RequestClosed) {
+	open[closed.ID].answers <- answer
+	delete(open, closed.ID)
+	s.emitLocked(closed)
 }

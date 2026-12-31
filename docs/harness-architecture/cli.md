@@ -64,6 +64,7 @@ muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
 
 muxon trust list|add|rm        # ~/.muxon/trust.json
+muxon worktrees                # git worktrees of the project: uncommitted work, size, last session
 muxon memory list|show|rm|review
 
 muxon trace export|record|replay
@@ -104,6 +105,8 @@ Interactive session inherits the same caps from `muxon.toml` and `~/.muxon/confi
 When another session, also one of the desktop app, works in the same folder, `muxon` and `muxon run` print a warning that names it and continue. Two goals there can overwrite each other's changes. `/undo` is refused until the other goal ends. `muxon resume` does not open a session that is already open somewhere else, and ends with exit code 3. [How folders are compared](./desktop-plan.md#step-26--safe-beside-the-cli).
 
 `muxon --worktree` avoids this. It makes a git worktree of the project and works there, so both sessions can go on at the same time. The project must be a trusted git repository with a commit. The branch and the folder are at the top of the chat, in `/session` and in what muxon prints at the end. `muxon resume` in the project finds the session and continues in the worktree. To get its changes, commit them there and merge the branch. [Details](./desktop-plan.md#step-42--worktrees-start).
+
+`muxon worktrees` lists the worktrees of the repository, also those that other programs made, and marks the one you are in with `*`. It shows what the [Worktrees tab](./desktop-plan.md#step-48--worktrees-list) shows, and changes nothing. With `--json` it prints one object per worktree. What could not be found out is `null` there, and `problems` says why. The exit code is 3 when the folder is not trusted or not in a git repository.
 
 ---
 
@@ -187,7 +190,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/session` | Copy the session id to the clipboard and print it with the trace path, and the branch and folder of its worktree, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |
-| `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run and sites open without asking. Shift+Tab does the same, also while a goal runs. The footer shows `auto`. Refused when `max_permission` is below `full`. |
+| `/auto [on\|off]` | Switch [auto mode](./tools/shell.md): commands run and sites open without asking. Shift+Tab does the same, also while a goal runs. A command or site that already waits for approval is approved too, unless web content has entered the goal. The footer shows `auto`, or `auto paused` when the goal asks anyway because of web content. Refused when `max_permission` is below `full`. |
 | `/design` | Start a goal that writes the [design file](./context-engine.md#design-file) of the project, or updates it if there is one. In a workspace that is not trusted it asks for trust first. Refused while a goal runs, and without a provider. |
 | `/preview` | Open the page that the model [showed](./tools/preview.md) last in the user's browser, also after `muxon resume`. Prints the address, also if no browser can be started. |
 | `/picture [name]` | Open the picture that the model took last of a page, or the one with that name, in the user's program for pictures, also after `muxon resume` ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |

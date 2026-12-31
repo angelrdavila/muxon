@@ -4,6 +4,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -15,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -441,6 +443,10 @@ type SavedSession struct {
 	// Folder and Branch are those of the worktree that the session works in. They are empty
 	// if it works in the project itself.
 	Folder, Branch string
+	// Project is the folder of the project that lists the session.
+	Project string
+	// Archived is set for a session that the user archived.
+	Archived bool
 }
 
 // goalStart is how many characters of a goal [DB.Sessions] returns.
@@ -453,6 +459,49 @@ const ofProject = `(workspace = ? OR workspace IN (SELECT folder FROM worktrees 
 // Sessions returns the stored sessions of a workspace and its worktrees, the last used one
 // first.
 func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, error) {
+	project := canonicalPath(q.Workspace)
+	return d.sessions(ctx, q, ofProject, project, project)
+}
+
+// below is a condition for the chats that work in one of several folders, or in a folder
+// inside of it. It takes the folders as JSON and the separator of paths.
+const below = `EXISTS (SELECT 1 FROM json_each(?) WHERE workspace = value OR substr(workspace, 1, length(value) + 1) = value || ?)`
+
+// SessionsIn returns the stored sessions that work in each of these folders or below it: the
+// last used one first, and those that are archived at the end. One that works below several of
+// the folders is only in the innermost.
+func (d *DB) SessionsIn(ctx context.Context, folders []string) (map[string][]SavedSession, error) {
+	names := make([]string, len(folders))
+	for i, folder := range folders {
+		names[i] = canonicalPath(folder)
+	}
+	list, err := json.Marshal(names)
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+	out, separator := map[string][]SavedSession{}, string(filepath.Separator)
+	for _, archived := range []bool{false, true} {
+		saved, err := d.sessions(ctx, SessionQuery{Archived: archived}, below, string(list), separator)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range saved {
+			at, innermost := cmp.Or(s.Folder, s.Project), -1
+			for i, name := range names {
+				if (at == name || strings.HasPrefix(at, name+separator)) && (innermost < 0 || len(name) > len(names[innermost])) {
+					innermost = i
+				}
+			}
+			if innermost >= 0 {
+				out[folders[innermost]] = append(out[folders[innermost]], s)
+			}
+		}
+	}
+	return out, nil
+}
+
+// sessions returns the chats for which condition holds. It ignores the workspace of q.
+func (d *DB) sessions(ctx context.Context, q SessionQuery, condition string, values ...any) ([]SavedSession, error) {
 	limit := q.Limit
 	if limit <= 0 {
 		limit = -1
@@ -461,30 +510,29 @@ func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, erro
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
-	project := canonicalPath(q.Workspace)
 	rows, err := d.sql.QueryContext(ctx, `
 		WITH listed AS (
 			SELECT id, session_id, workspace, outcome IS ? AS deleted, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
 				SELECT created_at FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
-			FROM chats WHERE `+ofProject+` AND (archived_at IS NOT NULL) = ?
+			FROM chats WHERE `+condition+` AND (archived_at IS NOT NULL) = ?
 			ORDER BY session_id IN (SELECT value FROM json_each(?)) DESC, active DESC, session_id DESC LIMIT ?
 		)
 		SELECT session_id, active, deleted, COALESCE((
 			SELECT substr(content, 1, ?) FROM messages
 			WHERE chat_id = listed.id AND role = 'user' AND name IS NULL
 				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
-			ORDER BY seq LIMIT 1), ''), COALESCE(folder, ''), COALESCE(branch, '')
+			ORDER BY seq LIMIT 1), ''), COALESCE(folder, ''), COALESCE(branch, ''), COALESCE(project, workspace)
 		FROM listed LEFT JOIN worktrees ON folder = workspace ORDER BY active DESC, session_id DESC`,
-		DeletedOutcome, project, project, q.Archived, string(include), limit, goalStart, ClearedRole)
+		slices.Concat([]any{DeletedOutcome}, values, []any{q.Archived, string(include), limit, goalStart, ClearedRole})...)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []SavedSession
 	for rows.Next() {
-		var s SavedSession
+		s := SavedSession{Archived: q.Archived}
 		var active string
-		if err := rows.Scan(&s.SessionID, &active, &s.Deleted, &s.Goal, &s.Folder, &s.Branch); err != nil {
+		if err := rows.Scan(&s.SessionID, &active, &s.Deleted, &s.Goal, &s.Folder, &s.Branch, &s.Project); err != nil {
 			return nil, fmt.Errorf("list sessions: %w", err)
 		}
 		if s.Active, err = time.Parse(time.RFC3339Nano, active); err != nil {

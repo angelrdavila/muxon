@@ -106,6 +106,8 @@ Once `web_search`, `fetch`, `browser`, networked `mcp`, or a command that names 
 
 The user's next message clears the taint because the user has seen the content in the transcript.
 
+Auto mode does not lift this. While it is on and the session is tainted, the CLI and the desktop app show it as paused. Turning it on never approves a request that was made after web content came in.
+
 **Text in pictures.** A [screenshot](./tools/browser.md#screenshots) can show text that tries to steer the model, also text that the outline does not have.
 
 - What covers it: the taint and the approvals above, which do not depend on what the model reads. The description of the tool says that text in a picture is part of the page. Where a protocol can't put a picture into a tool result, the message with the picture says that it is not from the user.

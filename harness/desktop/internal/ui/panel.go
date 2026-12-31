@@ -13,10 +13,10 @@ import (
 const (
 	// minChat is the narrowest chat that is comfortable to use.
 	minChat = 400
-	// minPanel has room for the row of tabs without their names, and minNames also for the
-	// names. FluidUI does not wrap such a row.
+	// minPanel has room for the row of tabs with the name of one, and minNames with the names
+	// of all. FluidUI does not wrap such a row.
 	minPanel  = 400
-	minNames  = 470
+	minNames  = 590
 	panelWish = 480
 	// divider is the line between the chat and the panel.
 	divider = 1
@@ -56,6 +56,7 @@ func panelTabs(w *Window) []panelTab {
 		newDocsTab(w),
 		newTerminalTab(w),
 		newBrowserTab(w),
+		newWorktreesTab(w),
 	}
 }
 
@@ -148,11 +149,12 @@ func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
 		p.covering = false
 	}
 	chat, side := p.divide(space)
-	if space == p.space && chat == p.chat && side == p.side {
-		return
-	}
+	same := space == p.space && chat == p.chat && side == p.side
 	p.space, p.chat, p.side = space, chat, side
 	p.nameTabs(ui)
+	if same {
+		return
+	}
 	share := func(width float64) float64 { return 100 * width / (chat + side) }
 	shares := map[string]float64{}
 	for id, width := range map[string]float64{"main": chat, "panel": side} {
@@ -173,7 +175,8 @@ func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
 	ui.Post(p.tell)
 }
 
-// nameTabs shows the names of the tabs if there is room for them, and else only their icons.
+// nameTabs shows the names of the tabs if there is room for them. Otherwise only the tab that
+// is open has its name, and the others are icons.
 func (p *panel) nameTabs(ui *fluidui.UI) {
 	for _, tab := range p.tabs {
 		name, _ := tab.label()
@@ -181,7 +184,7 @@ func (p *panel) nameTabs(ui *fluidui.UI) {
 		if !ok {
 			continue
 		}
-		if p.side < minNames {
+		if p.side < minNames && tab != p.at {
 			trigger.Text, trigger.Tooltip = "", name
 			continue
 		}

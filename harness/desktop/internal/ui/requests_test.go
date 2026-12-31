@@ -281,3 +281,43 @@ func TestAutoSwitch(t *testing.T) {
 		t.Error("auto mode is on without the permission")
 	}
 }
+
+func TestAutoSwitchApprovesTheOpenCommand(t *testing.T) {
+	w := open(t, Options{})
+	session, _ := askingSession(t, calling(t, "shell", map[string]any{"argv": []string{"go", "version"}}), provider.Response{Text: "Go."})
+	w.show(session)
+	w.layout()
+	w.submit("which go?")
+	w.request()
+	w.click("auto")
+	w.wait("end", func() bool { return !session.Running() && !w.chat.prompt.Busy() })
+	if text := w.text(); !strings.Contains(text, app.AllowAllLabel) || strings.Contains(text, unanswered) {
+		t.Errorf("the card does not say that auto mode approved it:\n%s", text)
+	}
+	if len(w.problems()) > 0 {
+		t.Errorf("errors: %v", w.problems())
+	}
+}
+
+func TestAutoSwitchShowsThePause(t *testing.T) {
+	w := open(t, Options{})
+	session, _ := askingSession(t,
+		calling(t, "shell", map[string]any{"argv": []string{"go", "help", "https://docs.example/x"}}),
+		calling(t, "shell", map[string]any{"argv": []string{"go", "version"}}), provider.Response{Text: "Go."})
+	w.show(session)
+	w.layout()
+	w.click("auto")
+	w.submit("look")
+	row := w.request()
+	if text := w.text(); !strings.Contains(text, "Paused after web content") || !strings.Contains(text, "Auto mode is paused") {
+		t.Errorf("the pause is not shown:\n%s", text)
+	}
+	w.click(row + "-card::option:1")
+	w.wait("end", func() bool { return !session.Running() && !w.chat.prompt.Busy() })
+	if text := w.text(); strings.Contains(text, "Paused after web content") {
+		t.Errorf("the switch still shows the pause after the goal:\n%s", text)
+	}
+	if len(w.problems()) > 0 {
+		t.Errorf("errors: %v", w.problems())
+	}
+}
