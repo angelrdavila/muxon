@@ -1,6 +1,8 @@
 package verifier
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -132,5 +134,57 @@ func TestCompareNeedsTwoFailedRunsOfOneCommand(t *testing.T) {
 	}
 	if !Compare(failed, failed).Same {
 		t.Error("the same run twice: Compare().Same = false, want true")
+	}
+}
+
+func TestCompareIgnoresValuesThatChangeOnEveryRun(t *testing.T) {
+	temp := func(parts ...string) string {
+		return filepath.Join(append([]string{os.TempDir()}, parts...)...)
+	}
+	escaped := func(path string) string { return strings.ReplaceAll(path, `\`, `\\`) }
+	const failed = "--- FAIL: TestZorp (0.10s)\n"
+	tests := []struct {
+		name          string
+		before, after string
+		wantSame      bool
+	}{
+		{"random temp folder", "can't remove " + temp("TestWatch1846511241", "002") + ": in use", "can't remove " + temp("TestWatch699188662", "002") + ": in use", true},
+		{"temp folder without digits", "open " + temp("tmpabqzxw", "a.txt") + ": denied", "open " + temp("tmpkfjwpe", "a.txt") + ": denied", true},
+		{"numbered temp folders", "open " + temp("zorble-of-me", "zorble-12", "a.txt"), "open " + temp("zorble-of-me", "zorble-13", "a.txt"), true},
+		{"escaped temp path", `no "` + escaped(temp("run-12", "x", "none")) + `" here`, `no "` + escaped(temp("run-13", "x", "none")) + `" here`, true},
+		{"another file in a temp folder", "open " + temp("tmpabqzxw", "a.txt"), "open " + temp("tmpkfjwpe", "b.txt"), false},
+		{"id with a time", "session=20261230T190402Z-4b640f broke", "session=20261230T190855Z-523994 broke", true},
+		{"log line with a goroutine", `2026/12/30 13:04:03 ERROR it ended stack="goroutine 3255 [running]"`, `2026/12/30 14:18:56 ERROR it ended stack="goroutine 3289 [running]"`, true},
+		{"time with a zone", "2026-12-30T13:04:03.120+01:00 ERROR zorp", "2026-12-31T09:14:53.007+01:00 ERROR zorp", true},
+		{"another message at another time", "2026/12/30 13:04:03 ERROR zorp", "2026/12/30 13:08:55 ERROR frob", false},
+		{"uuid", "job 1b4e28ba-2fa1-11d2-883f-0016d3cca427 lost", "job 6fa459ea-ee8a-3ca4-894e-db77e160355e lost", true},
+		{"hash", "wrong commit 3e0eff6", "wrong commit 4ba3935a", true},
+		{"random word", "GET /FDO3RXB3YMXUQPFGESZKLEGAKT/page.js", "GET /QMCJU53U65UAU2QZVQ3EZXMC4S/page.js", true},
+		{"port and process", "127.0.0.1:55889 refused, pid=4120", "127.0.0.1:64707 refused, pid=18844", true},
+
+		{"short number", "got 1, want 2", "got 3, want 2", false},
+		{"numbered test", "FAIL TestUtf8ToUtf16", "FAIL TestUtf8ToUtf32", false},
+		{"test named after an issue", "FAIL TestIssue12345", "FAIL TestIssue12399", false},
+		{"test with a large parameter", "FAILED test_port[8080]", "FAILED test_port[9090]", false},
+		{"long names", "FAIL TestParsesTheUtf8Header", "FAIL TestParsesTheUtf8Footer", false},
+		{"more errors than before", "found 1200 errors", "found 1201 errors", false},
+		{"one more failure of the same form", "error: lost 7f3a9c21", "error: lost 88b1d0ce\nerror: lost 19ac44e7", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := []string{"check"}
+			got := Compare(Result{Command: cmd, ExitCode: 1, output: failed + tt.before}, Result{Command: cmd, ExitCode: 1, output: failed + tt.after})
+			if got.Same != tt.wantSame {
+				t.Errorf("Compare(%q, %q).Same = %v, want %v; new: %q", tt.before, tt.after, got.Same, tt.wantSame, got.New)
+			}
+		})
+	}
+}
+
+func TestTempPathsNeedsAFolder(t *testing.T) {
+	for _, dir := range []string{"", ".", "tmp", filepath.VolumeName(os.TempDir()) + string(filepath.Separator)} {
+		if got := tempPaths(dir); got != nil {
+			t.Errorf("tempPaths(%q) = %v, want nil", dir, got)
+		}
 	}
 }
