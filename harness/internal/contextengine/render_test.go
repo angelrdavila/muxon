@@ -98,22 +98,24 @@ func TestStandardRendersWithoutExample(t *testing.T) {
 	}
 }
 
-func TestRunRulesFitTheTools(t *testing.T) {
-	const rule, pages = "run what you changed", "open them with browser"
+func TestRulesFitTheTools(t *testing.T) {
+	const check, programs, rule, pages = "check your tools", "any command-line program", "run what you changed", "open them with browser"
 	read := tools.Spec{Name: "read"}
 	shell := tools.Spec{Name: "shell"}
 	process := tools.Spec{Name: "process"}
 	browser := tools.Spec{Name: "browser"}
 	tests := []struct {
-		name      string
-		specs     []tools.Spec
-		want      bool
-		wantPages bool
+		name         string
+		specs        []tools.Spec
+		wantPrograms bool
+		want         bool
+		wantPages    bool
 	}{
-		{"no command tools", []tools.Spec{read}, false, false},
-		{"shell only", []tools.Spec{read, shell}, false, false},
-		{"shell and process", []tools.Spec{read, shell, process}, true, false},
-		{"with a browser", []tools.Spec{read, shell, process, browser}, true, true},
+		{"no command tools", []tools.Spec{read}, false, false, false},
+		{"shell only", []tools.Spec{read, shell}, true, false, false},
+		{"process only", []tools.Spec{read, process}, false, false, false},
+		{"shell and process", []tools.Spec{read, shell, process}, true, true, false},
+		{"with a browser", []tools.Spec{read, shell, process, browser}, true, true, true},
 	}
 	for _, tt := range tests {
 		for _, variant := range []string{VariantCompact, VariantStandard} {
@@ -121,6 +123,12 @@ func TestRunRulesFitTheTools(t *testing.T) {
 				r, err := RenderVariant(variant, tt.specs, false)
 				if err != nil {
 					t.Fatal(err)
+				}
+				if !strings.Contains(r.SystemRules, check) {
+					t.Errorf("the rules do not ask to check the tools:\n%s", r.SystemRules)
+				}
+				if got := strings.Contains(r.SystemRules, programs); got != tt.wantPrograms {
+					t.Errorf("the rule about programs is present = %t, want %t", got, tt.wantPrograms)
 				}
 				if got := strings.Contains(r.SystemRules, rule); got != tt.want {
 					t.Errorf("run rules present = %t, want %t", got, tt.want)

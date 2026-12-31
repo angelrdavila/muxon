@@ -19,7 +19,7 @@ func TestGitWorktreeUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	args, _ := json.Marshal(map[string]string{"action": "worktree"})
-	res, err := NewGit().Run(context.Background(), &tools.Env{Workspace: ws, Headless: true}, args)
+	res, err := NewGit(false).Run(context.Background(), &tools.Env{Workspace: ws, Headless: true}, args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestGitCommitHeadlessDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 	args, _ := json.Marshal(map[string]interface{}{"action": "commit", "message": "x", "paths": []string{"a.txt"}})
-	res, err := NewGit().Run(context.Background(), &tools.Env{Workspace: ws, Headless: true}, args)
+	res, err := NewGit(false).Run(context.Background(), &tools.Env{Workspace: ws, Headless: true}, args)
 	if err != nil {
 		t.Fatal(err)
 	}

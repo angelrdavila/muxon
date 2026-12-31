@@ -10,6 +10,8 @@ Status, diff, commit, and worktree. Day-to-day git does not go through a free-fo
 
 `commit` requires a message and refuses a commit that includes secrets. It commits only to the current branch, never pushes, and in headless runs is off unless `[git] allow_commit = true`. `worktree` creates an isolated checkout for a [subagent](./subagent.md). Checkpoints use shadow refs and do not go through this tool ([checkpoint](./checkpoint.md)).
 
+Every other git command, such as a push, goes through [shell](./shell.md) with its approval. The description of the tool says so when `shell` is offered. Otherwise it says that muxon never pushes.
+
 ## Comparison
 
 | Harness | What it does | Closer to |

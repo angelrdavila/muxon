@@ -53,6 +53,32 @@ func TestCommandsAndSitesOffered(t *testing.T) {
 	}
 }
 
+func TestPromptSendsOtherGitCommandsToShell(t *testing.T) {
+	const toShell, never, rule = "run git with shell", "Never pushes", "any command-line program"
+	ask := func(context.Context, tools.CommandRequest) (tools.Answer, error) { return tools.Answer{}, nil }
+	for _, protocol := range []string{"native", "two_step", "fenced"} {
+		for name, offered := range map[string]bool{"shell offered": true, "no shell": false} {
+			t.Run(protocol+" "+name, func(t *testing.T) {
+				t.Setenv("MUXON_HOME", t.TempDir())
+				got := skillRun{protocol: protocol, calls: useTool(t, protocol, "1", "finish", map[string]any{"summary": "nothing to do"}), edit: func(cfg *Config) {
+					if offered {
+						cfg.AskCommand = ask
+					}
+				}}.run(t)
+				if got.err != nil || len(got.requests) == 0 {
+					t.Fatalf("outcome = %+v, %v", got.out, got.err)
+				}
+				system := got.requests[0].Messages[0].Content
+				for text, want := range map[string]bool{toShell: offered, rule: offered, never: !offered} {
+					if strings.Contains(system, text) != want {
+						t.Errorf("the prompt has %q = %t, want %t:\n%s", text, !want, want, system)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestFetchInAGoal(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "<title>Zorp</title><p>The answer is 42.")
