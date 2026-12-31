@@ -110,7 +110,7 @@ So muxon doesn't know which failures are older than the change. A project with a
 
 This is what the model says, not something that muxon proved: a model can be wrong about a failure that it caused. So it never counts as `verified`, and every interface says that muxon did not check it. The flag counts only after a failed check in the same goal, so a model can't use it for failures that it has not seen. Without it, the check has to pass.
 
-The comparison knows no framework. It compares the lines that look like failures, and those around them, without timings, line numbers and totals that don't count failures. It can't tell, and does not accept the flag, when the output has no line that looks like a failure, when fewer tests passed than in the last check, when the exit code is higher, when a check timed out, or when the text changes from run to run. A runner that crashes hides the tests after the crash, both times.
+The comparison knows no framework. It compares the lines that look like failures, and those around them, without timings, line numbers, totals that don't count failures, and values with the form of something made up on every run: times, paths in the system's folder for temporary files, random ids and numbers with four or more digits that stand alone. A short number, or a number in a test's name, still counts as a difference. It can't tell, and does not accept the flag, when the output has no line that looks like a failure, when fewer tests passed than in the last check, when the exit code is higher, when a check timed out, or when the text changes from run to run in another way. A runner that crashes hides the tests after the crash, both times.
 
 ## Verify gaming
 

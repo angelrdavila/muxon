@@ -1,6 +1,8 @@
 package verifier
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,6 +18,15 @@ var (
 	position = regexp.MustCompile(`(:|\bline )\d+(:\d+)?\b`)
 	address  = regexp.MustCompile(`\b0x[0-9a-fA-F]+\b`)
 	listItem = regexp.MustCompile(`^\d+[).]\s`)
+
+	// timestamp includes the random end of an id that starts with a time.
+	timestamp   = regexp.MustCompile(`\b\d{4}[-/]?\d{2}[-/]?\d{2}[T_ -]\d{2}:?\d{2}(:?\d{2})?([.,]\d+)?(Z|[+-]\d{2}:?\d{2}\b)?(-[0-9a-f]{4,}\b)?|\b\d{1,2}:\d{2}:\d{2}([.,]\d+)?\b`)
+	uuid        = regexp.MustCompile(`\b[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b`)
+	longWord    = regexp.MustCompile(`\b[0-9A-Za-z]{7,}\b`)
+	hexWord     = regexp.MustCompile(`^([0-9a-f]+|[0-9A-F]+)$`)
+	digits      = regexp.MustCompile(`\d+`)
+	longDigits  = regexp.MustCompile(`\d{7,}`)
+	largeNumber = regexp.MustCompile(`(^|[\s=])\d{4,}\b(\s+[A-Za-z]\w*)?`)
 
 	// passLine matches how test runners usually announce one test that passed.
 	passLine = regexp.MustCompile(`^\s*([✓✔√]|(?i:ok|pass(ed)?)\b)|\.{2,}\s*(?i:ok|pass(ed)?)$|\sPASSED(\s+\[\s*\d+%\])?$`)
@@ -40,7 +51,8 @@ func Compare(before, after Result) Comparison {
 		before.Passed || after.Passed || before.TimedOut || after.TimedOut {
 		return Comparison{}
 	}
-	old, now := parseOutput(before.output), parseOutput(after.output)
+	temp := tempPaths(os.TempDir())
+	old, now := parseOutput(before.output, temp), parseOutput(after.output, temp)
 	if !old.failed() || !now.failed() {
 		return Comparison{}
 	}
@@ -85,14 +97,14 @@ type checkOutput struct {
 	passes int
 }
 
-func parseOutput(s string) checkOutput {
+func parseOutput(s string, temp *regexp.Regexp) checkOutput {
 	var out checkOutput
 	for raw := range strings.Lines(s) {
 		raw = strings.TrimSpace(ansiCode.ReplaceAllString(raw, ""))
 		if raw == "" {
 			continue
 		}
-		l := newOutputLine(raw)
+		l := newOutputLine(raw, temp)
 		if l.passes {
 			out.passes++
 		}
@@ -101,9 +113,14 @@ func parseOutput(s string) checkOutput {
 	return out
 }
 
-func newOutputLine(raw string) outputLine {
+func newOutputLine(raw string, temp *regexp.Regexp) outputLine {
 	l := outputLine{raw: raw}
-	text := strings.TrimSpace(duration.ReplaceAllString(raw, ""))
+	text := raw
+	if temp != nil {
+		text = temp.ReplaceAllString(text, "#/$1")
+	}
+	text = timestamp.ReplaceAllString(text, "#")
+	text = strings.TrimSpace(duration.ReplaceAllString(text, ""))
 	text = listItem.ReplaceAllString(text, "# ")
 	text = address.ReplaceAllString(text, "#")
 	parts := strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ';' || r == '.' })
@@ -126,10 +143,59 @@ func newOutputLine(raw string) outputLine {
 	if len(l.failures)+len(l.others) > 0 {
 		text = strings.Join(parts, ",")
 	}
-	l.text = strings.Join(strings.Fields(position.ReplaceAllString(text, "$1#")), " ")
+	text = maskRandom(position.ReplaceAllString(text, "$1#"))
+	l.text = strings.Join(strings.Fields(text), " ")
 	l.passes = len(l.failures) == 0 && passLine.MatchString(strings.TrimSpace(duration.ReplaceAllString(raw, "")))
 	l.fails = !l.passes && looksFailed(raw)
 	return l
+}
+
+// tempPaths matches paths in dir, the folder for temporary files, also with escaped
+// separators. Programs make up new folder names there on every run, so it captures only
+// the last part of a path that leads through such a folder. It returns nil when dir is
+// relative or the root of the file system.
+func tempPaths(dir string) *regexp.Regexp {
+	const separator = `[/\\]+`
+	parts := strings.FieldsFunc(filepath.Clean(dir), func(r rune) bool { return r == '/' || r == '\\' })
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) == filepath.Clean(dir) {
+		return nil
+	}
+	for i, part := range parts {
+		parts[i] = regexp.QuoteMeta(part)
+	}
+	const name = `[^/\\\s"'<>|:;,()]+`
+	return regexp.MustCompile(`(?i)` + strings.Join(parts, separator) + separator + name +
+		`(?:(?:` + separator + name + `)*` + separator + `(` + name + `))?`)
+}
+
+// maskRandom replaces what has the form of a value that a program makes up on every run,
+// such as a random id or a process number. A short number stays, and so does a number in
+// a name, because it can tell two tests or two results apart.
+func maskRandom(text string) string {
+	text = uuid.ReplaceAllString(text, "#")
+	text = longWord.ReplaceAllStringFunc(text, func(word string) string {
+		if looksRandom(word) {
+			return "#"
+		}
+		return word
+	})
+	text = longDigits.ReplaceAllString(text, "#")
+	return largeNumber.ReplaceAllStringFunc(text, func(match string) string {
+		if failureWord.MatchString(match) {
+			return match
+		}
+		return digits.ReplaceAllString(match, "#")
+	})
+}
+
+// looksRandom reports whether word is a hash or a random id, and not a name with a number.
+func looksRandom(word string) bool {
+	groups := len(digits.FindAllString(word, -1))
+	if groups == 0 || digits.FindString(word) == word {
+		return false
+	}
+	return hexWord.MatchString(word) ||
+		len(word) >= 16 && (groups > 2 || strings.ToUpper(word) == word)
 }
 
 func (o checkOutput) failed() bool {
