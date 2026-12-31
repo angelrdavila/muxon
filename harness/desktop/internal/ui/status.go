@@ -27,8 +27,8 @@ type statusLine struct {
 
 func newStatusLine(c *chatView) *statusLine {
 	return &statusLine{
-		c:        c,
-		id:       fluidui.NewProperty(""), waiting: fluidui.NewProperty(false),
+		c:  c,
+		id: fluidui.NewProperty(""), waiting: fluidui.NewProperty(false),
 		running: fluidui.NewProperty(""), some: fluidui.NewProperty(false),
 	}
 }
@@ -44,7 +44,7 @@ func (l *statusLine) element() fluidui.Element {
 			Small().NoShrink().OnClick(l.c.showRequest).BindVisible(l.waiting),
 		fluidui.Button("").BindText(l.running).Icon("terminal").ID("status-running").WithTooltip("Show what runs in the background").
 			Variant(fluidui.Ghost).Small().NoShrink().OnClick(l.c.w.showProcess).BindVisible(l.some),
-	).ID("status-line").Grow(1).Basis(fluidui.Px(0)).Gap(8).Align(fluidui.AlignCenter)
+	).ID("status-line").Wrap().Grow(1).Basis(fluidui.Px(0)).Gap(8).Align(fluidui.AlignCenter)
 }
 
 // copyID puts the chat id on the clipboard.
