@@ -118,7 +118,7 @@ func TestWorktreesTabWithoutAList(t *testing.T) {
 	w.click("worktrees-refresh")
 	w.wait("list", tab.knows(1))
 	w.wait("summary", w.shows("No worktrees besides the folder of the project"))
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	if tab.onScreen {
 		t.Error("the tab thinks that it is on the screen")

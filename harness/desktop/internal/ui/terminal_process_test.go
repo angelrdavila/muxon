@@ -90,7 +90,7 @@ func (w *terminalWindow) processTerminals() []string {
 func TestProcessOfTheAgent(t *testing.T) {
 	model, say := starting(t, "web")
 	w := openTerminals(t, newSession(t, model))
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	if strings.Contains(w.text(), "running") {
 		t.Errorf("something runs at the start:\n%s", w.text())

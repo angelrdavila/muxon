@@ -58,6 +58,26 @@ func (w *testWindow) pressKey(key fluidui.Key, mods fluidui.Modifiers) {
 	w.layout()
 }
 
+// togglePanel clicks the icon of the tab that the panel is at, which opens or closes the panel.
+func (w *testWindow) togglePanel() {
+	w.t.Helper()
+	w.click(iconOf(w.panel.at))
+}
+
+// pressed returns the names of the tabs whose icons are pressed.
+func (w *testWindow) pressed() string {
+	w.t.Helper()
+	w.layout()
+	var names []string
+	for _, tab := range w.panel.tabs {
+		if w.widget(iconOf(tab)).Checked {
+			name, _ := tab.label()
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
 // width is that of a widget on the screen, or 0 if it is hidden.
 func (w *testWindow) width(id string) float64 {
 	w.t.Helper()
@@ -82,11 +102,11 @@ func TestOpenAndCloseThePanel(t *testing.T) {
 	w.layout()
 	const space = 1280 - sidebarWidth
 	w.expect("at first", space, 0)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.expect("after a click", space-divider-panelWish, panelWish)
-	if !w.panel.pressed.Get() {
-		t.Error("the button does not say that the panel is open")
+	if got := w.pressed(); got != "Zorp" {
+		t.Errorf("the panel is open, and the pressed icon is %q", got)
 	}
 	for _, mods := range []fluidui.Modifiers{{Control: true}, {Meta: true}} {
 		w.pressKey(fluidui.KeyJ, mods)
@@ -115,19 +135,132 @@ func TestOpenAndCloseThePanel(t *testing.T) {
 	}
 }
 
+func TestIconsOfTheTabs(t *testing.T) {
+	w, first, second := openPanel(t)
+	w.show(newSession(t, nil))
+	w.layout()
+	first.take()
+	second.take()
+	const space = 1280 - sidebarWidth
+	for _, step := range []struct {
+		press, pressed, first, second string
+		open                          bool
+	}{
+		{"Quux", "Quux", "", "shown", true},
+		{"Zorp", "Zorp", "shown", "hidden", true},
+		{"Zorp", "", "hidden", "", false},
+		{"Quux", "Quux", "", "shown", true},
+		{"Quux", "", "", "hidden", false},
+	} {
+		w.click("panel-icon:" + step.press)
+		w.layout()
+		w.layout()
+		what := "after a click on " + step.press
+		if step.open {
+			w.expect(what, space-divider-panelWish, panelWish)
+		} else {
+			w.expect(what, space, 0)
+		}
+		if got := w.pressed(); got != step.pressed {
+			t.Errorf("%s: the pressed icon is %q, want %q", what, got, step.pressed)
+		}
+		if one, two := first.take(), second.take(); one != step.first || two != step.second {
+			t.Errorf("%s: the tabs were told %q and %q, want %q and %q", what, one, two, step.first, step.second)
+		}
+		if last, err := recent.LastPanel(); err != nil || last.Open != step.open {
+			t.Errorf("%s: remembered %+v, %v", what, last, err)
+		}
+	}
+
+	w.pressKey(fluidui.KeyJ, fluidui.Modifiers{Control: true})
+	if got := w.pressed(); got != "Quux" {
+		t.Errorf("the key opened the panel at %q, not at the last tab", got)
+	}
+	w.resize(minWindow)
+	const narrow = minWindow - sidebarWidth
+	if w.expect("narrow", narrow, 0); w.pressed() != "" {
+		t.Errorf("no tab is on the screen, but the icon %q is pressed", w.pressed())
+	}
+	w.click("panel-icon:Quux")
+	w.layout()
+	w.expect("instead of the chat", 0, narrow)
+	w.click("panel-icon:Zorp")
+	w.layout()
+	if w.expect("another tab instead of the chat", 0, narrow); w.pressed() != "Zorp" {
+		t.Errorf("the pressed icon is %q", w.pressed())
+	}
+	w.click("panel-icon:Zorp")
+	w.layout()
+	w.expect("back to the chat", narrow, 0)
+	w.noProblems()
+}
+
+func TestTheFocusFollowsTheTab(t *testing.T) {
+	w, _, second := openPanel(t)
+	w.show(newSession(t, nil))
+	w.togglePanel()
+	w.layout()
+	for from, want := range map[string]string{"Zorp-inside": "panel-icon:Quux", "prompt::input": "prompt::input"} {
+		w.turnToTab("Zorp")
+		if err := w.ui.Focus(from); err != nil {
+			t.Fatal(err)
+		}
+		w.panel.bring(second, false)
+		w.layout()
+		if focus := w.ui.Focused(); w.turnedTo() != "Quux" || focus != want {
+			t.Errorf("the focus went from %s to %q, want %s", from, focus, want)
+		}
+	}
+	w.noProblems()
+}
+
+func TestTheIconsCoverNothing(t *testing.T) {
+	w := open(t, Options{})
+	w.show(newSession(t, nil))
+	w.chat.status.waiting.Set(true)
+	w.chat.status.running.Set("12 running")
+	w.chat.status.some.Set(true)
+	// Without fonts a text has no size, so each gets about what it has on a screen.
+	status := map[string]float64{"chat-id": 176, "chat-id-copy": 36, "status-waiting": 150, "status-running": 120}
+	for id, width := range status {
+		w.widget(id).Flex.Width, w.widget(id).Flex.Height = fluidui.Px(width), fluidui.Px(32)
+	}
+	for _, width := range []float64{1280, minWindow} {
+		w.resize(width)
+		header, _ := w.ui.Bounds("header")
+		icons, _ := w.ui.Bounds("panel-icons")
+		if icons.X+icons.W > width {
+			t.Errorf("in a window of %.0f the icons end at %.0f", width, icons.X+icons.W)
+		}
+		for id, want := range status {
+			bounds, _ := w.ui.Bounds(id)
+			if bounds.W != want || bounds.X+bounds.W > icons.X || bounds.Y+bounds.H > header.Y+header.H {
+				t.Errorf("in a window of %.0f, %s is at %+v, the icons at %+v and the header at %+v", width, id, bounds, icons, header)
+			}
+		}
+	}
+}
+
 func TestPanelNames(t *testing.T) {
 	w, _, _ := openPanel(t)
-	w.click("panel-toggle")
+	w.togglePanel()
+	w.layout()
 	w.layout()
 	names := map[string]string{}
 	for _, node := range w.ui.AccessibilityTree() {
 		names[node.WidgetID] = node.Name
 	}
 	for id, want := range map[string]string{
-		"panel-toggle": "Panel beside the chat", "panel": "Panel beside the chat", "panel-tabs::tab:Zorp": "Zorp", "panel-tabs::tab:Quux": "Quux",
+		"panel": "Panel beside the chat", "panel-icons": "Tabs of the panel", "panel-icon:Zorp": "Zorp", "panel-icon:Quux": "Quux",
+		"panel-tabs::panel:Zorp": "Zorp",
 	} {
 		if names[id] != want {
 			t.Errorf("%s is called %q, want %q", id, names[id], want)
+		}
+	}
+	for id, want := range map[string]string{"panel-icon:Zorp": "Zorp (Ctrl or Cmd+J)", "panel-icon:Quux": "Quux"} {
+		if got := w.widget(id).Tooltip; got != want {
+			t.Errorf("%s has the tooltip %q, want %q", id, got, want)
 		}
 	}
 	if names["split::handle:0"] == "" {
@@ -137,7 +270,7 @@ func TestPanelNames(t *testing.T) {
 
 func TestPanelKeepsItsWidth(t *testing.T) {
 	w, _, _ := openPanel(t)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	line, _ := w.ui.Bounds("split::handle:0")
 	x, y := line.X+line.W/2, line.Y+40
@@ -157,15 +290,15 @@ func TestPanelKeepsItsWidth(t *testing.T) {
 	w.expect("in a smaller window", minChat, 860-divider-minChat)
 	w.resize(1280)
 	w.expect("in the first window", 1040-divider-side, side)
-	w.click("panel-toggle")
-	w.click("panel-toggle")
+	w.togglePanel()
+	w.togglePanel()
 	w.layout()
 	w.expect("opened again", 1040-divider-side, side)
 
 	again, _, _ := openPanel(t)
 	again.layout()
 	again.expect("after a restart", 1040-divider-side, side)
-	again.click("panel-toggle")
+	again.togglePanel()
 	last, err := recent.LastPanel()
 	if err != nil || last.Open || math.Abs(last.Width-side) > 1 {
 		t.Errorf("remembered %+v, %v", last, err)
@@ -178,7 +311,7 @@ func TestPanelKeepsItsWidth(t *testing.T) {
 func TestPanelInANarrowWindow(t *testing.T) {
 	w, tab, _ := openPanel(t)
 	w.show(newSession(t, nil))
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	if err := w.ui.Focus("Zorp-inside"); err != nil {
 		t.Fatal(err)
@@ -188,12 +321,12 @@ func TestPanelInANarrowWindow(t *testing.T) {
 	w.resize(minWindow)
 	const space = minWindow - sidebarWidth
 	w.expect("narrow", space, 0)
-	if focus := w.ui.Focused(); focus != "prompt::input" || tab.take() != "hidden" || w.panel.pressed.Get() {
+	if focus := w.ui.Focused(); focus != "prompt::input" || tab.take() != "hidden" || w.pressed() != "" {
 		t.Errorf("the panel is gone, but the focus is on %q", focus)
 	}
 	w.pressKey(fluidui.KeyJ, fluidui.Modifiers{Control: true})
 	w.expect("instead of the chat", 0, space)
-	if focus := w.ui.Focused(); focus != "panel-tabs::tab:Zorp" || tab.take() != "shown" {
+	if focus := w.ui.Focused(); focus != "panel-icon:Zorp" || tab.take() != "shown" {
 		t.Errorf("the panel is there, but the focus is on %q", focus)
 	}
 	w.show(newSession(t, nil))
@@ -204,7 +337,7 @@ func TestPanelInANarrowWindow(t *testing.T) {
 		"the open project":   func() { w.openProject(w.chat.session.Workspace()) },
 		"after the settings": func() { w.settings.show(); w.layout(); w.click("settings-close") },
 	} {
-		w.click("panel-toggle")
+		w.togglePanel()
 		w.layout()
 		w.expect("instead of the chat again", 0, space)
 		leave()
@@ -215,7 +348,7 @@ func TestPanelInANarrowWindow(t *testing.T) {
 			t.Errorf("%s: the focus is on %q", what, focus)
 		}
 	}
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 
 	w.resize(1280)
@@ -279,7 +412,7 @@ func TestPanelTellsItsTabs(t *testing.T) {
 		}
 	}
 	expect("start", "", "")
-	w.click("panel-toggle")
+	w.togglePanel()
 	expect("open the panel", "shown", "")
 	if err := w.ui.SetTabsValue("panel-tabs", "Quux"); err != nil {
 		t.Fatal(err)
@@ -297,7 +430,7 @@ func TestPanelTellsItsTabs(t *testing.T) {
 	expect("open the settings", "", "hidden")
 	w.click("settings-close")
 	expect("close the settings", "", "shown")
-	w.click("panel-toggle")
+	w.togglePanel()
 	expect("close the panel", "", "hidden")
 	w.panel.close()
 	expect("close the window", "close", "close")

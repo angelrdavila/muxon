@@ -61,7 +61,7 @@ func openTerminals(t *testing.T, sessions ...*app.Session) *terminalWindow {
 	if len(sessions) > 0 {
 		w.show(sessions[0])
 	}
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	return w
 }
@@ -222,9 +222,9 @@ func TestSeveralTerminals(t *testing.T) {
 	w.turnTo("Changes")
 	w.turnTo("Terminal")
 	check("tab", "second")
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	check("panel", "second")
 	w.show(again)

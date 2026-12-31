@@ -169,8 +169,8 @@ func (w *Window) content() fluidui.Element {
 		fluidui.FlexColumn(
 			fluidui.FlexRow(
 				fluidui.FlexRow().ID("status-holder").Grow(1).Basis(fluidui.Px(0)),
-				w.panel.button(),
-			).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignCenter).Padding(12, 12, 8, 16),
+				w.panel.icons(),
+			).ID("header").Fluid().NoShrink().Gap(12).Align(fluidui.AlignStart).Padding(12, 12, 8, 16),
 			w.panel.beside(fluidui.FlexColumn(w.welcome())),
 		).ID("work").Grow(1).Basis(fluidui.Px(0)).BindVisible(w.settings.closed),
 		w.settings.element().BindVisible(w.settings.open),
