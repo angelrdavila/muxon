@@ -97,7 +97,8 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 
 | Field | Meaning |
 |-------|---------|
-| `api` | `openai_chat` (default), `openai_responses`, `anthropic_messages` or `ollama_chat` |
+| `api` | `openai_chat` (default), `openai_responses`, `anthropic_messages`, `ollama_chat`, or `llama_cpp` for [model files that muxon runs itself](#model-files-with-llamacpp), which needs no `base_url` |
+| `model_paths` | Model files and folders of a `llama_cpp` provider. `muxon models add` writes it |
 | `title`, `order` | Display name, and position in lists (lowest first) |
 | `default_model` | Model id a new connection starts with. Without any known model, muxon asks the provider for its list |
 | `escalated_model` | Model id that takes over when the worker is stuck. `"escalated"` at the top level of the file sets one for all providers, and may belong to another provider |
@@ -123,7 +124,8 @@ Project `muxon.toml` cannot register providers or redirect base URLs; that would
 | **Anthropic** | Frontier escalation | User’s `ANTHROPIC_API_KEY`; native `anthropic_messages` adapter |
 | **OpenAI** | Frontier escalation | User’s `OPENAI_API_KEY`, or a [sign-in](#sign-in-in-the-browser) with a ChatGPT plan; native `openai_responses` adapter for reasoning models, chat completions otherwise |
 | **OpenCode Zen and similar** | Curated hosted models | OpenAI-compatible; user’s key |
-| **Ollama / vLLM / llama.cpp / LM Studio** | Offline / on-prem | Often no key; `base_url` only. See [Local and self-hosted servers](#local-and-self-hosted-servers) |
+| **llama.cpp** | Offline, free | No key. muxon installs it, and downloads and runs [model files](#model-files-with-llamacpp) |
+| **Ollama / vLLM / LM Studio** | Offline / on-prem | Often no key; `base_url` only. See [Local and self-hosted servers](#local-and-self-hosted-servers) |
 | **LiteLLM-style gateways** | Team or company proxy | OpenAI-compatible; may publish capabilities on `GET /v1/models` |
 | **catalog.json** | Custom gateways | Internal proxies, Azure OpenAI, Bedrock OpenAI shim, etc. |
 
@@ -209,6 +211,35 @@ Most "small models don't work in this harness" reports come from the server, not
 - **Stop sequences.** Some templates leak end-of-turn tokens or continue past them. Per-model `sampling.stop` covers this.
 - **Concurrency.** Local servers often serve one request at a time. The harness does not send concurrent model calls (subagents, background summarization) to an endpoint marked `max_concurrency: 1`; they queue.
 - **No usage.** Some servers omit usage in streams. Token budgets then use the harness estimate, marked as estimated in the trace.
+
+### Model files with llama.cpp
+
+A provider with `api: llama_cpp` runs GGUF files on the user's computer. muxon ships one, `llamacpp`. The engine is `internal/llamacpp`, and both interfaces reach it through `internal/app/localmodels.go`.
+
+**Adding a model.** The user names a source, in `/providers llamacpp <source>`, `muxon models add <source>` or the settings of the desktop app:
+
+| Source | What happens |
+|--------|--------------|
+| A link to a GGUF file, on any site | muxon downloads it, with all parts of a split model |
+| A link to a model or one of its folders, or `owner/model` or `owner/model:Q4_K_M` | muxon reads the list of files. With several models in it, the user picks one. This works for every site with the API of Hugging Face. `owner/model` means huggingface.co, or `HF_ENDPOINT` |
+| A file or folder on this computer | muxon uses it where it is, and finds what is put in the folder later |
+| The address of a server that runs already, such as `localhost:8080` | muxon uses the models of that server instead of its own, until the address is removed or a model is added |
+
+`HF_TOKEN` is sent only to the hub. A download is checked against its checksum if the site gives one, and then also goes on after it was stopped. Downloads are in `~/.muxon/llamacpp/models`. Removing a model deletes only what muxon downloaded.
+
+**Installing llama.cpp.** muxon uses the first of these that knows `--models-preset`: `[llamacpp] path` in `~/.muxon/config.toml`, `llama-server` in `PATH`, and its own in `~/.muxon/llamacpp/bin`. It downloads its own from the releases of llama.cpp when there is none, and looks for a newer one when a model is added, at most once a day. It takes the Vulkan build if there is one, which uses the graphics cards of all makers, and otherwise the plain one. For another build, such as CUDA, install it yourself and set `path`.
+
+```toml
+[llamacpp]
+path = "/opt/llama.cpp/llama-server"
+args = ["--n-gpu-layers", "20"]   # added to the command line
+```
+
+**Running.** The server starts with the first connection, on a free port of `127.0.0.1` and with a random key. It loads a model at the first request, has one in memory at a time, and unloads it after 15 minutes without work. It ends with muxon. If muxon itself is killed, the server stays, but its model also leaves memory after 15 minutes. Each running muxon has a server of its own, so two sessions in two terminals need the memory twice. To share one, start `llama-server` yourself and add its address.
+
+**What a model can do** comes from its file: tools from the chat template, pictures from an `mmproj` file beside it, and the longest context. muxon uses at most 32K tokens of context, because more takes memory from the model. An entry in `catalog.json` with the id `llamacpp/<name>` replaces all of this, for example with a larger `context_window`. A server that the user started is asked for the same, and gets the safe defaults if it does not say.
+
+`muxon run --model llamacpp/<name>` uses a model without a chat.
 
 ## DeepInfra-specific behavior
 

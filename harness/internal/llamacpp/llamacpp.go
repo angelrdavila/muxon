@@ -1,158 +1,210 @@
-// Package llamacpp sets up and runs a local llama.cpp server and registers it
-// with muxon as a provider.
+// Package llamacpp runs the models in GGUF files with llama.cpp. It installs llama-server,
+// finds and downloads models, and runs the server while muxon needs it.
 //
-// llama.cpp's llama-server exposes an OpenAI-compatible API, so a llama.cpp
-// provider is just an openai_chat provider pointing at a local URL. This
-// package handles the parts that are not a provider: getting the server binary,
-// downloading a model, starting the server, and registering the endpoint.
+// The files of the user stay where they are. What muxon downloads goes to the folder
+// llamacpp in the home folder of muxon.
 package llamacpp
 
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
-	"time"
+	"slices"
+	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/config"
 )
 
-// Server is a running llama-server process.
-type Server struct {
-	// URL is the base URL of the OpenAI-compatible API, e.g. http://127.0.0.1:8080.
-	URL string
-	// PID is the process id of llama-server.
-	PID int
-	// Model is the model file the server loaded.
-	Model string
+// Engine runs the models of one provider. It is safe for concurrent use.
+type Engine struct {
+	provider string
+	web      web
+	// releases is the address of the releases of llama.cpp.
+	releases string
+
+	installing sync.Mutex
+	// turn holds one token, for whoever starts, changes or stops the server.
+	turn    chan struct{}
+	running *server
 }
 
-// Options configures a setup run.
-type Options struct {
-	// Binary is the path to an existing llama-server. When empty, Install is used.
-	Binary string
-	// Model is a local GGUF path or a Hugging Face URL to download.
-	Model string
-	// Port is the port for llama-server. Zero picks a free port.
-	Port int
-	// ProviderID is the catalog id for the registered provider.
-	ProviderID string
-	// Title is the display name for the provider.
-	Title string
-	// Context is the context window size to pass to llama-server.
-	Context int
-	// Threads is the number of CPU threads. Zero lets llama.cpp decide.
-	Threads int
-	// GPU says whether to offload layers to the GPU.
-	GPU bool
+func newEngine(provider string) *Engine {
+	return &Engine{provider: provider, web: newWeb(), releases: releasesURL, turn: make(chan struct{}, 1)}
 }
 
-// InstallResult describes where the server binary came from.
-type InstallResult struct {
-	// Path is the location of the llama-server binary.
-	Path string
-	// Version is the release tag, e.g. b13866.
-	Version string
-	// Downloaded is true when the binary was fetched, false when one already
-	// existed on disk or in PATH.
-	Downloaded bool
+var engines = struct {
+	sync.Mutex
+	byProvider map[string]*Engine
+}{byProvider: map[string]*Engine{}}
+
+// For returns the engine of a provider. Every caller in this process gets the same one, so
+// that a model is in memory only once.
+func For(provider string) *Engine {
+	engines.Lock()
+	defer engines.Unlock()
+	e := engines.byProvider[provider]
+	if e == nil {
+		e = newEngine(provider)
+		engines.byProvider[provider] = e
+	}
+	return e
 }
 
-// Install locates or downloads a llama-server binary for this machine.
-//
-// It prefers a binary already on PATH. Otherwise it downloads the latest GitHub
-// release build for the current OS and architecture into the muxon cache and
-// returns its path.
-func Install(ctx context.Context) (InstallResult, error) {
-	if p, err := exec.LookPath("llama-server"); err == nil {
-		return InstallResult{Path: p}, nil
+// StopAll stops every server that muxon started. A later request starts it again.
+func StopAll() {
+	engines.Lock()
+	all := make([]*Engine, 0, len(engines.byProvider))
+	for _, e := range engines.byProvider {
+		all = append(all, e)
 	}
-	return downloadRelease(ctx)
+	engines.Unlock()
+	var stopping sync.WaitGroup
+	for _, e := range all {
+		stopping.Go(e.Stop)
+	}
+	stopping.Wait()
 }
 
-// DownloadModel fetches a GGUF model from a Hugging Face URL or a local path and
-// returns the local file path.
-func DownloadModel(ctx context.Context, url string, dest string) (string, error) {
-	if isLocalFile(url) {
-		return url, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return "", err
-	}
-	tmp := dest + ".part"
-	if err := downloadFile(ctx, url, tmp); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, dest); err != nil {
-		return "", err
-	}
-	return dest, nil
-}
-
-// Serve starts llama-server with the given model and waits until it answers.
-func Serve(ctx context.Context, binary string, model string, opts Options) (*Server, error) {
-	args := []string{"--model", model, "--host", "127.0.0.1"}
-	if opts.Port > 0 {
-		args = append(args, "--port", fmt.Sprint(opts.Port))
-	}
-	if opts.Context > 0 {
-		args = append(args, "--ctx-size", fmt.Sprint(opts.Context))
-	}
-	if opts.Threads > 0 {
-		args = append(args, "--threads", fmt.Sprint(opts.Threads))
-	}
-	if opts.GPU {
-		args = append(args, "--gpu-layers", "999")
-	}
-
-	proc, err := startProcess(ctx, binary, args)
+// folder returns a folder that muxon keeps for llama.cpp. It may not exist yet.
+func folder(name string) (string, error) {
+	home, err := config.MuxonHome()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-
-	url := fmt.Sprintf("http://127.0.0.1:%d", opts.Port)
-	if err := waitForReady(ctx, url, 60*time.Second); err != nil {
-		kill(proc)
-		return nil, err
-	}
-
-	return &Server{URL: url, PID: proc.Pid, Model: model}, nil
+	return filepath.Abs(filepath.Join(home, "llamacpp", name))
 }
 
-// RegisterProvider saves a provider entry for a running llama-server into the
-// user's catalog.
-func RegisterProvider(id string, baseURL string, title string, modelName string) error {
-	def := config.ProviderDef{
-		API:          "openai_chat",
-		BaseURL:      baseURL,
-		Title:        title,
-		DefaultModel: modelName,
+// Progress says how far a download is. Total is 0 when nobody knows it.
+type Progress struct {
+	Name        string
+	Done, Total int64
+}
+
+// Added is what [Engine.Add] added: models, or the address of a server.
+type Added struct {
+	Models  []string
+	Address string
+}
+
+// Add makes the models at source known to muxon, and downloads what is not on this computer
+// yet. A source is a model file, a folder with models, a link to a model file or to the page
+// of a model, or the address of a server that already runs. It returns a [*ChoiceError] when
+// the user has to pick one of several models. report may be nil.
+func (e *Engine) Add(ctx context.Context, source string, report func(Progress)) (Added, error) {
+	if report == nil {
+		report = func(Progress) {}
 	}
-	return config.SaveProvider(id, def)
+	found, err := e.web.resolve(ctx, source)
+	if err != nil {
+		return Added{}, err
+	}
+	if found.address != "" {
+		err := config.ChangeProvider(e.provider, func(own *config.ProviderDef) { own.BaseURL = found.address })
+		return Added{Address: found.address}, err
+	}
+	if found.path != "" {
+		if err := checkFiles(found.path); err != nil {
+			return Added{}, err
+		}
+	}
+	if err := e.install(ctx, true, report); err != nil {
+		return Added{}, err
+	}
+	added := found.path
+	if found.download != nil {
+		if added, err = e.web.download(ctx, *found.download, report); err != nil {
+			return Added{}, err
+		}
+	}
+	err = config.ChangeProvider(e.provider, func(own *config.ProviderDef) {
+		own.BaseURL = ""
+		if found.path != "" && !slices.Contains(own.ModelPaths, found.path) {
+			own.ModelPaths = append(own.ModelPaths, found.path)
+		}
+	})
+	if err != nil {
+		return Added{}, err
+	}
+	inventory, err := e.Inventory()
+	if err != nil {
+		return Added{}, err
+	}
+	out := Added{Models: inventory.within(added)}
+	if len(out.Models) == 0 {
+		return Added{}, fmt.Errorf("%s has no model that llama.cpp can run", added)
+	}
+	return out, nil
 }
 
-func isLocalFile(p string) bool {
-	return !strings.HasPrefix(p, "http://") && !strings.HasPrefix(p, "https://")
+// checkFiles returns an error if path has no model that llama.cpp can run.
+func checkFiles(path string) error {
+	entry, models := scanPath(path)
+	if len(models) > 0 {
+		return nil
+	}
+	return entry.Err
 }
 
-func waitForReady(ctx context.Context, url string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(url + "/health")
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return nil
+// Removed is what [Engine.Remove] did. Freed is the size of the files that it deleted.
+type Removed struct {
+	Name    string
+	Deleted bool
+	Freed   int64
+}
+
+// Remove forgets a file or folder of the user, whose files stay, or deletes a model that
+// muxon downloaded. name is the [Entry.Name], or the name of a model.
+func (e *Engine) Remove(name string) (Removed, error) {
+	inventory, err := e.Inventory()
+	if err != nil {
+		return Removed{}, err
+	}
+	entry, err := inventory.entry(name)
+	if err != nil {
+		return Removed{}, err
+	}
+	if !entry.Downloaded {
+		err := config.ChangeProvider(e.provider, func(own *config.ProviderDef) {
+			if entry.Address {
+				own.BaseURL = ""
+				return
+			}
+			own.ModelPaths = slices.DeleteFunc(own.ModelPaths, func(p string) bool { return p == entry.Name })
+		})
+		return Removed{Name: entry.Name}, err
+	}
+	err = deleteFiles(entry.files)
+	if err != nil {
+		// Windows deletes no file that a server has open.
+		e.Stop()
+		err = deleteFiles(entry.files)
+	}
+	return Removed{Name: entry.Name, Deleted: true, Freed: entry.Size}, err
+}
+
+// deleteFiles deletes files that muxon downloaded, and the folders that are empty then.
+func deleteFiles(files []string) error {
+	root, err := folder("models")
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	for _, file := range files {
+		for dir := filepath.Dir(file); inside(root, dir) && dir != root; dir = filepath.Dir(dir) {
+			if os.Remove(dir) != nil {
+				break
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(500 * time.Millisecond):
-		}
 	}
-	return fmt.Errorf("llama-server did not become ready at %s within %s", url, timeout)
+	return nil
+}
+
+func inside(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && filepath.IsLocal(rel)
 }

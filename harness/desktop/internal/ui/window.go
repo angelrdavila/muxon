@@ -67,6 +67,9 @@ type Window struct {
 	pickFolder func() (string, error)
 	// pickFiles asks for files. It returns none when the user picks none.
 	pickFiles func() ([]string, error)
+	// pickModel asks for a model file, or for a folder with models. It returns "" when the
+	// user picks none.
+	pickModel func(folder bool) (string, error)
 	// openSession is [app.Open], except in tests.
 	openSession func(app.OpenOptions) (*app.Session, app.Start, error)
 }
@@ -103,6 +106,13 @@ func Run(opt Options) error {
 	w.showFile = func(file string) error { return desktop.Env.OpenFileManager(file, true) }
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
 	w.pickFiles = desktop.Dialog.OpenFile().SetTitle("Add pictures").CanChooseFiles(true).PromptForMultipleSelection
+	w.pickModel = func(folder bool) (string, error) {
+		dialog := desktop.Dialog.OpenFile().SetTitle("Add models").CanChooseDirectories(folder).CanChooseFiles(!folder)
+		if !folder {
+			dialog.AddFilter("Models", "*.gguf")
+		}
+		return dialog.PromptForSingleSelection()
+	}
 	var attached atomic.Pointer[fluidui.UI]
 	shown := desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
 		Title: "muxon", Width: 1280, Height: 820, MinWidth: minWindow, MinHeight: 480, EnableFileDrop: true,
@@ -150,6 +160,7 @@ func (w *Window) close() {
 	}
 	w.closing.Wait()
 	w.projects.close()
+	app.StopServers()
 }
 
 func (w *Window) content() fluidui.Element {

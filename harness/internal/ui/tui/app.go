@@ -61,6 +61,12 @@ type Model struct {
 	pickerOpen  bool
 	pickerIndex int
 	connecting  string
+	// addingTo is set while the user types where a model is, adding while muxon gets it, and
+	// choosing while the user picks one of several.
+	addingTo    *app.ProviderChoice
+	sourceInput textinput.Model
+	adding      *addingModels
+	choosing    *choosingModel
 	// pending starts the goal that waits until the user trusts the workspace.
 	pending             func(*Model) tea.Cmd
 	asking              *askUserMsg
@@ -108,6 +114,7 @@ const quitWait = 8 * time.Second
 // shutdown cancels the running goal, waits for it to end and stops the processes, so
 // that no command outlives muxon.
 func (m Model) shutdown() {
+	m.stopAdding()
 	closed := make(chan struct{})
 	go func() {
 		m.session.Close()
@@ -252,6 +259,7 @@ func NewModel(opt Options) Model {
 		input:       ti,
 		keyInput:    keyIn,
 		modelSearch: newModelSearch(),
+		sourceInput: newSourceInput(),
 		viewport:    viewport.New(76, 16),
 		state:       "idle",
 		width:       80,
@@ -310,12 +318,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.layout()
 		return m, nil
 	case providerConnected:
+		if errors.Is(msg.err, app.ErrNoModels) && msg.chosen {
+			m.connecting = ""
+			cmd := m.askSource(msg.choice)
+			return m, cmd
+		}
 		m.finishConnect(msg)
 		if msg.err == nil && msg.conn.ModelGuessed {
 			cmd := m.openModelPicker()
 			return m, cmd
 		}
 		return m, nil
+	case addingNote:
+		msg.from.note = msg.text
+		return m, listen(msg.from.events)
+	case modelsAdded:
+		cmd := m.finishAdding(msg)
+		return m, cmd
 	case signInStarted:
 		cmd := m.waitForSignIn(msg)
 		return m, cmd
@@ -351,6 +370,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.awaitingKey != "" {
 			return m.updateKeyPrompt(msg)
+		}
+		if m.addingTo != nil {
+			return m.updateSource(msg)
+		}
+		if m.choosing != nil {
+			return m.updateChoosing(msg)
 		}
 		if m.pickerOpen {
 			return m.updatePicker(msg)
@@ -613,6 +638,9 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			cmd := m.modelCommand(slash.Rest)
 			return m, cmd
 		case "abort":
+			if !m.session.Running() && m.stopAdding() {
+				break
+			}
 			m.appendLine("cancelled")
 			m.lastOutcome = director.Outcome{State: director.StateCancelled, Reason: "user_cancel", ExitCode: 130}
 			m.state = director.StateCancelled
@@ -871,7 +899,7 @@ func (m *Model) renderViewport(follow bool) {
 }
 
 func (m Model) overlayOpen() bool {
-	return m.pickerOpen || m.modelPicker || (m.modal != nil && !m.modal.Done)
+	return m.pickerOpen || m.modelPicker || m.choosing != nil || (m.modal != nil && !m.modal.Done)
 }
 
 func (m Model) contentWidth() int {
@@ -887,6 +915,7 @@ func (m *Model) layout() {
 	m.input.SetWidth(width - 4)
 	m.input.SetHeight(inputLines)
 	m.keyInput.Width = width - 6
+	m.sourceInput.Width = width - 6
 	m.modelSearch.Width = m.modelPickerWidth() - lipgloss.Width(m.modelSearch.Prompt) - 1
 	m.renderViewport(follow)
 }
@@ -911,6 +940,8 @@ func (m Model) View() string {
 	width := m.contentWidth()
 	body := m.viewport.View()
 	switch {
+	case m.choosing != nil:
+		body = lipgloss.Place(width, m.viewport.Height, lipgloss.Center, lipgloss.Center, m.choosingView())
 	case m.pickerOpen:
 		body = lipgloss.Place(width, m.viewport.Height, lipgloss.Center, lipgloss.Center, m.pickerView())
 	case m.modelPicker:
@@ -976,11 +1007,18 @@ func (m Model) activityView() string {
 	if m.connecting != "" {
 		return accentStyle.Render("● ") + textStyle.Render("connecting to "+m.connecting+"…")
 	}
+	if m.addingTo != nil {
+		return mutedStyle.Render(truncateRight(app.SourceHint, m.contentWidth()))
+	}
 	if m.asking != nil {
 		return accentStyle.Render("? ") + textStyle.Render("waiting for your answer") + mutedStyle.Render("   enter reply · ctrl+c cancel goal")
 	}
 	if m.inputBusy() {
 		return accentStyle.Render("● ") + textStyle.Render(cmp.Or(app.DescribeReply(m.reply), m.state)+"…") + mutedStyle.Render("   ctrl+c interrupt · "+m.scrollHint())
+	}
+	if m.adding != nil {
+		const stop = "   /abort stop"
+		return accentStyle.Render("● ") + textStyle.Render(truncateRight(m.adding.note, m.contentWidth()-len(stop)-2)) + mutedStyle.Render(stop)
 	}
 	if m.modelsLoading && wantsModelList(m.input.Value()) {
 		return mutedStyle.Render("loading models…")
@@ -1019,6 +1057,9 @@ func (m Model) inputView(width int) string {
 		Width(width - 2)
 	if m.signIn != nil {
 		return box.Render(m.signInView())
+	}
+	if m.addingTo != nil {
+		return box.Render(m.sourceView())
 	}
 	if m.awaitingKey != "" {
 		title, keys := "API key · "+m.awaitingKey, "   enter save · esc cancel"

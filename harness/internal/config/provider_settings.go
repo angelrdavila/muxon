@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -71,6 +72,30 @@ func ResetProvider(id string) error {
 	})
 }
 
+// ChangeProvider lets change edit the user's entry for a provider that muxon knows. An entry
+// that is empty then goes away.
+func ChangeProvider(id string, change func(own *ProviderDef)) error {
+	return editCatalog(func(cat *Catalog) error {
+		own := cat.Providers[id]
+		change(&own)
+		if err := checkAddress(own.BaseURL); err != nil {
+			return err
+		}
+		if len(own.ModelPaths) == 0 {
+			own.ModelPaths = nil
+		}
+		if reflect.DeepEqual(own, ProviderDef{}) {
+			delete(cat.Providers, id)
+			return nil
+		}
+		if cat.Providers == nil {
+			cat.Providers = map[string]ProviderDef{}
+		}
+		cat.Providers[id] = own
+		return nil
+	})
+}
+
 // SaveRoles sets the models that the catalog uses for every provider: the worker that
 // new sessions start with, and the escalated one that takes over from it. An empty id
 // leaves the choice to muxon. Models that muxon does not know yet must be in models.
@@ -116,7 +141,7 @@ func checkProvider(id string, own ProviderDef, shipped bool) error {
 		return errors.New("the provider needs an id")
 	case strings.ContainsFunc(id, func(r rune) bool { return r == '/' || unicode.IsSpace(r) || unicode.IsControl(r) }):
 		return errors.New("the id must not contain spaces or slashes")
-	case own.BaseURL == "" && !shipped:
+	case own.BaseURL == "" && !shipped && own.API != LlamaCppAPI:
 		return errors.New("the provider needs an address")
 	case own.API != "" && !slices.Contains(ProviderAPIs, own.API):
 		return fmt.Errorf("unknown api %q; muxon speaks %s", own.API, strings.Join(ProviderAPIs, ", "))

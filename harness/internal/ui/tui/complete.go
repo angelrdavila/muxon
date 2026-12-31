@@ -95,7 +95,7 @@ func canonicalCommand(token string) (commandDoc, bool) {
 }
 
 func (m Model) currentSuggestions() []suggestion {
-	if m.completeDismissed || m.inputBusy() || m.awaitingKey != "" || m.signIn != nil || m.pickerOpen || m.modelPicker || (m.modal != nil && !m.modal.Done) {
+	if m.completeDismissed || m.inputBusy() || m.awaitingKey != "" || m.signIn != nil || m.addingTo != nil || m.choosing != nil || m.pickerOpen || m.modelPicker || (m.modal != nil && !m.modal.Done) {
 		return nil
 	}
 	if list, ok := m.modelSuggestions(m.input.Value()); ok {

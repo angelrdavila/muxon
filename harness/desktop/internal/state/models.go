@@ -194,6 +194,8 @@ func readyGroup(p app.ProviderInfo, known []config.ModelDef, offers Offers) Mode
 		group.Models = []ModelOption{{ProviderID: p.ID}}
 	case !asked:
 		group.Missing = "Looking for its models…"
+	case offer.Err != nil && p.Def.BaseURL == "":
+		group.Missing = offer.Err.Error()
 	case offer.Err != nil:
 		group.Missing = "Not running at " + p.Def.BaseURL
 	default:

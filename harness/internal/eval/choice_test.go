@@ -68,6 +68,7 @@ func TestEveryProviderHasPricedModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	manifest.Providers["zorp"] = config.ProviderDef{API: config.LlamaCppAPI}
 	if diff := cmp.Diff([]string{"anthropic", "deepinfra", "openai", "opencode-go", "openrouter"}, ProviderNames(manifest)); diff != "" {
 		t.Fatalf("ProviderNames (-want +got):\n%s", diff)
 	}

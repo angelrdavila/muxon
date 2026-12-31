@@ -18,7 +18,7 @@ const listModelsTimeout = 15 * time.Second
 // ModelList is what a provider says it offers.
 type ModelList struct {
 	Models []openai.ModelInfo
-	// local holds the models of an Ollama server, with their settings.
+	// local holds the models of a local provider, with their settings.
 	local []config.ModelDef
 }
 
@@ -58,20 +58,30 @@ func (c Connection) CanListModels() bool {
 func (c Connection) ListModels(ctx context.Context) (ModelList, error) {
 	ctx, cancel := context.WithTimeout(ctx, listModelsTimeout)
 	defer cancel()
-	switch client := c.Provider.(type) {
-	case *openai.Client:
-		models, err := client.ListModels(ctx)
-		return ModelList{Models: models}, err
-	case *ollama.Client:
-		local, err := router.LocalModels(ctx)
+	client, isOpenAI := c.Provider.(*openai.Client)
+	_, isOllama := c.Provider.(*ollama.Client)
+	switch def := c.definition(); {
+	case isOllama || router.RunsFiles(def):
+		local, err := router.ModelsOf(ctx, c.ProviderID, def)
 		list := ModelList{local: local}
 		for _, model := range local {
 			list.Models = append(list.Models, openai.ModelInfo{ID: model.Model, Kind: "chat"})
 		}
 		return list, err
+	case isOpenAI:
+		models, err := client.ListModels(ctx)
+		return ModelList{Models: models}, err
 	default:
 		return ModelList{}, fmt.Errorf("%s cannot list its models", c.ProviderID)
 	}
+}
+
+// definition is how the manifest defines the provider.
+func (c Connection) definition() config.ProviderDef {
+	if c.Manifest == nil {
+		return config.ProviderDef{}
+	}
+	return c.Manifest.Providers[c.ProviderID]
 }
 
 // AddModels makes the listed models known, so that [Connection.SetModel] uses
@@ -84,7 +94,8 @@ func (c *Connection) AddModels(list ModelList) error {
 	if err != nil {
 		return err
 	}
-	router.InstallLocalModels(manifest, list.local)
+	id := list.local[0].Provider
+	router.InstallLocal(manifest, id, manifest.Providers[id], list.local)
 	c.Manifest = manifest
 	return nil
 }

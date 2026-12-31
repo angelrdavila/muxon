@@ -207,7 +207,7 @@ setup = "make deps"     # prepares a new worktree before its first goal
 timeout = "10m"         # default 10m
 ```
 
-User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots` and [`[browser]`](./tools/browser.md#which-browser).
+User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots`, [`[browser]`](./tools/browser.md#which-browser) and [`[llamacpp]`](./providers.md#model-files-with-llamacpp).
 
 ### Worktree setup
 
