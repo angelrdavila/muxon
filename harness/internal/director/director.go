@@ -400,7 +400,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		reg.Register(impl.NewRepoMap())
 		reg.Register(impl.NewTodo())
 		reg.Register(impl.NewAskUser())
-		reg.Register(impl.NewGit())
+		reg.Register(impl.NewGit(commandsOffered(cfg)))
 		if eff.FilterCommand != "" {
 			reg.Register(impl.NewTest())
 		}

@@ -9,16 +9,22 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
-type gitTool struct{}
+type gitTool struct{ shell bool }
 
-func NewGit() tools.Tool { return &gitTool{} }
+// NewGit creates the tool for everyday git actions. shell says that the model also has the
+// shell tool, which the description then names for every other git command.
+func NewGit(shell bool) tools.Tool { return &gitTool{shell: shell} }
 
 func (gitTool) Name() string { return "git" }
 
-func (gitTool) Spec() tools.Spec {
+func (g gitTool) Spec() tools.Spec {
+	description := "status, diff, log, or commit. Never pushes."
+	if g.shell {
+		description = "status, diff, log, or commit. For any other git command, such as a push that the user asks for, run git with shell."
+	}
 	return tools.Spec{
 		Name:        "git",
-		Description: "status, diff, log, or commit. Never pushes.",
+		Description: description,
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"action":{"type":"string"},"message":{"type":"string"},"paths":{"type":"array","items":{"type":"string"}}},"required":["action"]}`),
 	}
 }

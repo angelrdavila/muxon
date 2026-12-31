@@ -16,6 +16,12 @@ const (
 	VariantStandard = "standard"
 )
 
+// commandRule is for models that have shell. The rules otherwise speak only of the workspace,
+// which reads as if a model could do nothing outside of it.
+const commandRule = `
+shell runs any command-line program that is installed, also for work outside the workspace. If you do not know whether a program is there, check.
+Do work outside the workspace only when the user asks for it. If they only ask about it, offer to do it.`
+
 // These ask the model to check its own work. They name no language or framework: how to
 // run a project comes from the project. pageRule is only for models that have a browser.
 const (
@@ -49,6 +55,9 @@ func RenderVariant(variant string, specs []tools.Spec, parallel bool) (RenderedP
 	out := RenderedPrompt{
 		SystemRules: strings.TrimSpace(string(rules)),
 		ToolCatalog: renderCatalog(specs, variant, parallel),
+	}
+	if offers(specs, "shell") {
+		out.SystemRules += commandRule
 	}
 	if offers(specs, "shell") && offers(specs, "process") {
 		out.SystemRules += runRules

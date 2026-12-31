@@ -87,8 +87,8 @@ func TestPromptWithoutSkillsStaysAsItWas(t *testing.T) {
 	if len(out.Messages) != 3 || !strings.Contains(out.Messages[0].Content, "\n\nSkills: (none)\n\n\n") {
 		t.Errorf("messages = %+v, want the system prompt with no skills, the phase line and the goal", out.Messages)
 	}
-	if out.PrefixHash != "2f1c0e3b0671babf1f7ca75bb253dc66" {
-		t.Errorf("prefix hash = %s, want the one from before skills existed", out.PrefixHash)
+	if out.PrefixHash != "5f454f38830c0b4b62edd3cbe4646c1d" {
+		t.Errorf("prefix hash = %s, want the one of the rules without skills", out.PrefixHash)
 	}
 }
 
