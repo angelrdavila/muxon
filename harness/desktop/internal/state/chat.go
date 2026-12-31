@@ -6,12 +6,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
 )
 
 // Kind says what a [Row] shows.
@@ -38,12 +40,14 @@ type Row struct {
 	Rev int
 
 	// Text is the goal, reply, check, note or result, or the file of a page, relative to
-	// the workspace.
+	// the workspace. Of a check that runs it is the command.
 	Text string
 	// Thinking is the reasoning of a reply that is not finished.
 	Thinking string
-	// Live is set while the model writes the reply.
+	// Live is set while the model writes the reply, or while the check runs.
 	Live bool
+	// Started is when a check that runs began.
+	Started time.Time
 	// Tone is how good a check, note or end is.
 	Tone Tone
 	// Output is what a check printed.
@@ -81,6 +85,9 @@ type Chat struct {
 	pieces provider.Delta
 	// ended is set when the reply is complete and its final text may follow.
 	ended bool
+
+	// check is the check that runs, or nil.
+	check *Row
 
 	tasks  []Task
 	status Status
@@ -157,12 +164,15 @@ func (c *Chat) Apply(ev app.Event) {
 		if text, failed := describe(ev.Event); text != "" {
 			c.Note(text, failed)
 		}
+	case app.CheckStarted:
+		c.endCheck()
+		c.check = c.add(Row{Kind: Check, Text: tools.FormatCommand(ev.Command), Live: true, Started: ev.At})
 	case app.CheckFinished:
 		tone := Good
 		if !ev.Passed {
 			tone = Bad
 		}
-		c.add(Row{Kind: Check, Text: describeCheck(ev.Result), Output: checkOutput(ev.Result), Tone: tone})
+		c.showCheck(describeCheck(ev.Result), checkOutput(ev.Result), tone)
 	case app.WorktreeOpened:
 		c.Note(ev.Worktree.Describe(), len(ev.Worktree.Problems) > 0)
 	case app.WorktreeSetup:
@@ -185,6 +195,27 @@ func (c *Chat) Apply(ev app.Event) {
 		}
 	case app.GoalFinished:
 		c.finish(ev)
+	}
+}
+
+// Checking reports whether a check runs.
+func (c *Chat) Checking() bool { return c.check != nil }
+
+// showCheck shows how a check went, in the row of the one that runs.
+func (c *Chat) showCheck(text, output string, tone Tone) {
+	row := c.check
+	if row == nil {
+		row = c.add(Row{Kind: Check})
+	}
+	row.Text, row.Output, row.Tone, row.Live = text, output, tone, false
+	c.touch(row)
+	c.check = nil
+}
+
+// endCheck marks a check that runs as one without a result.
+func (c *Chat) endCheck() {
+	if c.check != nil {
+		c.showCheck("did not finish · "+c.check.Text, "", Plain)
 	}
 }
 
@@ -296,6 +327,7 @@ func (c *Chat) applyTool(act director.ToolActivity) {
 
 func (c *Chat) finish(ev app.GoalFinished) {
 	c.status.finish(ev.Outcome)
+	c.endCheck()
 	for _, row := range c.requests {
 		if row.Open {
 			row.Open = false

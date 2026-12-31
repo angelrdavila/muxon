@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,13 +32,19 @@ func TestUsageOfAGoal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var (
-		usage  Usage
-		checks []CheckFinished
+		usage   Usage
+		started []CheckStarted
+		checks  []CheckFinished
 	)
 	for _, ev := range until(t, events, isKind[GoalFinished]) {
 		switch ev := ev.(type) {
 		case EngineEvent:
 			usage.Add(ev.Event)
+		case CheckStarted:
+			if len(checks) > 0 {
+				t.Error("the check started after it finished")
+			}
+			started = append(started, ev)
 		case CheckFinished:
 			checks = append(checks, ev)
 		}
@@ -46,7 +53,10 @@ func TestUsageOfAGoal(t *testing.T) {
 	if usage != want || usage.Cost() != "$0.06" {
 		t.Errorf("usage = %+v, cost %s\nwant    %+v, cost $0.06", usage, usage.Cost(), want)
 	}
-	if len(checks) != 1 || !checks[0].Passed || !strings.Contains(checks[0].Excerpt, "ok") {
+	if len(started) != 1 || len(checks) != 1 || !slices.Equal(started[0].Command, checks[0].Command) {
+		t.Fatalf("started %+v, finished %+v, want one check", started, checks)
+	}
+	if !checks[0].Passed || !strings.Contains(checks[0].Excerpt, "ok") {
 		t.Errorf("checks = %+v, want one that passed, with its output", checks)
 	}
 }

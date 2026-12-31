@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
@@ -48,6 +49,8 @@ type chatView struct {
 	auto *fluidui.Property[bool]
 	// archived is whether the session is archived.
 	archived *fluidui.Property[bool]
+	// timing is set while a tick is due that updates how long a check has been running.
+	timing bool
 	// loading is set while other messages are about to be loaded.
 	loading bool
 }
@@ -161,6 +164,7 @@ func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
 // sync makes the screen match the chat.
 func (c *chatView) sync() {
 	c.status.draw()
+	c.time()
 	running := c.chat.Status().Running
 	c.prompt.SetBusy(running)
 	c.design.draw(running)
@@ -188,6 +192,26 @@ func (c *chatView) sync() {
 		c.w.report("Show a message", c.scroller.Append(c.elements(more, true)...))
 	}
 	forgetRemoved(c.w.ui)
+}
+
+// time updates each second how long a check has been running, until it ends.
+func (c *chatView) time() {
+	if c.timing || !c.chat.Checking() {
+		return
+	}
+	c.timing = true
+	time.AfterFunc(time.Second, func() {
+		c.post(func() {
+			c.timing = false
+			rows := c.loaded.Rows()
+			for i, row := range rows[:min(len(rows), len(c.shown))] {
+				if row.Kind == state.Check && row.Live && c.shown[i].id == row.ID {
+					c.shown[i].update(row)
+				}
+			}
+			c.time()
+		})
+	})
 }
 
 // removeUnloaded takes messages off the screen that are not loaded or not in the chat any

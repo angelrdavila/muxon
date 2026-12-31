@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"sync"
+	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
@@ -11,8 +12,8 @@ import (
 )
 
 // Event is one change in a session: a [GoalStarted], [GoalPictures], [AssistantDelta],
-// [AssistantText], [ToolActivity], [EngineEvent], [CheckFinished], [QuestionAsked],
-// [CommandAsked], [SiteAsked], [RequestClosed], [PreviewOpened], [FolderShared],
+// [AssistantText], [ToolActivity], [EngineEvent], [CheckStarted], [CheckFinished],
+// [QuestionAsked], [CommandAsked], [SiteAsked], [RequestClosed], [PreviewOpened], [FolderShared],
 // [WorktreeOpened], [WorktreeSetup] or [GoalFinished]. Events are plain data and are not
 // changed after they are sent.
 type Event interface{ sessionEvent() }
@@ -40,6 +41,14 @@ type ToolActivity struct{ director.ToolActivity }
 // EngineEvent is a step of the engine, such as a check or a model call.
 type EngineEvent struct{ observability.Event }
 
+// CheckStarted is sent before a check of the work, which can take minutes. A
+// [CheckFinished] follows, unless the goal ends first.
+type CheckStarted struct {
+	Command []string
+	// At is when the check started.
+	At time.Time
+}
+
 // CheckFinished is a check of the work, with its output. The [EngineEvent] of the same
 // check comes before it.
 type CheckFinished struct{ verifier.Result }
@@ -56,6 +65,7 @@ func (AssistantText) sessionEvent()  {}
 func (AssistantDelta) sessionEvent() {}
 func (ToolActivity) sessionEvent()   {}
 func (EngineEvent) sessionEvent()    {}
+func (CheckStarted) sessionEvent()   {}
 func (CheckFinished) sessionEvent()  {}
 func (GoalFinished) sessionEvent()   {}
 

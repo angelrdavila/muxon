@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
@@ -295,6 +296,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		OnAssistant:       func(text string) { s.emit(AssistantText{Text: text}) },
 		OnDelta:           func(d provider.Delta) { s.emit(AssistantDelta{d}) },
 		OnTool:            s.onTool(s.goals),
+		OnCheckStart:      func(command []string) { s.emit(CheckStarted{Command: command, At: time.Now()}) },
 		OnCheck:           func(res verifier.Result) { s.emit(CheckFinished{res}) },
 		AskUser:           s.askUser,
 		AskCommand:        s.askCommand,

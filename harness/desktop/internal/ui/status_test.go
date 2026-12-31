@@ -38,7 +38,7 @@ func TestChatIdInTheHeader(t *testing.T) {
 	}
 	w.submit("Fix the failing test")
 	w.wait("result", w.shows("Verified"))
-	if text := w.text(); !strings.Contains(text, "Checks passed") {
+	if text := w.text(); !strings.Contains(text, "Checks, succeeded") {
 		t.Errorf("the chat does not show the check:\n%s", text)
 	}
 	w.openChanges(sessionView)

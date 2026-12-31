@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
@@ -214,13 +215,35 @@ func argumentsText(args json.RawMessage) string {
 	return strings.Join(lines, "\n")
 }
 
-// checkRow shows a check of the work. Its output opens on a click.
+// checkRow shows a check of the work, also while it runs. Its output opens on a click.
 func (c *chatView) checkRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
-	status := fluidui.ToolCallFailed
-	if row.Tone == state.Good {
-		status = fluidui.ToolCallSucceeded
+	var view *fluidui.ToolCall
+	return fluidui.NewToolCall(fluidui.ToolCallProps{
+			Name: "Checks", Summary: checkText(row, time.Now()), Status: checkStatus(row), Output: row.Output, Quiet: true,
+		}).ID(row.ID).Into(&view), func(row *state.Row) {
+			view.SetSummary(checkText(row, time.Now()))
+			view.SetOutput(row.Output)
+			view.SetStatus(checkStatus(row))
+		}
+}
+
+// checkText says how a check went, or how long it has been running.
+func checkText(row *state.Row, now time.Time) string {
+	if !row.Live {
+		return row.Text
 	}
-	return fluidui.NewToolCall(fluidui.ToolCallProps{Name: row.Text, Status: status, Output: row.Output, Quiet: true}).ID(row.ID), func(*state.Row) {}
+	return fmt.Sprintf("running for %s · %s", max(0, now.Sub(row.Started)).Truncate(time.Second), row.Text)
+}
+
+func checkStatus(row *state.Row) fluidui.ToolCallStatus {
+	switch {
+	case row.Live:
+		return fluidui.ToolCallRunning
+	case row.Tone == state.Good:
+		return fluidui.ToolCallSucceeded
+	default:
+		return fluidui.ToolCallFailed
+	}
 }
 
 // pageRow is the line of a page that the model showed. Its button shows the page again.
