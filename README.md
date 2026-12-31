@@ -105,6 +105,7 @@ go build -o muxon ./harness/cmd/muxon
 | `muxon trust list\|add\|rm` | Workspace trust store under `MUXON_HOME` |
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
 | `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
+| `muxon models add <source>` | Run a model on your machine with [llama.cpp](docs/harness-architecture/providers.md#model-files-with-llamacpp), which muxon installs. The source is a link to a GGUF model, such as its page on Hugging Face, a file, a folder, or the address of a server that runs already. `/providers llamacpp <source>` does the same in a session. `muxon models local` lists them, and `muxon models remove` takes one back |
 | `/auto` or Shift+Tab in a session | Auto mode: run commands, and open web addresses, also in a browser, without asking, except after web content. For every session, set `permission = "full"` under `[security]` in `~/.muxon/config.toml` |
 | `/design` in a session | Write or update [`DESIGN.md`](#designmd), the file that says how your project looks |
 | `/preview` in a session | Open the last [mock-up](#mock-ups) in your browser |

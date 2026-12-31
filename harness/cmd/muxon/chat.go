@@ -114,7 +114,7 @@ func startConnection(manifest *config.Manifest) (app.Start, error) {
 	if os.Getenv("MUXON_SCRIPTED_PROVIDER_FILE") == "" {
 		return app.StartConnection(manifest)
 	}
-	p, _, err := loadRunProvider(manifest, "")
+	p, _, err := loadRunProvider(context.Background(), manifest, "")
 	if err != nil {
 		return app.Start{}, err
 	}

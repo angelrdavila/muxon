@@ -44,6 +44,7 @@ type settingsView struct {
 	typed map[page]map[string]*fluidui.Property[string]
 
 	signIn *signIn
+	adding *addingModels
 	// worktree is whether new sessions start in a worktree.
 	worktree *fluidui.Property[bool]
 
@@ -54,7 +55,7 @@ type settingsView struct {
 
 func newSettingsView(m *models) *settingsView {
 	return &settingsView{
-		models: m, signIn: newSignIn(), worktree: fluidui.NewProperty(false),
+		models: m, signIn: newSignIn(), adding: newAddingModels(), worktree: fluidui.NewProperty(false),
 		open: fluidui.NewProperty(false), closed: fluidui.NewProperty(true), ready: fluidui.NewProperty(true),
 		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false),
 		typed: map[page]map[string]*fluidui.Property[string]{},

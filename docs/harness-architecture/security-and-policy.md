@@ -207,7 +207,7 @@ setup = "make deps"     # prepares a new worktree before its first goal
 timeout = "10m"         # default 10m
 ```
 
-User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots`, [`[browser]`](./tools/browser.md#which-browser) and `always` under `[worktree]`, which starts every new session [in a worktree](./cli.md#two-sessions-in-one-folder). A project can't set these.
+User-level `~/.muxon/config.toml` adds `max_permission`, `trusted_roots`, [`[browser]`](./tools/browser.md#which-browser), [`[llamacpp]`](./providers.md#model-files-with-llamacpp) and `always` under `[worktree]`, which starts every new session [in a worktree](./cli.md#two-sessions-in-one-folder). A project can't set these.
 
 ### Worktree setup
 

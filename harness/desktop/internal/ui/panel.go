@@ -13,10 +13,9 @@ import (
 const (
 	// minChat is the narrowest chat that is comfortable to use.
 	minChat = 400
-	// minPanel has room for the row of tabs with the name of one, and minNames with the names
-	// of all. FluidUI does not wrap such a row.
+	// minPanel is the narrowest panel that is comfortable to use, and panelWish how wide it is
+	// until the user gives it another width.
 	minPanel  = 400
-	minNames  = 590
 	panelWish = 480
 	// divider is the line between the chat and the panel.
 	divider = 1
@@ -79,7 +78,8 @@ type panel struct {
 	// told is the tab that was told last that it is on the screen, or nil.
 	told panelTab
 
-	pressed *fluidui.Property[bool]
+	// pressed has, for each tab, whether its icon is pressed.
+	pressed map[panelTab]*fluidui.Property[bool]
 }
 
 func newPanel(w *Window, tabs []panelTab) *panel {
@@ -87,36 +87,51 @@ func newPanel(w *Window, tabs []panelTab) *panel {
 	if err != nil {
 		slog.Error("read how the panel was", "err", err)
 	}
-	p := &panel{w: w, tabs: tabs, at: tabs[0], open: last.Open, width: last.Width, pressed: fluidui.NewProperty(false)}
+	p := &panel{w: w, tabs: tabs, at: tabs[0], open: last.Open, width: last.Width, pressed: map[panelTab]*fluidui.Property[bool]{}}
+	for _, tab := range tabs {
+		p.pressed[tab] = fluidui.NewProperty(false)
+	}
 	if p.width == 0 {
 		p.width = panelWish
 	}
 	return p
 }
 
-// button opens and closes the panel.
-func (p *panel) button() fluidui.Element {
-	return fluidui.Toggle("Panel").Icon("panel-right").ID("panel-toggle").AccessibleName("Panel beside the chat").
-		WithTooltip("Show or hide the panel (Ctrl or Cmd+J)").Small().NoShrink().
-		BindChecked(p.pressed).OnChange(func(bool) { p.w.ui.Post(p.toggle) })
+// icons returns an icon for each tab. It opens the panel at the tab, and closes the panel
+// when the tab is on the screen.
+func (p *panel) icons() fluidui.Element {
+	row := fluidui.FlexRow().ID("panel-icons").AccessibleName("Tabs of the panel").NoShrink().Gap(2).Align(fluidui.AlignCenter)
+	for _, tab := range p.tabs {
+		name, icon := tab.label()
+		row = row.WithChildren(fluidui.NewToggle(name, fluidui.ToggleProps{Icons: fluidui.IconSlots{Leading: icon}, IconOnly: true}).
+			ID(iconOf(tab)).BindChecked(p.pressed[tab]).OnChange(func(bool) { p.w.ui.Post(func() { p.press(tab) }) }))
+	}
+	return row
 }
 
-// beside returns the chat with the panel beside it.
+// iconOf returns the ID of the icon of a tab.
+func iconOf(tab panelTab) string {
+	name, _ := tab.label()
+	return "panel-icon:" + name
+}
+
+// beside returns the chat with the panel beside it. The icons take the place of the row of
+// names that FluidUI has for tabs.
 func (p *panel) beside(chat fluidui.Element) fluidui.Element {
 	p.w.settings.open.Watch(func(bool) { p.w.ui.Post(p.tell) })
 	var items []fluidui.TabItem
 	for _, tab := range p.tabs {
-		name, icon := tab.label()
-		items = append(items, fluidui.TabItem{Value: name, Text: name, Icons: fluidui.IconSlots{Leading: icon}, Children: []fluidui.Element{tab.element()}})
+		name, _ := tab.label()
+		items = append(items, fluidui.TabItem{Value: name, Text: name, Children: []fluidui.Element{tab.element()}})
 	}
-	tabs := fluidui.NewTabs(fluidui.TabsProps{Items: items, OnChange: p.turnTo}).ID("panel-tabs").
+	tabs := fluidui.NewTabs(fluidui.TabsProps{Items: items, OnChange: p.turned}).ID("panel-tabs").
 		Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
-	for i, trigger := range tabs.Children[0].Children {
-		tabs.Children[0].Children[i] = trigger.AccessibleName(items[i].Text)
-	}
 	for i, child := range tabs.Children {
-		if child.Widget.Kind == fluidui.TabsContentKind {
-			tabs.Children[i] = child.Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+		switch child.Widget.Kind {
+		case fluidui.TabsListKind:
+			child.Widget.Hidden = true
+		case fluidui.TabsContentKind:
+			tabs.Children[i] = child.AccessibleName(child.Widget.Choice).Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
 		}
 	}
 	return fluidui.NewResizable(fluidui.ResizableProps{Options: fluidui.ResizableOptions{WithHandle: true}, OnCommit: p.resized},
@@ -151,7 +166,6 @@ func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
 	chat, side := p.divide(space)
 	same := space == p.space && chat == p.chat && side == p.side
 	p.space, p.chat, p.side = space, chat, side
-	p.nameTabs(ui)
 	if same {
 		return
 	}
@@ -175,20 +189,16 @@ func (p *panel) arrange(ui *fluidui.UI, split *fluidui.Widget) {
 	ui.Post(p.tell)
 }
 
-// nameTabs shows the names of the tabs if there is room for them. Otherwise only the tab that
-// is open has its name, and the others are icons.
-func (p *panel) nameTabs(ui *fluidui.UI) {
+// drawIcons shows which tab is on the screen, and which one the shortcut opens and closes.
+func (p *panel) drawIcons() {
 	for _, tab := range p.tabs {
-		name, _ := tab.label()
-		trigger, ok := ui.Lookup("panel-tabs::tab:" + name)
-		if !ok {
-			continue
+		p.pressed[tab].Set(p.side > 0 && tab == p.at)
+		if icon, ok := p.w.ui.Lookup(iconOf(tab)); ok {
+			icon.Tooltip, _ = tab.label()
+			if tab == p.at {
+				icon.Tooltip += " (Ctrl or Cmd+J)"
+			}
 		}
-		if p.side < minNames && tab != p.at {
-			trigger.Text, trigger.Tooltip = "", name
-			continue
-		}
-		trigger.Text, trigger.Tooltip = name, ""
 	}
 }
 
@@ -210,6 +220,16 @@ func (p *panel) resized(sizes []fluidui.ResizablePanelSize) {
 	}
 }
 
+// press does what the icon of a tab is for.
+func (p *panel) press(tab panelTab) {
+	if p.side > 0 && p.at == tab {
+		p.toggle()
+		return
+	}
+	p.bring(tab, true)
+}
+
+// toggle opens the panel at the tab that was open last, and closes it.
 func (p *panel) toggle() {
 	open := p.side == 0
 	p.open, p.covering = open, open
@@ -226,10 +246,19 @@ func (p *panel) bring(tab panelTab, asked bool) {
 		p.save()
 	}
 	if at, ok := p.at.(typingTab); asked || !ok || !at.typing() {
-		name, _ := tab.label()
-		p.w.report("Show the panel", p.w.ui.SetTabsValue("panel-tabs", name))
+		p.turn(tab)
 	}
 	p.apply()
+}
+
+// turn goes to a tab, and takes the focus along if it was in the last one.
+func (p *panel) turn(tab panelTab) {
+	inside := p.focused("panel")
+	name, _ := tab.label()
+	p.w.report("Show the panel", p.w.ui.SetTabsValue("panel-tabs", name))
+	if inside && !p.focused("panel") {
+		p.w.ui.FocusWidget(iconOf(tab))
+	}
 }
 
 // uncover shows the chat if the panel is in its place.
@@ -238,21 +267,22 @@ func (p *panel) uncover() {
 	p.apply()
 }
 
+// focused reports whether the focus is in an area of the window.
+func (p *panel) focused(area string) bool {
+	widget, ok := p.w.ui.Lookup(p.w.ui.Focused())
+	for ok && widget.ID != area {
+		widget, ok = p.w.ui.Lookup(widget.Parent)
+	}
+	return ok
+}
+
 // refocus takes the focus along when the chat and the panel take each other's place.
 func (p *panel) refocus() {
-	inside := func(area string) bool {
-		widget, ok := p.w.ui.Lookup(p.w.ui.Focused())
-		for ok && widget.ID != area {
-			widget, ok = p.w.ui.Lookup(widget.Parent)
-		}
-		return ok
-	}
 	switch {
-	case p.side == 0 && p.w.chat != nil && inside("panel"):
+	case p.side == 0 && p.w.chat != nil && p.focused("panel"):
 		p.w.chat.focus()
-	case p.chat == 0 && inside("main"):
-		name, _ := p.at.label()
-		p.w.ui.FocusWidget("panel-tabs::tab:" + name)
+	case p.chat == 0 && p.focused("main"):
+		p.w.ui.FocusWidget(iconOf(p.at))
 	}
 }
 
@@ -262,7 +292,8 @@ func (p *panel) save() {
 	}
 }
 
-func (p *panel) turnTo(name string) {
+// turned says that the panel went to another tab.
+func (p *panel) turned(name string) {
 	for _, tab := range p.tabs {
 		if other, _ := tab.label(); other == name {
 			p.at = tab
@@ -273,7 +304,7 @@ func (p *panel) turnTo(name string) {
 
 // tell lets the tabs know which one is on the screen.
 func (p *panel) tell() {
-	p.pressed.Set(p.side > 0)
+	p.drawIcons()
 	p.refocus()
 	now := p.at
 	if p.side == 0 || p.w.settings.open.Get() {

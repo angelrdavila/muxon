@@ -62,6 +62,8 @@ muxon auth logout <provider>   # sign out and delete the saved key
 muxon connect [address]        # log in to a company muxon-server; no address = refresh its models
 muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
+muxon models add <source>      # a model for llama.cpp: a link, a file, a folder or the address of a server
+muxon models local|remove      # what was added, and take it back
 
 muxon trust list|add|rm        # ~/.muxon/trust.json
 muxon worktrees                # git worktrees of the project: uncommitted work, size, last session
@@ -225,6 +227,8 @@ Future: `/resume`, `/checkpoint` — defer until loop is stable.
 `/model` lists the models that the connected provider returns from its `/models` endpoint. Models from other providers are not listed; connect one with `/providers` first.
 
 **Ollama** needs no key. Choosing it in `/providers` lists the models installed on the machine, and the next session starts with the last one used. If Ollama isn't running then, the session starts without a provider instead of using a cloud one. `OLLAMA_HOST` sets another address.
+
+**llama.cpp** needs no key either. It runs [model files](./providers.md#model-files-with-llamacpp) that the user adds. `/providers llamacpp <source>` adds one and connects. Choosing it in `/providers` without a model asks for one, and `a` there adds another. If a link has several models, a list opens. Downloads run in the background while the chat goes on, and `/abort` stops one when no goal runs. The new model is used at once, unless a goal runs or another model was chosen since.
 
 - **Search:** typing filters the list. Terms are separated by spaces, ignore case, and must all appear in the model id or provider name, in any order. An exact id comes first, then matches on the id alone, then matches that need the provider name. `/model <text>` suggestions use the same search.
 - **Keys:** ↑/↓ move, Enter switches, Backspace edits the search. Esc clears the search, and closes the picker when the search is empty.

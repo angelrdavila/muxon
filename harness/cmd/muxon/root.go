@@ -23,6 +23,7 @@ var rootCmd = &cobra.Command{
 }
 
 func execute() error {
+	defer app.StopServers()
 	return rootCmd.Execute()
 }
 

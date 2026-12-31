@@ -115,7 +115,7 @@ func (v *settingsView) typedKey() string { return strings.TrimSpace(v.input("key
 
 // provider shows a provider: its key, its models and its settings.
 func (v *settingsView) provider(p app.ProviderInfo) []fluidui.Element {
-	where := p.ID + " · " + cmp.Or(p.Def.BaseURL, "no address")
+	where := p.ID + " · " + state.Where(p)
 	parts := []fluidui.Element{
 		fluidui.FlexColumn(fluidui.Text(p.Title).FontSize(18).Weight(700).Fluid(), plain(where)).Gap(2).Fluid(),
 	}
@@ -126,6 +126,11 @@ func (v *settingsView) provider(p app.ProviderInfo) []fluidui.Element {
 	parts = append(parts, v.keySection(p)...)
 	parts = append(parts, v.modelSection(p)...)
 	switch {
+	case p.RunsFiles():
+		parts = append(parts, v.filesSection(p)...)
+		if !p.Shipped {
+			parts = append(parts, buttons(v.button("settings-remove", "Remove the provider", fluidui.Destructive, func() { v.remove(p) })))
+		}
 	case p.Local:
 	case p.Def.MuxonServer:
 		parts = append(parts, fluidui.NewSeparator(), heading("Server"),
@@ -145,10 +150,17 @@ func (v *settingsView) keySection(p app.ProviderInfo) []fluidui.Element {
 	if v.connected(p) {
 		connect = "Connect again"
 	}
+	if p.RunsFiles() && !p.Ready() {
+		return nil
+	}
 	if p.Local {
+		about := "It runs on your own computer and needs no key. Set the environment variable OLLAMA_HOST to use another address."
+		if p.RunsFiles() {
+			about = "The models run on your own computer and need no key."
+		}
 		return []fluidui.Element{
 			fluidui.NewSeparator(), heading("Connection"),
-			plain("It runs on your own computer and needs no key. Set the environment variable OLLAMA_HOST to use another address."),
+			plain(about),
 			buttons(v.button("settings-connect", connect, fluidui.Default, func() { v.connect(p) })),
 		}
 	}
@@ -449,6 +461,9 @@ func (v *settingsView) saveNew() {
 	v.run("", func(context.Context) error { return app.AddProvider(id, def) }, func() string {
 		v.forget(at)
 		v.at = page{provider: id}
+		if def.API == config.LlamaCppAPI && def.BaseURL == "" {
+			return "Added. Add a model to use it."
+		}
 		return "Added. Paste its key and connect to use it."
 	})
 }

@@ -113,6 +113,7 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 		existing.SessionHeader = cmp.Or(p.SessionHeader, existing.SessionHeader)
 		existing.ResponsesURL = cmp.Or(p.ResponsesURL, existing.ResponsesURL)
 		existing.ResponsesModels = slices.Concat(existing.ResponsesModels, p.ResponsesModels)
+		existing.ModelPaths = slices.Concat(existing.ModelPaths, p.ModelPaths)
 		existing.MuxonServer = existing.MuxonServer || p.MuxonServer
 		existing.SignIn = cmp.Or(p.SignIn, existing.SignIn)
 		out.Providers[id] = existing

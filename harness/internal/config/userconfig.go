@@ -30,11 +30,22 @@ type UserConfig struct {
 		// MaxEscalations is nil when unset. Zero turns escalation off.
 		MaxEscalations *int `toml:"max_escalations"`
 	} `toml:"session"`
-	Browser  BrowserConfig `toml:"browser"`
+	Browser  BrowserConfig  `toml:"browser"`
+	LlamaCpp LlamaCppConfig `toml:"llamacpp"`
 	Worktree struct {
 		// Always gives every new chat a git worktree of its own, where there can be one.
 		Always bool `toml:"always"`
 	} `toml:"worktree"`
+}
+
+// LlamaCppConfig says which llama-server runs the models on this computer, and how. A
+// project can't set it, because Path is a program that muxon runs.
+type LlamaCppConfig struct {
+	// Path is the program, or its name if it is in PATH. Empty means the one in PATH, or
+	// else one that muxon downloads.
+	Path string `toml:"path"`
+	// Args are extra flags for the program.
+	Args []string `toml:"args"`
 }
 
 // BrowserConfig says which browser muxon drives for the model, and how it starts. A

@@ -33,7 +33,7 @@ func (w *testWindow) filesTab() *filesTab {
 func (w *testWindow) openFiles() {
 	w.t.Helper()
 	if w.panel.side == 0 {
-		w.click("panel-toggle")
+		w.togglePanel()
 	}
 	w.layout()
 	w.layout()
@@ -284,10 +284,10 @@ func TestFilesKeepUp(t *testing.T) {
 	w.click("files-refresh")
 	w.wait("file that came back", w.shows("back"))
 
-	w.click("panel-toggle")
+	w.togglePanel()
 	write(t, folder, "while-hidden", "")
 	w.layout()
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.hasRows("file made while the panel was closed", "dir", " in", "  file", " other", "new", "while-hidden")
 	w.noProblems()
 }
@@ -587,7 +587,7 @@ func TestOpenAFileWithAnotherSpelling(t *testing.T) {
 			continue
 		}
 		opened = true
-		w.click("panel-tabs::tab:Changes")
+		w.click("panel-icon:Changes")
 		w.openInFiles(name)
 		w.wait("text", w.shows("zorp"))
 		w.hasRows("opened folder", "cafe\u0301", " File")

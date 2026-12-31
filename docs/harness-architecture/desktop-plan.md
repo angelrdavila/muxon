@@ -146,7 +146,7 @@ Events are plain data: text added, tool started and finished (with a call ID), r
 |---|---|---|
 | DD1 | Module path `github.com/PLACEHOLDER/muxon/harness/desktop`, in `harness/desktop/` | Go only lets code under the harness path import its `internal/` packages. Tested: any other path fails to build. |
 | DD2 | The desktop module has its own `go.work` and a `replace` to `../`. It is **not** added to the root `go.work`. | Wails needs newer versions of libraries the CLI also uses, and a shared `go.work` would change the CLI's versions. Tested with the engine and Wails: it builds this way, and `./harness/...` skips it. |
-| DD3 | Wails is pinned to v3.2.0. An upgrade is its own PR that repeats the Part 0 checks. | FluidUI's API may change in any release. |
+| DD3 | Wails is pinned to v3.2.0, from [a fork](https://github.com/angelrdavila/wails/tree/v3.2.0-embedded-webview-fix) with one fix until Wails [has it](https://github.com/wailsapp/wails/pull/6951). An upgrade is its own PR that repeats the Part 0 checks, and drops the `replace` once the release has the fix. | FluidUI's API may change in any release. Without the fix, web pages in the app stay empty on Windows. |
 | DD4 | The engine runs inside the app, not as a child process | Simpler. Four sessions ran at once this way in a test. The cost is that a crash in the engine closes the app, so step 4.1 contains panics and restores sessions. |
 | DD5 | One running session per folder. More sessions in one project use git worktrees. | Two agents editing the same files overwrite each other, and today they share one temporary git index. |
 | DD6 | Worktrees live in `~/.muxon/worktrees/<project>/<session>` | Inside the project, tools that search parent folders would find the main copy's settings. |
@@ -197,6 +197,7 @@ Measured on one fast Windows 11 PC. Slower computers are not tested.
 What the real app has to do because of this:
 
 - **Leak:** FluidUI never frees a removed widget, because its `reuseOwn` drawing cache is never cleared. 24 rebuilds of a 500-message chat left 779 MB in use. A small fix to FluidUI held it at 90 MB. Wails' main branch still had the leak on December 29. The app clears that cache itself until Wails does.
+- **Web pages on Windows:** Wails v3.2.0 loads a page in its embedded browser but never shows it, so Docs and Browser stay empty and nothing reports an error. Tests without a screen can't notice that. After an upgrade of Wails, open a mock-up in the real app.
 - **Unloading messages:** Use `UI.Remove`, or rebuild the list. `UI.RemoveTree` lays out the whole window for each message, and removing 460 that way froze it for 4 seconds.
 - **Loading messages:** Add about 10 at a time while the user scrolls. 40 at once took up to 70 ms in a long chat, which is several frames.
 - **Terminal on Windows:** Keep the pending line break when the console erases to the end of a row, drop device control replies, and add copy and paste. The trial has working code for all three.
@@ -425,7 +426,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `internal/git/`, `internal/app/`, `desktop/internal/ui/panel.go`, `desktop/internal/ui/changes.go`
 
-**Build:** A panel beside the chat that opens, closes and keeps its width. It belongs to the window and has tabs, so that others, such as the terminal of 4.4, need one line to join. In a narrow window it gives way to the chat, or takes its place while you want to see it. Its first tab, Changes, compares the project with the last commit ("Uncommitted") or with the start of the session ("This session", with undo). muxon only reads from git, and only in a trusted folder. A project that is a part of a repository shows its own files only, and says so.
+**Build:** A panel beside the chat that opens, closes and keeps its width. It belongs to the window and has tabs, so that others, such as the terminal of 4.4, need one line to join. Each tab has an icon at the top right of the window, with its name as a tooltip. A click opens the panel at that tab, and a click on the icon of the open tab closes the panel. Ctrl or Cmd+J closes the panel, and opens it at the last tab. In a narrow window it gives way to the chat, or takes its place while you want to see it. Its first tab, Changes, compares the project with the last commit ("Uncommitted") or with the start of the session ("This session", with undo). muxon only reads from git, and only in a trusted folder. A project that is a part of a repository shows its own files only, and says so.
 
 **Tests:** Real repositories: no commits, renames, conflicts, submodules, linked worktrees, odd file names, and settings that try to run a program.
 

@@ -19,8 +19,12 @@ type Manifest struct {
 	Models    []ModelDef             `yaml:"models"`
 }
 
+// LlamaCppAPI is the [ProviderDef].API of a provider whose models muxon runs itself, from
+// files, unless its address names a server that the user started.
+const LlamaCppAPI = "llama_cpp"
+
 // ProviderAPIs are the values of [ProviderDef].API, the default first.
-var ProviderAPIs = []string{"openai_chat", "openai_responses", "anthropic_messages", "ollama_chat"}
+var ProviderAPIs = []string{"openai_chat", "openai_responses", "anthropic_messages", "ollama_chat", LlamaCppAPI}
 
 // ProviderDef names a provider endpoint and credential env var. API is one of
 // [ProviderAPIs].
@@ -45,6 +49,8 @@ type ProviderDef struct {
 	ResponsesModels []string `yaml:"responses_models" json:"responses_models,omitempty"`
 	// ResponsesURL is the Responses endpoint when it is not BaseURL + "/responses".
 	ResponsesURL string `yaml:"responses_url" json:"responses_url,omitempty"`
+	// ModelPaths are the model files and folders of the user that a llama_cpp provider runs.
+	ModelPaths []string `yaml:"model_paths" json:"model_paths,omitempty"`
 	// MuxonServer marks a company's muxon-server.
 	MuxonServer bool `yaml:"-" json:"muxon_server,omitempty"`
 	// SignIn is set for a provider that the user can sign in to in the browser.

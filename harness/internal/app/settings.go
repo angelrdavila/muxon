@@ -36,11 +36,16 @@ type ProviderInfo struct {
 	// the name of the account, if it is known.
 	SignedIn bool
 	Account  string
+	// Added is what the user added to a provider that runs model files.
+	Added []AddedEntry
 }
 
-// Ready reports whether the provider can be connected without asking for a key. Unlike
-// [ProviderChoice.Ready], it uses what [LoadSettings] found and reads no key.
+// Ready reports whether the provider can be connected without asking for a key or a model.
+// Unlike [ProviderChoice.Ready], it uses what [LoadSettings] found and reads no key.
 func (p ProviderInfo) Ready() bool {
+	if p.RunsFiles() {
+		return len(p.Added) > 0
+	}
 	return p.Local || p.SignedIn || p.KeyFrom != config.KeyNotFound
 }
 
@@ -77,6 +82,7 @@ func LoadSettings() (Settings, error) {
 	if userErr != nil {
 		userErr = fmt.Errorf("read config.toml: %w", userErr)
 	}
+	var addedErr error
 	settings := Settings{
 		Path: path, Models: manifest.Models, Worker: catalog.Worker, Escalated: catalog.Escalated, AlwaysWorktree: user.Worktree.Always,
 	}
@@ -85,7 +91,12 @@ func LoadSettings() (Settings, error) {
 		info.Defaults, info.Shipped = shipped.Providers[choice.ID]
 		info.Own = changed(catalog.Providers[choice.ID], info.Defaults)
 		if choice.Local {
-			info.Shipped, info.Def.BaseURL = true, router.OllamaURL()
+			info.Shipped = info.Shipped || choice.ID == router.OllamaProvider
+			info.Def = router.LocalDef(choice.ID, choice.Def)
+			if choice.RunsFiles() && catalogErr == nil {
+				added, err := AddedTo(choice.ID)
+				info.Added, addedErr = added, errors.Join(addedErr, err)
+			}
 		} else {
 			info.findKey()
 		}
@@ -95,7 +106,7 @@ func LoadSettings() (Settings, error) {
 	if start.Provider != nil || start.Reconnect != "" {
 		settings.Next = cmp.Or(start.Reconnect, start.ProviderID)
 	}
-	return settings, errors.Join(catalogErr, userErr, err)
+	return settings, errors.Join(catalogErr, userErr, addedErr, err)
 }
 
 func (p *ProviderInfo) findKey() {

@@ -785,6 +785,15 @@ Files: `internal/provider/anthropic/` (if time).
 Depends on: 1.3  
 Files: `cmd/muxon/auth.go`
 
+### Step 10.1a — Model files with llama.cpp
+
+Depends on: 10.1  
+Read: [providers](./providers.md#model-files-with-llamacpp)  
+Files: `internal/llamacpp/`, `internal/router/llamacpp.go`, `internal/app/localmodels.go`, `internal/config/`, both interfaces  
+Build: Install llama.cpp. Add models from a link, a file, a folder or a running server. Run them, and stop the server with muxon.  
+Tests: A hub, releases and a `llama-server` that the tests make themselves, with a system and models that no list names. Downloads that break, stop and go on. Damaged files and archives. A program that is too old or ends.  
+Done when: A link to a model that muxon has never seen gives a chat with it in both interfaces.
+
 ### Step 10.2 — trace export
 
 Depends on: 9.1  

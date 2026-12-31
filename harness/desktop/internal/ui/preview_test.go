@@ -124,8 +124,8 @@ func TestPageOpensThePanel(t *testing.T) {
 	w.drafting("my draft")
 	w.ends(1)
 	w.drafting("my draft")
-	if w.turnedTo() != "Docs" || !w.panel.pressed.Get() {
-		t.Errorf("the panel is at %s, open: %t", w.turnedTo(), w.panel.pressed.Get())
+	if w.turnedTo() != "Docs" || w.pressed() != "Docs" {
+		t.Errorf("the panel is at %s, and the pressed icon is %q", w.turnedTo(), w.pressed())
 	}
 	w.expect("with the page", 1040-divider-panelWish, panelWish)
 	if last, err := recent.LastPanel(); err != nil || last.Open {
@@ -154,7 +154,7 @@ func TestPageWhileThePanelIsAtAnotherTab(t *testing.T) {
 	for _, tab := range []string{"Changes", "Files"} {
 		t.Run(tab, func(t *testing.T) {
 			w, system := openSketching(t, mocksUp(t, zorpPage)...)
-			w.click("panel-toggle")
+			w.togglePanel()
 			w.layout()
 			w.turnToTab(tab)
 			if err := w.chat.prompt.Focus(); err != nil {
@@ -238,7 +238,7 @@ func TestPageInANarrowWindow(t *testing.T) {
 	w.click(w.pageLine(zorpPage))
 	system.showsFile(zorpPage)
 	w.expect("the line in the chat", 0, space)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.expect("back to the chat", space, 0)
 	if got := w.chat.prompt.Value(); got != "my draft" {
@@ -316,7 +316,7 @@ func TestSamePageTwice(t *testing.T) {
 
 func TestTheUsersOwnPageStays(t *testing.T) {
 	w, system := openSketching(t, mocksUp(t, zorpPage, quuxPage)...)
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.turnToTab("Browser")
 	address, _ := server(t, "zorp", "127.0.0.1:0")
@@ -386,7 +386,7 @@ func TestPageOfASessionInTheBackground(t *testing.T) {
 	if w.panel.side != 0 {
 		t.Error("the page takes the screen when the user comes back to the session")
 	}
-	w.click("panel-toggle")
+	w.togglePanel()
 	w.layout()
 	w.turnToTab("Docs")
 	system.showsFile(zorpPage)
