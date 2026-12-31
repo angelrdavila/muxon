@@ -43,6 +43,9 @@ var settings = []string{
 	"-c", "core.longpaths=true", "-c", "core.safecrlf=false", "-c", "diff.suppressBlankEmpty=false",
 }
 
+// readOnly keeps git from writing the index and from downloading what a partial clone left out.
+var readOnly = []string{"GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1"}
+
 // InRepository reports whether git would find a repository for folder. Git looks for
 // the same name in the folder and in those above it.
 func InRepository(folder string) bool {
@@ -84,7 +87,7 @@ func Run(ctx context.Context, c Command) ([]byte, error) {
 // run runs a command that only reads. An empty index means the one of the repository. The
 // second result is what git warned about.
 func run(ctx context.Context, folder, index string, args ...string) (out []byte, warnings string, err error) {
-	return start(ctx, Command{Folder: folder, Index: index, Args: args}, "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
+	return start(ctx, Command{Folder: folder, Index: index, Args: args}, readOnly...)
 }
 
 func start(ctx context.Context, c Command, env ...string) (out []byte, warnings string, err error) {

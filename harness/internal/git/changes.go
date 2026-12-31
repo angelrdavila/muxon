@@ -125,16 +125,23 @@ func (c *Changes) addConflicts(ctx context.Context) error {
 	return nil
 }
 
-func (c *Changes) addUntracked(ctx context.Context) error {
+// untracked lists the files that git does not know and does not ignore. A folder that is a
+// repository of its own ends with a slash.
+func (c *Changes) untracked(ctx context.Context) ([]string, error) {
 	out, warnings, err := run(ctx, c.folder, "", "ls-files", "--others", "--exclude-standard", "--exclude=.muxon/", "-z")
+	if err != nil {
+		return nil, err
+	}
+	c.Incomplete = warnings
+	return slices.DeleteFunc(strings.Split(string(out), "\x00"), func(name string) bool { return name == "" }), nil
+}
+
+func (c *Changes) addUntracked(ctx context.Context) error {
+	names, err := c.untracked(ctx)
 	if err != nil {
 		return err
 	}
-	c.Incomplete = warnings
-	for name := range strings.SplitSeq(string(out), "\x00") {
-		if name == "" {
-			continue
-		}
+	for _, name := range names {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

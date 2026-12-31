@@ -542,6 +542,24 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** `muxon desktop [folder]` opens the app there. A second launch reuses the running app. Files can be dropped or picked with `@` in the prompt box.
 
+### Step 4.8 — Worktrees: list
+**Depends on:** 3.12, 4.2
+
+**Files:** `internal/git/checkouts.go`, `internal/worktree/measure.go`, `internal/db/`, `internal/app/worktrees.go`, `desktop/internal/ui/worktreelist.go`, `cmd/muxon/worktrees.go`
+
+**Build:** A Worktrees tab in the panel of 3.12, and `muxon worktrees` in the CLI. Both list every worktree of the repository, whichever program made it, and mark the one of the open session. They change nothing.
+
+- **Uncommitted files** are counted as in the Changes tab, but for the whole worktree.
+- **Commits not in the main branch** are compared with the default branch of each remote as of the last fetch, and with the local branch of that name. Without a remote, the branch of the repository's own folder counts. A branch that was squashed or rebased counts as merged when merging it would change nothing. Git before 2.38 can't tell that, and then its commits count as not merged.
+- **Size** is that of all files, also those that git ignores. A worktree inside another one counts only for itself. "Changed" is when a file was last written, without those of git.
+- **Sessions** are those that work in the worktree, also archived ones. The tab opens the last one.
+- The list appears first. Status and size follow for each worktree, four at a time, and stop when the tab is hidden. The tab reads again after a goal, when it is shown, and with Refresh.
+- Like Changes, it needs a trusted folder.
+
+**Still open:** Deleting worktrees that are no longer needed ([Step 4.3](#step-43--worktrees-finish)).
+
+**Tests:** Real repositories: linked, locked, missing and nested worktrees, no commits, a detached commit, submodules, a bare repository, several remotes, and merged, squashed, picked and reverted branches.
+
 ---
 
 ## Part 5 — Release (DM5)
