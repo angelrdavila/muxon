@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/fluidui"
+
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
 	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
 	"github.com/PLACEHOLDER/muxon/harness/internal/app"
@@ -359,5 +361,47 @@ func TestTheListKeepsTheFocus(t *testing.T) {
 	w.lists("0: *" + state.Untitled + " Two One")
 	if got := w.ui.Focused(); got != row {
 		t.Errorf("the focus is on %q", got)
+	}
+}
+
+// The hint of a row is to its right, past its last button, whatever the row has.
+func TestHintsAreBesideTheRow(t *testing.T) {
+	w := openProjects(t, Options{})
+	project := state.Project{Folder: "p"}
+	const width = 300.0
+	for name, row := range map[string]struct {
+		element  fluidui.Element
+		triggers []string
+	}{
+		"project":  {w.projects.projectRow(0, "p", project), []string{"new-session-0", "project-menu-0"}},
+		"saved":    {w.projects.sessionRow(0, project, state.Session{ID: "1", Title: "one", Active: time.Now()}), []string{sessionRowID(0, "1"), sessionMenuID(0, "1")}},
+		"active":   {w.projects.sessionRow(0, project, state.Session{ID: "1", Title: "one", Active: time.Now(), Activity: state.Works}), []string{sessionRowID(0, "1"), sessionMenuID(0, "1")}},
+		"archived": {w.projects.sessionRow(0, project, state.Session{ID: "1", Title: "one", Active: time.Now(), Archived: true}), []string{sessionRowID(0, "1"), sessionMenuID(0, "1")}},
+		"unsaved":  {w.projects.sessionRow(0, project, state.Session{ID: "1", Title: "one"}), []string{sessionRowID(0, "1")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ui := fluidui.NewUI()
+			if err := ui.AddTree(fluidui.FlexColumn(row.element).Width(fluidui.Px(width))); err != nil {
+				t.Fatal(err)
+			}
+			ui.Flush()
+			if err := ui.Layout(fluidui.Rect{W: 1000, H: 400}); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range row.triggers {
+				widget, _ := ui.Lookup(id)
+				at, ok := ui.Bounds(id)
+				if !ok || widget.Tooltip == "" || widget.TooltipOptions == nil {
+					t.Fatalf("%s has no placed hint", id)
+				}
+				hint := widget.TooltipOptions
+				if start := at.X + at.W + hint.SideOffset; hint.Side != fluidui.TooltipRight || start < width-0.5 || start > width+0.5 {
+					t.Errorf("the hint of %s is at %q from %v, and the row ends at %v", id, hint.Side, start, width)
+				}
+				if !hint.DisableHoverableContent {
+					t.Errorf("the hint of %s holds the pointer", id)
+				}
+			}
+		})
 	}
 }

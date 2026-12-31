@@ -26,7 +26,23 @@ const (
 	// sessionIndent and archivedIndent put sessions under their project, and archived
 	// ones a little further in, under their button.
 	sessionIndent, archivedIndent = 24.0, 36.0
+	// rowGap is between the parts of a row, menuWidth is the width of its menu button,
+	// and dotWidth that of the dot that shows an activity.
+	rowGap, menuWidth, dotWidth = 2.0, 36.0, 8.0
+	// hintWidth is where a long hint wraps.
+	hintWidth = 360.0
 )
+
+// besideRow puts the hint of a button to the right of its row, so that it covers no other
+// row and the pointer can move up and down the list. after has the widths of what follows
+// the button in the row.
+func besideRow(after ...float64) fluidui.TooltipOptions {
+	offset := 0.0
+	for _, width := range after {
+		offset += rowGap + width
+	}
+	return fluidui.TooltipOptions{Side: fluidui.TooltipRight, SideOffset: offset, CollisionPadding: 8, MaxWidth: hintWidth, DisableHoverableContent: true}
+}
 
 // projectsView lists the projects that the user opened before, each with its sessions.
 // Its fields belong to the UI thread.
@@ -146,14 +162,14 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 		parts = append(parts[:1], open, look.dot(fmt.Sprintf("activity-%d", i)))
 	}
 	return fluidui.FlexRow(append(parts,
-		fluidui.Button("").Icon("plus").ID(fmt.Sprintf("new-session-%d", i)).AccessibleName("New session in "+folder).WithTooltip("New session").
+		fluidui.Button("").Icon("plus").ID(fmt.Sprintf("new-session-%d", i)).AccessibleName("New session in "+folder).WithTooltip("New session").WithTooltipOptions(besideRow(menuWidth)).
 			Variant(fluidui.Ghost).Small().OnClick(func() { v.w.newSession(folder) }),
 		fluidui.NewDropdownMenu("", menuOf([]sessionAction{
 			{fluidui.SelectOption{Value: "worktree", Label: "New session in a worktree…", Icons: fluidui.IconSlots{Leading: lucide.GitBranchPlus}}, func(on target) { v.w.askWorktree(on.folder) }},
 			{fluidui.SelectOption{Value: "forget", Label: "Remove from this list", Icons: fluidui.IconSlots{Leading: lucide.X}}, func(on target) { v.w.forget(on.folder) }},
 		}, target{folder: folder})).ID(fmt.Sprintf("project-menu-%d", i)).AccessibleName("Actions for the project "+folder).
-			WithTooltip("Actions").Icon("ellipsis").Variant(fluidui.Ghost).NoShrink(),
-	)...).Align(fluidui.AlignCenter).Gap(2).NoShrink()
+			WithTooltip("Actions").WithTooltipOptions(besideRow()).Icon("ellipsis").Variant(fluidui.Ghost).Width(fluidui.Px(menuWidth)).NoShrink(),
+	)...).Align(fluidui.AlignCenter).Gap(rowGap).NoShrink()
 }
 
 // sessionRow is the line of a session, under its project: a button that opens it, and
@@ -188,7 +204,15 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 	if session.Deleted {
 		name, click = "Delete the rest of the "+kind+": "+session.Title, func() { v.w.erase(on) }
 	}
-	open := fluidui.Button(session.Title).ID(sessionRowID(i, session.ID)).AccessibleName(name).WithTooltip(hint).
+	actions := v.sessionActions(session)
+	var after []float64
+	if active {
+		after = append(after, dotWidth)
+	}
+	if len(actions) > 0 {
+		after = append(after, menuWidth)
+	}
+	open := fluidui.Button(session.Title).ID(sessionRowID(i, session.ID)).AccessibleName(name).WithTooltip(hint).WithTooltipOptions(besideRow(after...)).
 		Variant(variant).Small().Weight(weight).Grow(1).Basis(fluidui.Px(0)).OnClick(click)
 	open.Widget.LabelStart = true
 	if session.Branch != "" {
@@ -198,14 +222,13 @@ func (v *projectsView) sessionRow(i int, project state.Project, session state.Se
 	if active {
 		row = row.WithChildren(look.dot(fmt.Sprintf("session-activity-%d-%s", i, session.ID)))
 	}
-	row = row.Align(fluidui.AlignCenter).Gap(2).NoShrink().Padding(0, 0, 0, indent)
-	actions := v.sessionActions(session)
+	row = row.Align(fluidui.AlignCenter).Gap(rowGap).NoShrink().Padding(0, 0, 0, indent)
 	if len(actions) == 0 {
 		return row
 	}
 	menu := menuOf(actions, on)
 	button := fluidui.NewDropdownMenu("", menu).ID(sessionMenuID(i, session.ID)).AccessibleName("Actions for the " + kind + ": " + session.Title).
-		WithTooltip("Actions").Icon("ellipsis").Variant(fluidui.Ghost).NoShrink()
+		WithTooltip("Actions").WithTooltipOptions(besideRow()).Icon("ellipsis").Variant(fluidui.Ghost).Width(fluidui.Px(menuWidth)).NoShrink()
 	return actionArea(fmt.Sprintf("session-area-%d-%s", i, session.ID), menu, row.Fluid().WithChildren(button))
 }
 
