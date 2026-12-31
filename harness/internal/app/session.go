@@ -16,6 +16,7 @@ import (
 	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
 	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
 	"github.com/PLACEHOLDER/muxon/harness/internal/clipboard"
+	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
 	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
@@ -94,6 +95,8 @@ type Session struct {
 	conn    Connection
 	trusted bool
 	history []provider.Message
+	// shortened is what compaction took out of history.
+	shortened contextengine.Shortened
 	// chat is where history is stored, or empty.
 	chat          string
 	outcome       director.Outcome
@@ -209,11 +212,15 @@ func (s *Session) Live() bool {
 // [GoalFinished] its end.
 func (s *Session) Send(text string) error { return s.SendWith(text) }
 
-// SendWith is Send for a goal that starts with skills loaded. It starts nothing if there
-// is no skill with one of the names, or if there are more than [skills.MaxLoaded].
+// SendWith is Send for a goal that starts with skills loaded. Without any, it starts with those
+// of the last goal if that one did not get to its end. It starts nothing if there is no skill
+// with one of the names, or if there are more than [skills.MaxLoaded].
 func (s *Session) SendWith(text string, skills ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(skills) == 0 {
+		skills = s.unfinishedSkills()
+	}
 	return s.sendLocked(text, skills, nil)
 }
 
@@ -222,7 +229,25 @@ func (s *Session) SendWith(text string, skills ...string) error {
 func (s *Session) SendPictures(text string, pictures []Attachment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sendLocked(text, nil, pictures)
+	return s.sendLocked(text, s.unfinishedSkills(), pictures)
+}
+
+// unfinishedSkills returns the skills of a goal that did not get to its end, because what the
+// user writes next is most likely about the same work. Those that are gone are left out.
+func (s *Session) unfinishedSkills() []string {
+	if s.outcome.State == director.StateDone {
+		return nil
+	}
+	var names []string
+	for _, name := range s.outcome.Skills {
+		if slices.Contains(names, name) {
+			continue
+		}
+		if more := append(slices.Clip(names), name); skills.Check(s.opt.Workspace, s.trusted, more) == nil {
+			names = more
+		}
+	}
+	return names
 }
 
 // Ready returns why no goal can start now, or nil. [ErrUntrusted] means that only the trust of
@@ -300,6 +325,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),
+		Shortened:         s.shortened,
 		ChatID:            s.chat,
 		Skills:            slices.Clone(loaded),
 		OnEvent:           s.onEvent,
@@ -385,7 +411,7 @@ func (s *Session) run(ctx context.Context, cfg director.Config, pictures []Attac
 		s.pages.projectChanged(s.goals)
 	}
 	if len(out.History) > 0 {
-		s.history = out.History
+		s.history, s.shortened = out.History, out.Shortened
 	}
 	if out.ChatID != "" {
 		s.chat = out.ChatID

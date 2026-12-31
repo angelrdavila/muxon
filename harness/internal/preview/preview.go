@@ -87,6 +87,23 @@ func (s *Server) Open(path string) (string, error) {
 	return p.url, nil
 }
 
+// Used returns the files that browsers asked for to show a file that Open returned an address
+// for, relative to the folder of the server and sorted. A file that is missing is among them.
+func (s *Server) Used(path string) []string {
+	name, err := s.startName(path)
+	if err != nil {
+		return nil
+	}
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	for _, p := range shared.pages {
+		if p.of == s && p.file == name {
+			return p.used()
+		}
+	}
+	return nil
+}
+
 // Close ends every address of the server. A page that is still open stays as it is and says
 // that it no longer changes.
 func (s *Server) Close() error {

@@ -3,6 +3,8 @@ package browser
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/chromedp/cdproto/emulation"
@@ -22,6 +24,12 @@ type flaw struct {
 	Size int    `json:"size"`
 	Room int    `json:"room"`
 	By   *thing `json:"by"`
+	// Value and Needs are the size of a small text on the screen and the one that it was
+	// given, or the contrast of a pale text and the one that it needs.
+	Value float64 `json:"value"`
+	Needs float64 `json:"needs"`
+	// Colors are those of a pale text and of what is behind it.
+	Colors []string `json:"colors"`
 }
 
 // thing is an element as whoever wrote the page can find it.
@@ -45,13 +53,14 @@ func (t thing) tag() string {
 }
 
 // place says which element a flaw is about. The same flaw in many rows has the same place.
-func (f flaw) place() string { return f.Kind + f.On.tag() }
+func (f flaw) place() string { return f.Kind + f.On.tag() + strings.Join(f.Colors, " ") }
 
 func (f flaw) String() string {
 	by := ""
 	if f.By != nil {
 		by = ", for example " + f.By.tag()
 	}
+	text := fmt.Sprintf("The text %s in %s", quote(f.On.Text), f.On.tag())
 	switch f.Kind {
 	case "sideways":
 		if f.By != nil {
@@ -60,30 +69,56 @@ func (f flaw) String() string {
 		return fmt.Sprintf("The page scrolls sideways: it is %d pixels wide in a window of %d%s", f.Size, f.Room, by)
 	case "wide", "tall":
 		return fmt.Sprintf("The content of %s sticks out of it by %d pixels, because it is too %s for its %d pixels%s", f.On.tag(), f.Size, f.Kind, f.Room, by)
+	case "small":
+		if f.Value < 0.95*f.Needs {
+			by = fmt.Sprintf(", because what it is in shrinks its %.4g pixels", f.Needs)
+		}
+		return fmt.Sprintf("%s is too small to read: its size on the screen is %.1f pixels%s", text, f.Value, by)
+	case "pale":
+		return fmt.Sprintf("%s is hard to read: %s has a contrast of %.1f to 1, and a text of this size needs %.2g to 1", text, strings.Join(f.Colors, " on "), f.Value, f.Needs)
+	case "covered":
+		if f.By != nil {
+			by = " by " + f.By.tag()
+		}
+		return text + " is covered" + by
+	case "collision":
+		if f.By != nil {
+			by = fmt.Sprintf(" %s in %s", quote(f.By.Text), f.By.tag())
+		}
+		return text + " is drawn on the text" + by
 	}
-	return fmt.Sprintf("The text %s in %s is cut off: only %d of its %d pixels are visible", quote(f.On.Text), f.On.tag(), f.Room, f.Size)
+	return fmt.Sprintf("%s is cut off: only %d of its %d pixels are visible", text, f.Room, f.Size)
 }
 
 // describe returns a line for each place that has a flaw.
 func describe(flaws []flaw) []string {
-	count := map[string]int{}
+	count, kinds := map[string]int{}, map[string]int{}
 	var first []flaw
+	// rank is how many places before have a flaw of the same kind.
+	rank := map[string]int{}
 	for _, f := range flaws {
 		if count[f.place()]++; count[f.place()] == 1 {
+			rank[f.place()] = kinds[f.Kind]
+			kinds[f.Kind]++
 			first = append(first, f)
 		}
 	}
+	// When not all fit, each kind gets a line before one of them gets the next.
+	more := len(first) - maxFlaws
+	if more > 0 {
+		slices.SortStableFunc(first, func(a, b flaw) int { return rank[a.place()] - rank[b.place()] })
+		first = first[:maxFlaws]
+	}
 	var lines []string
-	for i, f := range first {
-		if i == maxFlaws {
-			lines = append(lines, fmt.Sprintf("and %d more", len(first)-i))
-			break
-		}
+	for _, f := range first {
 		line := f.String()
 		if n := count[f.place()]; n > 1 {
 			line += fmt.Sprintf(". %d of these have the same problem", n)
 		}
 		lines = append(lines, line)
+	}
+	if more > 0 {
+		lines = append(lines, fmt.Sprintf("and %d more", more))
 	}
 	return lines
 }
@@ -96,12 +131,14 @@ func (b *Browser) Inspect(ctx context.Context, approve Approve, width, height in
 		if err := a.resize(width, height); err != nil {
 			return View{}, err
 		}
-		flaws, below, whole := a.measure(t)
+		flaws, below, whole := a.measure(t, "layout")
 		if below > 0 {
 			if err := a.resize(width, max(height, min(height+below, picture.MaxSide))); err != nil {
 				return View{}, err
 			}
 		}
+		unclear, _, answered := a.measure(t, "legible")
+		flaws, whole = append(flaws, unclear...), whole && answered
 		before := a.e.elsewhere(a.ctx)
 		shot, err := a.shoot()
 		if err != nil {
@@ -136,13 +173,13 @@ func (a *action) resize(width, height int) error {
 	return a.settle(nil)
 }
 
-// measure returns what is wrong with the layout of a page and the frames in it, and how
-// much of the longest of them is below the window. whole is false when one did not answer.
-func (a *action) measure(t sight) (flaws []flaw, below int, whole bool) {
+// measure returns what a check of page.js finds wrong with a page and the frames in it, and
+// how much of the longest of them is below the window. whole is false when one did not answer.
+func (a *action) measure(t sight, check string) (flaws []flaw, below int, whole bool) {
 	var asked []pending[runtime.EvaluateResult]
 	for _, p := range a.e.places(t.id) {
 		asked = append(asked, send(a.e.conn, p.session, runtime.Evaluate, runtime.EvaluateParams{
-			Expression: "({ flaws: muxon.layout(), below: Math.ceil(muxon.below()) })", ContextID: p.id, ReturnByValue: yes(),
+			Expression: "({ flaws: muxon." + check + "(), below: Math.ceil(muxon.below()) })", ContextID: p.id, ReturnByValue: yes(),
 		}))
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, answerLimit)
@@ -155,6 +192,7 @@ func (a *action) measure(t sight) (flaws []flaw, below int, whole bool) {
 		}
 		answer, err := p.wait(ctx)
 		if err != nil || answer.ExceptionDetails != nil || answer.Result == nil || unmarshal(answer.Result.Value, &part) != nil {
+			slog.Warn("a part of a page was not checked", "check", check, "err", err)
 			whole = false
 			continue
 		}

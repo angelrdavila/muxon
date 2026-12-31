@@ -36,10 +36,12 @@ const defaultSessionID = "test-session"
 
 // Outcome is the terminal session result.
 type Outcome struct {
-	State                 string
-	Reason                string
-	ExitCode              int
-	History               []provider.Message
+	State    string
+	Reason   string
+	ExitCode int
+	History  []provider.Message
+	// Shortened is what compaction took out of History. Pass both to the next goal.
+	Shortened             contextengine.Shortened
 	ProtectedFilesChanged []string
 	CandidateTestFiles    []string
 	// VerifyCommand is the command the user supplied when none was detected.
@@ -152,6 +154,9 @@ type Config struct {
 	TraceToolDetails bool
 	Interactive      bool
 	History          []provider.Message
+	// Shortened is what compaction took out of History in earlier goals. See
+	// [Outcome.Shortened]. A model with a larger context window gets it back.
+	Shortened contextengine.Shortened
 	// ChatID says where History is stored, if it is. The goal then ends with
 	// [ErrDeleted] when the user has deleted the session, because the rest of the
 	// conversation would be saved without its start.
@@ -298,6 +303,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	for i := range history {
 		history[i].Goal = false
 	}
+	shortened := cfg.Shortened.Past()
 	if goal := strings.TrimSpace(cfg.Goal); goal != "" || len(cfg.Pictures) > 0 {
 		msg := provider.Message{Role: "user", Content: goal, Images: cfg.Pictures, Goal: true}
 		history = append(history, msg)
@@ -343,7 +349,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 			recordChatLog(database, chatID, level, o.Reason, "session", detail)
 		}
-		o.History = append([]provider.Message(nil), history...)
+		o.History, o.Shortened = append([]provider.Message(nil), history...), shortened
 		o.VerifyCommand = userVerifyCommand
 		o.ChatID = chatID
 		o.Changed = ws.Changed()
@@ -642,6 +648,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		next := contextengine.CompactHistory(msgs, budget, window, estimator)
 		if historyChanged(msgs, next) {
 			emitCompact(estimator.EstimateMessages(msgs), estimator.EstimateMessages(next))
+			shortened = shortened.Note(msgs, next, model.Capabilities.ContextWindow)
 		}
 		return next
 	}
@@ -728,6 +735,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				tryEscalate(router.EscalationInput{})
 			}
 			window := contextWindow()
+			if !budget.Compacted {
+				if whole, ok := shortened.Restore(history, model.Capabilities.ContextWindow); ok {
+					history, shortened = whole, contextengine.Shortened{}
+				}
+			}
 			history = currentPictures(history, ws.Root(), seesPictures)
 			history = compactHistory(history, contextengine.HistoryBudget(window, goalSkills.Loaded(), estimator), window)
 			turn := contextengine.BuildTurn(contextengine.TurnInput{
@@ -821,9 +833,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				recordChatLog(database, chatID, "warn", "request too long for the model", "provider", err.Error())
 				servedWindow = turn.EstimatedInputTokens
 				fixed := turn.EstimatedInputTokens - estimator.EstimateMessages(history)
-				before := estimator.EstimateMessages(history)
+				before := history
 				history = contextengine.CompactToFit(history, turn.EstimatedInputTokens/2-fixed, estimator)
-				emitCompact(before, estimator.EstimateMessages(history))
+				shortened = shortened.Note(before, history, model.Capabilities.ContextWindow)
+				emitCompact(estimator.EstimateMessages(before), estimator.EstimateMessages(history))
 				openingNote = sentNote
 				continue
 			}

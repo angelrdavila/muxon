@@ -53,18 +53,27 @@ func (readTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 		return tools.Fail(env, "read", err.Error()), nil
 	}
 	env.Workspace.NoteReadRange(a.Path, b, a.StartLine, a.EndLine)
-	lines := strings.Split(string(b), "\n")
-	start := a.StartLine - 1
-	if start < 0 {
-		start = 0
+	return tools.OK(env, "read", lineRange(string(b), a.StartLine, a.EndLine), 0, 0), nil
+}
+
+// lineRange returns the lines from first to last of text. It says what the model would
+// otherwise not know: that more lines follow, or that there are none in this range.
+func lineRange(text string, first, last int) string {
+	lines := strings.Split(text, "\n")
+	total := len(lines)
+	if lines[total-1] == "" {
+		total--
 	}
-	end := a.EndLine
-	if end > len(lines) {
-		end = len(lines)
+	first = max(first, 1)
+	last = max(last, first)
+	switch {
+	case total == 0:
+		return "[The file is empty.]"
+	case first > total:
+		return fmt.Sprintf("[The file ends at line %d.]", total)
+	case last < total:
+		return fmt.Sprintf("%s\n[Lines %d to %d of %d. The rest starts at line %d.]",
+			strings.Join(lines[first-1:last], "\n"), first, last, total, last+1)
 	}
-	if start >= len(lines) {
-		return tools.OK(env, "read", "", 0, maxReadLines), nil
-	}
-	out := strings.Join(lines[start:end], "\n")
-	return tools.OK(env, "read", out, 0, maxReadLines), nil
+	return strings.Join(lines[first-1:min(last, len(lines))], "\n")
 }

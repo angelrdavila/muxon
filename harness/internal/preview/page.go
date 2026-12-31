@@ -9,10 +9,12 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -92,6 +94,12 @@ func (p *page) note(name string, now stamp) {
 		p.version++
 	}
 	p.seen[name] = now
+}
+
+func (p *page) used() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Sorted(maps.Keys(p.seen))
 }
 
 // changes is what the frame page learns about the files of its page.

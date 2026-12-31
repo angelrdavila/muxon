@@ -364,3 +364,30 @@ trailer<</Root 1 0 R>>
 		u.must(u.b.Back(t.Context(), anywhere))
 	}
 }
+
+// TestListenersAreFoundWithoutACrash uses parts of a page that only a listener tells from
+// text, also in shadow trees. The page then makes the browser free memory, which must not end
+// it: see [action.listening].
+func TestListenersAreFoundWithoutACrash(t *testing.T) {
+	t.Parallel()
+	u := newUser(t)
+	u.open(newSite(t, map[string]string{"/": `<div id="plain">Outside</div><div id="host"></div>
+<input aria-label="Name"><select><option>One</option></select><p id="log"></p><script>
+const used = (el, name) => el.addEventListener('click', () => {
+  for (let i = 0; i < 600000; i++) document.createRange();
+  log.textContent += name + ' used. ';
+});
+used(plain, 'Outside');
+const outer = host.attachShadow({ mode: 'open' });
+outer.innerHTML = '<div>Within</div><div id="inner"></div>';
+used(outer.firstChild, 'Within');
+const inner = outer.getElementById('inner').attachShadow({ mode: 'open' });
+inner.innerHTML = '<div>Deep</div>';
+used(inner.firstChild, 'Deep');</script>`}).URL)
+	log := ""
+	for _, name := range []string{"Outside", "Within", "Deep"} {
+		u.click(`clickable "` + name + `"`)
+		log += name + " used. "
+		u.shows(strings.TrimSpace(log))
+	}
+}

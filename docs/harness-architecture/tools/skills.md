@@ -53,6 +53,8 @@ A skill that can't be used, for example because its front matter is broken, is l
 
 An interface can start a goal with a skill already loaded, through `Session.SendWith`. A name that does not exist is an error, and no goal starts.
 
+A goal that paused, failed or was stopped hands its skills to the next one, whether the user continues with the button or command or types something. A skill that is gone by then is left out. After a goal that is done, the next one starts without them.
+
 [Evals](../../../evals/README.md) and `muxon run --eval` never offer skills, so that results stay comparable. `muxon run --no-skills` does the same for one run.
 
 ## Comparison

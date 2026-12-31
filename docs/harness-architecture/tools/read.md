@@ -8,6 +8,8 @@ Read one slice of one file. The model asks for a line range after `search`, inst
 | **Limit** | 400 lines per call |
 | **Permission** | read-only |
 
+A result that ends before the file does says so, with the number of lines and where the rest starts. Without it, a model takes the first part of a long file for all of it. A range after the end of the file says where the file ends.
+
 Paths must stay inside the workspace. A miss returns an error, not a guess. Paths on the secret deny list (`.env`, keys, credentials) are refused; ignored paths such as `node_modules/` are readable only when named explicitly ([security-and-policy.md](../security-and-policy.md#ignore-rules-and-secret-paths)). The runtime records a content hash so a later `patch` can detect that the user changed the file.
 
 ## Comparison

@@ -50,10 +50,11 @@ type pages struct {
 }
 
 // note remembers that a file was shown. One that is not HTML is something to read, such as
-// the design file, so the user is still working on the same mock-up after it.
+// the design file, so the user is still working on the same mock-up after it. But if there is
+// none yet, a file in the folder of the mock-ups is what will become one.
 func (p *pages) note(page PreviewOpened, goal int) {
 	p.shown = append(slices.DeleteFunc(p.shown, func(old string) bool { return old == page.Path }), page.Path)
-	if page.Kind != preview.HTML {
+	if page.Kind != preview.HTML && (p.mockup != "" || !mockup.Named(page.Path)) {
 		return
 	}
 	p.mockup, p.goal = "", goal

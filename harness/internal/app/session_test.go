@@ -28,6 +28,19 @@ func testSession(t *testing.T) *Session {
 	return s
 }
 
+// reopen closes a session and returns it as a restart of muxon finds it.
+func reopen(t *testing.T, s *Session) *Session {
+	t.Helper()
+	s.Close()
+	id, past, err := LoadPast(s.Workspace(), s.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := NewSession(SessionOptions{Workspace: s.Workspace(), ID: id, Past: &past, Version: "test", Trusted: true})
+	t.Cleanup(next.Close)
+	return next
+}
+
 // send starts a goal that p answers.
 func send(t *testing.T, s *Session, text string, p provider.Provider) error {
 	t.Helper()

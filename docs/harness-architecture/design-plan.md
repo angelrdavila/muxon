@@ -252,7 +252,7 @@ func (s *Session) OpenPreview(path string) (PreviewOpened, error)
 - *Pages.* Mock-ups and other HTML pages open in Docs, by their path and without an address field. "Previous page" and "Next page" go through what the session showed. The page that the user goes to counts as the one that was shown last. The rest of 12.5 stays: when the panel opens, what keeps the keyboard, and what happens in a narrow window. The Browser tab has only what the user opened.
 - *Markdown.* The tool `preview` also takes a Markdown file. The app draws it like the chat, without a web view, and follows changes to the file. For a browser, as in the CLI, the server turns it into a page under the same rules as HTML. New dependency: `yuin/goldmark`, which Wails already uses.
 - *The design file.* The skill `design-file` calls `preview` at the end, so both interfaces show the file.
-- *The mock-up in work.* A Markdown file that is shown does not end the work on a mock-up. "Make the buttons bigger" still changes the mock-up after a look at `DESIGN.md`.
+- *The mock-up in work.* A Markdown file that is shown does not end the work on a mock-up. "Make the buttons bigger" still changes the mock-up after a look at `DESIGN.md`. If no page was shown yet, a file in the folder of the mock-ups counts as the one in work.
 - *The row of tabs.* The names of all tabs do not fit in a narrow panel. The tabs are icons at the top of the window, with the name as a tooltip ([step 3.12](./desktop-plan.md#step-312--panel-and-git-changes)).
 
 **Contract:**

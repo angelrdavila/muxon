@@ -119,7 +119,27 @@ func TestBrokenSkillIsToldOncePerSession(t *testing.T) {
 	}
 }
 
-func TestContinueKeepsTheLoadedSkills(t *testing.T) {
+// TestUnfinishedGoalKeepsItsSkills covers each way to go on after a goal that stopped early.
+func TestUnfinishedGoalKeepsItsSkills(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		next func(*Session) error
+		// resumed is whether the session was opened again before that, gone whether the user
+		// deleted the skill, and want whether the goal has the skill.
+		resumed, gone, want bool
+	}{
+		{name: "the button", next: (*Session).Continue, want: true},
+		{name: "the button after a restart", next: (*Session).Continue, resumed: true, want: true},
+		{name: "a typed answer", next: func(s *Session) error { return s.Send("go on please") }, want: true},
+		{name: "a typed answer after a restart", next: func(s *Session) error { return s.SendPictures("go on please", nil) }, resumed: true, want: true},
+		{name: "a skill that is gone", next: func(s *Session) error { return s.Send("go on please") }, gone: true},
+		{name: "a skill that is gone, with the button", next: (*Session).Continue, gone: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) { testUnfinishedGoal(t, tt.next, tt.resumed, tt.gone, tt.want) })
+	}
+}
+
+func testUnfinishedGoal(t *testing.T, goOn func(*Session) error, resumed, gone, want bool) {
 	home := t.TempDir()
 	t.Setenv("MUXON_HOME", home)
 	writeSkill(t, home, "zorp", "Zorp with both hands.")
@@ -135,13 +155,29 @@ func TestContinueKeepsTheLoadedSkills(t *testing.T) {
 	if got := finished(t, events).Outcome; got.State != director.StatePaused || !slices.Equal(got.Skills, []string{"zorp"}) {
 		t.Fatalf("outcome = %+v, want paused with the skill", got)
 	}
-	next := scripted.New([]provider.Response{{Text: "Zorped."}})
+	if gone {
+		if err := os.RemoveAll(filepath.Join(home, "skills", "zorp")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if resumed {
+		s = reopen(t, s)
+		events = watch(t, s)
+	}
+	next := scripted.New([]provider.Response{{Text: "Zorped."}, {Text: "Hi."}})
 	connect(t, s, next)
-	if err := s.Continue(); err != nil {
+	if err := goOn(s); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, events)
-	if got := prompt(next.Requests()[0]); !strings.Contains(got, "Zorp with both hands.") {
-		t.Errorf("the goal goes on without its skill:\n%s", got)
+	if got := prompt(next.Requests()[0]); strings.Contains(got, "Zorp with both hands.") != want {
+		t.Errorf("the goal goes on with its skill: %t, want %t:\n%s", !want, want, got)
+	}
+	if err := s.Send("something else"); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, events)
+	if got := prompt(next.Requests()[1]); strings.Contains(got, "Zorp with both hands.") {
+		t.Errorf("a goal after one that is done still has the skill:\n%s", got)
 	}
 }

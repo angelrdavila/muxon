@@ -140,6 +140,8 @@ When `estimated_tokens > budget * threshold`:
 
 The present goal is never shortened. When older messages are folded into a summary, those before the goal and those after it get one each, and the goal stays between them, so that the model can tell what was done for it. The latest verify failure bundle and the open todo list are never elided. Prior reasoning follows the model's `reasoning_history`: stripped reasoning is never in history to begin with, and signed blocks are dropped whole with the tool round they belong to, never summarized ([providers.md](./providers.md#reasoning-content)).
 
+**What was taken out is not lost.** The place of a shortened result says that something is missing and that the model can get it again, so that it does not work from a file that it no longer sees. The session keeps the whole conversation beside the short one. When the user goes on with a model that has a larger `context_window`, that model gets all of it back, and it is shortened anew only as far as this window needs. A provider that turns out to serve less than it says does not count as a smaller model.
+
 **TurnMemory** (Keen Code): prefer replacing **tool trace blocks** with one paragraph per turn in working memory.
 
 **Tiered levels** (Waveloom inspiration): level 0 = full recent window; level 1 = elided; level 2 = summarized; level 3 = plan + open tasks only.
