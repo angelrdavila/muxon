@@ -18,6 +18,8 @@ import (
 type shownRow struct {
 	id  string
 	rev int
+	// content is what the row shows. It is hidden while the row sleeps.
+	content *fluidui.Widget
 	// update draws a later version of the row.
 	update func(*state.Row)
 }
@@ -72,8 +74,11 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 		finished = fluidui.NewProperty(!row.Live)
 	)
 	var when = fluidui.NewProperty(app.Ago(row.At, time.Now()))
+	thinkingID := row.ID + "-thinking"
 	element := fluidui.FlexColumn(
-		fluidui.NewReasoning(fluidui.ReasoningProps{Text: row.Thinking, Active: true}).ID(row.ID+"-thinking").Into(&thinking).BindVisible(thinks),
+		fluidui.NewReasoning(fluidui.ReasoningProps{
+			Text: row.Thinking, Active: true, Open: c.opened[thinkingID], OnOpenChange: c.remember(thinkingID),
+		}).ID(thinkingID).Into(&thinking).BindVisible(thinks),
 		fluidui.NewMarkdownView(fluidui.MarkdownViewOptions{
 			Text: text, AutoHeight: true, Padding: &fluidui.Edges{}, OnLink: c.w.openLink,
 			Images: fluidui.MarkdownImageOptions{BaseDir: c.session.Workspace()},
@@ -110,7 +115,9 @@ func (c *chatView) toolsRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 	for _, call := range row.Calls {
 		entries = append(entries, entry(call))
 	}
-	element := fluidui.NewWorkGroup(groupProps(row.Calls), entries...).ID(row.ID).Into(&group)
+	props := groupProps(row.Calls)
+	props.Open, props.OnOpenChange = c.opened[row.ID], c.remember(row.ID)
+	element := fluidui.NewWorkGroup(props, entries...).ID(row.ID).Into(&group)
 	return element, func(row *state.Row) {
 		for _, call := range row.Calls {
 			view := shown[call.ID]
@@ -140,8 +147,10 @@ func (c *chatView) newCall(call app.ToolCall) (*callRow, fluidui.Element) {
 	row := &callRow{name: fluidui.NewProperty(""), hasPicture: fluidui.NewProperty(false)}
 	row.show(call.Images)
 	id := "call-" + call.ID
+	props := callProps(call)
+	props.Open, props.OnOpenChange = c.opened[id], c.remember(id)
 	return row, fluidui.FlexColumn(
-		fluidui.NewToolCall(callProps(call)).ID(id).Into(&row.view),
+		fluidui.NewToolCall(props).ID(id).Into(&row.view),
 		openRow(
 			fluidui.Button("Open the picture").Icon("image").ID(id+"-picture").OnClick(func() { c.openPicture(row.picture) }),
 			fluidui.Text("").BindText(row.name),
@@ -228,6 +237,7 @@ func (c *chatView) checkRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 	var view *fluidui.ToolCall
 	return fluidui.NewToolCall(fluidui.ToolCallProps{
 			Name: "Checks", Summary: checkText(row, time.Now()), Status: checkStatus(row), Output: row.Output, Quiet: true,
+			Open: c.opened[row.ID], OnOpenChange: c.remember(row.ID),
 		}).ID(row.ID).Into(&view), func(row *state.Row) {
 			view.SetSummary(checkText(row, time.Now()))
 			view.SetOutput(row.Output)

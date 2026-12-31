@@ -52,6 +52,7 @@ func (c *chatView) approvalRow(row *state.Row) (fluidui.Element, func(*state.Row
 		c.answered(request.ID, label)
 	}
 	open := fluidui.NewProperty(row.Open)
+	insteadID := row.ID + "-instead"
 	parts := []fluidui.Element{
 		fluidui.Text(request.Question).FontSize(14).Weight(600),
 		fluidui.NewApprovalRequest(fluidui.ApprovalRequestProps{
@@ -66,8 +67,9 @@ func (c *chatView) approvalRow(row *state.Row) (fluidui.Element, func(*state.Row
 		}).ID(row.ID + "-card").Into(&card),
 		fluidui.NewPromptInput(fluidui.PromptInputProps{
 			Placeholder: "Or say what muxon should do instead", SubmitLabel: "Refuse and send", MinRows: 1, MaxRows: 4,
+			Value: c.written[insteadID], OnChange: c.rememberText(insteadID),
 			OnSubmit: func(text string) { decide(tools.Answer{Comment: text}, "Refused: "+text) },
-		}).ID(row.ID + "-instead").BindVisible(open),
+		}).ID(insteadID).BindVisible(open),
 	}
 	for _, warning := range request.Warnings {
 		parts = append(parts, fluidui.Text(warning).FontSize(13).Tone(fluidui.ToneWarning).Fluid())
@@ -124,9 +126,11 @@ func (c *chatView) questionRow(row *state.Row) (fluidui.Element, func(*state.Row
 			fluidui.Text(choice).FontSize(14).Grow(1).Basis(fluidui.Px(0)),
 		).Gap(10).Align(fluidui.AlignCenter))
 	}
+	answerID := row.ID + "-answer"
 	choices = append(choices, fluidui.NewPromptInput(fluidui.PromptInputProps{
 		Placeholder: "Type another answer", SubmitLabel: "Answer", MinRows: 1, MaxRows: 6, OnSubmit: reply,
-	}).ID(row.ID+"-answer"))
+		Value: c.written[answerID], OnChange: c.rememberText(answerID),
+	}).ID(answerID))
 	c.announce(row, "muxon asks: "+question.Text)
 	return fluidui.FlexColumn(
 			fluidui.Text(question.Text).FontSize(14).Weight(600).Fluid(),

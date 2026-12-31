@@ -147,7 +147,7 @@ Events are plain data: text added, tool started and finished (with a call ID), r
 |---|---|---|
 | DD1 | Module path `github.com/PLACEHOLDER/muxon/harness/desktop`, in `harness/desktop/` | Go only lets code under the harness path import its `internal/` packages. Tested: any other path fails to build. |
 | DD2 | The desktop module has its own `go.work` and a `replace` to `../`. It is **not** added to the root `go.work`. | Wails needs newer versions of libraries the CLI also uses, and a shared `go.work` would change the CLI's versions. Tested with the engine and Wails: it builds this way, and `./harness/...` skips it. |
-| DD3 | Wails is pinned to v3.2.0, from [a fork](https://github.com/angelrdavila/wails/tree/v3.2.0-embedded-webview-fix) with one fix until Wails [has it](https://github.com/wailsapp/wails/pull/6951). An upgrade is its own PR that repeats the Part 0 checks, and drops the `replace` once the release has the fix. | FluidUI's API may change in any release. Without the fix, web pages in the app stay empty on Windows. |
+| DD3 | Wails is pinned to v3.2.0, from [a fork](https://github.com/angelrdavila/wails/tree/v3.2.0-embedded-webview-fix) with two fixes until Wails has them: [web pages on Windows](https://github.com/wailsapp/wails/pull/6951) and [the mouse wheel](https://github.com/wailsapp/wails/pull/6952). An upgrade is its own PR that repeats the Part 0 checks, and drops the `replace` once the release has both fixes. | FluidUI's API may change in any release. Without the fixes, web pages in the app stay empty on Windows, and scrolling stops when earlier messages load. |
 | DD4 | The engine runs inside the app, not as a child process | Simpler. Four sessions ran at once this way in a test. The cost is that a crash in the engine closes the app, so step 4.1 contains panics and restores sessions. |
 | DD5 | One running session per folder. More sessions in one project use git worktrees. | Two agents editing the same files overwrite each other, and today they share one temporary git index. |
 | DD6 | Worktrees live in `~/.muxon/worktrees/<project>/<session>` | Inside the project, tools that search parent folders would find the main copy's settings. |
@@ -200,7 +200,8 @@ What the real app has to do because of this:
 - **Leak:** FluidUI never frees a removed widget, because its `reuseOwn` drawing cache is never cleared. 24 rebuilds of a 500-message chat left 779 MB in use. A small fix to FluidUI held it at 90 MB. Wails' main branch still had the leak on December 29. The app clears that cache itself until Wails does.
 - **Web pages on Windows:** Wails v3.2.0 loads a page in its embedded browser but never shows it, so Docs and Browser stay empty and nothing reports an error. Tests without a screen can't notice that. After an upgrade of Wails, open a mock-up in the real app.
 - **Unloading messages:** Use `UI.Remove`, or rebuild the list. `UI.RemoveTree` lays out the whole window for each message, and removing 460 that way froze it for 4 seconds.
-- **Loading messages:** Add about 10 at a time while the user scrolls. 40 at once took up to 70 ms in a long chat, which is several frames.
+- **Loading messages:** Add 5 at a time while the user scrolls. 40 at once took up to 70 ms in a long chat, which is several frames.
+- **Messages out of view:** FluidUI lays out, animates and describes every loaded message in each frame. Hide those far from the view, and keep their height.
 - **Terminal on Windows:** Keep the pending line break when the console erases to the end of a row, drop device control replies, and add copy and paste. The trial has working code for all three.
 - **Leaving the terminal:** Add a shortcut that moves focus out.
 - **Diffs:** Build them from git's own output, because FluidUI's comparison gives up on a 3,000-line file. Offer a text view for copying.
@@ -359,7 +360,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `desktop/internal/state/`
 
-**Build:** Turns session events into rows. Groups live text into at most 20 updates a second, folds consecutive tool calls, and keeps only a window of messages loaded: at most about 80 around the place where the user reads. Scrolling loads more at one end and unloads those far away at the other. New messages far below the user are loaded when the user gets there.
+**Build:** Turns session events into rows. Groups live text into at most 20 updates a second, folds consecutive tool calls, and keeps only a window of messages loaded: about 30 around the place where the user reads, or as many as fill the window. Those a little out of view are hidden, and keep their height. Scrolling loads more at one end and unloads those far away at the other. What the user opened or typed in a message is there again when it loads again. New messages far below the user are loaded when the user gets there.
 
 **Tests:** No window needed. A 5,000-message session, events in every order, and a snapshot that matches replaying all events.
 
@@ -612,7 +613,7 @@ Install guide, feature list, known limits and how to report a problem with local
 | Risk | Plan |
 |---|---|
 | FluidUI changes or is abandoned | Pinned version, one package that uses it, React as the fallback |
-| Long chats are slow | Tested in 0.1: smooth with 40 to 80 messages loaded, so only that part of the chat is loaded, also after scrolling far up. |
+| Long chats are slow | Tested in 0.1: about 65 fps with 40 to 80 messages loaded, which is not smooth on a 144 Hz screen. So about 30 are loaded, also after scrolling far up, and those out of view are hidden. |
 | FluidUI leaks memory when widgets are removed | Found in 0.1, with a small fix that works. The app clears the leaking map itself. Offer the fix to Wails. |
 | Moving TUI logic breaks the CLI | Part 1 only moves code, in five small steps, with the current tests |
 | Live text breaks tool calls on some servers | Recorded streams per adapter, and a logged fallback to full replies |
