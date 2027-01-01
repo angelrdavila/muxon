@@ -1,0 +1,261 @@
+diff --git a/stockroom/app.py b/stockroom/app.py
+index de1bef5..55f98d4 100644
+--- a/stockroom/app.py
++++ b/stockroom/app.py
+@@ -37,10 +37,11 @@ class App:
+         self._bus = Bus()
+ 
+         self._catalog = Catalog()
+-        self._ledger = Ledger(self._catalog)
+-        self._reservations = Reservations(self._catalog)
+-        self._book = OrderBook()
+-        self._projections = [self._catalog, self._ledger, self._reservations, self._book]
++        self._book = OrderBook(self._catalog)
++        self._ledger = Ledger(self._book)
++        self._reservations = Reservations(self._book)
++        # The ledger and the reservations look up orders, so the book comes first.
++        self._projections = [self._catalog, self._book, self._ledger, self._reservations]
+         for projection in self._projections:
+             self._bus.add_projection(projection)
+ 
+@@ -181,4 +182,4 @@ class App:
+         return stock_rows(self._catalog, self._availability)
+ 
+     def sales_report(self):
+-        return sales_rows(self._catalog, self._book)
++        return sales_rows(self._book)
+diff --git a/stockroom/events/snapshot.py b/stockroom/events/snapshot.py
+index 20c0b86..a5210e4 100644
+--- a/stockroom/events/snapshot.py
++++ b/stockroom/events/snapshot.py
+@@ -2,7 +2,7 @@ import json
+ import os
+ from pathlib import Path
+ 
+-VERSION = 3
++VERSION = 4
+ 
+ 
+ def save(folder, seq, projections):
+diff --git a/stockroom/inventory/ledger.py b/stockroom/inventory/ledger.py
+index bea242f..f720b55 100644
+--- a/stockroom/inventory/ledger.py
++++ b/stockroom/inventory/ledger.py
+@@ -7,8 +7,8 @@ class Ledger(Projection):
+ 
+     name = "ledger"
+ 
+-    def __init__(self, catalog):
+-        self._catalog = catalog
++    def __init__(self, book):
++        self._book = book
+         self._on_hand = {}
+ 
+     def on_stock_received(self, data):
+@@ -18,14 +18,12 @@ class Ledger(Projection):
+         self._on_hand[data["sku"]] = data["quantity"]
+ 
+     def on_order_shipped(self, data):
+-        for sku, quantity in data["lines"].items():
+-            add_units(self._on_hand, self._catalog.units(sku, quantity), -1)
++        add_units(self._on_hand, self._book.get(data["order"]).units(data["lines"]), -1)
+ 
+     def on_items_returned(self, data):
+         if data.get("damaged"):
+             return
+-        for sku, quantity in data["lines"].items():
+-            add_units(self._on_hand, self._catalog.units(sku, quantity))
++        add_units(self._on_hand, self._book.get(data["order"]).units(data["lines"]))
+ 
+     def on_hand(self, sku):
+         return self._on_hand.get(sku, 0)
+diff --git a/stockroom/inventory/reservations.py b/stockroom/inventory/reservations.py
+index b0bc395..fea6de8 100644
+--- a/stockroom/inventory/reservations.py
++++ b/stockroom/inventory/reservations.py
+@@ -1,4 +1,5 @@
+ from stockroom.events.bus import Projection
++from stockroom.util.units import add_units
+ 
+ 
+ class Reservations(Projection):
+@@ -6,30 +7,24 @@ class Reservations(Projection):
+ 
+     name = "reservations"
+ 
+-    def __init__(self, catalog):
+-        self._catalog = catalog
++    def __init__(self, book):
++        self._book = book
+         self._reserved = {}
+ 
+     def on_order_placed(self, data):
+-        for line in data["lines"]:
+-            self._change(line["sku"], line["quantity"])
++        self._change(data["order"], {line["sku"]: line["quantity"] for line in data["lines"]}, 1)
+ 
+     def on_order_shipped(self, data):
+-        self._release(data["lines"])
++        self._change(data["order"], data["lines"], -1)
+ 
+     def on_order_cancelled(self, data):
+-        self._release(data["lines"])
++        self._change(data["order"], data["lines"], -1)
+ 
+     def reserved(self, sku):
+         return self._reserved.get(sku, 0)
+ 
+-    def _release(self, lines):
+-        for sku, quantity in lines.items():
+-            self._change(sku, -quantity)
+-
+-    def _change(self, sku, quantity):
+-        for part, units in self._catalog.units(sku, quantity).items():
+-            self._reserved[part] = max(0, self.reserved(part) + units)
++    def _change(self, number, lines, sign):
++        add_units(self._reserved, self._book.get(number).units(lines), sign)
+ 
+     def state(self):
+         return dict(self._reserved)
+diff --git a/stockroom/notify/outbox.py b/stockroom/notify/outbox.py
+index 010147d..f982465 100644
+--- a/stockroom/notify/outbox.py
++++ b/stockroom/notify/outbox.py
+@@ -3,7 +3,7 @@ from dataclasses import dataclass
+ from stockroom.events import types
+ from stockroom.inventory.reorder import reorder_list
+ from stockroom.notify import templates
+-from stockroom.util.units import add_units, without_zeros
++from stockroom.util.units import without_zeros
+ 
+ 
+ @dataclass(frozen=True)
+@@ -30,19 +30,13 @@ class Outbox:
+             self._send(order.mail, templates.order_placed(order, self._catalog))
+         elif event.type == types.ORDER_SHIPPED:
+             order = self._book.get(event.data["order"])
+-            units = self._parcel(event.data["lines"])
++            units = without_zeros(order.units(event.data["lines"]))
+             self._send(order.mail, templates.order_shipped(order, units, self._catalog))
+         elif event.type == types.ORDER_CANCELLED:
+             order = self._book.get(event.data["order"])
+             self._send(order.mail, templates.order_cancelled(order))
+         self._check_reorders()
+ 
+-    def _parcel(self, lines):
+-        units = {}
+-        for sku, quantity in lines.items():
+-            add_units(units, self._catalog.units(sku, quantity))
+-        return without_zeros(units)
+-
+     def _check_reorders(self):
+         """Tell the buyer once when a product gets low, and again after a refill."""
+         rows = reorder_list(self._catalog, self._availability)
+diff --git a/stockroom/orders/book.py b/stockroom/orders/book.py
+index b3379f9..970e3aa 100644
+--- a/stockroom/orders/book.py
++++ b/stockroom/orders/book.py
+@@ -8,11 +8,15 @@ class OrderBook(Projection):
+ 
+     name = "orders"
+ 
+-    def __init__(self):
++    def __init__(self, catalog):
++        self._catalog = catalog
+         self._orders = {}
+ 
+     def on_order_placed(self, data):
+-        lines = {line["sku"]: OrderLine(line["sku"], line["quantity"], line["price"]) for line in data["lines"]}
++        lines = {
++            line["sku"]: OrderLine(line["sku"], line["quantity"], line["price"], self._catalog.units(line["sku"]))
++            for line in data["lines"]
++        }
+         self._orders[data["order"]] = Order(data["order"], data["customer"], data.get("mail", ""), lines)
+ 
+     def on_order_shipped(self, data):
+diff --git a/stockroom/orders/model.py b/stockroom/orders/model.py
+index 7050d73..b65c733 100644
+--- a/stockroom/orders/model.py
++++ b/stockroom/orders/model.py
+@@ -1,5 +1,7 @@
+ from dataclasses import asdict, dataclass
+ 
++from stockroom.util.units import add_units
++
+ OPEN = "open"
+ SHIPPED = "shipped"
+ CANCELLED = "cancelled"
+@@ -7,11 +9,16 @@ CANCELLED = "cancelled"
+ 
+ @dataclass
+ class OrderLine:
+-    """One product or bundle of an order. The price stays what it was."""
++    """One product or bundle of an order.
++
++    The price and the contents stay what they were when the order was placed.
++    ``contents`` are the single products in one piece.
++    """
+ 
+     sku: str
+     quantity: int
+     price: int
++    contents: dict
+     shipped: int = 0
+     returned: int = 0
+ 
+@@ -40,6 +47,13 @@ class Order:
+             return {}
+         return {sku: line.quantity - line.shipped for sku, line in self.lines.items() if line.quantity > line.shipped}
+ 
++    def units(self, lines):
++        """The single products in a ``{sku: quantity}`` part of this order."""
++        total = {}
++        for sku, quantity in lines.items():
++            add_units(total, self.lines[sku].contents, quantity)
++        return total
++
+     def returnable(self, sku):
+         line = self.lines.get(sku)
+         return line.shipped - line.returned if line else 0
+diff --git a/stockroom/reports/sales.py b/stockroom/reports/sales.py
+index db2c1cc..822b2c0 100644
+--- a/stockroom/reports/sales.py
++++ b/stockroom/reports/sales.py
+@@ -1,10 +1,10 @@
+ from stockroom.util.units import add_units, without_zeros
+ 
+ 
+-def sales_rows(catalog, book):
++def sales_rows(book):
+     """(sku, units sold) of every single product that was sold."""
+     sold = {}
+     for order in book.all():
+         for line in order.lines.values():
+-            add_units(sold, catalog.units(line.sku, line.shipped - line.returned))
++            add_units(sold, line.contents, line.shipped - line.returned)
+     return list(without_zeros(sold).items())
+diff --git a/stockroom/shipping/packer.py b/stockroom/shipping/packer.py
+index 06ea401..33f260d 100644
+--- a/stockroom/shipping/packer.py
++++ b/stockroom/shipping/packer.py
+@@ -1,4 +1,4 @@
+-from stockroom.util.units import add_units, without_zeros
++from stockroom.util.units import without_zeros
+ 
+ 
+ class Packer:
+@@ -10,12 +10,9 @@ class Packer:
+ 
+     def pick_list(self, order):
+         """The products that still have to be packed, per SKU."""
+-        total = {}
+-        for sku, quantity in order.remaining().items():
+-            add_units(total, self._catalog.units(sku, quantity))
+-        return without_zeros(total)
++        return without_zeros(order.units(order.remaining()))
+ 
+     def parcel_grams(self, order):
+         """The weight of everything on the pick list and of the box."""
+-        goods = sum(self._catalog.grams(sku) * quantity for sku, quantity in order.remaining().items())
++        goods = sum(self._catalog.grams(sku) * quantity for sku, quantity in self.pick_list(order).items())
+         return goods + self._config.box_grams if goods else 0

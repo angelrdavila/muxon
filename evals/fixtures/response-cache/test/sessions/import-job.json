@@ -1,0 +1,74 @@
+{
+ "start": "2026-02-04T06:30:00Z",
+ "file": {
+  "version": 1,
+  "entries": {
+   "GET https://api.example.com/items?page=1": {
+    "request": {
+     "method": "GET",
+     "params": {
+      "page": 1
+     },
+     "url": "https://api.example.com/items"
+    },
+    "status": 200,
+    "body": "items 1",
+    "maxAge": 86400,
+    "storedAt": 1770105601000,
+    "usedAt": 1770105601000
+   },
+   "GET https://api.example.com/items?page=2": {
+    "request": {
+     "method": "GET",
+     "params": {},
+     "url": "https://api.example.com/items?page=2"
+    },
+    "status": 200,
+    "body": "items 2",
+    "maxAge": 86400,
+    "storedAt": 1770105602000,
+    "usedAt": 1770105602000
+   },
+   "GET https://api.example.com/items?q=copper kettle&tag=sale,new": {
+    "request": {
+     "method": "GET",
+     "params": {
+      "tag": [
+       "sale",
+       "new"
+      ],
+      "q": "copper kettle"
+     },
+     "url": "https://api.example.com/items"
+    },
+    "status": 200,
+    "body": "two kettles",
+    "maxAge": 86400,
+    "storedAt": 1770105603000,
+    "usedAt": 1770105603000
+   },
+   "GET https://api.example.com/rates": {
+    "request": {
+     "method": "GET",
+     "params": {},
+     "url": "https://api.example.com/rates"
+    },
+    "status": 200,
+    "body": "rates",
+    "maxAge": 3600,
+    "storedAt": 1770105604000,
+    "usedAt": 1770105604000
+   }
+  }
+ },
+ "steps": [
+  ["get",{"url":"https://api.example.com/items","params":{"page":1}},"items 1"],
+  ["get",{"url":"https://api.example.com/items","params":{"page":"2"}},"items 2"],
+  ["get",{"url":"https://api.example.com/rates"},null],
+  ["get",{"url":"https://api.example.com/items","params":{"q":"copper kettle","tag":["sale","new"]}},"two kettles"],
+  ["put",[{"url":"https://api.example.com/items","params":{"page":3}},{"body":"items 3","maxAge":86400}]],
+  ["reopen",null],
+  ["get",{"url":"https://api.example.com/items?q=copper+kettle&tag=sale&tag=new"},"two kettles"],
+  ["get",{"url":"https://api.example.com/items","params":{"page":3}},"items 3"]
+ ]
+}

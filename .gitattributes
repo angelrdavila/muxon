@@ -7,3 +7,5 @@
 *.zip binary
 # Each line is one eval run, so a merge keeps the lines of both sides.
 evals/results.jsonl merge=union
+# Recorded eval runs were graded with these exact bytes, and their grader hash covers them.
+evals/checks/stockroom-oversold-001/tests/data/hidden_old_snapshot.json -text

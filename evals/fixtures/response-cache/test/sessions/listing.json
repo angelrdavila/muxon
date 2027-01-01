@@ -1,0 +1,13 @@
+{
+ "start": "2026-02-05T10:00:00Z",
+ "steps": [
+  ["put",[{"url":"https://geo.example.org:8443/places","params":{"name":"São Paulo","near":[-23.55,-46.63]}},{"body":"a"}]],
+  ["put",[{"url":"https://api.example.com/items","params":{"q":"mugs & cups","max":5}},{"body":"b"}]],
+  ["put",[{"url":"https://api.example.com/items"},{"body":"c"}]],
+  ["put",[{"url":"https://api.example.com/orders","method":"post","params":{"ref":"A/7"}},{"body":"d"}]],
+  ["list",null,["GET https://api.example.com/items","GET https://api.example.com/items?max=5&q=mugs & cups","GET https://geo.example.org:8443/places?name=São Paulo&near=-23.55,-46.63","POST https://api.example.com/orders?ref=A/7"]],
+  ["hosts",null,{"geo.example.org:8443":1,"api.example.com":3}],
+  ["reopen",null],
+  ["hosts",null,{"geo.example.org:8443":1,"api.example.com":3}]
+ ]
+}

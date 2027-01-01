@@ -1,0 +1,10 @@
+{
+  "name": "response-cache",
+  "version": "1.4.0",
+  "description": "Keeps the answers of HTTP APIs on disk",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": { "response-cache": "src/cli.js" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" }
+}
