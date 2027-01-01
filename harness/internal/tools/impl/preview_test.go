@@ -285,6 +285,29 @@ func TestPreviewAsksForAReviewOfAMockup(t *testing.T) {
 	}
 }
 
+// TestPreviewKnowsWhatAPageIsMadeOf changes only a script that a style and a page away from it
+// load.
+func TestPreviewKnowsWhatAPageIsMadeOf(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	const script = ".muxon/mockups/zorp.js"
+	env := toolEnv(t, map[string]string{
+		".muxon/mockups/zorp.html": `<!doctype html><link rel="stylesheet" href="zorp.css"><p>zorp</p><script src="zorp.js"></script>`,
+		".muxon/mockups/zorp.css":  "p { margin: 0 }",
+		script:                     "",
+	})
+	for i, want := range []string{"look 1 of 3", "look 2 of 3"} {
+		if res := runToolArgs(t, NewWrite(), env, map[string]any{"path": script, "content": fmt.Sprintf("const zorp = %d", i)}); !res.OK {
+			t.Fatal(res.Text)
+		}
+		if res := runToolArgs(t, NewPreview(installedBrowser), env, map[string]any{"path": ".muxon/mockups/zorp.html"}); !strings.Contains(res.Text, want) {
+			t.Errorf("the look has not %q:\n%s", want, res.Text)
+		}
+	}
+	if got := env.MissingReview(); got != "" {
+		t.Errorf("missing = %q after two looks at the page", got)
+	}
+}
+
 // TestPreviewNeedsNoApproval lets the model open the page that muxon shows, and no other one.
 func TestPreviewNeedsNoApproval(t *testing.T) {
 	env := toolEnv(t, map[string]string{"zorp.html": "<p>zorp"})

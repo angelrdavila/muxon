@@ -400,6 +400,28 @@ func TestResumedSessionOpensItsPageAgain(t *testing.T) {
 	}
 }
 
+// TestMockupThatStartsAsADocument has a model that writes down its idea before it makes the
+// page. The user is already working on the mock-up then.
+func TestMockupThatStartsAsADocument(t *testing.T) {
+	const idea = ".muxon/mockups/zorp.md"
+	s, events := mockupSession(t)
+	goal(t, s, events, "native", "Mock up the zorp page", nil,
+		writeStep(idea, "# Zorp"), previewStep(idea), step{text: "There."})
+	if _, sent := goal(t, s, events, "native", "Go on", nil, step{text: "Done."}); !strings.Contains(prompt(sent[0]), mockupNote+idea) {
+		t.Error("the idea of a mock-up does not count as one in work")
+	}
+	s = reopen(t, s)
+	events = watch(t, s)
+	_, sent := goal(t, s, events, "native", "Go on", nil,
+		writeStep(zorpPage, "<p>zorp"), previewStep(zorpPage), previewStep(idea), step{text: "There."})
+	if !strings.Contains(prompt(sent[0]), mockupNote+idea) {
+		t.Error("the resumed session forgot the mock-up")
+	}
+	if _, sent := goal(t, s, events, "native", "Make it bigger", nil, step{text: "Done."}); !strings.Contains(prompt(sent[0]), mockupNote+zorpPage) {
+		t.Error("the page is not the mock-up in work, although it was shown")
+	}
+}
+
 func TestOpenPreviewAgain(t *testing.T) {
 	s, events := mockupSession(t)
 	seen, _ := goal(t, s, events, "native", "Mock up two pages", nil,

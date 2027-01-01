@@ -33,10 +33,13 @@ A model that wrote a page tends to believe that it looks right. So muxon looks a
 - **Layout problems** in each of the two windows, with the element, the pixels and how many more places have the same problem:
   - the page scrolls sideways,
   - content sticks out of its box, such as columns that are wider than their grid,
-  - text is cut off without dots that say so.
+  - text is cut off without dots that say so, also at the edge of a drawing (SVG),
+  - text is smaller than 10 pixels on the screen, for example because a chart shrinks with the window,
+  - text has less contrast to what is behind it than WCAG AA asks for: 4.5 to 1, or 3 to 1 for large text,
+  - something covers a part of a text, or two texts are drawn on each other.
 - **Errors** of the page, and files that it could not load.
 
-The checks measure boxes and know no framework. They leave out what a page does on purpose: areas that scroll, text that ends in dots, text for screen readers only, badges that are placed on a corner, negative margins. They can be wrong, and they can't judge taste or facts, so the result says that no finding is not the same as a good page. No other file is looked at.
+The checks measure boxes and know no framework. They leave out what a page does on purpose: areas that scroll, text that ends in dots, text for screen readers only, badges that are placed on a corner, negative margins, open menus, disabled controls, marks without a letter or a number. What can't be told is not reported: text in a picture or a canvas, on a gradient or a picture, with a shadow, or while it moves. Contrast and covered text are checked as far down as the picture shows. When there are more problems than fit, each kind gets a line first. The checks can be wrong, and they can't judge taste or facts, so the result says that no finding is not the same as a good page. No other file is looked at.
 
 muxon uses the installed [browser](./browser.md#which-browser) for it, but a new one with an empty profile, invisible and offline, which ends with the call. The page that the model has open in `browser` stays as it is. If there is no browser, or it takes longer than 45 seconds, the result says that nobody looked and why, and the page is shown all the same. It works without a user too.
 
@@ -58,9 +61,10 @@ A mock-up is a page that looks like a screen of the user's app, made before any 
 - **For the whole project.** muxon keeps the mock-ups of a project [outside the repository](../documents.md#mock-ups) and brings them to each session, so one that was made in a worktree is not lost.
 - **No check.** A goal that changed only mock-ups ends without the project's [check](../verifier.md#mock-ups).
 - **The review.** After each [look](#the-look) at a mock-up that the goal changed, the result asks the model to judge the page like someone who did not make it: what is broken, untrue, missing or weak. It names the three worst faults, fixes them and looks again, up to three times.
-- **No early end.** muxon sends the model back when it wants to end the goal and did not look after its last change, looked once and changed nothing, or left layout problems. It does so once for each state of a mock-up, so a model that disagrees can still end. It never does after the third look, when muxon could not look, or when fewer than three rounds are left.
-- **The style.** The model reads the [design file](../context-engine.md#design-file). If there is none and there are no mock-ups yet, the skill offers once to write it first. After a "no" the model reads the styles of the project itself.
-- **The next goal.** The instructions of a skill end with their goal. So while the user works on a mock-up, the prompt [names it](../context-engine.md#mock-up-in-work), and "make the buttons bigger" changes the mock-up and not the app.
+- **No early end.** muxon sends the model back when it wants to end the goal and did not look after its last change, looked once and changed nothing, or left layout problems. What a page loads is part of it, also when its files lie in `.muxon/mockups` without a folder of their own. So a look at the page counts for its styles and scripts, and a document beside it needs no look. It does so once for each state of a mock-up, so a model that disagrees can still end. It never does after the third look, when muxon could not look, or when fewer than three rounds are left.
+- **The style.** The model reads the [design file](../context-engine.md#design-file). If there is none and there are no mock-ups yet, the skill offers once to write it first. After a "no" the model reads the styles of the project itself. The design file counts more than an earlier mock-up, so a new version does not take over the mistakes of the old one.
+- **The controls.** The skill has the model list what the user can do on the real screen now, keep that, and try each control of the mock-up in the [browser](./browser.md), because `preview` does not click. A view that opens on a click is in none of its pictures, so the model takes a screenshot of it there.
+- **The next goal.** The instructions of a skill end with their goal. So while the user works on a mock-up, the prompt [names it](../context-engine.md#mock-up-in-work), and "make the buttons bigger" changes the mock-up and not the app. A document in the folder of the mock-ups counts too, as long as no page was shown. After a goal that did not get to its end, the next one [starts with its skills](./skills.md).
 
 ## Comparison
 

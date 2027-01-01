@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
 	"github.com/PLACEHOLDER/muxon/harness/internal/director"
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
 	"github.com/PLACEHOLDER/muxon/harness/internal/session"
@@ -96,6 +98,15 @@ func resultOf(id string, after []director.PastMessage) provider.Message {
 	return provider.Message{}
 }
 
+// skillOf returns the name of the skill that a tool call loaded, or "".
+func skillOf(call provider.ToolCall) string {
+	var args toolArgs
+	if call.Name != "skill" || json.Unmarshal(call.Arguments, &args) != nil {
+		return ""
+	}
+	return args.Name
+}
+
 // restore puts a saved conversation into a new session. The events show it like a
 // conversation that just happened.
 func (s *Session) restore(past director.PastSession) {
@@ -104,12 +115,14 @@ func (s *Session) restore(past director.PastSession) {
 		return
 	}
 	calls, goal := 0, 0
+	var loaded []string
 	for i, msg := range past.Messages {
 		s.history = append(s.history, msg.Message)
 		text := strings.TrimSpace(msg.Content)
 		switch {
 		case msg.Role == "user" && !msg.FromHarness:
 			goal--
+			loaded = nil
 			s.events = append(s.events, GoalStarted{Text: text})
 			if len(msg.Images) > 0 {
 				s.events = append(s.events, GoalPictures{Images: msg.Images})
@@ -123,6 +136,9 @@ func (s *Session) restore(past director.PastSession) {
 			s.events = append(s.events, ToolActivity{director.ToolActivity{
 				ID: fmt.Sprintf("0.%d", calls), Name: call.Name, Args: call.Arguments, Done: true, OK: true, Output: result.Content, Images: result.Images,
 			}})
+			if name := skillOf(call); name != "" {
+				loaded = append(loaded, name)
+			}
 			if page, ok := s.pages.restoreCall(call, goal); ok {
 				s.events = append(s.events, page)
 			}
@@ -132,6 +148,7 @@ func (s *Session) restore(past director.PastSession) {
 	if past.State == "" {
 		s.outcome = director.Outcome{State: director.StatePaused, Reason: "interrupted"}
 	}
+	s.outcome.Skills = loaded
 }
 
 // History returns the conversation as the model sees it.
@@ -167,7 +184,7 @@ func (s *Session) Continue() error {
 	if !s.canContinueLocked() {
 		return ErrNothingToContinue
 	}
-	return s.sendLocked(ContinueText, s.outcome.Skills, nil)
+	return s.sendLocked(ContinueText, s.unfinishedSkills(), nil)
 }
 
 // Undo reverts the newest batch of file changes and tells the model. It returns
@@ -201,7 +218,8 @@ func (s *Session) Clear() error {
 	}
 	s.mu.Lock()
 	saved := len(s.history) > 0
-	s.history, s.chat, s.events, s.outcome, s.escalate = nil, "", s.opening(), director.Outcome{}, ""
+	s.history, s.shortened, s.chat = nil, contextengine.Shortened{}, ""
+	s.events, s.outcome, s.escalate = s.opening(), director.Outcome{}, ""
 	s.pages.shown, s.pages.mockup = nil, ""
 	s.mu.Unlock()
 	var err error

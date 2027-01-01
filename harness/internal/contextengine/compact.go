@@ -9,6 +9,14 @@ import (
 
 const verifyFailureMarker = "verify failed"
 
+// What a model reads in place of a tool result, or the end of one, that made room. It has to
+// know that it can't rely on having read it.
+const (
+	takenOut  = "[Taken out to make room. If you still need it, get it again.]"
+	repeated  = "[The same result as an earlier one.]"
+	shortened = "\n...[The rest was taken out to make room. If you still need it, get it again.]"
+)
+
 // OldPicture is why a model no longer gets a picture that it had before.
 const OldPicture = "it is an older one, which is not shown any more"
 
@@ -34,13 +42,13 @@ func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, es
 		if out[i].Role != "tool" || isVerifyFailure(out[i]) {
 			continue
 		}
-		key := out[i].Name + "|" + hashContent(out[i].Content)
+		key := out[i].Name + "|" + out[i].Content
 		seen[key]++
 		body := out[i].Content
-		if seen[key] > 1 {
-			body = "[elided duplicate tool result]"
-		} else if len(body) > 2000 {
-			body = body[:2000] + "\n...[truncated]"
+		if seen[key] > 1 && len(body) > len(takenOut) {
+			body = repeated
+		} else if len(body) > 2000+len(shortened) {
+			body = strings.ToValidUTF8(body[:2000], "") + shortened
 		}
 		out[i].Content = body
 		out[i] = WithoutPictures(out[i], OldPicture)
@@ -50,7 +58,9 @@ func CompactHistory(msgs []provider.Message, budgetTokens, contextWindow int, es
 			if out[i].Role != "tool" || isVerifyFailure(out[i]) {
 				continue
 			}
-			out[i].Content = "[elided tool output]"
+			if len(out[i].Content) > len(takenOut) {
+				out[i].Content = takenOut
+			}
 		}
 	}
 	if est.EstimateMessages(out) > budgetTokens {
@@ -86,8 +96,8 @@ func CompactToFit(msgs []provider.Message, limit int, est *Estimator) []provider
 			if est.EstimateMessages(out) <= limit {
 				return out
 			}
-			if out[i].Role == "tool" && len(out[i].Content) > keep {
-				out[i].Content = strings.ToValidUTF8(out[i].Content[:keep], "") + "\n...[truncated]"
+			if out[i].Role == "tool" && len(out[i].Content) > keep+len(shortened) {
+				out[i].Content = strings.ToValidUTF8(out[i].Content[:keep], "") + shortened
 			}
 		}
 	}
@@ -215,11 +225,4 @@ func firstLine(text string) string {
 		text = text[:160]
 	}
 	return text
-}
-
-func hashContent(s string) string {
-	if len(s) > 64 {
-		return s[:64]
-	}
-	return s
 }

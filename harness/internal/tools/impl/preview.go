@@ -59,6 +59,9 @@ It loads again by itself when its files change.`
 
 	notShownText = "No user is here to look at it. Name this file at the end, so that they can open it: %s"
 
+	soundText = "No text is cut off, covered, too small or too pale, and nothing sticks out of its box. " +
+		"That can't be told of text in a picture, in a canvas, on a gradient, below the end of the picture or in a part that opens later. Only the picture shows whether the page looks right."
+
 	otherProgramText = "muxon can't show what is in a file of this type, so the user has to open it in another program."
 
 	firstLookText = `This was look %d of %d at this mock-up. Now review it like someone who did not make it and has to say what is wrong. Write down its three worst faults. Look for these, in this order:
@@ -123,7 +126,7 @@ func (t *previewTool) Run(ctx context.Context, env *tools.Env, args json.RawMess
 		seen = sighting{text: "muxon could not look at the page, so nothing checked its layout: " + err.Error()}
 	}
 	parts := []string{text, seen.text}
-	if n := env.NoteLook(file, tools.Look{Failed: err != nil, Flaws: seen.flaws}); n > 0 && err == nil {
+	if n := env.NoteLook(file, tools.Look{Failed: err != nil, Flaws: seen.flaws, Files: server.Used(file)}); n > 0 && err == nil {
 		parts = append(parts, reviewText(n))
 	}
 	res := tools.OK(env, "preview", strings.Join(parts, "\n\n"), 0, 0)
@@ -230,7 +233,7 @@ func (s *sighting) add(env *tools.Env, view browser.View, width int) ([]string, 
 		lines = append(lines, "  "+view.Unfinished)
 	}
 	if len(view.Layout) == 0 {
-		return append(lines, "  No text is cut off and nothing sticks out of its box. Only the picture shows whether it looks right."), nil
+		return append(lines, "  "+soundText), nil
 	}
 	lines = append(lines, "  Layout problems:")
 	for _, flaw := range view.Layout {

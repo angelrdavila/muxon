@@ -23,6 +23,8 @@ const (
 	// maxPointed is how many elements get a reference only because they show the hand of
 	// a link.
 	maxPointed = 1000
+	// maxTrees is how many shadow trees of a document are searched for listeners.
+	maxTrees = 1000
 )
 
 var errSlow = fmt.Errorf("the page is too large or too busy to be read within %s", lookLimit)
@@ -188,32 +190,9 @@ func (a *action) evaluate(ctx context.Context, d *document, expression string) (
 	return answer.Result.ObjectID, answer.Result.ObjectID != ""
 }
 
-// listening returns the elements of a document with a listener for a click or a key.
-func (a *action) listening(ctx context.Context, d *document) map[cdp.BackendNodeID]bool {
-	object, ok := a.evaluate(ctx, d, "document")
-	if !ok {
-		return nil
-	}
-	whole := int64(-1)
-	answer, err := call(ctx, a.e.conn, d.session, domdebugger.GetEventListeners, domdebugger.GetEventListenersParams{
-		ObjectID: object, Depth: &whole, Pierce: yes(),
-	})
-	if err != nil {
-		return nil
-	}
-	found := map[cdp.BackendNodeID]bool{}
-	for _, l := range answer.Listeners {
-		if acting[l.Type] {
-			found[l.BackendNodeID] = true
-		}
-	}
-	return found
-}
-
-// pointed returns the elements that show the hand of a link for no other reason than
-// that they can be clicked.
-func (a *action) pointed(ctx context.Context, d *document) map[cdp.BackendNodeID]bool {
-	object, ok := a.evaluate(ctx, d, fmt.Sprintf("muxon.pointers().slice(0, %d)", maxPointed))
+// objectsIn returns the things in a list of the world of page.js.
+func (a *action) objectsIn(ctx context.Context, d *document, expression string) []runtime.RemoteObjectID {
+	object, ok := a.evaluate(ctx, d, expression)
 	if !ok {
 		return nil
 	}
@@ -223,11 +202,64 @@ func (a *action) pointed(ctx context.Context, d *document) map[cdp.BackendNodeID
 	if err != nil {
 		return nil
 	}
-	var asked []pending[dom.DescribeNodeResult]
+	var found []runtime.RemoteObjectID
 	for _, item := range list.Result {
 		if item.Enumerable && item.Value != nil && item.Value.ObjectID != "" {
-			asked = append(asked, send(a.e.conn, d.session, dom.DescribeNode, dom.DescribeNodeParams{ObjectID: item.Value.ObjectID}))
+			found = append(found, item.Value.ObjectID)
 		}
+	}
+	return found
+}
+
+// listening returns the elements of a document with a listener for a click or a key.
+//
+// With Pierce, Chrome would find them in one call, but Chrome 159 then crashes the page the
+// next time that it frees memory. Without it, Chrome leaves out shadow trees, and listeners of
+// another world than the one that the object is from. So each tree is asked for on its own, as
+// an object of the page's world.
+func (a *action) listening(ctx context.Context, d *document) map[cdp.BackendNodeID]bool {
+	var trees []pending[dom.DescribeNodeResult]
+	for _, root := range a.objectsIn(ctx, d, fmt.Sprintf("muxon.trees().slice(0, %d)", maxTrees)) {
+		trees = append(trees, send(a.e.conn, d.session, dom.DescribeNode, dom.DescribeNodeParams{ObjectID: root}))
+	}
+	var roots []pending[dom.ResolveNodeResult]
+	for _, p := range trees {
+		if answer, err := p.wait(ctx); err == nil && answer.Node != nil {
+			roots = append(roots, send(a.e.conn, d.session, dom.ResolveNode, dom.ResolveNodeParams{
+				BackendNodeID: answer.Node.BackendNodeID, ObjectGroup: d.objects(),
+			}))
+		}
+	}
+	whole := int64(-1)
+	var asked []pending[domdebugger.GetEventListenersResult]
+	for _, p := range roots {
+		if answer, err := p.wait(ctx); err == nil && answer.Object != nil {
+			asked = append(asked, send(a.e.conn, d.session, domdebugger.GetEventListeners, domdebugger.GetEventListenersParams{
+				ObjectID: answer.Object.ObjectID, Depth: &whole,
+			}))
+		}
+	}
+	found := map[cdp.BackendNodeID]bool{}
+	for _, p := range asked {
+		answer, err := p.wait(ctx)
+		if err != nil {
+			continue
+		}
+		for _, l := range answer.Listeners {
+			if acting[l.Type] {
+				found[l.BackendNodeID] = true
+			}
+		}
+	}
+	return found
+}
+
+// pointed returns the elements that show the hand of a link for no other reason than
+// that they can be clicked.
+func (a *action) pointed(ctx context.Context, d *document) map[cdp.BackendNodeID]bool {
+	var asked []pending[dom.DescribeNodeResult]
+	for _, el := range a.objectsIn(ctx, d, fmt.Sprintf("muxon.pointers().slice(0, %d)", maxPointed)) {
+		asked = append(asked, send(a.e.conn, d.session, dom.DescribeNode, dom.DescribeNodeParams{ObjectID: el}))
 	}
 	found := map[cdp.BackendNodeID]bool{}
 	for _, p := range asked {

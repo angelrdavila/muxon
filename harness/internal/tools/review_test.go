@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,5 +84,65 @@ func TestReviewIsPerMockup(t *testing.T) {
 	}
 	if got := env.MissingReview(); !strings.Contains(got, ".muxon/mockups/zorp once") {
 		t.Errorf("missing = %q, want the review of zorp", got)
+	}
+}
+
+// TestReviewOfFilesWithoutAFolder has mock-ups that lie side by side in the folder for all of
+// them. What a page loads is part of it, and every other page needs its own look.
+func TestReviewOfFilesWithoutAFolder(t *testing.T) {
+	const (
+		dir   = ".muxon/mockups/"
+		page  = dir + "zorp.html"
+		style = dir + "zorp.css"
+		code  = dir + "parts/zorp.mjs"
+		other = dir + "blip.htm"
+		notes = dir + "zorp.md"
+	)
+	all := tools.Look{Files: []string{page, style, code}}
+	type step func(env *tools.Env, write func(string)) string
+	change := func(files ...string) step {
+		return func(_ *tools.Env, write func(string)) string {
+			for _, file := range files {
+				write(file)
+			}
+			return ""
+		}
+	}
+	look := func(file string, seen tools.Look, want int) step {
+		return func(env *tools.Env, _ func(string)) string {
+			if got := env.NoteLook(file, seen); got != want {
+				return fmt.Sprintf("look %d at %s, want %d", got, file, want)
+			}
+			return ""
+		}
+	}
+	end := func(want string) step {
+		return func(env *tools.Env, _ func(string)) string {
+			if got := env.MissingReview(); (got == "") != (want == "") || !strings.Contains(got, want) {
+				return fmt.Sprintf("end: %q, want %q", got, want)
+			}
+			return ""
+		}
+	}
+	for name, steps := range map[string][]step{
+		"never looked":                {change(style, code, page), end("look at " + page), end("")},
+		"looked at all":               {change(style, code, page), look(page, all, 1), change(style), look(page, all, 2), end("")},
+		"looked once":                 {change(style, code, page), look(page, all, 1), end("looked at " + page + " once"), end("")},
+		"a style after the last look": {change(page, style), look(page, all, 1), change(style), end("look at " + page), look(page, all, 2), end("")},
+		"a script in a folder":        {change(page, code), look(page, all, 1), change(code), end("look at " + page), look(page, all, 2), end("")},
+		"only the style changed":      {change(style), end("look at .muxon/mockups after"), look(page, all, 1)},
+		"two pages":                   {change(page, style, other), look(page, all, 1), change(style), look(page, all, 2), end("look at " + other), end("")},
+		"a file that no page loads":   {change(page, dir+"old.css"), look(page, all, 1), change(page), look(page, all, 2), end("")},
+		"only a document":             {change(notes), end("")},
+		"a document next to a page":   {change(notes, page), look(page, all, 1), change(page), look(page, all, 2), change(notes), end("")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, write := reviewEnv(t)
+			for i, step := range steps {
+				if problem := step(env, write); problem != "" {
+					t.Errorf("step %d: %s", i+1, problem)
+				}
+			}
+		})
 	}
 }
