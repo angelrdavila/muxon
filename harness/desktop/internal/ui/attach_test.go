@@ -59,6 +59,7 @@ func TestDropPicturesOnTheWindow(t *testing.T) {
 	}
 	w.pickFiles = func() ([]string, error) { return []string{picked}, nil }
 	w.click("attach")
+	w.clickNamed("Add pictures")
 	w.wait("picked picture", w.shows("picked.png"))
 	if text := w.text(); !strings.Contains(text, "board.png") || !strings.Contains(text, "80 × 60 pixels") {
 		t.Errorf("the dropped pictures are not shown:\n%s", text)

@@ -36,11 +36,6 @@ func asked(req provider.Request, text string) bool {
 	return slices.ContainsFunc(req.Messages, func(m provider.Message) bool { return strings.Contains(m.Content, text) })
 }
 
-func (w *testWindow) hasDesignLabel(want string) {
-	w.t.Helper()
-	w.wait(want+" on the button", func() bool { return w.widget("design").Text == want })
-}
-
 func TestDesignButton(t *testing.T) {
 	w := open(t, Options{})
 	model := scripted.New(writes(t, "DESIGN.md"))
@@ -48,12 +43,11 @@ func TestDesignButton(t *testing.T) {
 	write(t, session.Workspace(), "muxon.toml", quickCheck)
 	w.show(session)
 	w.layout()
-	w.hasDesignLabel("Write DESIGN.md")
 	w.chat.prompt.SetValue("a draft")
 
-	w.click("design")
+	w.click("attach")
+	w.clickNamed("Write or update the design file")
 	w.wait("result", w.shows("It covers the output of zorp."))
-	w.hasDesignLabel("Update DESIGN.md")
 	if !strings.Contains(w.text(), "Write DESIGN.md") {
 		t.Errorf("the chat does not show the goal:\n%s", w.text())
 	}
@@ -70,18 +64,16 @@ func TestDesignButtonWhileAGoalRuns(t *testing.T) {
 	w := open(t, Options{})
 	w.show(newSession(t, endless{scripted.New(nil)}))
 	w.layout()
-	if !w.enabled("design") {
-		t.Fatal("the button is off before the first goal")
-	}
-	w.click("design")
+	w.click("attach")
+	w.clickNamed("Write or update the design file")
 	w.wait("goal", func() bool { return w.chat.prompt.Busy() })
-	if w.enabled("design") {
-		t.Error("the button is on while a goal runs")
+	if w.chat.design.idle.Get() {
+		t.Error("the design action is still idle while a goal runs")
 	}
 	w.click("prompt::stop")
 	w.wait("end", func() bool { return !w.chat.prompt.Busy() })
-	if !w.enabled("design") {
-		t.Error("the button is off after the goal")
+	if !w.chat.design.idle.Get() {
+		t.Error("the design action is still busy after the goal")
 	}
 	w.noProblems()
 }
@@ -90,10 +82,11 @@ func TestDesignButtonWithoutAProvider(t *testing.T) {
 	w := open(t, Options{})
 	w.show(newSession(t, nil))
 	w.layout()
-	w.click("design")
+	w.click("attach")
+	w.clickNamed("Write or update the design file")
 	w.wait("error", func() bool { return len(w.problems()) == 1 })
-	if got := w.problems()[0]; !strings.Contains(got, "Write DESIGN.md") || !w.enabled("design") {
-		t.Errorf("error %q, button on %t", got, w.enabled("design"))
+	if got := w.problems()[0]; !strings.Contains(got, "Write DESIGN.md") {
+		t.Errorf("error %q", got)
 	}
 }
 
@@ -104,13 +97,13 @@ func TestDesignButtonAsksForTrust(t *testing.T) {
 	w := openProjects(t, Options{Folder: folder})
 	w.wait("question", w.shows(question))
 	w.click("ask-0")
-	w.hasDesignLabel("Write DESIGN.md")
 	model := scripted.New(writes(t, "docs/look.md"))
 	conn := w.chat.session.Connection()
 	conn.Provider = model
 	w.chat.session.SetConnection(conn)
 
-	w.click("design")
+	w.click("attach")
+	w.clickNamed("Write or update the design file")
 	w.wait("question again", w.shows(question))
 	if len(model.Requests()) > 0 {
 		t.Fatal("a goal started in a project that is not trusted")
@@ -120,19 +113,7 @@ func TestDesignButtonAsksForTrust(t *testing.T) {
 	if !strings.Contains(w.text(), "Write docs/look.md") {
 		t.Errorf("the goal does not name the file of the project:\n%s", w.text())
 	}
-	w.hasDesignLabel("Update docs/look.md")
 	w.noProblems()
-}
-
-func TestDesignLabelFollowsTheProject(t *testing.T) {
-	w := open(t, Options{})
-	session := newSession(t, nil)
-	w.show(session)
-	w.layout()
-	w.hasDesignLabel("Write DESIGN.md")
-	write(t, session.Workspace(), "DESIGN.md", "# Zorp\n")
-	w.focused()
-	w.hasDesignLabel("Update DESIGN.md")
 }
 
 // TestPromptControlsFit lays the window out with letters of about their real width.
@@ -148,24 +129,31 @@ func TestPromptControlsFit(t *testing.T) {
 			return float64(len(widget.Text)) * 8, 20
 		}
 	}
-	for _, label := range []string{"Write DESIGN.md", "Update docs/interface/look-and-feel/DESIGN.md"} {
-		w.chat.design.label.Set(label)
-		for _, width := range []float64{1280, 900, minWindow} {
-			w.resize(width)
-			box, _ := w.ui.Bounds("prompt")
-			var placed []fluidui.Rect
-			for _, id := range []string{"model", "design", "auto", "prompt::submit"} {
-				at, ok := w.ui.Bounds(id)
-				if !ok || at.W < 30 || at.X < box.X || at.X+at.W > box.X+box.W || at.Y < box.Y || at.Y+at.H > box.Y+box.H {
-					t.Errorf("%q in a window of %v: %s is at %+v, outside of the prompt at %+v", label, width, id, at, box)
-				}
-				for _, other := range placed {
-					if at.X < other.X+other.W && other.X < at.X+at.W && at.Y < other.Y+other.H && other.Y < at.Y+at.H {
-						t.Errorf("%q in a window of %v: %s at %+v covers what is at %+v", label, width, id, at, other)
-					}
-				}
-				placed = append(placed, at)
+	for _, width := range []float64{1280, 900, minWindow} {
+		w.resize(width)
+		box, _ := w.ui.Bounds("prompt")
+		controls, _ := w.ui.Bounds("controls")
+		for _, id := range []string{"attach", "prompt::submit"} {
+			at, ok := w.ui.Bounds(id)
+			if !ok || at.W < 24 || at.X < box.X || at.X+at.W > box.X+box.W || at.Y < box.Y || at.Y+at.H > box.Y+box.H {
+				t.Errorf("in a window of %v: %s is at %+v, outside of the prompt at %+v", width, id, at, box)
 			}
+		}
+		var placed []fluidui.Rect
+		for _, id := range []string{"model", "auto"} {
+			at, ok := w.ui.Bounds(id)
+			if !ok || at.W < 30 || at.X < controls.X || at.X+at.W > controls.X+controls.W || at.Y < controls.Y || at.Y+at.H > controls.Y+controls.H {
+				t.Errorf("in a window of %v: %s is at %+v, outside the controls at %+v", width, id, at, controls)
+			}
+			for _, other := range placed {
+				if at.X < other.X+other.W && other.X < at.X+at.W && at.Y < other.Y+other.H && other.Y < at.Y+at.H {
+					t.Errorf("in a window of %v: %s at %+v covers what is at %+v", width, id, at, other)
+				}
+			}
+			placed = append(placed, at)
+		}
+		if controls.Y < box.Y+box.H {
+			t.Errorf("in a window of %v: controls at %+v are not below the prompt at %+v", width, controls, box)
 		}
 	}
 }

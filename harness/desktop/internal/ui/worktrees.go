@@ -41,7 +41,7 @@ func typedGoal() goalStart {
 	}
 }
 
-// designGoal is the goal of the [designButton].
+// designGoal is the goal of the [designAction].
 func designGoal() goalStart {
 	return goalStart{
 		shown:  func(c *chatView) { c.design.start() },
