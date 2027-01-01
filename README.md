@@ -46,17 +46,7 @@ task muxon -- version
 task test
 ```
 
-**Make shortcuts** (optional; on Windows, `winget install ezwinports.make`):
-
-```bash
-make help
-make build          # → harness/muxon
-make install        # → Go's bin folder, so `muxon` runs from any directory
-make muxon ARGS=version
-make test
-```
-
-**Go directly** (same as above, no Make):
+**Go directly** (same as above, no Task):
 
 ```bash
 go run ./harness/cmd/muxon version
@@ -293,8 +283,8 @@ Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up
 From the repo root:
 
 ```bash
-make fmt test vet    # or: gofmt -w harness/ && go test ./harness/... && go vet ./harness/...
-make lint            # golangci-lint in harness/
+task fmt test vet    # or: gofmt -w harness/ && go test ./harness/... && go vet ./harness/...
+task lint            # golangci-lint in harness/
 ```
 
 Lint (optional, matches CI):
