@@ -107,7 +107,7 @@ func TestStreamOnlyResponses(t *testing.T) {
 func TestStreamOnlyDropsReasoningThatIsStoredElsewhere(t *testing.T) {
 	c, bodies := planServer(t, http.StatusOK, events(`{"type":"response.completed","response":{"output":[`+streamedText+`]}}`))
 	old := json.RawMessage(`[{"type":"reasoning","id":"rs_0","summary":[]},` + streamedToolCall + `]`)
-	messages := append(hello(), provider.Message{Role: "assistant", Replay: old}, provider.Message{Role: "tool", ToolCallID: "c1", Content: "a.go"})
+	messages := append(hello(), provider.Message{Role: "assistant", Replay: provider.SealReplay(c.responsesOrigin("m"), old)}, provider.Message{Role: "tool", ToolCallID: "c1", Content: "a.go"})
 	if _, err := c.Complete(t.Context(), provider.Request{ModelID: "m", Messages: messages}); err != nil {
 		t.Fatal(err)
 	}

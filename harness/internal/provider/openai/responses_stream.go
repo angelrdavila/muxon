@@ -20,13 +20,38 @@ const encryptedReasoning = "reasoning.encrypted_content"
 
 // lostReasoning reports whether an item of an earlier reply is reasoning that only the
 // server could look up.
-func lostReasoning(item any) bool {
-	fields, ok := item.(map[string]any)
-	if !ok || fields["type"] != "reasoning" {
+func lostReasoning(item map[string]any) bool {
+	if item["type"] != "reasoning" {
 		return false
 	}
-	content, _ := fields["encrypted_content"].(string)
+	content, _ := item["encrypted_content"].(string)
 	return content == ""
+}
+
+// reasoningRefused reports whether a server names reasoning as the reason for a refusal.
+// Only the account and the model that wrote an encrypted one can read it, and a model that
+// does not reason has none.
+func reasoningRefused(err error) bool {
+	var apiErr *provider.APIError
+	if !errors.As(err, &apiErr) || apiErr.Kind != "" || apiErr.StatusCode != http.StatusBadRequest && apiErr.StatusCode != http.StatusUnprocessableEntity {
+		return false
+	}
+	text := strings.ToLower(apiErr.Message)
+	return strings.Contains(text, "encrypted") || strings.Contains(text, "reasoning")
+}
+
+// adaptItems leaves reasoning out of the request if the server refused it, or may have. It
+// reports whether there is a call to try without it.
+func (t *reasoningTry) adaptItems(err error) bool {
+	var apiErr *provider.APIError
+	if t.use.leftOut || !t.carries && !reasoningRefused(err) || !errors.As(err, &apiErr) || apiErr.Kind != "" {
+		return false
+	}
+	if apiErr.StatusCode != http.StatusBadRequest && apiErr.StatusCode != http.StatusUnprocessableEntity {
+		return false
+	}
+	t.use.leftOut = true
+	return true
 }
 
 // looseText is a text in replies where some servers have another kind of value, which

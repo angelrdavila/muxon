@@ -161,7 +161,7 @@ func TestResponsesReplaysToolTurn(t *testing.T) {
 		ModelID: "gpt-6-luna",
 		Messages: []provider.Message{
 			{Role: "user", Content: "read a.go"},
-			{Role: "assistant", Replay: json.RawMessage(`[{"type":"reasoning","id":"rs_1"},{"type":"function_call","call_id":"call_1","name":"read","arguments":"{}"}]`)},
+			{Role: "assistant", Replay: provider.SealReplay(c.responsesOrigin("gpt-6-luna"), json.RawMessage(`[{"type":"reasoning","id":"rs_1","encrypted_content":"x"},{"type":"function_call","call_id":"call_1","name":"read","arguments":"{}"}]`))},
 			{Role: "tool", ToolCallID: "call_1", Content: "file contents"},
 		},
 	})

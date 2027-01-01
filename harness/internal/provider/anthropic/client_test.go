@@ -116,8 +116,9 @@ func TestCompleteEncodesToolHistory(t *testing.T) {
 				{Type: "text", Text: "Tool rounds: 1/40"},
 			}},
 		},
+		Stream: true,
 	}
-	if diff := cmp.Diff(want, decodeSent(t, api.bodies[0])); diff != "" {
+	if diff := cmp.Diff(want, decodeSent(t, api.bodies[0]), cmp.AllowUnexported(block{})); diff != "" {
 		t.Fatalf("request (-want +got):\n%s", diff)
 	}
 	if got := api.headers[0].Get("X-Api-Key"); got != "test-key" {
@@ -199,6 +200,10 @@ func TestCompleteDecodesToolUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(got.Replay), `"signature":"sig"`) {
+		t.Errorf("Replay = %s, want the thinking", got.Replay)
+	}
+	got.Replay = nil
 	want := provider.Response{
 		Text:         "Reading.",
 		ToolCalls:    []provider.ToolCall{{ID: "toolu_1", Name: "read", Arguments: json.RawMessage(`{"path":"a.go"}`)}},
@@ -210,7 +215,7 @@ func TestCompleteDecodesToolUse(t *testing.T) {
 			Fields: provider.UsageFields{InputTokens: true, OutputTokens: true, CachedTokens: true, CacheWriteTokens: true},
 		},
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
+	if diff := cmp.Diff(want, got, cmp.AllowUnexported(block{})); diff != "" {
 		t.Fatalf("response (-want +got):\n%s", diff)
 	}
 	if len(log.records) != 1 {
@@ -220,7 +225,7 @@ func TestCompleteDecodesToolUse(t *testing.T) {
 	if record.Outcome != provider.CallOutcomeSuccess || record.StatusCode != 200 || record.ProviderRequestID != "req_1" || record.API != apiName {
 		t.Errorf("record = %+v", record)
 	}
-	if diff := cmp.Diff(want.Usage, record.Usage); diff != "" {
+	if diff := cmp.Diff(want.Usage, record.Usage, cmp.AllowUnexported(block{})); diff != "" {
 		t.Errorf("record usage (-want +got):\n%s", diff)
 	}
 }

@@ -23,7 +23,8 @@ type Outcome struct {
 	Salvaged bool
 }
 
-// Next completes one tool-calling turn for the model protocol.
+// Next completes one tool-calling turn for the model protocol. Only a native call keeps its
+// Replay, because muxon writes the calls of the other protocols itself.
 func Next(ctx context.Context, p provider.Provider, req provider.Request, in DispatchInput) (Outcome, provider.Response, error) {
 	switch in.ToolProtocol {
 	case "two_step":
@@ -31,12 +32,14 @@ func Next(ctx context.Context, p provider.Provider, req provider.Request, in Dis
 			Protocol: in.ToolProtocol, Phase: in.Phase, Specs: in.Specs,
 			StructuredOutput: in.StructuredOutput, DisableSalvage: in.DisableSalvage,
 		})
+		r.Replay = nil
 		return Outcome{Calls: o.Calls, Text: o.Text, Salvaged: o.Salvaged}, r, err
 	case "fenced":
 		o, r, err := NextFenced(ctx, p, req, TwoStepInput{
 			Protocol: in.ToolProtocol, Phase: in.Phase, Specs: in.Specs,
 			StructuredOutput: in.StructuredOutput, DisableSalvage: in.DisableSalvage,
 		})
+		r.Replay = nil
 		return Outcome{Calls: o.Calls, Text: o.Text, Salvaged: o.Salvaged}, r, err
 	default:
 		return nextNative(ctx, p, req)

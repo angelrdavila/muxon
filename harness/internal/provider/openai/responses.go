@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -47,62 +48,109 @@ type responsesHTTP struct {
 	Include         []string        `json:"include,omitempty"`
 }
 
+// maxReplyBytes bounds a reply that comes in one piece.
+const maxReplyBytes = 64 << 20
+
+func (c *Client) responsesOrigin(model string) provider.Origin {
+	return provider.Origin{API: "openai_responses", Endpoint: c.responsesEndpoint(), Model: model}
+}
+
+// completeResponses asks for a stream even when nobody reads along, because a server says
+// nothing until a reply in one piece is complete, which can take a model that thinks many
+// minutes.
 func (c *Client) completeResponses(ctx context.Context, req provider.Request, calls *callSession) (provider.Response, error) {
-	body, err := c.encodeResponses(req)
-	if err != nil {
-		return provider.Response{}, err
-	}
 	var out provider.Response
-	err = withRetry(ctx, c.retryBackoff, func() error {
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.responsesEndpoint(), bytes.NewReader(body))
-		if err != nil {
-			return err
-		}
-		c.authorize(httpReq)
-		send := c.HTTPClient.Do
-		if c.StreamOnly {
-			httpReq.Header.Set("Accept", "text/event-stream")
-			send = c.doStream
-		}
-		attempt := calls.start()
-		out = provider.Response{}
-		resp, err := send(httpReq)
-		if resp != nil {
-			attempt.record.StatusCode = resp.StatusCode
-			attempt.record.ProviderRequestID = providerRequestID(resp.Header)
-		}
-		if err != nil {
-			return attempt.end(out, fmt.Errorf("responses: %w", err))
-		}
-		defer resp.Body.Close()
-		if c.StreamOnly && resp.StatusCode < 400 {
-			live := liveAttempt{show: req.OnDelta}
-			if out, err = readResponsesStream(resp.Body, live.delta); err != nil {
-				live.fail()
+	streamed, failures := 0, 0
+	reasoning := c.reasoning.try(req, c.responsesOrigin(req.ModelID))
+	send := func() error {
+		var err error
+		if c.StreamOnly || streamed < maxAttempts-1 && c.streams.use(req.ModelID) {
+			streamed++
+			if out, err = c.postResponses(ctx, req, reasoning, calls, true); err == nil {
+				c.streams.streamed(req.ModelID, out.Usage)
+				return nil
 			}
-			return attempt.end(out, err)
-		}
-		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		if err != nil {
-			return attempt.end(out, fmt.Errorf("responses: %w", err))
-		}
-		if resp.StatusCode >= 400 {
-			var wire responsesBody
-			if json.Unmarshal(b, &wire) == nil {
-				out = responseMetadata(wire)
+			var apiErr *provider.APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests {
+				failures = 1
 			}
-			return attempt.end(out, classifyHTTPError(resp, string(b)))
+			if c.StreamOnly || !streamRefused(err) || reasoningRefused(err) {
+				return err
+			}
+			failures = maxStreamFailures
 		}
-		decoded, decodeErr := decodeResponses(b)
-		out = decoded
-		return attempt.end(out, decodeErr)
+		if out, err = c.postResponses(ctx, req, reasoning, calls, false); err == nil {
+			c.streams.complete(req.ModelID, out.Usage, failures)
+		}
+		return err
+	}
+	err := withRetry(ctx, c.retryBackoff, func() error {
+		for {
+			err := send()
+			if !reasoning.adaptItems(err) {
+				return err
+			}
+		}
 	})
+	if err == nil {
+		out.Replay = provider.SealReplay(c.responsesOrigin(req.ModelID), out.Replay)
+	}
 	return out, err
 }
 
-func (c *Client) encodeResponses(req provider.Request) ([]byte, error) {
+func (c *Client) postResponses(ctx context.Context, req provider.Request, reasoning *reasoningTry, calls *callSession, stream bool) (provider.Response, error) {
+	var out provider.Response
+	body, err := c.encodeResponses(req, reasoning, stream)
+	if err != nil {
+		return out, err
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.responsesEndpoint(), bytes.NewReader(body))
+	if err != nil {
+		return out, err
+	}
+	c.authorize(httpReq)
+	send := c.doWhole
+	if stream {
+		httpReq.Header.Set("Accept", "text/event-stream")
+		send = func(r *http.Request) (*http.Response, error) { return provider.DoStream(c.HTTPClient, r) }
+	}
+	attempt := calls.start()
+	resp, err := send(httpReq)
+	if resp != nil {
+		attempt.record.StatusCode = resp.StatusCode
+		attempt.record.ProviderRequestID = providerRequestID(resp.Header)
+		attempt.record.ServedModel = resp.Header.Get(servedModelHeader)
+	}
+	if err != nil {
+		return out, attempt.end(out, fmt.Errorf("responses: %w", err))
+	}
+	defer resp.Body.Close()
+	if stream && resp.StatusCode < 400 {
+		live := provider.LiveReply{Show: req.OnDelta}
+		if out, err = readResponsesStream(resp.Body, live.Delta); err != nil {
+			live.Fail()
+		}
+		return out, attempt.end(out, err)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
+	if err != nil {
+		return out, attempt.end(out, fmt.Errorf("responses: %w", err))
+	}
+	if resp.StatusCode >= 400 {
+		var wire responsesBody
+		if json.Unmarshal(b, &wire) == nil {
+			out = responseMetadata(wire)
+		}
+		return out, attempt.end(out, classifyHTTPError(resp, string(b)))
+	}
+	out, err = decodeResponses(b)
+	return out, attempt.end(out, err)
+}
+
+func (c *Client) encodeResponses(req provider.Request, reasoning *reasoningTry, stream bool) ([]byte, error) {
 	var instructions []string
 	var input []any
+	origin := c.responsesOrigin(req.ModelID)
 	for _, msg := range req.Messages {
 		switch msg.Role {
 		case "system":
@@ -110,15 +158,14 @@ func (c *Client) encodeResponses(req provider.Request) ([]byte, error) {
 				instructions = append(instructions, text)
 			}
 		case "assistant":
-			if len(msg.Replay) > 0 {
-				var items []any
-				if err := json.Unmarshal(msg.Replay, &items); err != nil {
-					return nil, fmt.Errorf("responses replay: %w", err)
+			var items []map[string]any
+			if data := provider.OpenReplay(msg.Replay, origin); len(data) > 0 && json.Unmarshal(data, &items) == nil {
+				items = slices.DeleteFunc(items, func(item map[string]any) bool {
+					return item["type"] == "reasoning" && reasoning.use.leftOut || lostReasoning(item)
+				})
+				for _, item := range items {
+					input = append(input, item)
 				}
-				if c.StreamOnly {
-					items = slices.DeleteFunc(items, lostReasoning)
-				}
-				input = append(input, items...)
 				continue
 			}
 			if msg.Content != "" {
@@ -169,9 +216,10 @@ func (c *Client) encodeResponses(req provider.Request) ([]byte, error) {
 		Tools:           tools,
 		MaxOutputTokens: req.MaxOutputTokens,
 		Store:           false,
+		Stream:          stream,
 	}
-	if c.StreamOnly {
-		wire.Stream, wire.Include = true, []string{encryptedReasoning}
+	if !reasoning.use.leftOut {
+		wire.Include = []string{encryptedReasoning}
 	}
 	if c.NoOutputLimit {
 		wire.MaxOutputTokens = 0
@@ -198,7 +246,8 @@ type responsesUsageWire struct {
 	InputTokens  *int `json:"input_tokens"`
 	OutputTokens *int `json:"output_tokens"`
 	InputDetails *struct {
-		CachedTokens *int `json:"cached_tokens"`
+		CachedTokens     *int `json:"cached_tokens"`
+		CacheWriteTokens *int `json:"cache_write_tokens"`
 	} `json:"input_tokens_details"`
 	OutputDetails *struct {
 		ReasoningTokens *int `json:"reasoning_tokens"`
@@ -228,9 +277,9 @@ func normalizeResponsesUsage(u *responsesUsageWire) provider.Usage {
 	if u == nil {
 		return provider.Usage{}
 	}
-	var cached, reasoning *int
+	var cached, cacheWrite, reasoning *int
 	if u.InputDetails != nil {
-		cached = u.InputDetails.CachedTokens
+		cached, cacheWrite = u.InputDetails.CachedTokens, u.InputDetails.CacheWriteTokens
 	}
 	if u.OutputDetails != nil {
 		reasoning = u.OutputDetails.ReasoningTokens
@@ -239,7 +288,7 @@ func normalizeResponsesUsage(u *responsesUsageWire) provider.Usage {
 	if cost == nil {
 		cost = u.EstimatedCost
 	}
-	return buildUsage(u.InputTokens, u.OutputTokens, cached, nil, reasoning, cost)
+	return buildUsage(u.InputTokens, u.OutputTokens, cached, cacheWrite, reasoning, cost)
 }
 
 func decodeResponses(body []byte) (provider.Response, error) {

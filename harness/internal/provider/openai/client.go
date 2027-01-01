@@ -2,6 +2,7 @@ package openai
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,7 +39,14 @@ type Client struct {
 	limits                    outputLimits
 	streams                   streamSupport
 	formats                   formatSupport
+	reasoning                 reasoningSupport
+	// WholeTimeout limits a reply that comes in one piece, and with it the time that the
+	// model thinks. The timeout of HTTPClient limits the silence in a streamed one.
+	WholeTimeout time.Duration
 }
+
+// wholeTimeout is long because a server sends nothing until such a reply is complete.
+const wholeTimeout = 10 * time.Minute
 
 // NewClient returns a client with sane defaults.
 func NewClient(baseURL, apiKey string) *Client {
@@ -46,6 +54,7 @@ func NewClient(baseURL, apiKey string) *Client {
 		BaseURL:      strings.TrimRight(baseURL, "/"),
 		APIKey:       apiKey,
 		retryBackoff: initialBackoff,
+		WholeTimeout: wholeTimeout,
 		HTTPClient: &http.Client{
 			Timeout: 120 * time.Second,
 		},
@@ -85,6 +94,7 @@ type chatMessage struct {
 	ToolCalls  []toolCallWire `json:"tool_calls,omitempty"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 	Name       string         `json:"name,omitempty"`
+	reasoningFields
 }
 
 type contentPart struct {
@@ -123,10 +133,11 @@ type chatResponse struct {
 	ID      string `json:"id"`
 	Choices []struct {
 		Message struct {
-			Content          string         `json:"content"`
-			ReasoningContent string         `json:"reasoning_content"`
-			Reasoning        string         `json:"reasoning"`
-			ToolCalls        []toolCallWire `json:"tool_calls"`
+			Content          string            `json:"content"`
+			ReasoningContent looseText         `json:"reasoning_content"`
+			Reasoning        looseText         `json:"reasoning"`
+			ReasoningDetails []json.RawMessage `json:"reasoning_details"`
+			ToolCalls        []toolCallWire    `json:"tool_calls"`
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -160,15 +171,31 @@ func (c *Client) Complete(ctx context.Context, req provider.Request) (provider.R
 	if c.speaksResponses(req.ModelID) {
 		return c.completeResponses(ctx, req, calls)
 	}
-	return c.withOutputLimit(req, func(field limitField) (provider.Response, error) {
+	out, err := c.withOutputLimit(req, func(field limitField) (provider.Response, error) {
 		return c.sendChat(ctx, req, field, calls)
 	})
+	out.Replay = provider.SealReplay(c.chatOrigin(req.ModelID), out.Replay)
+	return out, err
+}
+
+func (c *Client) chatOrigin(model string) provider.Origin {
+	return provider.Origin{API: "openai_chat", Endpoint: c.BaseURL, Model: model}
+}
+
+// doWhole sends a request whose reply comes in one piece.
+func (c *Client) doWhole(req *http.Request) (*http.Response, error) {
+	client := *c.HTTPClient
+	if client.Timeout > 0 {
+		client.Timeout = max(client.Timeout, c.WholeTimeout)
+	}
+	return client.Do(req)
 }
 
 func (c *Client) sendChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
 	var out provider.Response
 	streamed, failures := 0, 0
 	format := c.formats.try(req)
+	reasoning := c.reasoning.try(req, c.chatOrigin(req.ModelID))
 	send := func() error {
 		var err error
 		req.ResponseFormat = format.format
@@ -176,7 +203,7 @@ func (c *Client) sendChat(ctx context.Context, req provider.Request, field limit
 		// break still answers.
 		if req.OnDelta != nil && streamed < maxAttempts-1 && c.streams.use(req.ModelID) {
 			streamed++
-			if out, err = c.streamChat(ctx, req, field, calls); err == nil {
+			if out, err = c.streamChat(ctx, req, field, reasoning, calls); err == nil {
 				c.streams.streamed(req.ModelID, out.Usage)
 				return nil
 			}
@@ -184,12 +211,12 @@ func (c *Client) sendChat(ctx context.Context, req provider.Request, field limit
 			if blameFormat(req.ResponseFormat, err) != formatFailed && (!errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests) {
 				failures = 1
 			}
-			if !streamRefused(err) {
+			if !streamRefused(err) || namedReasoning(err) != "" {
 				return err
 			}
 			failures = maxStreamFailures
 		}
-		if out, err = c.postChat(ctx, req, field, calls); err == nil && req.OnDelta != nil {
+		if out, err = c.postChat(ctx, req, field, reasoning, calls); err == nil && req.OnDelta != nil {
 			c.streams.complete(req.ModelID, out.Usage, failures)
 		}
 		return err
@@ -197,33 +224,34 @@ func (c *Client) sendChat(ctx context.Context, req provider.Request, field limit
 	err := withRetry(ctx, c.retryBackoff, func() error {
 		for {
 			err := send()
-			if !format.loosen(err) {
+			if !reasoning.adapt(err) && !format.loosen(err) {
 				return err
 			}
 		}
 	})
 	if err == nil {
 		format.worked()
+		reasoning.worked()
 	}
 	return out, err
 }
 
-func (c *Client) streamChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
-	resp, attempt, out, err := c.openChat(ctx, req, field, calls, true)
+func (c *Client) streamChat(ctx context.Context, req provider.Request, field limitField, reasoning *reasoningTry, calls *callSession) (provider.Response, error) {
+	resp, attempt, out, err := c.openChat(ctx, req, field, reasoning, calls, true)
 	if err != nil {
 		return out, err
 	}
 	defer resp.Body.Close()
-	live := liveAttempt{show: req.OnDelta}
-	out, err = readStream(resp.Body, live.delta)
+	live := provider.LiveReply{Show: req.OnDelta}
+	out, err = readStream(resp.Body, live.Delta)
 	if err != nil {
-		live.fail()
+		live.Fail()
 	}
 	return out, attempt.end(out, err)
 }
 
-func (c *Client) postChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
-	resp, attempt, out, err := c.openChat(ctx, req, field, calls, false)
+func (c *Client) postChat(ctx context.Context, req provider.Request, field limitField, reasoning *reasoningTry, calls *callSession) (provider.Response, error) {
+	resp, attempt, out, err := c.openChat(ctx, req, field, reasoning, calls, false)
 	if err != nil {
 		return out, err
 	}
@@ -236,9 +264,9 @@ func (c *Client) postChat(ctx context.Context, req provider.Request, field limit
 
 // openChat sends a request and returns the accepted reply with its open body. An
 // error ends the attempt.
-func (c *Client) openChat(ctx context.Context, req provider.Request, field limitField, calls *callSession, stream bool) (*http.Response, *callAttempt, provider.Response, error) {
+func (c *Client) openChat(ctx context.Context, req provider.Request, field limitField, reasoning *reasoningTry, calls *callSession, stream bool) (*http.Response, *callAttempt, provider.Response, error) {
 	var out provider.Response
-	body, err := c.encodeRequest(req, field, stream)
+	body, err := c.encodeRequest(req, field, reasoning, stream)
 	if err != nil {
 		return nil, nil, out, err
 	}
@@ -247,10 +275,10 @@ func (c *Client) openChat(ctx context.Context, req provider.Request, field limit
 		return nil, nil, out, err
 	}
 	c.authorize(httpReq)
-	send := c.HTTPClient.Do
+	send := c.doWhole
 	if stream {
 		httpReq.Header.Set("Accept", "text/event-stream")
-		send = c.doStream
+		send = func(r *http.Request) (*http.Response, error) { return provider.DoStream(c.HTTPClient, r) }
 	}
 	attempt := calls.start()
 	resp, err := send(httpReq)
@@ -291,11 +319,12 @@ func (c *Client) Stream(ctx context.Context, req provider.Request) (provider.Str
 		}
 		return &singleResponse{resp: resp}, nil
 	}
-	resp, attempt, _, err := c.openChat(ctx, req, c.limits.field(req.ModelID), calls, true)
+	origin := c.chatOrigin(req.ModelID)
+	resp, attempt, _, err := c.openChat(ctx, req, c.limits.field(req.ModelID), c.reasoning.try(req, origin), calls, true)
 	if err != nil {
 		return nil, err
 	}
-	return &sseStream{body: resp.Body, attempt: attempt}, nil
+	return &sseStream{body: resp.Body, attempt: attempt, origin: origin}, nil
 }
 
 func (c *Client) authorize(req *http.Request) {
@@ -308,10 +337,11 @@ func (c *Client) authorize(req *http.Request) {
 	}
 }
 
-func (c *Client) encodeRequest(req provider.Request, field limitField, stream bool) ([]byte, error) {
+func (c *Client) encodeRequest(req provider.Request, field limitField, reasoning *reasoningTry, stream bool) ([]byte, error) {
 	msgs := make([]chatMessage, 0, len(req.Messages))
+	origin := c.chatOrigin(req.ModelID)
 	for _, m := range provider.ImagesAfterResults(req.Messages) {
-		cm := chatMessage{Role: m.Role, Content: chatContent(m), ToolCallID: m.ToolCallID, Name: m.Name}
+		cm := chatMessage{Role: m.Role, Content: chatContent(m), ToolCallID: m.ToolCallID, Name: m.Name, reasoningFields: reasoning.of(m, origin)}
 		for _, tc := range m.ToolCalls {
 			cm.ToolCalls = append(cm.ToolCalls, toolCallWire{
 				ID:   tc.ID,
@@ -428,10 +458,12 @@ func decodeResponse(cr chatResponse) provider.Response {
 	if len(cr.Choices) > 0 {
 		ch := cr.Choices[0]
 		out.Text = ch.Message.Content
-		out.Reasoning = ch.Message.ReasoningContent
-		if out.Reasoning == "" {
-			out.Reasoning = ch.Message.Reasoning
-		}
+		out.Reasoning = string(cmp.Or(ch.Message.ReasoningContent, ch.Message.Reasoning))
+		out.Replay = reasoningFields{
+			ReasoningContent: filled(string(ch.Message.ReasoningContent)),
+			Reasoning:        filled(string(ch.Message.Reasoning)),
+			ReasoningDetails: ch.Message.ReasoningDetails,
+		}.carried()
 		out.FinishReason = ch.FinishReason
 		for _, tc := range ch.Message.ToolCalls {
 			out.ToolCalls = append(out.ToolCalls, provider.ToolCall{

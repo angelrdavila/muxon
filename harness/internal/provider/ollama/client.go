@@ -25,6 +25,8 @@ const (
 	requestTimeout = 30 * time.Minute
 )
 
+var errStreamCut = errors.New("ollama: the connection ended in the middle of a reply")
+
 // Client is a client for one Ollama server.
 type Client struct {
 	BaseURL string
@@ -54,11 +56,16 @@ func (c *Client) Complete(ctx context.Context, req provider.Request) (provider.R
 		CallIdentity: req.Call, Attempt: 1, API: apiName, ModelID: req.ModelID,
 		Outcome: provider.CallOutcomeSuccess, StartedAt: time.Now().UTC(),
 	}
-	var wire chatResponse
-	status, err := c.post(ctx, "/api/chat", c.chatRequest(req), &wire)
+	origin := provider.Origin{API: apiName, Endpoint: c.BaseURL, Model: req.ModelID}
+	var reply streamedReply
+	live := provider.LiveReply{Show: req.OnDelta}
+	status, err := c.stream(ctx, c.chatRequest(req, origin), func(piece chatResponse) { reply.add(piece, live.Delta) })
 	resp := provider.Response{}
 	if err == nil {
-		resp = wire.response()
+		resp = reply.whole().response()
+		resp.Replay = provider.SealReplay(origin, carry(resp.Reasoning))
+	} else {
+		live.Fail()
 	}
 	record.StatusCode = status
 	record.EndedAt = time.Now().UTC()
@@ -158,13 +165,65 @@ func (c *Client) post(ctx context.Context, path string, body, out any) (int, err
 	return c.send(req, out)
 }
 
+// stream posts a chat request and passes on the pieces of the reply.
+func (c *Client) stream(ctx context.Context, body chatRequest, onPiece func(chatResponse)) (int, error) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return 0, fmt.Errorf("encode ollama request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/chat", bytes.NewReader(data))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := provider.DoStream(c.HTTPClient, req)
+	if err != nil {
+		return 0, failed(ctx, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= http.StatusBadRequest {
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+		if err != nil {
+			return resp.StatusCode, fmt.Errorf("ollama: %w", err)
+		}
+		return resp.StatusCode, httpError(resp.StatusCode, data)
+	}
+	pieces := json.NewDecoder(resp.Body)
+	for {
+		var piece struct {
+			chatResponse
+			Done  *bool  `json:"done"`
+			Error string `json:"error"`
+		}
+		err := pieces.Decode(&piece)
+		switch {
+		case errors.Is(err, io.EOF):
+			return resp.StatusCode, errStreamCut
+		case err != nil && ctx.Err() != nil:
+			return resp.StatusCode, ctx.Err()
+		case err != nil:
+			return resp.StatusCode, fmt.Errorf("decode ollama response: %w", err)
+		case piece.Error != "":
+			return resp.StatusCode, textError(http.StatusInternalServerError, piece.Error)
+		}
+		onPiece(piece.chatResponse)
+		if piece.Done == nil || *piece.Done {
+			return resp.StatusCode, nil
+		}
+	}
+}
+
+func failed(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	return &provider.APIError{Message: fmt.Sprintf("ollama: %v", err)}
+}
+
 func (c *Client) send(req *http.Request, out any) (int, error) {
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		if ctxErr := req.Context().Err(); ctxErr != nil {
-			return 0, ctxErr
-		}
-		return 0, &provider.APIError{Message: fmt.Sprintf("ollama: %v", err)}
+		return 0, failed(req.Context(), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
@@ -191,6 +250,10 @@ func httpError(code int, data []byte) error {
 	if json.Unmarshal(data, &wire) == nil && wire.Error != "" {
 		detail = wire.Error
 	}
+	return textError(code, detail)
+}
+
+func textError(code int, detail string) error {
 	kind := provider.APIErrorKind("")
 	switch {
 	case provider.IsContextLength(code, detail):

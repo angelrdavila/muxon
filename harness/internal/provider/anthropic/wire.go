@@ -14,6 +14,7 @@ type messagesRequest struct {
 	System    []block   `json:"system,omitempty"`
 	Messages  []message `json:"messages"`
 	Tools     []tool    `json:"tools,omitempty"`
+	Stream    bool      `json:"stream,omitempty"`
 }
 
 type message struct {
@@ -32,6 +33,17 @@ type block struct {
 	Content      any           `json:"content,omitempty"`
 	Source       *source       `json:"source,omitempty"`
 	CacheControl *cacheControl `json:"cache_control,omitempty"`
+	// raw is a block that goes back exactly as it came.
+	raw json.RawMessage
+}
+
+// MarshalJSON implements [json.Marshaler].
+func (b block) MarshalJSON() ([]byte, error) {
+	if b.raw != nil {
+		return b.raw, nil
+	}
+	type plain block
+	return json.Marshal(plain(b))
 }
 
 type source struct {
@@ -52,17 +64,34 @@ type tool struct {
 
 // encoder turns normalized history into Messages API turns. Tool call ids are
 // renumbered because history can hold ids from another provider or repeated
-// salvage ids, and the API rejects both.
+// salvage ids, and the API rejects both. A reply that goes back with its thinking keeps its
+// own ids.
 type encoder struct {
 	nativeTools bool
 	system      []block
 	messages    []message
 	ids         map[string]string
 	calls       int
+	origin      provider.Origin
+	// prompt identifies what has been added so far.
+	prompt digest
+	// refused has the prompts whose thinking the server did not take back, and carried
+	// those whose thinking is in this request.
+	refused map[string]bool
+	carried []string
 }
 
-func encodeRequest(req provider.Request) ([]byte, error) {
-	enc := encoder{nativeTools: len(req.Tools) > 0, ids: map[string]string{}}
+// encoded is a request, and what its reply has to keep. See [carried].
+type encoded struct {
+	wire         messagesRequest
+	prompt, lead string
+	carried      []string
+}
+
+func encodeRequest(req provider.Request, origin provider.Origin, refused map[string]bool) encoded {
+	enc := encoder{nativeTools: len(req.Tools) > 0, ids: map[string]string{}, origin: origin, refused: refused}
+	tools := wireTools(req.Tools)
+	enc.prompt = enc.prompt.add("tools", tools)
 	for _, msg := range req.Messages {
 		enc.addMessage(msg)
 	}
@@ -76,27 +105,38 @@ func encodeRequest(req provider.Request) ([]byte, error) {
 		MaxTokens: req.MaxOutputTokens,
 		System:    enc.system,
 		Messages:  enc.messages,
+		Tools:     tools,
 	}
 	if wire.MaxTokens <= 0 {
 		wire.MaxTokens = defaultMaxTokens
 	}
-	for _, def := range req.Tools {
+	return encoded{wire: wire, prompt: enc.prompt.String(), lead: lead(req.Messages), carried: enc.carried}
+}
+
+func wireTools(defs []provider.ToolDef) []tool {
+	var tools []tool
+	for _, def := range defs {
 		schema := def.Parameters
 		if len(schema) == 0 {
 			schema = json.RawMessage(`{"type":"object","properties":{}}`)
 		}
-		wire.Tools = append(wire.Tools, tool{Name: def.Name, Description: def.Description, InputSchema: schema})
+		tools = append(tools, tool{Name: def.Name, Description: def.Description, InputSchema: schema})
 	}
-	return json.Marshal(wire)
+	return tools
 }
 
 func (e *encoder) addMessage(msg provider.Message) {
 	switch msg.Role {
 	case "system":
 		if strings.TrimSpace(msg.Content) != "" {
-			e.system = append(e.system, block{Type: "text", Text: msg.Content})
+			b := block{Type: "text", Text: msg.Content}
+			e.system = append(e.system, b)
+			e.prompt = e.prompt.add("system", b)
 		}
 	case "assistant":
+		if e.addCarried(msg) {
+			return
+		}
 		e.addText("assistant", msg.Content)
 		for _, call := range msg.ToolCalls {
 			e.addToolCall(call)
@@ -130,6 +170,7 @@ func (e *encoder) addText(role, text string) {
 }
 
 func (e *encoder) addBlock(role string, b block) {
+	e.prompt = e.prompt.add(role, b)
 	if n := len(e.messages); n > 0 && e.messages[n-1].Role == role {
 		e.messages[n-1].Content = append(e.messages[n-1].Content, b)
 		return
@@ -178,7 +219,10 @@ func (e *encoder) markCacheBoundaries() {
 	var previous, last *block
 	for i := range e.messages {
 		for j := range e.messages[i].Content {
-			previous, last = last, &e.messages[i].Content[j]
+			if last != nil && last.raw == nil {
+				previous = last
+			}
+			last = &e.messages[i].Content[j]
 		}
 	}
 	if previous != nil {
@@ -195,15 +239,9 @@ func toolInput(args json.RawMessage) json.RawMessage {
 }
 
 type messagesResponse struct {
-	ID      string `json:"id"`
-	Content []struct {
-		Type  string          `json:"type"`
-		Text  string          `json:"text"`
-		ID    string          `json:"id"`
-		Name  string          `json:"name"`
-		Input json.RawMessage `json:"input"`
-	} `json:"content"`
-	StopReason  string `json:"stop_reason"`
+	ID          string            `json:"id"`
+	Content     []json.RawMessage `json:"content"`
+	StopReason  string            `json:"stop_reason"`
 	StopDetails *struct {
 		Category string `json:"category"`
 	} `json:"stop_details"`
@@ -211,32 +249,70 @@ type messagesResponse struct {
 }
 
 type usageWire struct {
-	InputTokens         *int `json:"input_tokens"`
-	OutputTokens        *int `json:"output_tokens"`
+	InputTokens   *int `json:"input_tokens"`
+	OutputTokens  *int `json:"output_tokens"`
+	OutputDetails *struct {
+		ThinkingTokens *int `json:"thinking_tokens"`
+	} `json:"output_tokens_details"`
 	CacheReadTokens     *int `json:"cache_read_input_tokens"`
 	CacheCreationTokens *int `json:"cache_creation_input_tokens"`
 }
 
-// decodeResponse leaves thinking blocks out. The API ties each one to the exact
-// prompt before it, and the context engine rebuilds that prompt every turn, so
-// sending one back would fail the request.
-func decodeResponse(data []byte) (provider.Response, error) {
+func readMessage(data []byte) (messagesResponse, error) {
 	var wire messagesResponse
 	if err := json.Unmarshal(data, &wire); err != nil {
-		return provider.Response{}, fmt.Errorf("decode anthropic response: %w", err)
+		return wire, fmt.Errorf("decode anthropic response: %w", err)
 	}
-	out := provider.Response{ResponseID: wire.ID, Usage: normalizeUsage(wire.Usage)}
+	return wire, nil
+}
+
+type replyBlock struct {
+	Type     string          `json:"type"`
+	Text     string          `json:"text"`
+	Thinking string          `json:"thinking"`
+	ID       string          `json:"id"`
+	Name     string          `json:"name"`
+	Input    json.RawMessage `json:"input"`
+}
+
+func (r messagesResponse) blocks() ([]replyBlock, error) {
+	blocks := make([]replyBlock, len(r.Content))
+	for i, raw := range r.Content {
+		if err := json.Unmarshal(raw, &blocks[i]); err != nil {
+			return nil, fmt.Errorf("decode anthropic response: %w", err)
+		}
+	}
+	return blocks, nil
+}
+
+func (r messagesResponse) text() string {
+	blocks, _ := r.blocks()
 	var text strings.Builder
+	for _, b := range blocks {
+		text.WriteString(b.Text)
+	}
+	return text.String()
+}
+
+func decodeResponse(wire messagesResponse) (provider.Response, error) {
+	out := provider.Response{ResponseID: wire.ID, Usage: normalizeUsage(wire.Usage)}
+	blocks, err := wire.blocks()
+	if err != nil {
+		return out, err
+	}
+	var text, thinking strings.Builder
 	var calls []provider.ToolCall
-	for _, item := range wire.Content {
+	for _, item := range blocks {
 		switch item.Type {
 		case "text":
 			text.WriteString(item.Text)
+		case "thinking":
+			thinking.WriteString(item.Thinking)
 		case "tool_use":
 			calls = append(calls, provider.ToolCall{ID: item.ID, Name: item.Name, Arguments: toolInput(item.Input)})
 		}
 	}
-	out.Text = text.String()
+	out.Text, out.Reasoning = text.String(), thinking.String()
 	switch wire.StopReason {
 	case "end_turn", "stop_sequence":
 		out.FinishReason = "stop"
@@ -271,11 +347,16 @@ func normalizeUsage(u *usageWire) provider.Usage {
 		return provider.Usage{}
 	}
 	cached, cacheWrite := count(u.CacheReadTokens), count(u.CacheCreationTokens)
+	var thinking *int
+	if u.OutputDetails != nil {
+		thinking = u.OutputDetails.ThinkingTokens
+	}
 	return provider.Usage{
 		InputTokens:      count(u.InputTokens) + cached + cacheWrite,
 		OutputTokens:     count(u.OutputTokens),
 		CachedTokens:     cached,
 		CacheWriteTokens: cacheWrite,
+		ReasoningTokens:  count(thinking),
 		Present:          true,
 		Complete:         u.InputTokens != nil && u.OutputTokens != nil,
 		Fields: provider.UsageFields{
@@ -283,6 +364,7 @@ func normalizeUsage(u *usageWire) provider.Usage {
 			OutputTokens:     u.OutputTokens != nil,
 			CachedTokens:     u.CacheReadTokens != nil,
 			CacheWriteTokens: u.CacheCreationTokens != nil,
+			ReasoningTokens:  thinking != nil,
 		},
 	}
 }

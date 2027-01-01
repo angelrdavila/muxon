@@ -3,7 +3,6 @@ package openai
 import (
 	"bufio"
 	"cmp"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
@@ -19,7 +17,6 @@ import (
 var (
 	errStreamClosedEarly = errors.New("openai chat stream closed before terminal chunk")
 	errStreamCut         = errors.New("openai chat: the connection ended in the middle of a reply")
-	errStreamIdle        = errors.New("openai chat: the server stopped sending in the middle of a reply")
 )
 
 // maxStreamFailures is how many calls in a row may fail to stream and then work
@@ -91,26 +88,6 @@ func streamRefused(err error) bool {
 	return !provider.RetryableStatus(apiErr.StatusCode)
 }
 
-// liveAttempt passes on the pieces of one attempt. When the attempt fails, the
-// pieces that were shown are taken back.
-type liveAttempt struct {
-	show  func(provider.Delta)
-	shown bool
-}
-
-func (l *liveAttempt) delta(d provider.Delta) {
-	if l.show != nil && d != (provider.Delta{}) {
-		l.shown = true
-		l.show(d)
-	}
-}
-
-func (l *liveAttempt) fail() {
-	if l.shown {
-		l.show(provider.Delta{Reset: true})
-	}
-}
-
 // readStream reads a streamed reply to its end. With an error it returns what
 // arrived before it.
 func readStream(r io.Reader, onDelta func(provider.Delta)) (provider.Response, error) {
@@ -168,9 +145,12 @@ func readUnstreamed(r io.Reader, onDelta func(provider.Delta)) (provider.Respons
 }
 
 type streamedReply struct {
-	id           string
-	text         strings.Builder
+	id   string
+	text strings.Builder
+	// reasoning and reasoningAlt are the two names that servers have for the thinking.
 	reasoning    strings.Builder
+	reasoningAlt strings.Builder
+	details      []json.RawMessage
 	calls        []*streamedCall
 	finishReason string
 	usage        provider.Usage
@@ -192,10 +172,11 @@ type streamChunk struct {
 	ID      string `json:"id"`
 	Choices []struct {
 		Delta struct {
-			Content          string          `json:"content"`
-			ReasoningContent string          `json:"reasoning_content"`
-			Reasoning        string          `json:"reasoning"`
-			ToolCalls        []toolCallDelta `json:"tool_calls"`
+			Content          string            `json:"content"`
+			ReasoningContent looseText         `json:"reasoning_content"`
+			Reasoning        looseText         `json:"reasoning"`
+			ReasoningDetails []json.RawMessage `json:"reasoning_details"`
+			ToolCalls        []toolCallDelta   `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -229,9 +210,11 @@ func (r *streamedReply) add(line string, onDelta func(provider.Delta)) (bool, er
 		return false, nil
 	}
 	choice := chunk.Choices[0]
-	reasoning := cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning)
+	reasoning := string(cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning))
 	r.text.WriteString(choice.Delta.Content)
-	r.reasoning.WriteString(reasoning)
+	r.reasoning.WriteString(string(choice.Delta.ReasoningContent))
+	r.reasoningAlt.WriteString(string(choice.Delta.Reasoning))
+	r.details = joinDetails(r.details, choice.Delta.ReasoningDetails)
 	onDelta(provider.Delta{Text: choice.Delta.Content, Reasoning: reasoning})
 	for _, tc := range choice.Delta.ToolCalls {
 		call := r.call(tc)
@@ -270,7 +253,11 @@ func (r *streamedReply) call(tc toolCallDelta) *streamedCall {
 
 func (r *streamedReply) response() provider.Response {
 	out := provider.Response{
-		ResponseID: r.id, Text: r.text.String(), Reasoning: r.reasoning.String(), FinishReason: r.finishReason, Usage: r.usage,
+		ResponseID: r.id, Text: r.text.String(), Reasoning: cmp.Or(r.reasoning.String(), r.reasoningAlt.String()),
+		FinishReason: r.finishReason, Usage: r.usage,
+		Replay: reasoningFields{
+			ReasoningContent: filled(r.reasoning.String()), Reasoning: filled(r.reasoningAlt.String()), ReasoningDetails: r.details,
+		}.carried(),
 	}
 	for _, call := range r.calls {
 		out.ToolCalls = append(out.ToolCalls, provider.ToolCall{ID: call.id, Name: call.name, Arguments: json.RawMessage(call.arguments.String())})
@@ -285,69 +272,12 @@ func streamError(body string) error {
 	return &serverStreamError{body: body}
 }
 
-// doStream sends a request whose reply is streamed. The timeout of the client then
-// limits the silence between two pieces, not the length of the whole reply.
-func (c *Client) doStream(req *http.Request) (*http.Response, error) {
-	client := *c.HTTPClient
-	client.Timeout = 0
-	if c.HTTPClient.Timeout <= 0 {
-		return client.Do(req)
-	}
-	ctx, cancel := context.WithCancelCause(req.Context())
-	body := &idleBody{ctx: ctx, cancel: cancel, limit: c.HTTPClient.Timeout}
-	body.timer = time.AfterFunc(body.limit, func() { cancel(errStreamIdle) })
-	resp, err := client.Do(req.WithContext(ctx))
-	if err != nil {
-		err = body.reason(err)
-		body.stop()
-		return resp, err
-	}
-	body.ReadCloser = resp.Body
-	resp.Body = body
-	return resp, nil
-}
-
-type idleBody struct {
-	io.ReadCloser
-	ctx    context.Context
-	cancel context.CancelCauseFunc
-	timer  *time.Timer
-	limit  time.Duration
-}
-
-func (b *idleBody) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
-	if n > 0 {
-		b.timer.Reset(b.limit)
-	}
-	if err != nil && err != io.EOF {
-		err = b.reason(err)
-	}
-	return n, err
-}
-
-func (b *idleBody) Close() error {
-	defer b.stop()
-	return b.ReadCloser.Close()
-}
-
-func (b *idleBody) reason(err error) error {
-	if errors.Is(context.Cause(b.ctx), errStreamIdle) {
-		return errStreamIdle
-	}
-	return err
-}
-
-func (b *idleBody) stop() {
-	b.timer.Stop()
-	b.cancel(nil)
-}
-
 // sseStream returns a streamed reply as one piece.
 type sseStream struct {
 	body    io.ReadCloser
 	done    bool
 	attempt *callAttempt
+	origin  provider.Origin
 }
 
 func (s *sseStream) Next() (provider.Response, error) {
@@ -356,6 +286,7 @@ func (s *sseStream) Next() (provider.Response, error) {
 	}
 	s.done = true
 	resp, err := readStream(s.body, func(provider.Delta) {})
+	resp.Replay = provider.SealReplay(s.origin, resp.Replay)
 	return resp, s.attempt.end(resp, err)
 }
 
