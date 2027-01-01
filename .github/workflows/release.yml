@@ -45,7 +45,9 @@ jobs:
           elif command -v choco >/dev/null 2>&1; then
             choco install ripgrep -y --no-progress
           fi
-      - run: go test ./...
+      # One package at a time, because each starts browsers, and more of them than the machine
+      # has processors for make pages miss the time limits that the tests check.
+      - run: go test -p 1 -parallel 2 -timeout 20m ./...
         env:
           MUXON_REQUIRE_BROWSER: "1"
 

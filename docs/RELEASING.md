@@ -56,6 +56,9 @@ A manual run of `release.yml` (`workflow_dispatch`) runs the tests with a real b
 goreleaser snapshot and publishes nothing. Start one before you merge the Release PR, to find a
 failure before the version tag exists.
 
+If a job of `release.yml` fails because of the machine and not the code, such as a browser that the
+system killed, run `gh run rerun <run> --failed`. That keeps the tag and the version.
+
 By hand, without the workflow: run `pnpm release:version` on a branch `changeset-release/<name>`, merge
 its pull request, then run `pnpm release:tag` on `main`.
 

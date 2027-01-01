@@ -411,6 +411,13 @@ func (c Connection) ProviderTitle() string {
 	if c.Title != "" {
 		return c.Title
 	}
+	// The manifest of the connection is at hand. Loading it again asks the keyring about every
+	// provider, which takes long on macOS, and interfaces want the title on each key press.
+	if c.Manifest != nil {
+		if choice, ok := findChoice(c.Manifest, c.ProviderID); ok {
+			return choice.Title
+		}
+	}
 	if choice, ok := FindProvider(c.ProviderID); ok {
 		return choice.Title
 	}
