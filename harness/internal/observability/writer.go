@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
@@ -15,9 +16,16 @@ type Writer struct {
 	out io.Writer
 }
 
-// NewWriter creates a trace writer targeting a file path.
+// NewWriter creates a trace writer targeting a file path. The file can be deleted while the
+// writer is open, because the user can delete a session that runs a goal. On Windows that
+// takes an [os.Root]: what [os.OpenFile] has open can't be deleted there.
 func NewWriter(path string) (*Writer, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	folder, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = folder.Close() }()
+	f, err := folder.OpenFile(filepath.Base(path), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, err
 	}
