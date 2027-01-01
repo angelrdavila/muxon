@@ -23,7 +23,7 @@ Align with `docs/harness-architecture/implementation-plan.md` § Testing strateg
 
 ## Real browser
 
-- A test that starts a real browser calls `testutil.NeedBrowser` first. It is skipped unless `MUXON_REQUIRE_BROWSER` is set, as `release.yml` does, so a normal `go test` opens no browser.
+- A test that starts a real browser calls `testutil.NeedBrowser` first. It is skipped unless `MUXON_REQUIRE_BROWSER` is set, as `release.yml` does, so a normal `go test` opens no browser. `browser.Find` finds none in a test without it, so a test that forgets the call fails or runs without a browser.
 - Leave `MUXON_REQUIRE_BROWSER` unset on a user's computer unless the user asks for these tests. Say in the pull request when they did not run.
 
 ## Fakes

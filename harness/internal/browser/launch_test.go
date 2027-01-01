@@ -49,6 +49,20 @@ func TestFind(t *testing.T) {
 	}
 }
 
+func TestFindGivesATestNoInstalledBrowser(t *testing.T) {
+	t.Setenv(testsUseBrowser, "")
+	if got, err := Find(""); err == nil || !strings.Contains(err.Error(), testsUseBrowser) {
+		t.Errorf("Find() = %q, %v; want an error that names %s", got, err, testsUseBrowser)
+	}
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Find(program); err != nil || got != program {
+		t.Errorf("Find(%q) = %q, %v; want the named program", program, got, err)
+	}
+}
+
 func TestInstalledHasAListForEachSystem(t *testing.T) {
 	env := func(name string) string {
 		return map[string]string{"HOME": "/home/ada", "ProgramFiles": `C:\Program Files`, "ProgramFiles(x86)": `C:\Program Files (x86)`}[name]
