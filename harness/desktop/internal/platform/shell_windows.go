@@ -91,6 +91,9 @@ func newJob() (windows.Handle, error) {
 // start starts the shell. It stands still until it is in the job, so that every program
 // that it starts is in there too.
 func (t *terminal) start(cmd *exec.Cmd) error {
+	if err := heedCtrlC(); err != nil {
+		return err
+	}
 	pid, shell, err := t.console.Spawn(cmd.Path, cmd.Args, &syscall.ProcAttr{
 		Dir: cmd.Dir, Env: cmd.Env, Sys: &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED},
 	})
@@ -103,6 +106,17 @@ func (t *terminal) start(cmd *exec.Cmd) error {
 	}
 	if err != nil {
 		return errors.Join(err, windows.TerminateProcess(t.shell, 1), windows.CloseHandle(t.shell))
+	}
+	return nil
+}
+
+// heedCtrlC makes the programs that muxon starts from now on end on Ctrl+C. A program
+// inherits from the one that started it whether it ignores that, and muxon ignores it when
+// it was itself started in a process group of its own.
+func heedCtrlC() error {
+	ok, _, err := windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler").Call(0, 0)
+	if ok == 0 {
+		return fmt.Errorf("make Ctrl+C work in the terminal: %w", err)
 	}
 	return nil
 }

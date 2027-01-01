@@ -74,11 +74,11 @@ func TestCallsThatCanReturnSomethingNewAreNoLoop(t *testing.T) {
 // TestProcessTaintsTheNextGoal checks that auto mode asks again once a goal has seen the
 // output of a process that an earlier goal started with a web address.
 func TestProcessTaintsTheNextGoal(t *testing.T) {
+	dir := t.TempDir()
 	set := process.NewSet()
 	t.Cleanup(set.Close)
 	approvals := tools.NewApprovals(true)
 	approvals.SetAuto(true)
-	dir := t.TempDir()
 	var asked []string
 	goal := func(script ...provider.Response) {
 		t.Helper()
