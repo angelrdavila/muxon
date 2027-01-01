@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
-	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // setupProviders gives the test its own settings and key store, with the given
@@ -227,6 +227,10 @@ func asked(t *testing.T) (url string, models *[]string) {
 	t.Helper()
 	models = new([]string)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
 		var body struct{ Model string }
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("%s: %v", r.URL.Path, err)
@@ -389,7 +393,7 @@ func TestSetModelLeavesARunningGoalAlone(t *testing.T) {
 func TestChatModelsHidesOtherKinds(t *testing.T) {
 	t.Parallel()
 	conn := Connection{ProviderID: "zorp", Model: "chat-2", Manifest: &config.Manifest{Models: []config.ModelDef{{Provider: "zorp", Model: "chat-3", InputPerM: 1}}}}
-	list := ModelList{Models: []openai.ModelInfo{{ID: "chat-1"}, {ID: "embed-1", Kind: "embedding"}, {ID: "chat-2", Kind: "chat"}, {ID: "chat-3"}}}
+	list := ModelList{Models: []provider.ModelInfo{{ID: "chat-1"}, {ID: "embed-1", Kind: "embedding"}, {ID: "chat-2", Kind: "chat"}, {ID: "chat-3"}}}
 	if got := strings.Join(conn.ChatModels(list), " "); got != "chat-2 chat-3 chat-1" {
 		t.Errorf("ChatModels() = %s, want the current, then the priced, then the rest", got)
 	}

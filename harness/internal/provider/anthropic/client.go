@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -274,53 +273,6 @@ func (c *Client) authorize(req *http.Request) {
 	for name, value := range c.Headers {
 		req.Header.Set(name, value)
 	}
-}
-
-type modelInfo struct {
-	MaxInputTokens int `json:"max_input_tokens"`
-	Capabilities   struct {
-		ImageInput struct {
-			Supported bool `json:"supported"`
-		} `json:"image_input"`
-	} `json:"capabilities"`
-}
-
-// SeesPictures implements [provider.VisionReporter].
-func (c *Client) SeesPictures(ctx context.Context, model string) (bool, error) {
-	info, err := c.model(ctx, model)
-	return info.Capabilities.ImageInput.Supported, err
-}
-
-// ContextWindow implements [provider.WindowReporter].
-func (c *Client) ContextWindow(ctx context.Context, model string) (provider.Window, error) {
-	info, err := c.model(ctx, model)
-	return provider.Window{Usable: max(0, info.MaxInputTokens)}, err
-}
-
-// model asks the server what it says about a model.
-func (c *Client) model(ctx context.Context, model string) (modelInfo, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/v1/models/"+url.PathEscape(model), nil)
-	if err != nil {
-		return modelInfo{}, err
-	}
-	c.authorize(req)
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return modelInfo{}, fmt.Errorf("anthropic models: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
-	if err != nil {
-		return modelInfo{}, fmt.Errorf("anthropic models: %w", err)
-	}
-	if resp.StatusCode >= http.StatusBadRequest {
-		return modelInfo{}, httpError(resp.StatusCode, data)
-	}
-	var info modelInfo
-	if err := json.Unmarshal(data, &info); err != nil {
-		return modelInfo{}, fmt.Errorf("decode anthropic model: %w", err)
-	}
-	return info, nil
 }
 
 func httpError(code int, data []byte) error {

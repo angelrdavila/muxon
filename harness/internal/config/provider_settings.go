@@ -32,6 +32,7 @@ func SaveProvider(id string, own ProviderDef, models ...ModelDef) error {
 		}
 		cat.Providers[id] = own
 		cat.addModels(base, models)
+		cat.addListed(base, own.DefaultModel, own.EscalatedModel)
 		merged := MergeCatalog(base, *cat)
 		for _, model := range []string{own.DefaultModel, own.EscalatedModel} {
 			if err := checkModel(merged, model); err != nil {
@@ -98,7 +99,8 @@ func ChangeProvider(id string, change func(own *ProviderDef)) error {
 
 // SaveRoles sets the models that the catalog uses for every provider: the worker that
 // new sessions start with, and the escalated one that takes over from it. An empty id
-// leaves the choice to muxon. Models that muxon does not know yet must be in models.
+// leaves the choice to muxon. Models that muxon does not know yet, not even from the list of
+// a provider, must be in models.
 func SaveRoles(worker, escalated string, models ...ModelDef) error {
 	base, err := LoadEmbeddedManifest()
 	if err != nil {
@@ -106,6 +108,7 @@ func SaveRoles(worker, escalated string, models ...ModelDef) error {
 	}
 	return editCatalog(func(cat *Catalog) error {
 		cat.addModels(base, models)
+		cat.addListed(base, worker, escalated)
 		merged := MergeCatalog(base, *cat)
 		if err := errors.Join(checkModel(merged, worker), checkModel(merged, escalated)); err != nil {
 			return err
@@ -119,6 +122,18 @@ func (c *Catalog) addModels(base *Manifest, models []ModelDef) {
 	for _, model := range models {
 		if _, err := MergeCatalog(base, *c).ResolveModel(model.ID); err != nil {
 			c.Models = append(c.Models, model)
+		}
+	}
+}
+
+// addListed adds the models with those ids that muxon knows only from the list of a
+// provider. It saves nothing else about them, so that they follow the list.
+func (c *Catalog) addListed(base *Manifest, ids ...string) {
+	merged := MergeCatalog(base, *c)
+	merged.addListings(base, *c)
+	for _, id := range ids {
+		if md, err := merged.ResolveModel(id); err == nil && md.Listed {
+			c.addModels(base, []ModelDef{{ID: md.ID, Provider: md.Provider, Model: md.Model}})
 		}
 	}
 }

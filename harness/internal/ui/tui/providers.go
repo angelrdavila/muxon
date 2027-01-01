@@ -48,6 +48,9 @@ func (m *Model) providersCommand(rest string) tea.Cmd {
 
 func (m *Model) selectProvider(c app.ProviderChoice) tea.Cmd {
 	m.pickerOpen = false
+	if m.wanted.ProviderID != c.ID {
+		m.wanted = app.ModelOption{}
+	}
 	if !c.Ready() {
 		m.awaitingKey = c.ID
 		m.keyInput.SetValue("")
@@ -142,7 +145,11 @@ func (m Model) pickerView() string {
 // beginConnect connects c in the background, with what muxon has for it if secret is
 // empty. [providerConnected] brings the result.
 func (m *Model) beginConnect(c app.ProviderChoice, secret string) tea.Cmd {
-	return m.connectModel(c, secret, "")
+	model := ""
+	if m.wanted.ProviderID == c.ID {
+		model = m.wanted.Name
+	}
+	return m.connectModel(c, secret, model)
 }
 
 // connectModel is beginConnect with a model to use. An empty one lets muxon choose.
@@ -162,7 +169,7 @@ func (m *Model) connectModel(c app.ProviderChoice, secret, model string) tea.Cmd
 }
 
 func (m *Model) finishConnect(msg providerConnected) {
-	m.connecting = ""
+	m.connecting, m.wanted = "", app.ModelOption{}
 	if msg.err != nil {
 		m.appendLine("[error] could not connect to " + msg.choice.Title + ": " + msg.err.Error())
 		return
@@ -175,6 +182,7 @@ func (m *Model) finishConnect(msg providerConnected) {
 	m.modelChoices = nil
 	m.modelsNonChat = nil
 	m.modelsUnknownKind = 0
+	m.otherModels, m.othersLoading, m.othersAsked, m.othersNote = nil, false, false, ""
 	m.modelPicker = false
 	m.appendLine("[connected] " + msg.choice.Title + " · " + m.conn().Model)
 }

@@ -99,18 +99,45 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 |-------|---------|
 | `api` | `openai_chat` (default), `openai_responses`, `anthropic_messages`, `ollama_chat`, or `llama_cpp` for [model files that muxon runs itself](#model-files-with-llamacpp), which needs no `base_url` |
 | `model_paths` | Model files and folders of a `llama_cpp` provider. `muxon models add` writes it |
+| `free_note` | What limits the free models of the provider, as in `limited outside OpenCode`. It stands beside their price |
 | `title`, `order` | Display name, and position in lists (lowest first) |
 | `logo` | The logo in the desktop app: the path of an SVG, PNG, JPEG or GIF file up to 1 MB, or the name of one that muxon ships, such as `openai`. A relative path starts at the folder of `catalog.json`. A provider without a logo shows the first letter of its name. SVGs that use `currentColor` follow the light or dark theme |
 | `default_model` | Model id a new connection starts with. Without any known model, muxon asks the provider for its list |
 | `escalated_model` | Model id that takes over when the worker is stuck. `"escalated"` at the top level of the file sets one for all providers, and may belong to another provider |
 | `responses_models` | Models that speak the Responses API although `api` is `openai_chat`. `*` matches part of a name, as in `gpt-6-*`. Adds to the shipped list |
-| `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses` |
+| `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses`. With a `base_url` of your own, muxon does not use the shipped one |
 | `session_header` | HTTP header in which the provider wants a session id |
 | `sign_in` | How the user can [sign in in the browser](#sign-in-in-the-browser) |
 
 The settings of the [desktop app](./desktop-plan.md) change the same fields, except `sign_in`.
 
+A model entry can have an `api` and a `base_url` of its own, for a provider whose models need different ones. Without them it uses those of the provider.
+
 Project `muxon.toml` cannot register providers or redirect base URLs; that would let a repo route your code to its own endpoint. Provider config is user-level only ([security-and-policy.md](./security-and-policy.md#workspace-trust)).
+
+### Lists of models and prices
+
+muxon asks every provider that has a key for its models when the user opens the model picker or runs `muxon models list --all`, and the provider in use also when it connects. That costs nothing and sends no request to a model. A list counts for an hour. It is kept in `~/.muxon/models/`, so that a later session, `muxon run` and the settings know the same models.
+
+From a list muxon takes the name, the price, the context window, whether the model calls tools and sees pictures, and the API that it needs. No standard says how to write these, so muxon reads the forms of OpenCode, OpenRouter and DeepInfra, and a provider with another form loses only what muxon can't read. Each of these counts only if nothing above it says something:
+
+1. `catalog.json` of the user.
+2. The list of the provider.
+3. [models.dev](https://models.dev), a public catalog of many providers. It fills the gaps in the list of a provider, and stands in for the list while the provider has no key. muxon finds the provider there by its `base_url`, or else by its id.
+4. `models.yaml`. Its capabilities are measured, so they come before those of the lists.
+
+- A model without a price anywhere says "price unknown". It is never shown as free.
+- When a price rises with the length of the prompt, the context window ends before that. `context_window` in `catalog.json` can set more.
+- An `api` address from a list only counts on the server of the provider itself, because the key goes there.
+- A shipped model that the provider does not list any longer is not offered. As the stronger model it gives an error that says so.
+- The catalog of models.dev is downloaded at most once a day, and the request says nothing about the user. Set another address, or `"off"`, in `~/.muxon/config.toml`:
+
+```toml
+[models]
+catalog = "off"
+```
+
+`MUXON_MODEL_CATALOG` does the same for one run.
 
 ### muxon-server as a provider
 
@@ -123,8 +150,9 @@ Project `muxon.toml` cannot register providers or redirect base URLs; that would
 | **DeepInfra** | Default OSS worker/router SKUs | User’s `DEEPINFRA_API_KEY`; caching, flex tier — [research](../research/01-deepinfra.md) |
 | **OpenRouter** | Failover / model variety | User’s `OPENROUTER_API_KEY`, or a [sign-in](#sign-in-in-the-browser) |
 | **Anthropic** | Frontier escalation | User’s `ANTHROPIC_API_KEY`; native `anthropic_messages` adapter |
-| **OpenAI** | Frontier escalation | User’s `OPENAI_API_KEY`, or a [sign-in](#sign-in-in-the-browser) with a ChatGPT plan; native `openai_responses` adapter for reasoning models, chat completions otherwise |
-| **OpenCode Zen and similar** | Curated hosted models | OpenAI-compatible; user’s key |
+| **OpenAI** | Frontier escalation | User’s `OPENAI_API_KEY`, or a [sign-in](#sign-in-in-the-browser) with a ChatGPT plan; native `openai_responses` adapter, because with chat completions some models can't call tools |
+| **OpenCode Go** | Curated hosted models with a subscription | User’s `OPENCODE_API_KEY` |
+| **OpenCode Zen** | More hosted models, paid from the balance | The same key. Its free models are limited outside OpenCode |
 | **llama.cpp** | Offline, free | No key. muxon installs it, and downloads and runs [model files](#model-files-with-llamacpp) |
 | **Ollama / vLLM / LM Studio** | Offline / on-prem | Often no key; `base_url` only. See [Local and self-hosted servers](#local-and-self-hosted-servers) |
 | **LiteLLM-style gateways** | Team or company proxy | OpenAI-compatible; may publish capabilities on `GET /v1/models` |
@@ -136,11 +164,11 @@ Every provider entry names its wire API with `api:` (default `openai_chat`). The
 
 | `api` | For | What the adapter handles |
 |-------|-----|--------------------------|
-| `openai_chat` | Open-model hosts, local servers, gateways, muxon-server | `tools[]`, `response_format`, `stream_options.include_usage`, `prompt_cache_key`, `reasoning_content` on the delta |
+| `openai_chat` | Open-model hosts, local servers, gateways, muxon-server | `tools[]`, `response_format`, `stream_options.include_usage`, `prompt_cache_key`, reasoning on the message or the delta, sent back in the field that it came in |
 | `anthropic_messages` | Anthropic, and gateways that expose the Messages API | `system` as a separate field; `cache_control` breakpoints at the context engine's cache boundary; `tool_use` / `tool_result` blocks; `thinking` blocks with signatures kept across tool turns; `cache_creation_input_tokens` / `cache_read_input_tokens` usage |
 | `openai_responses` | OpenAI reasoning models | Reasoning items carried between turns client-side (`store: false` with encrypted reasoning content, so nothing is retained at the vendor and no `previous_response_id` is needed); `reasoning.effort`; function call items; usage with `reasoning_tokens` |
 
-**`anthropic_messages` today:** the adapter (`internal/provider/anthropic`) does not stream or send `response_format`, and it returns a refusal as an error instead of switching models. It leaves `thinking` blocks out of later requests, so `keep_signed` is not implemented. Current Claude models reject a signed block when anything before it changed, and the context engine rebuilds the system prompt and the last message every turn. Keeping them needs an append-only context first.
+**`anthropic_messages` today:** the adapter (`internal/provider/anthropic`) does not send `response_format`, and it returns a refusal as an error instead of switching models. A signed `thinking` block goes back only in front of the same prompt that it answered, because Claude rejects one when anything before it changed. Where the context engine rebuilt that prompt, the reply goes back without its thinking.
 
 The normalized interface:
 
@@ -190,14 +218,15 @@ Reasoning models return their thinking in different places, and each provider ha
 | Where it shows up | Examples | `reasoning_history` default |
 |-------------------|----------|-----------------------------|
 | `<think>...</think>` inside the text | Qwen3, DeepSeek-R1 distills, many local models | `strip` |
-| `reasoning_content` field on the message or delta | DeepSeek API, vLLM and DeepInfra reasoning parsers | `strip` |
-| `thinking` blocks with a signature | Anthropic extended thinking | `keep_signed` (planned; dropped today, see [Adapters](#adapters)) |
+| `reasoning_content`, `reasoning` or `reasoning_details` field on the message or delta | DeepSeek API, Kimi, OpenRouter, vLLM and DeepInfra reasoning parsers | sent back |
+| `thinking` blocks with a signature | Anthropic extended thinking | `keep_signed`, for the same prompt (see [Adapters](#adapters)) |
 | Reasoning items, possibly encrypted | OpenAI Responses | `keep_signed` |
 
 Rules:
 
 - **Always separate it.** Reasoning never reaches the tool parser, the salvage parser, or the user-facing answer. `<think>` blocks are cut out of the text before anything else reads it; an unclosed `<think>` at `max_tokens` means the turn produced no answer and is retried with a higher output cap once.
-- **`strip`:** prior reasoning is dropped from history. Required by DeepSeek-style APIs (they reject it) and recommended by Qwen for multi-turn. Saves context on small windows.
+- **`strip`:** prior reasoning is dropped from history. Recommended by Qwen for `<think>` in the text. Saves context on small windows.
+- **Sent back:** reasoning in a field of its own returns unchanged, in the same field, with the reply that it led to. DeepSeek and Kimi refuse a tool result without it. If a server refuses the field, muxon tries the other name and then leaves reasoning out for that model. Another model, endpoint or API never gets it.
 - **`keep`:** prior reasoning stays as plain text in history. Rare; only when the probe shows the model degrades without it.
 - **`keep_signed`:** the opaque block or item is sent back unchanged with the tool result that followed it, as the provider requires. The engine never edits or summarizes these; compaction drops them whole once their tool round leaves the recent window.
 - Reasoning tokens are metered either way ([cost accounting](./model-router.md#cost-accounting)). In strict ZDR export, reasoning text is omitted like any other body.
@@ -276,7 +305,7 @@ Harness still does not log bodies; provider choice reduces subprocessors.
 - A server that refuses to stream, whose streams keep breaking, or that leaves token counts out of streams only, gets normal requests for that model from then on. Each failed attempt is in the trace.
 - While a reply streams, the request timeout limits the silence between two pieces, not the whole reply.
 - Models that write tool calls as text show the tool's name while they write, not the JSON.
-- `openai_chat` streams, and `openai_responses` with `stream_only`. Other adapters return the reply at once.
+- Every adapter streams. `openai_responses`, `anthropic_messages` and `ollama_chat` do so even when nobody reads along, because a server that sends the reply in one piece says nothing until it is complete, and a timeout would end a long one and pay for it again. A chat completion in one piece may take 10 minutes.
 - Tool calls: accumulate until finish_reason complete; validate JSON args before tool runtime. Text is buffered for the salvage parser when no native call arrived.
 - Reasoning deltas (`reasoning_content`, `<think>` spans, thinking blocks) are routed to a separate channel as they stream, so the UI can show or hide them and parsers never see them.
 - `finish_reason: length` inside a tool call means the arguments were cut off. Salvage may close a final brace; otherwise the call is retried once with a larger `max_tokens`, not sent to repair.
@@ -417,7 +446,7 @@ What each field drives is in [model-router.md](./model-router.md#capability-prof
 - Native models connected through `/providers` are the exception: they are created with `tool_protocol: native` and `parallel_tool_calls: true`. A later `/model` switch on that provider keeps the flag. One reply may then contain up to 8 calls, run in order.
 - `catalog.json` entries can carry the same `capabilities` block; user values override the shipped manifest.
 - `muxon models probe <id>` measures served context, structured-output support, tool protocols, edit formats, and reasoning behavior against the real endpoint, and writes a suggested block to the catalog ([Probe](./model-router.md#probe)).
-- A gateway that publishes capabilities on `GET /v1/models` (muxon-server, or a LiteLLM-style proxy that exposes model info) fills defaults automatically; local config still wins.
+- What a provider says in its [list of models](#lists-of-models-and-prices) fills defaults automatically; local config still wins.
 
 ## Related
 

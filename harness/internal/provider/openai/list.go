@@ -14,35 +14,14 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
-// ModelInfo is one entry in a provider's model list.
-type ModelInfo struct {
-	ID string
-	// Kind is what the provider says the model does, such as "chat" or "embedding".
-	// It is empty when the provider does not say, or uses a word muxon does not know.
-	Kind string
-	// Vision is set when the provider says that the model sees pictures.
-	Vision bool
-	// Window is what the provider says about the context window.
-	Window provider.Window
-	// Position is the place of the model in the list of the provider.
-	Position int
-}
-
 // maxListBytes bounds a model list. The ones of large gateways have about a megabyte.
 const maxListBytes = 16 << 20
-
-const kindChat = "chat"
-
-// NonChat reports whether the provider says the model is something other than a chat model.
-func (i ModelInfo) NonChat() bool {
-	return i.Kind != "" && i.Kind != kindChat
-}
 
 // tagKinds maps DeepInfra's documented surface tags to a model kind.
 // Tags such as "vision" describe a chat model and are not listed.
 var tagKinds = map[string]string{
-	"chat":      kindChat,
-	"vlm":       kindChat,
+	"chat":      provider.KindChat,
+	"vlm":       provider.KindChat,
 	"embed":     "embedding",
 	"image-gen": "image",
 	"video-gen": "video",
@@ -52,13 +31,14 @@ var tagKinds = map[string]string{
 
 // typeKinds holds the values OpenCode documents for a model's type field.
 var typeKinds = map[string]bool{
-	kindChat:        true,
-	"embedding":     true,
-	"image":         true,
-	"video":         true,
-	"transcription": true,
-	"speech":        true,
-	"decision":      true,
+	provider.KindChat: true,
+	"embedding":       true,
+	"image":           true,
+	"video":           true,
+	"transcription":   true,
+	"speech":          true,
+	"decision":        true,
+	"realtime":        true,
 }
 
 type modelEntry struct {
@@ -71,6 +51,7 @@ type modelEntry struct {
 	Type       string `json:"type"`
 	Metadata   struct {
 		Tags          []string        `json:"tags"`
+		Pricing       json.RawMessage `json:"pricing"`
 		ContextLength json.RawMessage `json:"context_length"`
 	} `json:"metadata"`
 	// The context window. The names differ, so [modelEntry.window] reads them.
@@ -88,6 +69,14 @@ type modelEntry struct {
 	Architecture       json.RawMessage `json:"architecture"`
 	InputModalities    json.RawMessage `json:"input_modalities"`
 	SupportsImageInput json.RawMessage `json:"supports_image_input"`
+	// What a model takes besides messages, for the lists that say so.
+	SupportedParameters json.RawMessage `json:"supported_parameters"`
+	// What a model costs. The forms differ, so [modelEntry.price] reads them.
+	Cost    json.RawMessage `json:"cost"`
+	Pricing json.RawMessage `json:"pricing"`
+	// The protocols of a model, for the lists that have several.
+	API            json.RawMessage `json:"api"`
+	RecommendedAPI json.RawMessage `json:"recommended_api"`
 }
 
 // vision reports whether the entry says that the model sees pictures. There is no
@@ -162,8 +151,8 @@ func (e modelEntry) kind() string {
 	}
 	kind := ""
 	for _, tag := range e.Metadata.Tags {
-		if tagKinds[tag] == kindChat {
-			return kindChat
+		if tagKinds[tag] == provider.KindChat {
+			return provider.KindChat
 		}
 		if known, ok := tagKinds[tag]; ok {
 			kind = known
@@ -178,7 +167,7 @@ type modelListResponse struct {
 }
 
 // ListModels returns the models, sorted by id, from the provider's OpenAI-compatible /models endpoint.
-func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
+func (c *Client) ListModels(ctx context.Context) ([]provider.ModelInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/models", nil)
 	if err != nil {
 		return nil, err
@@ -205,14 +194,18 @@ func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
 		entries = wire.Models
 	}
 	seen := map[string]bool{}
-	var models []ModelInfo
+	var models []provider.ModelInfo
 	for _, entry := range entries {
 		id := cmp.Or(entry.ID, entry.Slug, entry.Name)
 		if id == "" || seen[id] || entry.Slug != "" && entry.Visibility != "" && entry.Visibility != "list" {
 			continue
 		}
 		seen[id] = true
-		models = append(models, ModelInfo{ID: id, Kind: entry.kind(), Vision: entry.vision(), Window: entry.window(), Position: len(models)})
+		info := provider.ModelInfo{
+			ID: id, Kind: entry.kind(), Vision: entry.vision(), Tools: entry.tools(), Window: entry.window(), Price: entry.price(), Position: len(models),
+		}
+		info.API, info.BaseURL = entry.api()
+		models = append(models, info)
 	}
 	if len(models) == 0 {
 		return nil, fmt.Errorf("list models: empty")
@@ -227,7 +220,7 @@ func (c *Client) SeesPictures(ctx context.Context, model string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(models, func(m ModelInfo) bool { return m.ID == model && m.Vision }), nil
+	return slices.ContainsFunc(models, func(m provider.ModelInfo) bool { return m.ID == model && m.Vision }), nil
 }
 
 // ContextWindow implements [provider.WindowReporter] with the model list.

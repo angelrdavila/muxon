@@ -97,6 +97,7 @@ You can also [build it yourself](#clone-and-build).
 | `muxon doctor` | Keys, providers, `rg` on PATH (never prints secrets) |
 | `muxon cost` | Token and USD totals from the latest session trace |
 | `muxon trust list\|add\|rm` | Workspace trust store under `MUXON_HOME` |
+| `muxon models list --all [text]` | The models of all providers and what they cost |
 | `muxon models list\|show\|probe` | Merged manifest; probe writes a catalog snippet |
 | `/providers` in a session | Connect a provider. **Ollama** runs the models installed on your machine, free and without a key |
 | `muxon models add <source>` | Run a model on your machine with [llama.cpp](docs/harness-architecture/providers.md#model-files-with-llamacpp), which muxon installs. The source is a link to a GGUF model, such as its page on Hugging Face, a file, a folder, or the address of a server that runs already. `/providers llamacpp <source>` does the same in a session. `muxon models local` lists them, and `muxon models remove` takes one back |
@@ -135,7 +136,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `-p`, `--prompt` | Goal text (required) |
 | `--trust` | Honor project verify command in the workspace |
 | `--verify-cmd` | Override verify argv (whitespace-separated) |
-| `--model` | Force worker model id from manifest |
+| `--model` | Model to use: an id from the manifest, or `provider/model` from `muxon models list --all` |
 | `--max-tool-rounds`, `--cost-budget-usd` | Per-run caps |
 | `--permission`, `--yolo` | Tier / auto-approve within user `max_permission`; `--yolo` lets the model run commands, open web addresses and use them in a browser |
 | `--no-plan` | Skip planning (v1 records only; no planning state) |

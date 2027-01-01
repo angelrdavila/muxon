@@ -113,6 +113,7 @@ func (v *settingsView) hide() {
 	v.open.Set(false)
 	v.w.cover()
 	clear(v.typed)
+	v.wanted = app.ModelOption{}
 }
 
 func (v *settingsView) leave() {

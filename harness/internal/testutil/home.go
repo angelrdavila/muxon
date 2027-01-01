@@ -1,10 +1,12 @@
 package testutil
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -23,7 +25,7 @@ func runWithTempHome(m *testing.M) int {
 		err = os.Setenv("MUXON_HOME", home)
 	}
 	if err == nil {
-		err = os.Unsetenv("MUXON_VERIFY_CMD")
+		err = errors.Join(os.Unsetenv("MUXON_VERIFY_CMD"), withoutProviders(home))
 	}
 	if err == nil {
 		err = WithoutPaths()
@@ -73,4 +75,19 @@ func WithoutPaths() error {
 		}
 	}
 	return os.Setenv("GOFLAGS", strings.TrimSpace(flags+" "+flag))
+}
+
+// withoutProviders hides the keys of the developer and the public catalog of models, so that no
+// test asks a real server.
+func withoutProviders(home string) error {
+	err := errors.Join(
+		os.Setenv("MUXON_MODEL_CATALOG", "off"),
+		os.Setenv("MUXON_OPENCODE_AUTH", filepath.Join(home, "no-auth.json")),
+	)
+	for _, entry := range os.Environ() {
+		if name, _, _ := strings.Cut(entry, "="); strings.HasSuffix(name, "_API_KEY") {
+			err = errors.Join(err, os.Unsetenv(name))
+		}
+	}
+	return err
 }

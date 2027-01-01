@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 
@@ -38,11 +39,17 @@ type models struct {
 	// using says which model works.
 	using *fluidui.Property[string]
 
-	offers state.Offers
+	offers app.Offers
 	// listing is set while the provider in use is asked for its models, and asking has
 	// the local providers that are asked without a connection.
 	listing bool
 	asking  map[string]bool
+	// refreshing is set while the other providers are asked for their models, and unanswered
+	// says why one did not answer.
+	refreshing bool
+	unanswered map[string]error
+	// wanted is the model to use once the user has connected its provider.
+	wanted app.ModelOption
 	// modelNote says what the user should know about the models of the provider in use.
 	modelNote *fluidui.Property[string]
 }
@@ -50,7 +57,7 @@ type models struct {
 func newModels(w *Window) *models {
 	m := &models{
 		w: w, using: fluidui.NewProperty(""), modelNote: fluidui.NewProperty(""),
-		offers: state.Offers{}, asking: map[string]bool{},
+		offers: app.Offers{}, asking: map[string]bool{},
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	return m
@@ -173,6 +180,9 @@ func (m *models) connecting(p app.ProviderInfo, key, model string) (work func(co
 	if err := m.idle(); err != nil {
 		return nil, nil, err
 	}
+	if model == "" && m.wanted.ProviderID == p.ID {
+		model = m.wanted.Name
+	}
 	opt := app.ConnectOptions{Version: m.w.opt.Version, Model: model}
 	var chat *liveSession
 	if m.w.chat != nil {
@@ -203,6 +213,7 @@ func (m *models) connecting(p app.ProviderInfo, key, model string) (work func(co
 				return
 			}
 			delete(m.offers, p.ID)
+			m.wanted = app.ModelOption{}
 			start = m.start()
 			m.setConnection(conn)
 			m.w.settings.follow()
@@ -253,17 +264,40 @@ func (m *models) listed(conn app.Connection, list app.ModelList, err error) stri
 		return breakLong("The models of "+m.title(conn)+" could not be read, so these are the ones muxon knows: "+security.RedactSecrets(err.Error()), pageColumns)
 	}
 	m.setConnection(conn)
-	m.offers[conn.ProviderID] = state.Offer{Models: conn.ChatModels(list)}
+	m.offers[conn.ProviderID] = app.Offer{Models: conn.ChatModels(list)}
 	if hidden := len(list.NonChat()); hidden > 0 {
 		return fmt.Sprintf("Models of %s that can't chat are not shown: %d.", m.title(conn), hidden)
 	}
 	return ""
 }
 
-// asked reports whether the provider was asked for its models, or is being asked.
-func (m *models) asked(id string) bool {
-	_, answered := m.offers[id]
-	return answered || m.asking[id]
+// askOthers asks the providers that are not in use for their models, which costs nothing.
+func (m *models) askOthers() {
+	if m.refreshing {
+		return
+	}
+	m.refreshing = true
+	using := m.connection().ProviderID
+	var others []app.ProviderChoice
+	for _, p := range m.found.Providers {
+		if p.ID != using {
+			others = append(others, p.ProviderChoice)
+		}
+	}
+	var unanswered map[string]error
+	m.load(func(ctx context.Context) error {
+		unanswered = app.RefreshModels(ctx, others)
+		return nil
+	}, func(_, loadErr error) {
+		m.refreshing, m.unanswered = false, unanswered
+		for id, err := range unanswered {
+			slog.Warn("the provider did not list its models", "provider", id, "err", err)
+		}
+		if loadErr != nil {
+			slog.Error("read the providers", "err", loadErr)
+		}
+		m.offer()
+	})
 }
 
 // askLocal asks the servers on this computer for their models, which costs nothing.
@@ -279,7 +313,7 @@ func (m *models) askLocal() {
 			m.w.ui.Post(func() {
 				delete(m.asking, p.ID)
 				if !m.connected(p) {
-					m.offers[p.ID] = state.Offer{Models: names, Err: err}
+					m.offers[p.ID] = app.Offer{Models: names, Err: err}
 				}
 				m.offer()
 			})

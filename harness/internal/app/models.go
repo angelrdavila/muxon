@@ -1,15 +1,18 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/ollama"
-	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
@@ -17,14 +20,16 @@ const listModelsTimeout = 15 * time.Second
 
 // ModelList is what a provider says it offers.
 type ModelList struct {
-	Models []openai.ModelInfo
+	// ProviderID is the provider that answered.
+	ProviderID string
+	Models     []provider.ModelInfo
 	// local holds the models of a local provider, with their settings.
 	local []config.ModelDef
 }
 
 // NonChat returns the models that the provider says cannot chat.
-func (l ModelList) NonChat() []openai.ModelInfo {
-	var out []openai.ModelInfo
+func (l ModelList) NonChat() []provider.ModelInfo {
+	var out []provider.ModelInfo
 	for _, info := range l.Models {
 		if info.NonChat() {
 			out = append(out, info)
@@ -46,34 +51,34 @@ func (l ModelList) UnknownKind() int {
 
 // CanListModels reports whether the provider can be asked for its models.
 func (c Connection) CanListModels() bool {
-	switch c.Provider.(type) {
-	case *ollama.Client, *openai.Client:
+	if _, ok := c.Provider.(*ollama.Client); ok {
 		return true
-	default:
-		return false
 	}
+	_, ok := c.lister()
+	return ok
 }
 
-// ListModels asks the provider for its models.
+// ListModels asks the provider for its models. What it does not say about them comes from the
+// public catalog.
 func (c Connection) ListModels(ctx context.Context) (ModelList, error) {
-	ctx, cancel := context.WithTimeout(ctx, listModelsTimeout)
-	defer cancel()
-	client, isOpenAI := c.Provider.(*openai.Client)
 	_, isOllama := c.Provider.(*ollama.Client)
-	switch def := c.definition(); {
-	case isOllama || router.RunsFiles(def):
+	def := c.definition()
+	if isOllama || router.RunsFiles(def) {
+		ctx, cancel := context.WithTimeout(ctx, listModelsTimeout)
+		defer cancel()
 		local, err := router.ModelsOf(ctx, c.ProviderID, def)
-		list := ModelList{local: local}
+		list := ModelList{ProviderID: c.ProviderID, local: local}
 		for _, model := range local {
-			list.Models = append(list.Models, openai.ModelInfo{ID: model.Model, Kind: "chat"})
+			list.Models = append(list.Models, provider.ModelInfo{ID: model.Model, Kind: provider.KindChat})
 		}
 		return list, err
-	case isOpenAI:
-		models, err := client.ListModels(ctx)
-		return ModelList{Models: models}, err
-	default:
+	}
+	lister, ok := c.lister()
+	if !ok {
 		return ModelList{}, fmt.Errorf("%s cannot list its models", c.ProviderID)
 	}
+	models, err := askModels(ctx, lister, c.ProviderID, def)
+	return ModelList{ProviderID: c.ProviderID, Models: models}, err
 }
 
 // definition is how the manifest defines the provider.
@@ -85,17 +90,21 @@ func (c Connection) definition() config.ProviderDef {
 }
 
 // AddModels makes the listed models known, so that [Connection.SetModel] uses
-// their settings.
+// their settings and prices.
 func (c *Connection) AddModels(list ModelList) error {
-	if len(list.local) == 0 {
+	if len(list.Models) == 0 {
 		return nil
 	}
 	manifest, err := manifestCopy(c.Manifest)
 	if err != nil {
 		return err
 	}
-	id := list.local[0].Provider
-	router.InstallLocal(manifest, id, manifest.Providers[id], list.local)
+	if len(list.local) > 0 {
+		id := list.local[0].Provider
+		router.InstallLocal(manifest, id, manifest.Providers[id], list.local)
+	} else if err := manifest.AddListing(cmp.Or(list.ProviderID, c.ProviderID), config.Listing{Models: list.Models}); err != nil {
+		return err
+	}
 	c.Manifest = manifest
 	return nil
 }
@@ -109,9 +118,11 @@ func (c Connection) ChatModels(list ModelList) []string {
 			names = append(names, info.ID)
 		}
 	}
-	sort.SliceStable(names, func(i, j int) bool {
-		return c.ModelPrice(names[i]) != "" && c.ModelPrice(names[j]) == ""
-	})
+	var prices map[string]string
+	if c.Manifest != nil {
+		prices = pricesOf(c.Manifest.Models, c.ProviderID)
+	}
+	sort.SliceStable(names, func(i, j int) bool { return prices[names[i]] != "" && prices[names[j]] == "" })
 	return c.currentFirst(names)
 }
 
@@ -120,13 +131,7 @@ func (c Connection) KnownModels() []string {
 	if c.Manifest == nil {
 		return c.currentFirst(nil)
 	}
-	var names []string
-	for _, md := range c.Manifest.Models {
-		if md.Provider == c.ProviderID {
-			names = append(names, md.Model)
-		}
-	}
-	return c.currentFirst(names)
+	return c.currentFirst(pickable(c.Manifest.Models, c.ProviderID))
 }
 
 func (c Connection) currentFirst(names []string) []string {
@@ -154,21 +159,40 @@ func (c Connection) ModelPrice(name string) string {
 // ModelPrice describes the price that models have for a model of a provider. It is
 // empty when they have none.
 func ModelPrice(models []config.ModelDef, providerID, name string) string {
-	for _, md := range models {
-		if md.Provider != providerID || md.Model != name {
+	for i := range models {
+		if models[i].Provider != providerID || models[i].Model != name {
 			continue
 		}
-		if md.PlanPays {
-			return "included in your plan"
-		}
-		if md.Free {
-			return "free"
-		}
-		if md.InputPerM > 0 || md.OutputPerM > 0 {
-			return fmt.Sprintf("$%.2f in / $%.2f out per 1M", md.InputPerM, md.OutputPerM)
+		if price := priceOf(&models[i]); price != "" {
+			return price
 		}
 	}
 	return ""
+}
+
+// priceOf describes the price of a model, or returns "" if muxon does not know it.
+func priceOf(md *config.ModelDef) string {
+	switch {
+	case md.PlanPays:
+		return "included in your plan"
+	case md.Free && md.PriceNote != "":
+		return "free, " + md.PriceNote
+	case md.Free:
+		return "free"
+	case md.InputPerM > 0 || md.OutputPerM > 0:
+		return "$" + dollars(md.InputPerM) + " in / $" + dollars(md.OutputPerM) + " out per 1M"
+	default:
+		return ""
+	}
+}
+
+// dollars writes an amount with cents, and with more digits if it would be wrong otherwise.
+func dollars(amount float64) string {
+	text := strconv.FormatFloat(amount, 'f', 2, 64)
+	if shown, err := strconv.ParseFloat(text, 64); err == nil && math.Abs(shown-amount) <= amount/100 {
+		return text
+	}
+	return strconv.FormatFloat(amount, 'g', 2, 64)
 }
 
 // SetModel makes name the model of the next goals.
@@ -193,8 +217,42 @@ func (c *Connection) SetModel(name string) error {
 			return err
 		}
 	}
+	if err := next.reroute(); err != nil {
+		return err
+	}
 	*c = next
 	return nil
+}
+
+// reroute replaces the client if the model in use needs another API or address than the one
+// that the client was made for.
+func (c *Connection) reroute() error {
+	if c.Provider == nil || c.route == (router.Route{}) {
+		return nil
+	}
+	worker, err := c.Manifest.ResolveRole("worker")
+	if err != nil {
+		return err
+	}
+	choice := ProviderChoice{ID: c.ProviderID, Title: c.Title, Def: c.definition(), Model: *worker}
+	route := routeOf(choice)
+	if route == c.route {
+		return nil
+	}
+	if c.Provider, err = newClient(choice, c.client); err != nil {
+		return err
+	}
+	c.route = route
+	return nil
+}
+
+// routeOf returns how muxon reaches the model of choice. It is zero with a sign-in, which has
+// one address for every model.
+func routeOf(choice ProviderChoice) router.Route {
+	if choice.Def.SignIn != nil && choice.SignedIn() {
+		return router.Route{}
+	}
+	return router.RouteOf(choice.Def, choice.Model)
 }
 
 // ModelDef describes a model of the provider as [Connection.SetModel] would use it.
@@ -246,6 +304,9 @@ func installWorkerModel(manifest *config.Manifest, providerID, modelName string)
 	config.ApplyDefaults(&caps)
 	for i := range manifest.Models {
 		if manifest.Models[i].Provider == providerID && manifest.Models[i].Model == modelName {
+			if manifest.Models[i].Listed {
+				fillProfile(&manifest.Models[i].Capabilities, caps)
+			}
 			manifest.Roles["worker"] = config.RoleDef{ModelID: manifest.Models[i].ID}
 			return
 		}
@@ -262,6 +323,21 @@ func installWorkerModel(manifest *config.Manifest, providerID, modelName string)
 		PlanPays:     manifest.Providers[providerID].PlanPays,
 	})
 	manifest.Roles["worker"] = config.RoleDef{ModelID: id}
+}
+
+// fillProfile takes from usual, the capabilities of another model of the provider, what the
+// list does not say about a model.
+func fillProfile(listed *config.Capabilities, usual config.Capabilities) {
+	if listed.WindowAssumed {
+		listed.ContextWindow = usual.ContextWindow
+	}
+	if listed.ProtocolAssumed {
+		listed.ToolProtocol, listed.ProtocolAssumed = usual.ToolProtocol, usual.ProtocolAssumed
+	}
+	listed.EditFormat, listed.PromptVariant = usual.EditFormat, usual.PromptVariant
+	listed.StructuredOut = usual.StructuredOut
+	listed.MaxOutput = cmp.Or(listed.MaxOutput, usual.MaxOutput)
+	listed.ParallelToolCalls = usual.ParallelToolCalls
 }
 
 // FilterModels returns the names that contain every word of query, alone or

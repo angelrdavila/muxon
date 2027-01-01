@@ -43,6 +43,9 @@ type Client struct {
 	// WholeTimeout limits a reply that comes in one piece, and with it the time that the
 	// model thinks. The timeout of HTTPClient limits the silence in a streamed one.
 	WholeTimeout time.Duration
+	// NamedResults sends the name of the tool with its result. Some chat templates need it,
+	// but it is not a part of the API, so a strict server refuses it.
+	NamedResults bool
 }
 
 // wholeTimeout is long because a server sends nothing until such a reply is complete.
@@ -341,7 +344,10 @@ func (c *Client) encodeRequest(req provider.Request, field limitField, reasoning
 	msgs := make([]chatMessage, 0, len(req.Messages))
 	origin := c.chatOrigin(req.ModelID)
 	for _, m := range provider.ImagesAfterResults(req.Messages) {
-		cm := chatMessage{Role: m.Role, Content: chatContent(m), ToolCallID: m.ToolCallID, Name: m.Name, reasoningFields: reasoning.of(m, origin)}
+		cm := chatMessage{Role: m.Role, Content: chatContent(m), ToolCallID: m.ToolCallID, reasoningFields: reasoning.of(m, origin)}
+		if c.NamedResults {
+			cm.Name = m.Name
+		}
 		for _, tc := range m.ToolCalls {
 			cm.ToolCalls = append(cm.ToolCalls, toolCallWire{
 				ID:   tc.ID,

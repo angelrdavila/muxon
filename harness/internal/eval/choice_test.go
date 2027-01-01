@@ -18,12 +18,13 @@ func TestSelectModel(t *testing.T) {
 		wantErr string
 	}{
 		{name: "anthropic", choice: ModelChoice{Provider: "anthropic", Model: "claude-haiku-5-5"}, wantID: "claude-haiku-5-5"},
-		{name: "opencode by id", choice: ModelChoice{Provider: "opencode", Model: "opencode-go-kimi"}, wantID: "opencode-go-kimi"},
-		{name: "opencode by provider name", choice: ModelChoice{Provider: "opencode", Model: "kimi-k2.7-code"}, wantID: "opencode-go-kimi"},
+		{name: "opencode by id", choice: ModelChoice{Provider: "opencode", Model: "opencode-luna"}, wantID: "opencode-luna"},
+		{name: "opencode go by provider name", choice: ModelChoice{Provider: "opencode-go", Model: "glm-5.4"}, wantID: "opencode-go-glm"},
+		{name: "start of a provider name", choice: ModelChoice{Provider: "deep", Model: "Qwen/Qwen3-32B"}, wantID: "qwen3-32b"},
 		{name: "deepinfra by provider name", choice: ModelChoice{Provider: "deepinfra", Model: "Qwen/Qwen3-32B"}, wantID: "qwen3-32b"},
 		{name: "unlisted with prices", choice: ModelChoice{Provider: "deepinfra", Model: "new/model", InputPerM: 0.1, OutputPerM: 0.2}, wantID: "new/model"},
 		{name: "unpriced with prices", choice: ModelChoice{Provider: "deepinfra", Model: "m0-worker", InputPerM: 0.1, OutputPerM: 0.2}, wantID: "m0-worker"},
-		{name: "unknown provider", choice: ModelChoice{Provider: "acme", Model: "x"}, wantErr: "use anthropic, deepinfra, openai, opencode-go"},
+		{name: "unknown provider", choice: ModelChoice{Provider: "acme", Model: "x"}, wantErr: "use anthropic, deepinfra, openai, opencode, opencode-go"},
 		{name: "ambiguous provider", choice: ModelChoice{Provider: "open", Model: "x"}, wantErr: "unknown provider"},
 		{name: "missing model lists choices", choice: ModelChoice{Provider: "deepinfra"}, wantErr: "qwen3-9b, qwen3-32b"},
 		{name: "unlisted without prices", choice: ModelChoice{Provider: "deepinfra", Model: "new/model"}, wantErr: "unknown deepinfra model"},
@@ -71,7 +72,7 @@ func TestEveryProviderHasPricedModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest.Providers["zorp"] = config.ProviderDef{API: config.LlamaCppAPI}
-	if diff := cmp.Diff([]string{"anthropic", "deepinfra", "openai", "opencode-go", "openrouter"}, ProviderNames(manifest)); diff != "" {
+	if diff := cmp.Diff([]string{"anthropic", "deepinfra", "openai", "opencode", "opencode-go", "openrouter"}, ProviderNames(manifest)); diff != "" {
 		t.Fatalf("ProviderNames (-want +got):\n%s", diff)
 	}
 	for _, name := range ProviderNames(manifest) {

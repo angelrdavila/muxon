@@ -44,17 +44,18 @@ func toolTurn(replay json.RawMessage) []provider.Message {
 
 func TestReasoningGoesBackInItsField(t *testing.T) {
 	chunk := func(delta string) string { return `data: {"choices":[{"delta":` + delta + `}]}` + "\n\n" }
+	const end = `data: {"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":1}}` + "\n\ndata: [DONE]\n\n"
 	const call = `"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"ls","arguments":"{}"}}]`
 	for _, tt := range []struct{ name, reply, want string }{
 		{"whole", `{"choices":[{"message":{"reasoning_content":"Hm, yes",` + call + `}}]}`, `"reasoning_content":"Hm, yes"`},
-		{"streamed", chunk(`{"reasoning_content":"Hm, "}`) + chunk(`{"reasoning_content":"yes",`+call+`}`) + "data: [DONE]\n\n", `"reasoning_content":"Hm, yes"`},
-		{"other name", chunk(`{"reasoning":"Hm, "}`) + chunk(`{"reasoning":"yes",`+call+`}`) + "data: [DONE]\n\n", `"reasoning":"Hm, yes"`},
+		{"streamed", chunk(`{"reasoning_content":"Hm, "}`) + chunk(`{"reasoning_content":"yes",`+call+`}`) + end, `"reasoning_content":"Hm, yes"`},
+		{"other name", chunk(`{"reasoning":"Hm, "}`) + chunk(`{"reasoning":"yes",`+call+`}`) + end, `"reasoning":"Hm, yes"`},
 		{
 			"details",
 			chunk(`{"reasoning_details":[{"type":"reasoning.text","index":0,"text":"Hm, ","signature":null}]}`) +
 				chunk(`{"reasoning_details":[{"type":"reasoning.text","index":0,"text":"yes"}]}`) +
 				chunk(`{"reasoning_details":[{"type":"reasoning.text","index":0,"signature":"s"}]}`) +
-				chunk(`{"reasoning_details":[{"type":"reasoning.encrypted","index":1,"data":"x"}],`+call+`}`) + "data: [DONE]\n\n",
+				chunk(`{"reasoning_details":[{"type":"reasoning.encrypted","index":1,"data":"x"}],`+call+`}`) + end,
 			`"reasoning_details":[{"index":0,"signature":"s","text":"Hm, yes","type":"reasoning.text"},{"type":"reasoning.encrypted","index":1,"data":"x"}]`,
 		},
 	} {

@@ -76,8 +76,7 @@ func LoadSettings() (Settings, error) {
 		return Settings{}, err
 	}
 	catalog, catalogErr := config.LoadCatalog()
-	manifest := config.MergeCatalog(shipped, catalog)
-	manifest.MarkPlans()
+	manifest := config.Merge(shipped, catalog)
 	user, userErr := config.LoadUserConfig()
 	if userErr != nil {
 		userErr = fmt.Errorf("read config.toml: %w", userErr)
@@ -141,6 +140,7 @@ func changed(entry, shipped config.ProviderDef) config.ProviderDef {
 	drop(&entry.EscalatedModel, shipped.EscalatedModel)
 	drop(&entry.SessionHeader, shipped.SessionHeader)
 	drop(&entry.ResponsesURL, shipped.ResponsesURL)
+	drop(&entry.FreeNote, shipped.FreeNote)
 	if entry.Order == shipped.Order {
 		entry.Order = 0
 	}

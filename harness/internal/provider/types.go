@@ -30,9 +30,9 @@ type WindowReporter interface {
 // that it does not say.
 type Window struct {
 	// Usable is what one request can have.
-	Usable int
+	Usable int `json:"usable,omitempty"`
 	// Max is the most that the model can have. The server may have loaded it with less.
-	Max int
+	Max int `json:"max,omitempty"`
 }
 
 // ResponseFormatKind selects structured output mode.

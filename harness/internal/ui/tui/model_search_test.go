@@ -11,7 +11,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
-	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 func press(t *testing.T, m Model, msgs ...tea.KeyMsg) Model {
@@ -27,7 +27,7 @@ func typed(text string) tea.KeyMsg {
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)}
 }
 
-func pickerModel(t *testing.T, width, height int, models []openai.ModelInfo) Model {
+func pickerModel(t *testing.T, width, height int, models []provider.ModelInfo) Model {
 	t.Helper()
 	t.Setenv("MUXON_HOME", t.TempDir())
 	m := sessionModel(t.TempDir())
@@ -43,20 +43,20 @@ func pickerModel(t *testing.T, width, height int, models []openai.ModelInfo) Mod
 	return updated.(Model)
 }
 
-func chatModels(ids ...string) []openai.ModelInfo {
-	out := make([]openai.ModelInfo, len(ids))
+func chatModels(ids ...string) []provider.ModelInfo {
+	out := make([]provider.ModelInfo, len(ids))
 	for i, id := range ids {
-		out[i] = openai.ModelInfo{ID: id, Kind: "chat"}
+		out[i] = provider.ModelInfo{ID: id, Kind: "chat"}
 	}
 	return out
 }
 
-func longList() []openai.ModelInfo {
+func longList() []provider.ModelInfo {
 	models := chatModels("gpt-6-luna", "kimi-k2.7-code")
 	for i := range 240 {
-		models = append(models, openai.ModelInfo{ID: fmt.Sprintf("vendor/model-%03d-instruct", i), Kind: "chat"})
+		models = append(models, provider.ModelInfo{ID: fmt.Sprintf("vendor/model-%03d-instruct", i), Kind: "chat"})
 	}
-	return append(models, openai.ModelInfo{ID: "text-embedding-3-small", Kind: "embedding"})
+	return append(models, provider.ModelInfo{ID: "text-embedding-3-small", Kind: "embedding"})
 }
 
 func TestFilterModels(t *testing.T) {
@@ -170,8 +170,8 @@ func TestModelPickerFitsTerminal(t *testing.T) {
 
 func TestModelPickerShowsUsableModelsFirst(t *testing.T) {
 	models := append(chatModels("aaa-chat", "gpt-6-luna", "kimi-k2.7-code"),
-		openai.ModelInfo{ID: "bbb-untyped"},
-		openai.ModelInfo{ID: "text-embedding-3-small", Kind: "embedding"})
+		provider.ModelInfo{ID: "bbb-untyped"},
+		provider.ModelInfo{ID: "text-embedding-3-small", Kind: "embedding"})
 	m := pickerModel(t, 100, 24, models)
 	want := []string{"kimi-k2.7-code", "gpt-6-luna", "aaa-chat", "bbb-untyped"}
 	if !slices.Equal(m.modelChoices, want) {

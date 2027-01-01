@@ -226,7 +226,7 @@ func comboboxOptions(choices []state.Choice) []fluidui.ComboboxOption {
 // modelNames are the other models that the provider in use offers.
 func (v *settingsView) modelNames() []state.Choice {
 	var choices []state.Choice
-	for _, model := range state.ModelsInUse(v.connection(), v.offers) {
+	for _, model := range app.ModelsInUse(v.connection(), v.offers) {
 		if model.InUse {
 			continue
 		}

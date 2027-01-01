@@ -76,6 +76,9 @@ func ResolveEscalated(m *config.Manifest, worker *Binding) (*Binding, error) {
 		return nil, fmt.Errorf("escalated model: %w", err)
 	}
 	b.Role = "escalated"
+	if b.Model.Gone {
+		return nil, fmt.Errorf(`%s does not offer %s any longer; set "escalated" to another model id in catalog.json`, b.ProviderName, b.Model.Model)
+	}
 	if worker.Provider.MuxonServer && b.ProviderName != worker.ProviderName {
 		return nil, errors.New("the company's muxon-server chooses the model, so muxon does not switch to another provider")
 	}
