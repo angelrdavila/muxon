@@ -2,6 +2,8 @@ package platform
 
 import (
 	"os"
+	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -25,4 +27,19 @@ func alive(pid int) bool {
 	defer func() { _ = windows.CloseHandle(process) }()
 	event, err := windows.WaitForSingleObject(process, 0)
 	return err == nil && event == uint32(windows.WAIT_TIMEOUT)
+}
+
+func TestCtrlCWhenMuxonIgnoresIt(t *testing.T) {
+	ignore := windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler")
+	if ok, _, err := ignore.Call(0, 1); ok == 0 {
+		t.Fatal(err)
+	}
+	s := play(t, "silent")
+	s.expect("ready")
+	s.send("\x03")
+	select {
+	case <-s.ended:
+	case <-time.After(20 * time.Second):
+		t.Error("the program still runs after Ctrl+C")
+	}
 }
