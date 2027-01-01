@@ -24,6 +24,8 @@ The tests need no API key and make no calls to a model. To try muxon with a real
 
 On Windows, turn on Developer Mode and run `git config --global core.symlinks true` before you clone, because some folders are symbolic links.
 
+With [Task](https://taskfile.dev/installation/), `task` lists shortcuts for these commands, such as `task build`, `task test` and `task desktop`. `go run ./harness/cmd/muxdev` opens a menu for work on this repo, starting with [evals](evals/README.md#the-loop).
+
 | Path | What is there |
 |------|---------------|
 | `harness/cmd/muxon` | The CLI: flags, arguments, exit codes. No behavior |
