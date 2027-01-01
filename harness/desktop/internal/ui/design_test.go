@@ -123,7 +123,7 @@ func TestPromptControlsFit(t *testing.T) {
 		switch widget.Kind {
 		case fluidui.SwitchKind:
 			return 32, 18
-		case fluidui.ButtonKind:
+		case fluidui.ButtonKind, fluidui.DropdownKind:
 			return float64(len(widget.Text))*8 + 48, 32
 		default:
 			return float64(len(widget.Text)) * 8, 20

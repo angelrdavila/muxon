@@ -444,9 +444,6 @@ func (w *Window) reconnect(session *app.Session, provider string) {
 func (w *Window) askTrust(session *app.Session, then func()) {
 	trusted := func() {
 		w.panel.follow(w.chat)
-		if w.chat != nil {
-			w.chat.design.refresh()
-		}
 		if then != nil {
 			then()
 		}
