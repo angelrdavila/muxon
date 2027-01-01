@@ -4,38 +4,33 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
-// CopyFixture copies testdata/fixtures/<name> into a temp directory.
+// startFolder is the folder of the tested package, where go test starts a test. A test may
+// leave it later.
+var startFolder, startErr = os.Getwd()
+
+// CopyFixture copies testdata/fixtures/<name> of this module, or of one around it, into a
+// temp directory. It does not ask the test binary for the path of its source, which
+// -trimpath removes.
 func CopyFixture(t *testing.T, name string) string {
 	t.Helper()
-	src := filepath.Join(ModuleRoot(t), "testdata", "fixtures", name)
-	dst := t.TempDir()
-	if err := copyDir(src, dst); err != nil {
-		t.Fatal(err)
+	if startErr != nil {
+		t.Fatal(startErr)
 	}
-	return dst
-}
-
-// ModuleRoot returns the harness module directory (contains go.mod).
-func ModuleRoot(t *testing.T) string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(1)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	dir := filepath.Dir(file)
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
+	for dir := startFolder; ; dir = filepath.Dir(dir) {
+		src := filepath.Join(dir, "testdata", "fixtures", name)
+		if _, err := os.Stat(src); err == nil {
+			dst := t.TempDir()
+			if err := copyDir(src, dst); err != nil {
+				t.Fatal(err)
+			}
+			return dst
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("go.mod not found")
+		if dir == filepath.Dir(dir) {
+			t.Fatalf("no fixture %q in %s or above it", name, startFolder)
 		}
-		dir = parent
 	}
 }
 
