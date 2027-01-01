@@ -6,7 +6,7 @@ vars:
   MUXON: ./harness/cmd/muxon
   # Newest vX.Y.Z tag, plus the commits since it: 0.1.0 or 0.1.0-10-g3802c35.
   GIT_VERSION:
-    sh: git describe --tags || echo dev
+    sh: git describe --tags --match "v*" || echo dev
   LDFLAGS: -ldflags "-X main.version={{trimPrefix "v" .GIT_VERSION}}"
 
 tasks:

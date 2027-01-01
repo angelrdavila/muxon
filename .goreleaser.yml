@@ -4,6 +4,11 @@ version: 2
 
 project_name: muxon
 
+# the Go module's own tags, on the same commits as the vX.Y.Z ones
+git:
+  ignore_tags:
+    - "harness/v*"
+
 builds:
   - id: muxon
     dir: harness
