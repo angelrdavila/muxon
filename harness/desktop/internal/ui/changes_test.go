@@ -12,6 +12,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
 )
 
 // changes returns the tab with the changes.
@@ -55,6 +56,7 @@ func write(t *testing.T, folder, name, text string) {
 }
 
 func TestChangesAndUndo(t *testing.T) {
+	testsession.WithSnapshots(t)
 	w := open(t, Options{})
 	session, _ := askingSession(t, scripted.FixtureFix()...)
 	w.show(session)
@@ -97,6 +99,7 @@ func TestChangesAndUndo(t *testing.T) {
 }
 
 func TestUndoWhileAGoalRuns(t *testing.T) {
+	testsession.WithSnapshots(t)
 	w := open(t, Options{})
 	w.show(newSession(t, endless{scripted.New(nil)}))
 	w.layout()
@@ -109,6 +112,7 @@ func TestUndoWhileAGoalRuns(t *testing.T) {
 }
 
 func TestUncommittedChanges(t *testing.T) {
+	testsession.WithSnapshots(t)
 	w := open(t, Options{})
 	session, _ := askingSession(t, scripted.FixtureFix()...)
 	folder := session.Workspace()
@@ -173,6 +177,7 @@ func TestPartOfARepository(t *testing.T) {
 }
 
 func TestBrokenRepository(t *testing.T) {
+	testsession.WithSnapshots(t)
 	session := newSession(t, nil)
 	write(t, session.Workspace(), ".git/HEAD", "zorp")
 	w := open(t, Options{})
@@ -199,6 +204,7 @@ func TestNoGit(t *testing.T) {
 }
 
 func TestChangesFollowTheProject(t *testing.T) {
+	testsession.WithSnapshots(t)
 	w := open(t, Options{})
 	w.openChanges(uncommittedView)
 	if !w.shows("Open a project to see what changed in it")() {

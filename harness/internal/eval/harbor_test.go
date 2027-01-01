@@ -79,6 +79,7 @@ func recordHarbor(t *testing.T, board Scoreboard, size int, dir string) string {
 }
 
 func TestHarborJobsFillOneRow(t *testing.T) {
+	t.Parallel()
 	board := testScoreboard(t)
 	limited := map[string]any{"allow_hosts": "api.some-host.example", "cost_budget_usd": 0.25}
 	pass, fail := map[string]float64{"reward": 1}, map[string]float64{"reward": 0}
@@ -107,6 +108,7 @@ func TestHarborJobsFillOneRow(t *testing.T) {
 }
 
 func TestHarborJobLeavesOutBrokenTrials(t *testing.T) {
+	t.Parallel()
 	limited := map[string]any{"allow_hosts": "x"}
 	pass := map[string]float64{"reward": 1}
 	job, err := LoadHarborJob(writeHarborJob(t, "one", "2026-01-01", true,
@@ -132,6 +134,7 @@ func TestHarborJobLeavesOutBrokenTrials(t *testing.T) {
 }
 
 func TestHarborJobRefusesWorthlessScores(t *testing.T) {
+	t.Parallel()
 	pass := map[string]float64{"reward": 1}
 	tests := []struct {
 		name, dir, want string

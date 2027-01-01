@@ -33,6 +33,7 @@ func checks(got skillResult) int {
 // TestOnlyMockupsNeedNoCheck runs goals whose check always fails, so that a goal can only
 // be done if the check did not run.
 func TestOnlyMockupsNeedNoCheck(t *testing.T) {
+	t.Parallel()
 	page := map[string]any{"path": mockupPage, "content": "<p>zorp"}
 	code := map[string]any{"path": "notes.zz", "content": "zorp"}
 	behindLink := map[string]any{"path": ".muxon/mockups/out/notes.zz", "content": "zorp"}
@@ -50,7 +51,6 @@ func TestOnlyMockupsNeedNoCheck(t *testing.T) {
 				{"nothing", nil, false},
 			} {
 				t.Run(protocol+" "+end+" "+tt.name, func(t *testing.T) {
-					t.Setenv("MUXON_HOME", t.TempDir())
 					dir := testutil.CopyFixture(t, "go-failing-test")
 					if tt.name == "through a link that leads out" {
 						if err := os.MkdirAll(filepath.Join(dir, ".muxon", "mockups"), 0o755); err != nil {
@@ -153,7 +153,6 @@ func TestGoalEndsAfterTheReviewOfItsMockup(t *testing.T) {
 				t.Run(tt.name+" "+protocol+" "+end, func(t *testing.T) {
 					if tt.browser {
 						testutil.NeedBrowser(t, browser.Find)
-						t.Setenv("MUXON_HOME", t.TempDir())
 					} else {
 						testutil.HomeWithoutBrowser(t)
 					}
@@ -186,7 +185,7 @@ func TestGoalEndsAfterTheReviewOfItsMockup(t *testing.T) {
 }
 
 func TestMockupInThePromptStaysTheSameForAGoal(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	calls := useTool(t, "native", "1", "write", map[string]any{"path": mockupPage, "content": "<p>zorp"})
 	calls = append(calls, provider.Response{Text: "Done."}, provider.Response{Text: "Done."})
 	got := skillRun{protocol: "native", calls: calls, edit: func(cfg *Config) { cfg.Mockup = mockupPage }}.run(t)
@@ -256,6 +255,7 @@ func TestPreviewAddressStaysOutOfTheTraceAndTheLog(t *testing.T) {
 }
 
 func TestFailedCallLogsOnlySitesOfAddresses(t *testing.T) {
+	t.Parallel()
 	got := toolFailureText(errors.New("no tool calls in response"), provider.Response{Text: "See http://127.0.0.1:4000/ZORP/."})
 	if want := "no tool calls in response\nmodel text: See http://127.0.0.1:4000."; got != want {
 		t.Errorf("toolFailureText() = %q, want %q", got, want)

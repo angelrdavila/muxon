@@ -15,7 +15,9 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
-func TestMain(m *testing.M) { testutil.RunWithTempHome(m) }
+func TestMain(m *testing.M) {
+	testutil.RunWithGitSettings(m, "[core]\n\tautocrlf = false\n[maintenance]\n\tauto = false\n")
+}
 
 func must(t *testing.T, err error) {
 	t.Helper()
@@ -55,13 +57,9 @@ func has(t *testing.T, folder, name, want string) {
 	}
 }
 
-// repository returns one with a commit. The settings of the user have no effect on it.
+// repository returns one with a commit.
 func repository(t *testing.T) string {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
-	write(t, home, ".gitconfig", "[core]\n\tautocrlf = false\n")
 	folder := filepath.Join(t.TempDir(), "zorp")
 	must(t, os.Mkdir(folder, 0o755))
 	do(t, folder, "init", "-q", "-b", "main")
@@ -121,6 +119,7 @@ func change(t *testing.T, folder string) {
 }
 
 func TestCreateFromTheLastCommit(t *testing.T) {
+	t.Parallel()
 	project := repository(t)
 	change(t, project)
 	w := create(t, Options{Project: project})
@@ -136,6 +135,7 @@ func TestCreateFromTheLastCommit(t *testing.T) {
 }
 
 func TestCreateWithUncommittedChanges(t *testing.T) {
+	t.Parallel()
 	project := repository(t)
 	change(t, project)
 	before := looks(t, project)
@@ -162,6 +162,7 @@ func TestCreateWithUncommittedChanges(t *testing.T) {
 }
 
 func TestCreateForAPartOfARepository(t *testing.T) {
+	t.Parallel()
 	project := repository(t)
 	do(t, project, "checkout", "-q", "--detach")
 	part := filepath.Join(project, "part")
@@ -200,6 +201,7 @@ func refused(t *testing.T, project string, opt Options, want error) {
 }
 
 func TestCreateRefuses(t *testing.T) {
+	t.Parallel()
 	project := repository(t)
 	empty := filepath.Join(t.TempDir(), "empty")
 	must(t, os.Mkdir(empty, 0o755))
@@ -234,6 +236,10 @@ func TestCreateRefuses(t *testing.T) {
 	if _, err := Create(ctx, Options{Project: project, Root: place(t), Name: "s3"}); !errors.Is(err, context.Canceled) {
 		t.Errorf("Create() after a cancel = %v", err)
 	}
+}
+
+func TestCreateWithoutGit(t *testing.T) {
+	project := repository(t)
 	t.Setenv("PATH", t.TempDir())
 	if _, err := Create(t.Context(), Options{Project: project, Root: place(t), Name: "s4"}); !errors.Is(err, git.ErrNotInstalled) {
 		t.Errorf("Create() without git = %v", err)
@@ -241,6 +247,7 @@ func TestCreateRefuses(t *testing.T) {
 }
 
 func TestCreateKeepsWhatIsThere(t *testing.T) {
+	t.Parallel()
 	project := repository(t)
 	root := place(t)
 	write(t, root, "mine.zz", "mine")
@@ -264,6 +271,7 @@ func TestCreateKeepsWhatIsThere(t *testing.T) {
 }
 
 func TestSubmodules(t *testing.T) {
+	t.Parallel()
 	inner, library, project := repository(t), repository(t), repository(t)
 	do(t, library, "submodule", "--quiet", "add", inner, "in ner")
 	commit(t, library)
@@ -311,6 +319,7 @@ func TestSubmodules(t *testing.T) {
 }
 
 func TestUntouched(t *testing.T) {
+	t.Parallel()
 	project := repository(t)
 	for name, touch := range map[string]func(w *Worktree){
 		"a changed file":  func(w *Worktree) { write(t, w.Folder, "a.zz", "two\n") },
@@ -334,6 +343,7 @@ func TestUntouched(t *testing.T) {
 }
 
 func TestLongPaths(t *testing.T) {
+	t.Parallel()
 	project := repository(t)
 	deep := strings.Repeat("a-rather-long-folder-name/", 9) + "file.zz"
 	write(t, project, deep, "deep\n")

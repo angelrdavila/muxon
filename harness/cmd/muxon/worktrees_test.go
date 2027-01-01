@@ -83,6 +83,7 @@ func TestListWorktrees(t *testing.T) {
 }
 
 func TestResumeCommand(t *testing.T) {
+	t.Parallel()
 	s := app.SessionInfo{ID: "1", Project: filepath.Join("a b", "c")}
 	if got := resumeCommand(s.Project, s); got != "muxon resume 1" {
 		t.Errorf("in the project: %s", got)

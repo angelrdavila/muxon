@@ -13,6 +13,7 @@ import (
 )
 
 func TestWriteCreatesMissingFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ws, err := workspace.Open(dir)
 	if err != nil {

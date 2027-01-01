@@ -13,6 +13,7 @@ import (
 )
 
 func TestTaskContentHashChangesWithTask(t *testing.T) {
+	t.Parallel()
 	first := Task{ID: "t", Prompt: "fix"}
 	second := Task{ID: "t", Prompt: "fix differently"}
 	if TaskContentHash(first) == "" {
@@ -24,6 +25,7 @@ func TestTaskContentHashChangesWithTask(t *testing.T) {
 }
 
 func TestGraderContentHashChangesWithCheckFiles(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	check := filepath.Join(base, "checks", "hidden")
 	if err := os.MkdirAll(check, 0o750); err != nil {
@@ -44,6 +46,7 @@ func TestGraderContentHashChangesWithCheckFiles(t *testing.T) {
 }
 
 func TestMatrixContentHashChangesWithFeatures(t *testing.T) {
+	t.Parallel()
 	first := MatrixContentHash([]ModelSpec{{ModelID: "m", Features: map[string]bool{"loop_detection": true}}})
 	second := MatrixContentHash([]ModelSpec{{ModelID: "m", Features: map[string]bool{"loop_detection": false}}})
 	if first == "" || first == second {
@@ -52,6 +55,7 @@ func TestMatrixContentHashChangesWithFeatures(t *testing.T) {
 }
 
 func TestRunTrialRetainsEvidence(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	checkDir := filepath.Join(base, "checks", "hidden")
 	if err := os.MkdirAll(checkDir, 0o750); err != nil {
@@ -88,6 +92,7 @@ func TestRunTrialRetainsEvidence(t *testing.T) {
 }
 
 func TestValidateArtifactsReportsGaps(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	states := ValidateArtifacts([]ResultRow{{CellID: "c1", ArtifactDir: dir}})
 	if len(states) != 1 {
@@ -99,12 +104,14 @@ func TestValidateArtifactsReportsGaps(t *testing.T) {
 }
 
 func TestValidateArtifactsSkipsLegacyRows(t *testing.T) {
+	t.Parallel()
 	if states := ValidateArtifacts([]ResultRow{{CellID: "legacy"}}); len(states) != 0 {
 		t.Fatalf("legacy rows must not require artifacts: %+v", states)
 	}
 }
 
 func TestRecordedScoresDoNotMarkHarnessAsEdited(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	sub := filepath.Join(repo, "harness")
 	for _, dir := range []string{sub, filepath.Join(repo, "evals")} {

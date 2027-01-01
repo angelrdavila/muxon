@@ -43,6 +43,7 @@ func wantChanges(t *testing.T, s *Store, want string) Changes {
 }
 
 func TestChanges(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a line of text\n", 20)
 	for name, prepare := range map[string]func(root string){
 		"folder": func(string) {},
@@ -139,6 +140,7 @@ func TestStoppedSnapshot(t *testing.T) {
 }
 
 func TestPatchShowsOnlyTheSurroundings(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	lines := make([]string, 5000)
 	for i := range lines {
@@ -165,6 +167,7 @@ func TestPatchShowsOnlyTheSurroundings(t *testing.T) {
 }
 
 func TestChangesShowIgnoredFilesThatToolsEdited(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, ".gitignore", "local.cfg\n")
 	write(t, root, "local.cfg", "a\n")
@@ -209,6 +212,7 @@ func TestChangesWithoutASnapshot(t *testing.T) {
 }
 
 func TestPruneKeepsTheStartOfSessions(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "a.txt", "one\n")
 	kept, gone := New(root, "kept session"), New(root, "gone")
@@ -226,6 +230,7 @@ func TestPruneKeepsTheStartOfSessions(t *testing.T) {
 }
 
 func TestNewSessionReadsOnlyWhatChanged(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "a.txt", "one\n")
 	must(t, New(root, "first").Start(t.Context()))

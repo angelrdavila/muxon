@@ -15,6 +15,7 @@ import (
 )
 
 func TestSavedPicture(t *testing.T) {
+	t.Parallel()
 	root := specRepo(t)
 	saved := map[string]string{}
 	for _, content := range []string{"one", "two", "three"} {
@@ -65,6 +66,7 @@ func TestSavedPicture(t *testing.T) {
 }
 
 func TestPicturesStayInTheWorkspace(t *testing.T) {
+	t.Parallel()
 	other, root := t.TempDir(), t.TempDir()
 	put(t, other, "secret.png")
 	put(t, root, "folder/a.png")

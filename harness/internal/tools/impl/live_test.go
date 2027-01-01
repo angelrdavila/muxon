@@ -50,6 +50,7 @@ func TestProcessWithAWebAddressTaintsEachGoalThatSeesIt(t *testing.T) {
 }
 
 func TestOnlyANewPageOfThisComputerIsLive(t *testing.T) {
+	t.Parallel()
 	status := http.StatusOK
 	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		rw.WriteHeader(status)

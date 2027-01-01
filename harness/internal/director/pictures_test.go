@@ -187,7 +187,7 @@ func TestPicturesGoToAModelThatSees(t *testing.T) {
 }
 
 func TestProviderIsAskedOnlyForPictures(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := &viewer{stepProvider: stepProvider{steps: []step{answer}}}
 	if _, err := Run(t.Context(), pictureConfig(t, t.TempDir(), prov, nil)); err != nil || prov.asked != 0 {
 		t.Errorf("a goal without a picture asked %d times, %v", prov.asked, err)
@@ -207,7 +207,7 @@ func TestProviderIsAskedOnlyForPictures(t *testing.T) {
 }
 
 func TestOnlyTheLatestPicturesAreSent(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := &stepProvider{steps: shots(t, 8, answer)}
 	if _, err := Run(t.Context(), pictureConfig(t, t.TempDir(), prov, yes(true))); err != nil {
 		t.Fatal(err)
@@ -226,7 +226,6 @@ func TestServerRefusesAPicture(t *testing.T) {
 		"unprocessable": refusal(422), "server error": refusal(500), "bad gateway": refusal(502), "in a reply": errors.New("zorp"), "stopped": refusal(200),
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			steps := shots(t, 1, step{err: err})
 			prov := &stepProvider{steps: append(steps, shots(t, 2, answer)...)}
 			cfg := pictureConfig(t, t.TempDir(), prov, yes(true))
@@ -270,6 +269,7 @@ func TestServerRefusesAPicture(t *testing.T) {
 }
 
 func TestOtherFailuresAreNotAboutPictures(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		fails []error
 		want  string
@@ -282,7 +282,6 @@ func TestOtherFailuresAreNotAboutPictures(t *testing.T) {
 		"fails without too": {[]error{refusal(400), &provider.APIError{StatusCode: 400, Message: "no such model"}}, "no such model"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			steps := shots(t, 1)
 			for _, err := range test.fails {
 				steps = append(steps, step{err: err})
@@ -305,7 +304,7 @@ func TestOtherFailuresAreNotAboutPictures(t *testing.T) {
 }
 
 func TestLongConversationDropsPicturesFirst(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := &stepProvider{steps: append(shots(t, 2, step{err: overflow()}), answer)}
 	cfg := pictureConfig(t, t.TempDir(), prov, yes(true))
 	cfg.Vision = NewVision()
@@ -321,7 +320,7 @@ func TestLongConversationDropsPicturesFirst(t *testing.T) {
 }
 
 func TestPicturesAfterResuming(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := t.TempDir()
 	if _, err := Run(t.Context(), pictureConfig(t, dir, &stepProvider{steps: shots(t, 4, answer)}, yes(true))); err != nil {
 		t.Fatal(err)
@@ -363,6 +362,7 @@ func TestPicturesAfterResuming(t *testing.T) {
 }
 
 func TestPicturesInTwoSteps(t *testing.T) {
+	t.Parallel()
 	name, args := step{resp: provider.Response{Text: `{"tool":"read"}`}}, step{resp: provider.Response{Text: `{"path":"a"}`}}
 	refused := step{err: refusal(400)}
 	last, summary := step{resp: provider.Response{Text: `{"tool":"finish"}`}}, step{resp: provider.Response{Text: `{"summary":"done"}`}}
@@ -373,7 +373,6 @@ func TestPicturesInTwoSteps(t *testing.T) {
 		"first":  {[]step{name, args, refused, name, args, last, summary}, []string{"", "", "+", "-", "-", "--", "--"}},
 		"second": {[]step{name, args, name, refused, args, last, summary}, []string{"", "", "+", "+", "-", "--", "--"}},
 	} {
-		t.Setenv("MUXON_HOME", t.TempDir())
 		prov := &stepProvider{steps: test.steps}
 		cfg := pictureConfig(t, t.TempDir(), prov, yes(true))
 		workerOf(t, cfg.Manifest).Capabilities.ToolProtocol = "two_step"
@@ -387,7 +386,7 @@ func TestPicturesInTwoSteps(t *testing.T) {
 }
 
 func TestPicturesInTheLastSummary(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := &stepProvider{steps: shots(t, 2, step{err: refusal(400)}, answer)}
 	cfg := pictureConfig(t, t.TempDir(), prov, yes(true))
 	cfg.MaxRounds = 2
@@ -403,8 +402,8 @@ func TestPicturesInTheLastSummary(t *testing.T) {
 // TestStrongerModelHasItsOwnProfile lets a goal go on with another model of the same
 // provider. The profile of each says whether it sees.
 func TestStrongerModelHasItsOwnProfile(t *testing.T) {
+	t.Parallel()
 	for _, small := range []bool{true, false} {
-		t.Setenv("MUXON_HOME", t.TempDir())
 		prov := &stepProvider{steps: shots(t, 1, answer)}
 		cfg := pictureConfig(t, t.TempDir(), prov, nil)
 		profile := func(sees bool) config.Capabilities {
@@ -573,7 +572,7 @@ func reference(t *testing.T, dir, name string) provider.Image {
 }
 
 func TestPicturesOfTheUserStay(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := t.TempDir()
 	prov := &stepProvider{steps: shots(t, 6, answer)}
 	cfg := pictureConfig(t, dir, prov, yes(true))
@@ -618,9 +617,9 @@ func TestPicturesOfTheUserStay(t *testing.T) {
 }
 
 func TestUserHearsThatTheModelSeesNoPictures(t *testing.T) {
+	t.Parallel()
 	for name, vision := range map[string]*bool{"off": yes(false), "unknown": nil} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			dir := t.TempDir()
 			prov := &stepProvider{steps: []step{answer}}
 			cfg := pictureConfig(t, dir, prov, vision)

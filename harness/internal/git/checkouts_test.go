@@ -40,6 +40,7 @@ func base(t *testing.T, folder string) Base {
 }
 
 func TestCheckouts(t *testing.T) {
+	t.Parallel()
 	main := firstCommit(t)
 	first := do(t, main, "rev-parse", "HEAD")
 	beside := filepath.Join(t.TempDir(), "zorp quux é")
@@ -74,6 +75,7 @@ func TestCheckouts(t *testing.T) {
 }
 
 func TestCheckoutsOfUnusualRepositories(t *testing.T) {
+	t.Parallel()
 	empty := newRepository(t)
 	if got := checkouts(t, empty); len(got) != 1 || got[0] != (Checkout{Root: at(t, empty), Branch: "main", Main: true}) {
 		t.Errorf("without a commit: %+v", got)
@@ -111,6 +113,7 @@ func TestCheckoutsOfUnusualRepositories(t *testing.T) {
 }
 
 func TestFindBase(t *testing.T) {
+	t.Parallel()
 	source := firstCommit(t)
 	if got := base(t, source); got.Name != "main" || got.Remote || !got.Holds("main") || got.Holds("") || got.Holds("quux") {
 		t.Errorf("without a remote: %+v", got)
@@ -142,6 +145,7 @@ func TestFindBase(t *testing.T) {
 }
 
 func TestUnmerged(t *testing.T) {
+	t.Parallel()
 	main := firstCommit(t)
 	made := 0
 	branch := func(name string, texts ...string) {
@@ -195,6 +199,7 @@ func TestUnmerged(t *testing.T) {
 }
 
 func TestCountUncommitted(t *testing.T) {
+	t.Parallel()
 	folder := firstCommit(t)
 	write(t, folder, ".gitignore", "*.log\n")
 	write(t, folder, "gone.zz", "old\n")

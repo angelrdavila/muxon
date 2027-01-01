@@ -15,6 +15,7 @@ import (
 // MUXON_EVAL_IMAGE=<image> go test -tags integration ./internal/eval -run TestDockerExecutorIsolation
 // The image must provide a POSIX shell and coreutils.
 func TestDockerExecutorIsolation(t *testing.T) {
+	t.Parallel()
 	image := os.Getenv("MUXON_EVAL_IMAGE")
 	if image == "" {
 		t.Skip("MUXON_EVAL_IMAGE not set")

@@ -19,12 +19,20 @@ Align with `docs/harness-architecture/implementation-plan.md` § Testing strateg
 - Table-driven tests when cases multiply; subtests with `t.Run`.
 - Compare golden JSONL/traces with `cmp.Diff` or byte equality; update goldens deliberately.
 - Failures: include inputs and got/want (`t.Errorf("Parse(%q): got %v, want %v", ...)`).
-- Use `t.Parallel()` only when tests don't share mutable global state or temp dirs.
+- See [Fast tests](#fast-tests) for `t.Parallel()`.
 
 ## Tests that compile programs
 
 - A package whose tests compile Go programs, also through `muxon`, calls `testutil.RunWithTempHome` or `testutil.WithoutPaths` in `TestMain`. Otherwise each temp folder gives a new program, and a virus scanner such as Microsoft Defender checks every one of them.
 - Don't find files with `runtime.Caller`. It gives no real path under `-trimpath`.
+
+## Fast tests
+
+Starting programs takes most of the time of the suite, above all on Windows, which starts only about 100 `git` per second.
+
+- Start a test with `t.Parallel()` unless it uses `t.Setenv`, `t.Chdir` or `slog.SetDefault`, or replaces a package variable. A parallel test shares the muxon home of its package, so one that reads or changes settings, the last model or everything that is saved sets its own `MUXON_HOME`.
+- A package whose tests start sessions calls `testsession.Run` in `TestMain`. Its sessions then take no snapshots of the workspace. A test about those snapshots calls `testsession.WithSnapshots`.
+- `RunWithTempHome` and `testsession.Run` also shorten the log of files that `go test` checks. Without that, cached results of tests with many temporary files take a minute.
 
 ## Real browser
 

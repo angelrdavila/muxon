@@ -15,9 +15,10 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
 )
 
-func TestMain(m *testing.M) { testutil.RunWithTempHome(m) }
+func TestMain(m *testing.M) { testsession.Run(m) }
 
 var screen = fluidui.Rect{W: 1280, H: 820}
 

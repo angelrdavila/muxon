@@ -8,7 +8,7 @@ import (
 )
 
 func TestMatchSuggestions(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want []string
@@ -35,6 +35,7 @@ func TestMatchSuggestions(t *testing.T) {
 }
 
 func TestSuggestionMenuFiltersView(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.input.SetValue("/co")
 	menu := m.suggestionView(m.contentWidth())
@@ -50,6 +51,7 @@ func TestSuggestionMenuFiltersView(t *testing.T) {
 }
 
 func TestSuggestionTabAndEnter(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.input.SetValue("/")
 	var updated tea.Model
@@ -73,6 +75,7 @@ func TestSuggestionTabAndEnter(t *testing.T) {
 }
 
 func TestSuggestionEscSendsTypedText(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.input.SetValue("/co")
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})

@@ -12,6 +12,7 @@ import (
 )
 
 func TestUsageOfAGoal(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

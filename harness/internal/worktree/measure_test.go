@@ -12,6 +12,7 @@ import (
 )
 
 func TestMeasure(t *testing.T) {
+	t.Parallel()
 	folder := t.TempDir()
 	written := time.Now().Add(-time.Hour).Truncate(time.Second)
 	for name, age := range map[string]time.Duration{
@@ -43,6 +44,7 @@ func TestMeasure(t *testing.T) {
 }
 
 func TestMeasureDoesNotFollowLinks(t *testing.T) {
+	t.Parallel()
 	folder, other := t.TempDir(), t.TempDir()
 	write(t, other, "large.zz", strings.Repeat("x", 5000))
 	write(t, folder, "a.zz", "x")

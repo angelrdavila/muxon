@@ -9,6 +9,7 @@ import (
 )
 
 func TestFilterAreas(t *testing.T) {
+	t.Parallel()
 	tasks := []PreparedTask{
 		{Task: Task{ID: "one", Areas: []Area{AreaEdit}}},
 		{Task: Task{ID: "two", Areas: []Area{AreaSearch, AreaPlanning}}},
@@ -50,6 +51,7 @@ func TestFilterAreas(t *testing.T) {
 }
 
 func TestEveryBasketTaskHasAnArea(t *testing.T) {
+	t.Parallel()
 	tasks, err := LoadTasks(filepath.Join("..", "..", "..", "evals", "tasks", "*.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +73,7 @@ func TestEveryBasketTaskHasAnArea(t *testing.T) {
 }
 
 func TestAreasDoNotChangeTheTaskHash(t *testing.T) {
+	t.Parallel()
 	task := Task{ID: "one", Prompt: "Fix it"}
 	want := TaskContentHash(task)
 	task.Areas = []Area{AreaEdit}

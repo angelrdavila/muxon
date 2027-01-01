@@ -21,6 +21,7 @@ func (p replyProvider) Complete(context.Context, provider.Request) (provider.Res
 }
 
 func TestCallLogKeepsWhatWasSentAndAnswered(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	log := newCallLogger(replyProvider{
 		resp: provider.Response{
@@ -50,6 +51,7 @@ func TestCallLogKeepsWhatWasSentAndAnswered(t *testing.T) {
 }
 
 func TestBudgetIsSharedBetweenTrialsAtOnce(t *testing.T) {
+	t.Parallel()
 	checks, err := LoadChecks(checkGlob)
 	if err != nil {
 		t.Fatal(err)

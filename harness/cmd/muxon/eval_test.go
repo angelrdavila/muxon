@@ -13,6 +13,7 @@ import (
 )
 
 func TestEvalBasketLiveRequiresGradingImage(t *testing.T) {
+	t.Parallel()
 	taskPath := filepath.Join(t.TempDir(), "task.json")
 	if err := os.WriteFile(taskPath, []byte(`{"id":"t","prompt":"p","fixture":"go-failing-test"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -34,6 +35,7 @@ func TestEvalBasketLiveRequiresGradingImage(t *testing.T) {
 }
 
 func TestEvalReadinessRequiresImage(t *testing.T) {
+	t.Parallel()
 	err := evalReadinessCmd.RunE(evalReadinessCmd, nil)
 	if err == nil || !strings.Contains(err.Error(), "--image is required") {
 		t.Fatalf("readiness error = %v, want missing image rejection", err)

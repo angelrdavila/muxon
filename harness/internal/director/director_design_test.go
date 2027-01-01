@@ -13,9 +13,9 @@ import (
 const designNote = " says how this project looks. Read it before you change or mock up something that the user sees."
 
 func TestDesignFileCountsFromTheNextGoalOn(t *testing.T) {
+	t.Parallel()
 	for _, protocol := range []string{"native", "two_step"} {
 		t.Run(protocol, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			dir := testutil.CopyFixture(t, "go-failing-test")
 			goal := func(calls ...provider.Response) skillResult {
 				t.Helper()
@@ -53,7 +53,7 @@ func TestDesignFileCountsFromTheNextGoalOn(t *testing.T) {
 }
 
 func TestDesignFileThatCantBeUsedIsReported(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	if err := os.WriteFile(filepath.Join(dir, "muxon.toml"), []byte("[design]\nfile = '../zorp.md'\n"), 0o600); err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestDeleteFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "rm.txt")
 	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
@@ -30,6 +31,7 @@ func TestDeleteFile(t *testing.T) {
 }
 
 func TestDeleteRejectsParent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ws, _ := workspace.Open(dir)
 	env := &tools.Env{Workspace: ws, Trusted: true}

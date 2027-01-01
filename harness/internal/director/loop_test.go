@@ -7,6 +7,7 @@ import (
 )
 
 func TestRepeatedCallAfterEarlierWrite(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	write := []byte(`{"path":"a.go","content":"package a"}`)
 	d.RecordToolCall("write", write, 0)
@@ -23,6 +24,7 @@ func TestRepeatedCallAfterEarlierWrite(t *testing.T) {
 }
 
 func TestRepeatedCallResetsWhenRevisionChanges(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	read := []byte(`{"path":"b.go","start_line":1,"end_line":4}`)
 	d.RecordToolCall("read", read, 0)
@@ -35,6 +37,7 @@ func TestRepeatedCallResetsWhenRevisionChanges(t *testing.T) {
 }
 
 func TestRereadFiresOnThirdOverlap(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	first := []byte(`{"path":"a.go","start_line":1,"end_line":10}`)
 	second := []byte(`{"path":"a.go","start_line":4,"end_line":12}`)
@@ -52,6 +55,7 @@ func TestRereadFiresOnThirdOverlap(t *testing.T) {
 }
 
 func TestPatchThrashFiresOnSecondRejection(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	args := []byte(`{"path":"a.go","replacements":[{"search":"old line","replace":"new line"}]}`)
 	call := provider.ToolCall{Name: "patch", Arguments: args}
@@ -80,6 +84,7 @@ func TestPatchThrashFiresOnSecondRejection(t *testing.T) {
 }
 
 func TestDistinctReadsInOneBatchDoNotLoop(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	for i := 0; i < 8; i++ {
 		args := []byte(`{"path":"f` + string(rune('a'+i)) + `.go","start_line":1,"end_line":2}`)
@@ -98,6 +103,7 @@ func rejectPatch(d *loopDetector) {
 }
 
 func TestRereadAfterNudgeDoesNotFireAgain(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	rejectPatch(d)
 	rejectPatch(d)
@@ -118,6 +124,7 @@ func TestRereadAfterNudgeDoesNotFireAgain(t *testing.T) {
 }
 
 func TestSuccessfulEditClearsEarlierFires(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	rejectPatch(d)
 	rejectPatch(d)
@@ -137,6 +144,7 @@ func TestSuccessfulEditClearsEarlierFires(t *testing.T) {
 }
 
 func TestForgottenCallIsNoRepeat(t *testing.T) {
+	t.Parallel()
 	d := &loopDetector{}
 	call := provider.ToolCall{Name: "zorp", Arguments: []byte(`{"id":"a"}`)}
 	for range 5 {

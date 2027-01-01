@@ -13,6 +13,7 @@ import (
 // TestBrowserCallsInTheTranscript checks that a call says what it does, without what the
 // model types.
 func TestBrowserCallsInTheTranscript(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	t.Cleanup(m.session.Close)
 	args := json.RawMessage(`{"action":"type","ref":"e2","text":"hunter2","key":"Enter"}`)

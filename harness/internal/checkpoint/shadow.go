@@ -52,6 +52,10 @@ type shadow struct {
 	off bool
 }
 
+// SkipSnapshots is only for tests. It leaves out the snapshots of the whole workspace,
+// which start git several times in each session. Edits can still be undone.
+var SkipSnapshots bool
+
 // ShadowDir returns the git directory that holds the workspace snapshots.
 func ShadowDir(root string) string {
 	return filepath.Join(root, ".muxon", "shadow", "git")
@@ -88,7 +92,7 @@ func newShadow(root, index string) *shadow {
 
 func (s *shadow) snapshot(ctx context.Context) {
 	s.tree = ""
-	if s.off {
+	if s.off || SkipSnapshots {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, snapshotTimeout)

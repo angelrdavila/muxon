@@ -37,12 +37,9 @@ var trustAddCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		s, err := security.LoadTrust()
-		if err != nil {
-			return err
-		}
-		s.AddRootWithConfigHash(root, security.HashMuxonToml(root))
-		return security.SaveTrust(s)
+		return security.UpdateTrust(func(s *security.TrustStore) {
+			s.AddRootWithConfigHash(root, security.HashMuxonToml(root))
+		})
 	},
 }
 
@@ -55,12 +52,7 @@ var trustRmCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		s, err := security.LoadTrust()
-		if err != nil {
-			return err
-		}
-		s.RemoveRoot(root)
-		return security.SaveTrust(s)
+		return security.UpdateTrust(func(s *security.TrustStore) { s.RemoveRoot(root) })
 	},
 }
 

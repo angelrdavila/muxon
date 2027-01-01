@@ -111,6 +111,7 @@ func wantResult(t *testing.T, res tools.Result, ok bool, texts ...string) {
 }
 
 func TestFetchPage(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	w.serve("docs.example:80", func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.Host != "docs.example" || r.URL.RawQuery != "q=a%20b" {
@@ -130,6 +131,7 @@ func TestFetchPage(t *testing.T) {
 }
 
 func TestFetchMarksWhatABrokenServerSays(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	w.serve("docs.example:80", func(rw http.ResponseWriter, _ *http.Request) {
 		conn, _, err := rw.(http.Hijacker).Hijack()
@@ -151,6 +153,7 @@ func TestFetchMarksWhatABrokenServerSays(t *testing.T) {
 }
 
 func TestFetchFromThisComputerDoesNotTaint(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(rw, "hello")
 	}))
@@ -170,6 +173,7 @@ func TestFetchFromThisComputerDoesNotTaint(t *testing.T) {
 }
 
 func TestFetchText(t *testing.T) {
+	t.Parallel()
 	latin := "Stra\xdfe caf\xe9"
 	pad := strings.Repeat("plain ", 400)
 	tests := []struct{ name, contentType, body, want string }{
@@ -204,6 +208,7 @@ func TestFetchText(t *testing.T) {
 }
 
 func TestFetchRefusesWhatIsNotText(t *testing.T) {
+	t.Parallel()
 	png := "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + strings.Repeat("\x00\x01\x02\x03", 500)
 	pdf := "%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\nstream\n" + strings.Repeat("\x01\x9c\x02\x7f\x00abc", 400)
 	for _, tt := range []struct{ name, contentType, body, want string }{
@@ -230,6 +235,7 @@ func TestFetchRefusesWhatIsNotText(t *testing.T) {
 }
 
 func TestFetchSaysWhatIsMissing(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ name, contentType, body, want, not string }{
 		{"needs JavaScript", "text/html", `<div id=root></div><script src=/a.js></script>`, "may need JavaScript", ""},
 		{"short, without scripts", "text/html", `<p>ok`, "ok", "JavaScript"},
@@ -250,6 +256,7 @@ func TestFetchSaysWhatIsMissing(t *testing.T) {
 }
 
 func TestFetchHTTPError(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	w.serve("docs.example:80", func(rw http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -276,6 +283,7 @@ func TestFetchHTTPError(t *testing.T) {
 }
 
 func TestFetchRedirects(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*testWeb, *atomic.Int32) {
 		w := newTestWeb(t)
 		var reached atomic.Int32
@@ -415,6 +423,7 @@ func startDNS(t *testing.T, addrs ...string) *net.Resolver {
 }
 
 func TestFetchRefusesNamesOfLinkLocalAddresses(t *testing.T) {
+	t.Parallel()
 	for _, addrs := range [][]string{{"169.254.169.254"}, {"fe80::1"}, {"169.254.169.254", "fe80::a9fe:a9fe"}} {
 		w := newTestWeb(t)
 		w.tool.dial = newFetch(startDNS(t, addrs...)).dial
@@ -431,6 +440,7 @@ func TestFetchRefusesNamesOfLinkLocalAddresses(t *testing.T) {
 }
 
 func TestFetchThroughAProxy(t *testing.T) {
+	t.Parallel()
 	var asked atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
@@ -500,6 +510,7 @@ func (w *testWeb) readOn(address string) string {
 }
 
 func TestFetchReadsOn(t *testing.T) {
+	t.Parallel()
 	var numbers, lines strings.Builder
 	for i := range 12000 {
 		fmt.Fprintf(&numbers, "%d ", i)
@@ -531,6 +542,7 @@ func TestFetchReadsOn(t *testing.T) {
 }
 
 func TestFetchReadsOnWithoutAnEarlierCall(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	w.body("text/plain", strings.Repeat("é", 100))
 	wantResult(t, w.fetch("http://docs.example/x", 151), true, ">\n"+strings.Repeat("é", 25)+"\n<")
@@ -540,6 +552,7 @@ func TestFetchReadsOnWithoutAnEarlierCall(t *testing.T) {
 }
 
 func TestFetchStartsAgainWithoutStart(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	requests := 0
 	w.serve("docs.example:80", func(rw http.ResponseWriter, _ *http.Request) {
@@ -561,6 +574,7 @@ func TestFetchStartsAgainWithoutStart(t *testing.T) {
 }
 
 func TestFetchVeryLargeAndEndlessPages(t *testing.T) {
+	t.Parallel()
 	endless := func(chunk string, pause time.Duration) http.HandlerFunc {
 		return func(rw http.ResponseWriter, r *http.Request) {
 			rw.Header().Set("Content-Type", "text/plain")
@@ -629,6 +643,7 @@ func TestFetchVeryLargeAndEndlessPages(t *testing.T) {
 }
 
 func TestFetchTimeLeavesOutTheUser(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	w.tool.timeout = time.Second
 	w.answer = func(tools.SiteRequest) tools.Answer {
@@ -643,6 +658,7 @@ func TestFetchTimeLeavesOutTheUser(t *testing.T) {
 }
 
 func TestFetchCancelled(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	w.serve("docs.example:80", func(_ http.ResponseWriter, r *http.Request) {
@@ -657,6 +673,7 @@ func TestFetchCancelled(t *testing.T) {
 }
 
 func TestFetchBadCalls(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	for args, want := range map[string]string{
 		`{"url":3}`:                          "invalid fetch args",
@@ -683,6 +700,7 @@ func TestFetchBadCalls(t *testing.T) {
 }
 
 func TestFetchShowsTheRealAddress(t *testing.T) {
+	t.Parallel()
 	w := newTestWeb(t)
 	var shown security.Address
 	w.answer = func(req tools.SiteRequest) tools.Answer {

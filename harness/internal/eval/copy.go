@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -66,21 +67,33 @@ func removePaths(paths []string) {
 	}
 }
 
-func gitBaseline(dir string) {
-	cmds := [][]string{
-		{"git", "init"},
-		{"git", "config", "user.email", "eval@muxon.local"},
-		{"git", "config", "user.name", "muxon eval"},
-		{"git", "add", "-A"},
-		{"git", "commit", "-m", "baseline", "--allow-empty"},
+// gitBaseline makes dir a git repository with its files in one commit. The repository has
+// an author, because what runs in dir may commit too.
+func gitBaseline(dir string) error {
+	if err := evalGit(dir, "init", "-q", "--template="); err != nil {
+		return err
 	}
-	for _, argv := range cmds {
-		cmd := exec.Command(argv[0], argv[1:]...)
-		cmd.Dir = dir
-		if err := cmd.Run(); err != nil {
-			return
-		}
+	config, err := os.OpenFile(filepath.Join(dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0) //nolint:gosec // G304: the repository that git just made in an evaluator directory
+	if err != nil {
+		return err
 	}
+	_, err = config.WriteString("[user]\n\temail = eval@muxon.local\n\tname = muxon eval\n")
+	if err := errors.Join(err, config.Close()); err != nil {
+		return err
+	}
+	if err := evalGit(dir, "add", "-A"); err != nil {
+		return err
+	}
+	// A new repository needs no maintenance, which commit would start as another program.
+	return evalGit(dir, "-c", "maintenance.auto=false", "-c", "gc.auto=0", "commit", "-q", "-m", "baseline", "--allow-empty")
+}
+
+func evalGit(dir string, args ...string) error {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: fixed git arguments on an evaluator directory
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("make the git baseline: %w: %s", err, output)
+	}
+	return nil
 }
 
 func findDir(name string, bases []string) (string, error) {

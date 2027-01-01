@@ -84,6 +84,7 @@ func shadowRefs(t *testing.T, root string) int {
 }
 
 func TestDeleteRefusesWhatIsNotAnID(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "project")
 	put(t, root, "a.zz", ".muxon/index/repomap.json", ".muxon/sessions/keep/trace.jsonl", ".muxon/sessions/a/b/trace.jsonl")
 	want := files(t, filepath.Dir(root))
@@ -101,6 +102,7 @@ func TestDeleteRefusesWhatIsNotAnID(t *testing.T) {
 }
 
 func TestDeleteOnlyWhatTheSessionHas(t *testing.T) {
+	t.Parallel()
 	const id = "s1"
 	others := []string{"s10", "S2", "[s]1", "*"}
 	for _, pack := range []bool{false, true} {
@@ -149,6 +151,7 @@ func TestDeleteOnlyWhatTheSessionHas(t *testing.T) {
 }
 
 func TestDeleteFollowsNoLinks(t *testing.T) {
+	t.Parallel()
 	for _, link := range []string{".muxon", ".muxon/sessions", ".muxon/sessions/s1", ".muxon/shadow", ".muxon/shadow/git"} {
 		t.Run(link, func(t *testing.T) {
 			other, root := specRepo(t), specRepo(t)
@@ -180,6 +183,7 @@ func TestDeleteFollowsNoLinks(t *testing.T) {
 }
 
 func TestDeleteThroughALinkToTheProject(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	outside := t.TempDir()
 	put(t, outside, "a.zz")
@@ -196,6 +200,7 @@ func TestDeleteThroughALinkToTheProject(t *testing.T) {
 }
 
 func TestDeleteWhereCaseDoesNotCount(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, ".muxon/sessions/abc/trace.jsonl")
 	want := files(t, root)
@@ -206,6 +211,7 @@ func TestDeleteWhereCaseDoesNotCount(t *testing.T) {
 }
 
 func TestDeleteFromAReadOnlyProject(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, ".muxon/sessions/s1/trace.jsonl", ".muxon/sessions/s1/snapshots/a")
 	folder := filepath.Join(root, ".muxon", "sessions", "s1")
@@ -270,6 +276,7 @@ func TestDeleteWithoutGit(t *testing.T) {
 }
 
 func TestDeleteWithoutTheProject(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "gone")
 	if err := session.Delete(t.Context(), root, "s1"); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), root) {
 		t.Errorf("Delete() = %v", err)

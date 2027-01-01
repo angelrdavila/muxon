@@ -11,6 +11,7 @@ import (
 )
 
 func TestSkillTool(t *testing.T) {
+	t.Parallel()
 	zorp := skills.Skill{Name: "zorp", Description: "Zorp it", Body: "Zorp with both hands."}
 	for _, tt := range []struct {
 		name string

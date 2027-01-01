@@ -49,7 +49,7 @@ func submitLine(t *testing.T, m Model, line string) Model {
 }
 
 func TestResumeUndoAndClear(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := t.TempDir()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -91,6 +91,7 @@ func TestResumeUndoAndClear(t *testing.T) {
 }
 
 func TestInterruptedSessionCanContinue(t *testing.T) {
+	t.Parallel()
 	past := director.PastSession{Messages: []director.PastMessage{{Message: provider.Message{Role: "user", Content: "go"}}}}
 	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Resumed: &past})
 	if got := m.lastOutcome.State; got != director.StatePaused {
@@ -99,6 +100,7 @@ func TestInterruptedSessionCanContinue(t *testing.T) {
 }
 
 func TestEscalateSaysWhatHappens(t *testing.T) {
+	t.Parallel()
 	manifest := func(stronger string) *config.Manifest {
 		return &config.Manifest{
 			Providers: map[string]config.ProviderDef{"zorp": {EscalatedModel: stronger}},
@@ -115,9 +117,9 @@ func TestEscalateSaysWhatHappens(t *testing.T) {
 }
 
 func TestEscalateCanBeStopped(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []string{"/escalate", "/escalate off", "/model zorp/small", "/clear"} {
 		t.Run(stop, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			caps := config.Capabilities{ContextWindow: 32768, ToolProtocol: "native", EditFormat: "search_replace", PromptVariant: "compact"}
 			m := NewModel(Options{Workspace: t.TempDir(), Trusted: true, Connection: app.Connection{Provider: &stallingProvider{}, ProviderID: "zorp", Model: "zorp/small", Manifest: &config.Manifest{
 				Providers: map[string]config.ProviderDef{"zorp": {BaseURL: "https://zorp.example", EscalatedModel: "big"}},

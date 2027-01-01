@@ -24,6 +24,7 @@ import (
 )
 
 func TestCommandsAndSitesOffered(t *testing.T) {
+	t.Parallel()
 	askCommand := func(context.Context, tools.CommandRequest) (tools.Answer, error) { return tools.Answer{}, nil }
 	askSite := func(context.Context, tools.SiteRequest) (tools.Answer, error) { return tools.Answer{}, nil }
 	tests := []struct {
@@ -54,12 +55,12 @@ func TestCommandsAndSitesOffered(t *testing.T) {
 }
 
 func TestPromptSendsOtherGitCommandsToShell(t *testing.T) {
+	t.Parallel()
 	const toShell, never, rule = "run git with shell", "Never pushes", "any command-line program"
 	ask := func(context.Context, tools.CommandRequest) (tools.Answer, error) { return tools.Answer{}, nil }
 	for _, protocol := range []string{"native", "two_step", "fenced"} {
 		for name, offered := range map[string]bool{"shell offered": true, "no shell": false} {
 			t.Run(protocol+" "+name, func(t *testing.T) {
-				t.Setenv("MUXON_HOME", t.TempDir())
 				got := skillRun{protocol: protocol, calls: useTool(t, protocol, "1", "finish", map[string]any{"summary": "nothing to do"}), edit: func(cfg *Config) {
 					if offered {
 						cfg.AskCommand = ask
@@ -80,6 +81,7 @@ func TestPromptSendsOtherGitCommandsToShell(t *testing.T) {
 }
 
 func TestFetchInAGoal(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "<title>Zorp</title><p>The answer is 42.")
 	}))
@@ -149,6 +151,7 @@ func runWithCommands(t *testing.T, script []provider.Response) Outcome {
 }
 
 func TestCommandThatChangesFilesIsVerified(t *testing.T) {
+	t.Parallel()
 	out := runWithCommands(t, []provider.Response{
 		shellCall(t, "1", "go", "mod", "init", "example.com/m"),
 		writeCall(t, "2", "main.go", "package main\n\nfunc main() {}\n"),
@@ -160,6 +163,7 @@ func TestCommandThatChangesFilesIsVerified(t *testing.T) {
 }
 
 func TestCommandAloneCountsAsChange(t *testing.T) {
+	t.Parallel()
 	out := runWithCommands(t, []provider.Response{
 		shellCall(t, "1", "go", "mod", "init", "example.com/m"),
 		{Text: "Done."},
@@ -171,6 +175,7 @@ func TestCommandAloneCountsAsChange(t *testing.T) {
 }
 
 func TestReadOnlyCommandNeedsNoVerify(t *testing.T) {
+	t.Parallel()
 	out := runWithCommands(t, []provider.Response{
 		shellCall(t, "1", "go", "version"),
 		{Text: "You have Go."},
@@ -181,6 +186,7 @@ func TestReadOnlyCommandNeedsNoVerify(t *testing.T) {
 }
 
 func TestCommandAfterFailedVerifyIsCheckedAgain(t *testing.T) {
+	t.Parallel()
 	broken := writeCall(t, "2", "main_test.go", "package main\n\nfunc broken( {}\n")
 	mod := writeCall(t, "1", "go.mod", "module example.com/m\n\ngo 1.21\n")
 	done := provider.Response{Text: "All done."}
@@ -208,6 +214,7 @@ func processCall(t *testing.T, id string, args map[string]any) provider.Response
 // TestServer is the program that process tests run. It holds a file the way a server
 // holds a port.
 func TestServer(t *testing.T) {
+	t.Parallel()
 	lock := os.Getenv("MUXON_TEST_LOCK")
 	if lock == "" {
 		t.Skip("only runs as a subprocess")

@@ -58,11 +58,12 @@ func (c *candidateWorkspace) populate(work string) error {
 		if _, err := copyTree(c.baseDir, dir); err != nil {
 			return err
 		}
-		if err := initEvalGit(dir); err != nil {
-			return err
-		}
 	}
-	return nil
+	if err := gitBaseline(c.originalDir); err != nil {
+		return err
+	}
+	// Both have the same files, so they can have the same repository.
+	return os.CopyFS(filepath.Join(c.gradeDir, ".git"), os.DirFS(filepath.Join(c.originalDir, ".git")))
 }
 
 func (c *candidateWorkspace) Close() {
@@ -247,20 +248,6 @@ func copyEvalFile(src, dst string, mode os.FileMode) error {
 		return copyErr
 	}
 	return closeErr
-}
-
-func initEvalGit(dir string) error {
-	commands := [][]string{
-		{"init"}, {"config", "user.email", "eval@muxon.local"}, {"config", "user.name", "muxon eval"},
-		{"add", "-A"}, {"commit", "-m", "baseline", "--allow-empty"},
-	}
-	for _, argv := range commands {
-		cmd := exec.Command("git", append([]string{"-C", dir}, argv...)...) //nolint:gosec // G204: fixed git arguments on an evaluator directory
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("initialize evaluator baseline: %w: %s", err, output)
-		}
-	}
-	return nil
 }
 
 func evalGitDiff(dir string) (string, error) {

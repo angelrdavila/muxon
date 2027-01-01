@@ -14,7 +14,6 @@ import (
 
 func worktreeModel(t *testing.T, settings string) (m Model, project string) {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
 	project = t.TempDir()
 	if err := os.WriteFile(filepath.Join(project, "muxon.toml"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
@@ -37,6 +36,7 @@ func worktreeModel(t *testing.T, settings string) (m Model, project string) {
 }
 
 func TestWorktreeIsShown(t *testing.T) {
+	t.Parallel()
 	m, project := worktreeModel(t, "")
 	w := m.session.Worktree()
 	if m.session.ID() != filepath.Base(w.Root) || m.session.Project() != project {
@@ -66,6 +66,7 @@ func TestWorktreeIsShown(t *testing.T) {
 }
 
 func TestTrustPromptNamesWhatDiffers(t *testing.T) {
+	t.Parallel()
 	m, project := worktreeModel(t, "")
 	if m.modal == nil || m.modal.Notice != app.TrustNotice {
 		t.Fatalf("modal = %+v", m.modal)
@@ -85,6 +86,7 @@ func TestTrustPromptNamesWhatDiffers(t *testing.T) {
 }
 
 func TestSetupLines(t *testing.T) {
+	t.Parallel()
 	failed := eventMsg(app.WorktreeSetup{Command: "zorp install", Done: true, Error: "exit code 7", Output: "no zorp"})
 	if line := failed.(worktreeSetup).line(); !strings.HasPrefix(line, "[error] ") || !strings.Contains(line, "exit code 7") || !strings.HasSuffix(line, "\nno zorp") {
 		t.Errorf("line() = %q", line)

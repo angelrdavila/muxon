@@ -28,6 +28,7 @@ func setAuto(t *testing.T, s *Session, on bool) {
 }
 
 func TestAutoModeApprovesTheOpenRequest(t *testing.T) {
+	t.Parallel()
 	for _, call := range []struct {
 		name string
 		tool string
@@ -57,6 +58,7 @@ func TestAutoModeApprovesTheOpenRequest(t *testing.T) {
 }
 
 func TestAutoModeLeavesAQuestionToTheUser(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	question := toolCall(t, "ask_user", map[string]any{"question": "Which one?"})
@@ -72,6 +74,7 @@ func TestAutoModeLeavesAQuestionToTheUser(t *testing.T) {
 }
 
 func TestAutoModePausesAfterWebContent(t *testing.T) {
+	t.Parallel()
 	const address = "https://docs.example/x"
 	for _, early := range []bool{true, false} {
 		name := "turned on after web content"
@@ -128,6 +131,7 @@ func TestAutoModePausesAfterWebContent(t *testing.T) {
 }
 
 func TestAutoModeTurnedOnWhileARequestOpens(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	setAuto(t, s, true)
 	answer, err := s.askCommand(t.Context(), tools.CommandRequest{Argv: []string{"zorp"}, Dir: ".", MayAllowAll: true})

@@ -16,7 +16,7 @@ import (
 )
 
 func TestRepairThenSucceeds(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	readArgs, _ := json.Marshal(map[string]interface{}{"path": "sum.go", "start_line": 1, "end_line": 10})
 	patchArgs, _ := json.Marshal(map[string]interface{}{
@@ -45,12 +45,14 @@ func TestRepairThenSucceeds(t *testing.T) {
 }
 
 func TestMalformedCallIsRepaired(t *testing.T) {
+	t.Parallel()
 	if !repairableToolErr(fmt.Errorf("fill arguments: %w", toolcall.ErrMalformed)) {
 		t.Error("a malformed tool call gets no second try")
 	}
 }
 
 func TestInvalidArgumentsAreStillStored(t *testing.T) {
+	t.Parallel()
 	calls := []provider.ToolCall{{Name: "read", Arguments: json.RawMessage(`{"path": broken`)}}
 	raw, err := json.Marshal(storableCalls(calls))
 	if err != nil || !strings.Contains(string(raw), "broken") {

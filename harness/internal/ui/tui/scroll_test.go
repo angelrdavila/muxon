@@ -26,6 +26,7 @@ func send(t *testing.T, m Model, msg tea.Msg) Model {
 }
 
 func TestScrollTranscript(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		up, down tea.Msg
@@ -60,6 +61,7 @@ func TestScrollTranscript(t *testing.T) {
 }
 
 func TestNewOutputKeepsScrollPosition(t *testing.T) {
+	t.Parallel()
 	m := send(t, longSession(t), tea.KeyMsg{Type: tea.KeyPgUp})
 	want := m.viewport.YOffset
 	m = send(t, m, assistantLine{text: "newest"})
@@ -73,6 +75,7 @@ func TestNewOutputKeepsScrollPosition(t *testing.T) {
 }
 
 func TestResizeKeepsFollowingOutput(t *testing.T) {
+	t.Parallel()
 	m := send(t, longSession(t), tea.WindowSizeMsg{Width: 60, Height: 16})
 	if !m.viewport.AtBottom() {
 		t.Error("resize at the bottom stopped following output")

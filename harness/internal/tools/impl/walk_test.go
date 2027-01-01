@@ -125,6 +125,7 @@ func TestSearchWithoutRipgrep(t *testing.T) {
 }
 
 func TestSearchWithRipgrep(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("rg"); err != nil {
 		t.Skip("rg not installed")
 	}
@@ -132,6 +133,7 @@ func TestSearchWithRipgrep(t *testing.T) {
 }
 
 func TestListDefaultsToProjectRoot(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, map[string]string{"a.go": "", "sub/b.go": ""})
 	for _, args := range []string{`{}`, `{"path":""}`, `{"path":"."}`} {
 		res := runTool(t, NewList(), env, args)
@@ -142,6 +144,7 @@ func TestListDefaultsToProjectRoot(t *testing.T) {
 }
 
 func TestListExpandsGlob(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, searchProject())
 	tests := map[string][]string{
 		`{"glob":"*.go"}`:               {"a.go", "sub/b.go"},

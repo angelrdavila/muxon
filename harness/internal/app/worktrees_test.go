@@ -25,6 +25,7 @@ func inspected(t *testing.T, folder string) WorktreeList {
 }
 
 func TestWorktreesOfAProject(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	put(t, project, "a.zz", "changed\n")
 	first := openIn(t, OpenOptions{Workspace: project})
@@ -84,6 +85,7 @@ func TestWorktreesOfAProject(t *testing.T) {
 }
 
 func TestWorktreesNeedTrustAndGit(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	made := newWorktree(t, WorktreeOptions{Project: project})
 	other := filepath.Join(t.TempDir(), "other")
@@ -104,6 +106,7 @@ func TestWorktreesNeedTrustAndGit(t *testing.T) {
 }
 
 func TestDescribeAWorktree(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2030, 5, 17, 12, 0, 0, 0, time.UTC)
 	var list WorktreeList
 	state := func(uncommitted int, incomplete string) *WorktreeState {
@@ -151,6 +154,7 @@ func TestDescribeAWorktree(t *testing.T) {
 }
 
 func TestSizeAndAgo(t *testing.T) {
+	t.Parallel()
 	for bytes, want := range map[int64]string{0: "0 bytes", 1: "1 byte", 999: "999 bytes", 1000: "1 kB", 1550: "1.6 kB", 999_960: "1 MB", 16_200_000: "16.2 MB", 3_000_000_000: "3 GB", 5e15: "5000 TB"} {
 		if got := Size(bytes); got != want {
 			t.Errorf("Size(%d) = %q, want %q", bytes, got, want)

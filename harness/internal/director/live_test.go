@@ -8,6 +8,7 @@ import (
 )
 
 func TestLiveReply(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		pieces []string
@@ -43,6 +44,7 @@ func TestLiveReply(t *testing.T) {
 }
 
 func TestLiveReplyWithoutListener(t *testing.T) {
+	t.Parallel()
 	pass, end := liveReply(nil)
 	if end(); pass != nil {
 		t.Error("a call nobody watches asks for pieces")

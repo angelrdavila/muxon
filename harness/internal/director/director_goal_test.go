@@ -13,7 +13,7 @@ import (
 )
 
 func TestDirectorQuestionGoalClassification(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	tracePath := filepath.Join(t.TempDir(), "trace.jsonl")
 	manifest, _ := config.LoadEmbeddedManifest()

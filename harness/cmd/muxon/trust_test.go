@@ -16,12 +16,7 @@ func TestTrustAddListRm(t *testing.T) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	s, err := security.LoadTrust()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.AddRootWithConfigHash(root, "abc")
-	if err := security.SaveTrust(s); err != nil {
+	if err := security.UpdateTrust(func(s *security.TrustStore) { s.AddRootWithConfigHash(root, "abc") }); err != nil {
 		t.Fatal(err)
 	}
 	s2, err := security.LoadTrust()
@@ -31,8 +26,7 @@ func TestTrustAddListRm(t *testing.T) {
 	if len(s2.Roots) != 1 {
 		t.Fatalf("%v", s2.Roots)
 	}
-	s2.RemoveRoot(root)
-	if err := security.SaveTrust(s2); err != nil {
+	if err := security.UpdateTrust(func(s *security.TrustStore) { s.RemoveRoot(root) }); err != nil {
 		t.Fatal(err)
 	}
 	s3, _ := security.LoadTrust()

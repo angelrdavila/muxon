@@ -22,6 +22,7 @@ func savedRun(id string, passes map[string][]int) RunRecord {
 }
 
 func TestFormatComparison(t *testing.T) {
+	t.Parallel()
 	none, all := []int{0, 0, 0, 0, 0}, []int{1, 1, 1, 1, 1}
 	cases := []struct {
 		name          string
@@ -48,6 +49,7 @@ func TestFormatComparison(t *testing.T) {
 }
 
 func TestFormatComparisonLeavesOutWhatIsNotComparable(t *testing.T) {
+	t.Parallel()
 	before := savedRun("one", map[string][]int{"same": {1, 1}, "edited": {1}, "gone": {1}})
 	after := savedRun("two", map[string][]int{"same": {1, 0}, "edited": {0}})
 	for i := range after.Header.Tasks {
@@ -78,6 +80,7 @@ func TestFormatComparisonLeavesOutWhatIsNotComparable(t *testing.T) {
 }
 
 func TestLuckChance(t *testing.T) {
+	t.Parallel()
 	task := func(before, after int) comparedTask {
 		return comparedTask{before: TaskTally{Passed: before, Trials: 30}, after: TaskTally{Passed: after, Trials: 30}}
 	}

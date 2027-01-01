@@ -6,6 +6,7 @@ import (
 )
 
 func TestNewIDFormat(t *testing.T) {
+	t.Parallel()
 	id := NewID()
 	if !regexp.MustCompile(`^\d{8}T\d{6}Z-[0-9a-f]{6}$`).MatchString(id) {
 		t.Fatalf("NewID() = %q", id)

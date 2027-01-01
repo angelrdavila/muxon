@@ -9,6 +9,7 @@ import (
 )
 
 func TestRunningCheckNamesItsCommand(t *testing.T) {
+	t.Parallel()
 	msg, ok := eventMsg(app.CheckStarted{Command: []string{"zorp", "check"}}).(checkStarted)
 	if want := "[harness] verify running: zorp check"; !ok || msg.line() != want {
 		t.Errorf("line() = %q, want %q", msg.line(), want)
@@ -16,6 +17,7 @@ func TestRunningCheckNamesItsCommand(t *testing.T) {
 }
 
 func TestSkippedFilesAreShown(t *testing.T) {
+	t.Parallel()
 	for want, ev := range map[string]observability.Event{
 		"[error] skill left out: zorp/SKILL.md: no description": observability.SkillSkippedEvent(errors.New("zorp/SKILL.md: no description")),
 		"[error] design file left out: zorp is not a file":      observability.DesignSkippedEvent(errors.New("zorp is not a file")),
@@ -27,6 +29,7 @@ func TestSkippedFilesAreShown(t *testing.T) {
 }
 
 func TestAWaitingCommandIsShown(t *testing.T) {
+	t.Parallel()
 	waits := app.CommandWaits{Command: []string{"zorp", "check"}}
 	if msg := eventMsg(waits); msg != (commandWaits{text: waits.Describe()}) {
 		t.Errorf("eventMsg() = %+v", msg)
