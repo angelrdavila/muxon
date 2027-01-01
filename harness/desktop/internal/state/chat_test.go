@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/director"
@@ -79,6 +80,9 @@ func TestChat(t *testing.T) {
 			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, TimedOut: true}},
 		}, "check: failed with exit code 3 · zz check · 1.2s\ncheck: did not finish in time · zz · 0s"},
 		{"a check that runs", []app.Event{app.AssistantText{Text: "All done."}, app.CheckStarted{Command: []string{"zz", "check"}}}, "reply: All done.\ncheck: zz check…"},
+		{"a command that waits for other sessions", []app.Event{
+			app.CommandWaits{Command: []string{"zorp", "check"}}, app.CommandWaits{Command: []string{"zorp", "check"}, Started: true, Waited: 72 * time.Second},
+		}, "note: " + app.CommandWaits{Command: []string{"zorp", "check"}}.Describe() + "\nnote: Started after waiting 1m12s: zorp check"},
 		{"the result of a check replaces the running one", []app.Event{
 			app.CheckStarted{Command: []string{"zz"}}, engine(observability.Event{Type: "loop.detected"}),
 			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, Passed: true, DurationMS: 1234}}, done,

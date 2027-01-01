@@ -45,9 +45,35 @@ Applies to `shell`, `process`, `test`, hooks, and the verifier.
 - **argv only.** Commands are exec'd directly, never through `sh -c`. A call whose argv is a shell (`sh`, `bash`, `zsh`, `cmd`, `powershell`) with `-c` is denied. This keeps the blocklist meaningful.
 - **Env scrubbing.** Provider keys (every `api_key_env` in the manifest and catalog) and common secret variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`) are removed from the child environment. Allowlist with `[security.env] pass = [...]`.
 - **Process groups.** Each subprocess gets its own group so timeouts and interrupts kill the whole tree.
+- **Priority and turns.** Commands give way to the user's own work, and only two long ones run at once. See [Sharing the computer](#sharing-the-computer).
 - **Background.** Only `process` outlives its tool call, and in a session with a user also the goal. The session owns these processes and stops them when it ends ([process](./tools/process.md)).
 - **The browser** of [`browser`](./tools/browser.md#which-browser) belongs to the session in the same way. Without a session, as in `muxon run`, the director makes one for the goal and ends it.
 - **Sandbox** when enabled: see [security-and-policy.md](./security-and-policy.md#sandboxing).
+
+### Sharing the computer
+
+Several sessions can run test suites and builds at the same time, on the computer that the user works on. Two rules keep it usable. They know nothing about what a command is, so they hold for any tool and language.
+
+**Lower priority.** What an agent runs, with everything that it starts, gets the CPU after muxon and the user's programs: below-normal priority on Windows, nice value 10 on macOS and Linux. When nothing else needs the CPU, it is as fast as before. If the system refuses, the command runs all the same.
+
+| Lower | Normal |
+|-------|--------|
+| `shell`, `process`, `test`, the `git` tool with its hooks, the verifier, the setup command of a worktree | muxon and its window, its own git calls, `search`, the user's terminals and programs |
+| | **The local model server.** The user waits for its answers, and at the same priority as the builds it would be slow just when they run. |
+| | **The browser.** It works in short bursts while a tool waits for it with a short time limit, and would miss that limit behind a build. |
+
+**Turns.** Priority does not relieve the disk, the memory or a virus scanner. So at most two long commands (`turns.Most`) run at once, in all muxon windows and terminals of the user together. The others wait.
+
+- A command is long if it is *allowed* to run for more than two minutes (`turns.Long`): the verifier, `test` and the worktree setup with their default limits, and a `shell` call that asks for it with `timeout_seconds`. That is known before it runs, without a list of names. Shorter ones never wait, so a `git status` is not held up by a test suite.
+- A background process takes no turn, because it may run for days.
+- The time limit starts after the wait, and so do the clock of a check and the look at which files change. The user can stop a goal that waits.
+- Both interfaces say in the chat that a command waits and why, and when it starts. `muxon run` writes it to stderr.
+- A turn is a locked file in `~/.muxon/turns/`. The system frees it when muxon ends, however it ends. If files can't be locked, commands run without turns and the log says so.
+- Every command of an agent has `MUXON_YIELDS=1` in its environment. A muxon that runs inside one, as in its own tests, takes no turns. Otherwise it could wait for a turn that the command around it has.
+- Whoever looks first gets a free turn, so there is no fixed order.
+- Evals take no turns, because the wait would count as time of the trial.
+
+A command that is allowed less than two minutes can still be heavy, and two long ones can still fill the memory together.
 
 ## Results
 

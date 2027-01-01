@@ -340,6 +340,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		AskSite:           s.askSite,
 		ShowPreview:       s.showPreview,
 		KeepShown:         s.keepShown,
+		TakeTurn:          s.takeTurn,
 	}
 	s.emitLocked(GoalStarted{Text: text, ProviderID: s.conn.ProviderID, Model: s.conn.Model})
 	if shared != nil {

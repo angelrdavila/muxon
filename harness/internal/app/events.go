@@ -13,7 +13,7 @@ import (
 
 // Event is one change in a session: a [GoalStarted], [GoalPictures], [AssistantDelta],
 // [AssistantText], [ToolActivity], [EngineEvent], [CheckStarted], [CheckFinished],
-// [QuestionAsked], [CommandAsked], [SiteAsked], [RequestClosed], [PreviewOpened], [FolderShared],
+// [QuestionAsked], [CommandAsked], [SiteAsked], [RequestClosed], [PreviewOpened], [FolderShared], [CommandWaits],
 // [WorktreeOpened], [WorktreeSetup], [AutoPaused] or [GoalFinished]. Events are plain data
 // and are not changed after they are sent.
 type Event interface{ sessionEvent() }

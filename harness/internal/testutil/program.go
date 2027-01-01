@@ -23,6 +23,7 @@ const programMark = "muxon-test-program"
 //	say=TEXT     print TEXT and a line end
 //	raw=TEXT     print TEXT, in which Go escapes such as \x1b work
 //	env=NAME     print an environment variable
+//	priority     print whether it has a lower priority than normal, as "low=true"
 //	flood        print lines without end
 //	file=PATH    write a file
 //	files=PATH   write a file again and again, while the next steps run
@@ -71,6 +72,12 @@ func runProgram(steps []string) error {
 			fmt.Print(text)
 		case "env":
 			fmt.Printf("%s=%q\n", value, os.Getenv(value))
+		case "priority":
+			low, err := LowPriority()
+			if err != nil {
+				return err
+			}
+			fmt.Printf("low=%t\n", low)
 		case "flood":
 			for n := 0; ; n++ {
 				if _, err := fmt.Println("line", n); err != nil {

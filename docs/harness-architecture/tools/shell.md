@@ -18,6 +18,8 @@ The argv is exec'd directly, not through a shell. `sh -c "..."` and similar are 
 
 **Changed files.** The harness compares the workspace before and after the command. If files changed, the goal needs a verify pass like any edit, and changed test or config files are listed as protected edits. Ignored files and installed packages don't count. `/undo` puts back what a command changed, with the limits in [checkpoint](./checkpoint.md#storage).
 
+**Beside other sessions.** A command has a lower priority than the user's programs. One with `timeout_seconds` above 120 may have to wait for the long commands of other sessions, which does not count toward its limit ([sharing the computer](../tool-runtime.md#sharing-the-computer)).
+
 ## Comparison
 
 | Harness | What it does | Closer to |

@@ -52,6 +52,11 @@ func (testTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 	for i, f := range fields {
 		argv[i] = strings.ReplaceAll(f, "{filter}", a.Filter)
 	}
+	release, err := env.TakeTurn.Wait(ctx, argv, env.ProjectCommandTimeout())
+	if err != nil {
+		return tools.Fail(env, "test", "cancelled before it started"), nil
+	}
+	defer release()
 	out, code, err := runProjectCommand(ctx, env, argv)
 	if err != nil {
 		return tools.Fail(env, "test", err.Error()), nil
@@ -69,7 +74,7 @@ func runProjectCommand(ctx context.Context, env *tools.Env, argv []string) ([]by
 	timeout := env.ProjectCommandTimeout()
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out, code, err := subproc.Run(runCtx, env.Workspace.Root(), argv, nil)
+	out, code, err := subproc.Output(runCtx, argv, subproc.Options{Dir: env.Workspace.Root(), Yield: true})
 	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 		err = fmt.Errorf("stopped after %s without exiting\n%s", timeout, commandOutput(string(out)))
 	}

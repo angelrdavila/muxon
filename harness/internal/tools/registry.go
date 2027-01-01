@@ -108,6 +108,21 @@ type Env struct {
 	// KeepShown stores a file as a document of the project before it is shown. Nil means that
 	// it is not stored.
 	KeepShown func(ctx context.Context, path string) error
+	// TakeTurn waits until a command that may run for limit has its turn, and returns what
+	// ends the turn. Nil means that commands never wait.
+	TakeTurn TakeTurn
+}
+
+// TakeTurn waits until a command may start that may run for limit. The caller must call
+// release when the command has ended. The error is that of ctx.
+type TakeTurn func(ctx context.Context, argv []string, limit time.Duration) (release func(), err error)
+
+// Wait is t, which may be nil.
+func (t TakeTurn) Wait(ctx context.Context, argv []string, limit time.Duration) (release func(), err error) {
+	if t == nil {
+		return func() {}, nil
+	}
+	return t(ctx, argv, limit)
 }
 
 // EnsureSecurity fills default policy/ignore when unset.

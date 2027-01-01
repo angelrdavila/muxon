@@ -25,3 +25,10 @@ func TestSkippedFilesAreShown(t *testing.T) {
 		}
 	}
 }
+
+func TestAWaitingCommandIsShown(t *testing.T) {
+	waits := app.CommandWaits{Command: []string{"zorp", "check"}}
+	if msg := eventMsg(waits); msg != (commandWaits{text: waits.Describe()}) {
+		t.Errorf("eventMsg() = %+v", msg)
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 	"github.com/angelrdavila/muxon/harness/internal/router"
 	"github.com/angelrdavila/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 	"github.com/angelrdavila/muxon/harness/internal/ui/headless"
 )
 
@@ -102,10 +103,12 @@ var runCmd = &cobra.Command{
 			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+shared.Describe())
 		}
 		var keepShown func(context.Context, string) error
+		var takeTurn tools.TakeTurn
 		if evalPath == "" {
 			keep, done := app.ShareDocuments(ctx, dir, sid)
 			defer done()
 			keepShown = keep
+			takeTurn = app.TakeTurn(func(ev app.CommandWaits) { fmt.Fprintln(cmd.ErrOrStderr(), ev.Describe()) })
 		}
 		out, err := director.Run(ctx, director.Config{
 			Goal:                prompt,
@@ -126,6 +129,7 @@ var runCmd = &cobra.Command{
 			RegisterAllTools:    true,
 			OnEvent:             present.Handle,
 			KeepShown:           keepShown,
+			TakeTurn:            takeTurn,
 		})
 		if err != nil {
 			return err
