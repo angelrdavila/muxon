@@ -253,9 +253,9 @@ func TestProcessesPauseWhileTheWorkIsChecked(t *testing.T) {
 }
 
 func TestProcessesGoOnAfterTheGoal(t *testing.T) {
+	dir := t.TempDir()
 	set := process.NewSet()
 	t.Cleanup(set.Close)
-	dir := t.TempDir()
 	run := func(script []provider.Response) Outcome {
 		return runIn(t, dir, script, func(cfg *Config) {
 			cfg.Interactive, cfg.Processes = true, set

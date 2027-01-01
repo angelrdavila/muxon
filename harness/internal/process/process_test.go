@@ -26,8 +26,11 @@ func TestMain(m *testing.M) {
 	}
 }
 
+// newSet returns a set that is closed before the folders that [begin] makes are removed,
+// because Windows does not remove a folder that a program runs in.
 func newSet(t *testing.T) *Set {
 	t.Helper()
+	t.TempDir()
 	s := NewSet()
 	t.Cleanup(s.Close)
 	return s
