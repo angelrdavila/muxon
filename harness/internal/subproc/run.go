@@ -26,12 +26,25 @@ type Options struct {
 	// descriptors 3, 4 and so on. On Windows they keep the handles they have here, which
 	// the program has to be told.
 	Files []*os.File
+	// Yield is for the commands of agents. The program and all that it starts get the CPU
+	// only after muxon and what the user works with, and have [YieldsEnv] set.
+	Yield bool
 }
+
+// YieldsEnv is the environment variable that tells a program that it runs inside a command
+// with [Options.Yield].
+const YieldsEnv = "MUXON_YIELDS"
 
 // Run executes argv directly with env scrubbing and process-group timeout.
 func Run(ctx context.Context, dir string, argv []string, scrubKeys []string) (stdout []byte, exitCode int, err error) {
+	return Output(ctx, argv, Options{Dir: dir, ScrubKeys: scrubKeys})
+}
+
+// Output is [RunTo] that returns the output instead of sending it to opt.Output.
+func Output(ctx context.Context, argv []string, opt Options) (output []byte, exitCode int, err error) {
 	var buf bytes.Buffer
-	code, err := RunTo(ctx, argv, Options{Dir: dir, ScrubKeys: scrubKeys, Output: &buf})
+	opt.Output = &buf
+	code, err := RunTo(ctx, argv, opt)
 	if err != nil && code == 0 {
 		return nil, 0, err
 	}
@@ -45,7 +58,10 @@ func RunTo(ctx context.Context, argv []string, opt Options) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	runErr := cmd.Run()
+	runErr := start(cmd, opt)
+	if runErr == nil {
+		runErr = cmd.Wait()
+	}
 	if ctx.Err() != nil {
 		return -1, ctx.Err()
 	}
@@ -72,12 +88,27 @@ func groupCommand(ctx context.Context, argv []string, opt Options) (*exec.Cmd, e
 	cmd.Dir = opt.Dir
 	cmd.Env = append(scrubEnv(os.Environ(), opt.ScrubKeys), opt.Env...)
 	setProcessGroup(cmd)
+	if opt.Yield {
+		cmd.Env = append(cmd.Env, YieldsEnv+"=1")
+		startLower(cmd)
+	}
 	passFiles(cmd, opt.Files)
 	cmd.Cancel = func() error { return killProcessTree(cmd.Process) }
 	cmd.WaitDelay = waitDelay
 	cmd.Stdout = opt.Output
 	cmd.Stderr = opt.Output
 	return cmd, nil
+}
+
+// start starts what [groupCommand] prepared.
+func start(cmd *exec.Cmd, opt Options) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if opt.Yield {
+		lower(cmd.Process)
+	}
+	return nil
 }
 
 // waitDelay bounds the wait for output pipes after the program ended or was killed.

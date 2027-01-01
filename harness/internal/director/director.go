@@ -1,6 +1,7 @@
 package director
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -144,9 +145,12 @@ type Config struct {
 	Vision *Vision
 	// AskUser, AskCommand and AskSite block until the user answers. Leave them nil
 	// when no user is present.
-	AskUser       func(ctx context.Context, question string, choices []string) (string, error)
-	AskCommand    func(context.Context, tools.CommandRequest) (tools.Answer, error)
-	AskSite       func(context.Context, tools.SiteRequest) (tools.Answer, error)
+	AskUser    func(ctx context.Context, question string, choices []string) (string, error)
+	AskCommand func(context.Context, tools.CommandRequest) (tools.Answer, error)
+	AskSite    func(context.Context, tools.SiteRequest) (tools.Answer, error)
+	// TakeTurn makes a command that may run long wait for those of other sessions. Nil means
+	// that commands never wait. Evals leave it nil, because waiting would count as their time.
+	TakeTurn      tools.TakeTurn
 	ForceEscalate bool
 	// TraceToolDetails adds tool arguments, tool output and the reason text of
 	// the last step to the local trace, redacted and clipped. Leave it off for
@@ -466,6 +470,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		AskSite:         cfg.AskSite,
 		ShowPreview:     cfg.ShowPreview,
 		KeepShown:       cfg.KeepShown,
+		TakeTurn:        cfg.TakeTurn,
 		Checkpoints:     checkpoints,
 		SavePicture:     func(png []byte) (string, error) { return sessionstore.SavePicture(ws.Root(), sid, png) },
 		CommandTimeout:  eff.VerifyTimeout,
@@ -1094,12 +1099,17 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			if session.VerifyAttempts > caps.MaxVerifyAttempts {
 				return finish(Outcome{State: StateFailed, Reason: "verify_exhausted", ExitCode: 1}, fmt.Sprintf("attempts %d max %d", session.VerifyAttempts, caps.MaxVerifyAttempts)), nil
 			}
+			release, err := cfg.TakeTurn.Wait(ctx, verifyArgv, cmp.Or(eff.VerifyTimeout, verifier.DefaultTimeout))
+			if err != nil {
+				return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
+			}
 			if cfg.OnCheckStart != nil {
 				cfg.OnCheckStart(slices.Clone(verifyArgv))
 			}
 			tested, started := records.identify(ctx), time.Now()
 			processes.Pause()
 			vres, err := verifier.Run(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout)
+			release()
 			if cfg.Processes != nil || err == nil && !vres.Passed {
 				processes.Resume()
 			}

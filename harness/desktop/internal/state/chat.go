@@ -182,6 +182,8 @@ func (c *Chat) Apply(ev app.Event) {
 		c.showCheck(describeCheck(ev.Result), checkOutput(ev.Result), tone)
 	case app.WorktreeOpened:
 		c.Note(ev.Worktree.Describe(), len(ev.Worktree.Problems) > 0)
+	case app.CommandWaits:
+		c.Note(ev.Describe(), false)
 	case app.WorktreeSetup:
 		c.Note(strings.TrimSpace(ev.Describe()+"\n"+failedOutput(ev)), ev.Error != "")
 	case app.PreviewOpened:

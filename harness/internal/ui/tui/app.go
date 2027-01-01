@@ -211,6 +211,9 @@ func (e checkStarted) line() string {
 	return "[harness] verify running: " + tools.FormatCommand(e.command)
 }
 
+// commandWaits tells that a command waits for those of other sessions, or no longer does.
+type commandWaits struct{ text string }
+
 // folderShared warns that another session works in the same folder.
 type folderShared struct{ text string }
 
@@ -482,6 +485,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, listen(m.events)
 	case folderShared:
 		m.appendLine("[harness] warning: " + msg.text)
+		return m, listen(m.events)
+	case commandWaits:
+		m.appendLine("[harness] " + msg.text)
 		return m, listen(m.events)
 	case checkStarted:
 		m.appendLine(msg.line())
@@ -789,6 +795,8 @@ func eventMsg(ev app.Event) tea.Msg {
 		return folderShared{text: ev.Describe() + ": muxon --worktree"}
 	case app.WorktreeSetup:
 		return worktreeSetup{ev}
+	case app.CommandWaits:
+		return commandWaits{text: ev.Describe()}
 	case app.CheckStarted:
 		return checkStarted{command: ev.Command}
 	case app.GoalFinished:

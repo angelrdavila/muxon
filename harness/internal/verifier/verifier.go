@@ -46,7 +46,7 @@ func Run(ctx context.Context, workspaceRoot string, argv []string, timeout time.
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := time.Now()
-	out, exitCode, err := subproc.Run(runCtx, workspaceRoot, argv, nil)
+	out, exitCode, err := subproc.Output(runCtx, argv, subproc.Options{Dir: workspaceRoot, Yield: true})
 	dur := time.Since(start).Milliseconds()
 	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 		excerpt, cut := excerptOutput(string(out), excerptLines)

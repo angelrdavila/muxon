@@ -62,6 +62,7 @@ Verify is its own subprocess policy, not a special case of `shell`.
 | `timeout` | 10 min | Per run, also for the `test` and `git` tools. `[verify] timeout = "20m"` overrides it. |
 | `lint_timeout` | 2 min | For `[verify] lint`. |
 | Environment | `CI=1`, `TERM=dumb`, no TTY, stdin closed | Stops watch modes and interactive prompts (jest/vitest watch, pagers). Provider API keys are scrubbed from the env. |
+| Priority | Lower than normal | With a limit above 2 minutes, a check also waits while two long commands of other sessions run. The wait does not count toward `timeout`. See [sharing the computer](./tool-runtime.md#sharing-the-computer). |
 | Kill | Whole process group; SIGTERM, SIGKILL after 5s | On timeout or interrupt. |
 | Sandbox | Same as `shell` when enabled | See [security-and-policy.md](./security-and-policy.md#sandboxing). |
 | Full log | `.muxon/sessions/<id>/verify-<n>.log` | Stdout + stderr, redacted with the trace redaction patterns. |

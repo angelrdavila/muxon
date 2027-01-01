@@ -67,6 +67,11 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	if a.TimeoutSeconds > 0 {
 		timeout = min(time.Duration(a.TimeoutSeconds)*time.Second, shellMaxTimeout)
 	}
+	release, err := env.TakeTurn.Wait(ctx, a.Argv, timeout)
+	if err != nil {
+		return tools.Fail(env, "shell", "cancelled before it started"), nil
+	}
+	defer release()
 
 	if env.Checkpoints != nil {
 		env.Checkpoints.BeforeCommand(ctx)
@@ -153,7 +158,7 @@ func fetchesWeb(argv []string) bool {
 }
 
 func commandOptions(env *tools.Env, dir string, output io.Writer) subproc.Options {
-	return subproc.Options{Dir: dir, ScrubKeys: env.ScrubKeys, Env: []string{"TERM=dumb", "NO_COLOR=1"}, Output: output}
+	return subproc.Options{Dir: dir, ScrubKeys: env.ScrubKeys, Env: []string{"TERM=dumb", "NO_COLOR=1"}, Output: output, Yield: true}
 }
 
 func startError(argv []string, err error) string {

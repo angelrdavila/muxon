@@ -501,6 +501,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 - A dot in the list says that a session works, waits for the user, has ended a goal that the user has not seen, or only has something running in the background. A collapsed project shows the most urgent one.
 - Up to six goals run at once (`app.MaxGoals`). One more is refused with a message, as is a second goal in a busy folder ([Step 2.6](#step-26--safe-beside-the-cli)). In a git repository, the app then offers a worktree ([Step 4.2](#step-42--worktrees-start)).
+- Their commands have a lower priority than the window, and at most two long ones run at once, together with those of the CLI ([sharing the computer](./tool-runtime.md#sharing-the-computer)).
 - Archiving or deleting a session asks before it stops something, also when the session is in the background. So does removing a project whose sessions run in the background, because that ends them.
 - Closing the app ends all sessions at the same time, without a question.
 - A panic in a goal ends that goal with an error in its chat, and the other sessions go on.

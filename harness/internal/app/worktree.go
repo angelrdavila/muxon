@@ -354,18 +354,24 @@ func (s *Session) setUpWorktree(ctx context.Context) (note *provider.Message) {
 	if err != nil || len(argv) == 0 {
 		return nil
 	}
+	limit := cmp.Or(settings.WorktreeTimeout, setupTimeout)
+	release, err := s.takeTurn(ctx, argv, limit)
+	if err != nil {
+		return nil
+	}
+	defer release()
 	state := WorktreeSetup{Command: settings.WorktreeSetup}
 	s.emit(state)
-	limited, cancel := context.WithTimeout(ctx, cmp.Or(settings.WorktreeTimeout, setupTimeout))
+	limited, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	output := subproc.NewTail(setupOutput)
-	code, err := subproc.RunTo(limited, argv, subproc.Options{Dir: w.Folder, Env: []string{projectEnv + "=" + w.Project}, Output: output})
+	code, err := subproc.RunTo(limited, argv, subproc.Options{Dir: w.Folder, Env: []string{projectEnv + "=" + w.Project}, Output: output, Yield: true})
 	state.Done, state.Output = true, strings.TrimSpace(subproc.PlainText(output.String()))
 	switch {
 	case ctx.Err() != nil:
 		state.Error = "stopped"
 	case errors.Is(err, context.DeadlineExceeded):
-		state.Error = fmt.Sprintf("not done after %s", cmp.Or(settings.WorktreeTimeout, setupTimeout))
+		state.Error = fmt.Sprintf("not done after %s", limit)
 	case err != nil:
 		state.Error = err.Error()
 	case code != 0:

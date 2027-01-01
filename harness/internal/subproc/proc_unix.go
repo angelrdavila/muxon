@@ -3,15 +3,33 @@
 package subproc
 
 import (
+	"log/slog"
 	"os"
 	"os/exec"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
+
+// lowerNice is the nice value of commands with a lower priority. The normal one is 0, and 19
+// is the lowest priority.
+const lowerNice = 10
 
 // setProcessGroup starts cmd in its own process group so the whole group can be killed.
 func setProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+}
+
+// startLower does nothing, because only a running program can get another priority.
+func startLower(*exec.Cmd) {}
+
+// lower gives the process group led by p a lower priority, which the programs that it starts
+// later inherit. The system refuses when p has an even lower one from muxon.
+func lower(p *os.Process) {
+	if err := unix.Setpriority(unix.PRIO_PGRP, p.Pid, lowerNice); err != nil {
+		slog.Debug("a command keeps its priority", "err", err)
+	}
 }
 
 func hideWindow(*exec.Cmd) {}

@@ -10,12 +10,26 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
 // setProcessGroup starts cmd in a new console process group, detached from Ctrl+C sent to the harness.
 func setProcessGroup(cmd *exec.Cmd) {
 	addFlags(cmd, syscall.CREATE_NEW_PROCESS_GROUP)
 }
+
+// startLower makes cmd start below the normal priority. The programs that it starts inherit
+// that. It changes nothing when muxon itself has a lower priority, which cmd then inherits.
+func startLower(cmd *exec.Cmd) {
+	if own, err := windows.GetPriorityClass(windows.CurrentProcess()); err == nil && own == windows.IDLE_PRIORITY_CLASS {
+		return
+	}
+	addFlags(cmd, windows.BELOW_NORMAL_PRIORITY_CLASS)
+}
+
+// lower does nothing, because [startLower] did it.
+func lower(*os.Process) {}
 
 // createNoWindow gives a program a console without a window. Programs that it starts
 // share that console.
