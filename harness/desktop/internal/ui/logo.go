@@ -16,9 +16,9 @@ var logoMark []byte
 //go:embed assets/icon.png
 var logoIcon []byte
 
-// logo returns the mark beside the wordmark. Its currentColor follows the theme,
+// appMark returns the mark beside the wordmark. Its currentColor follows the theme,
 // so it reads on a light and on a dark background.
-func logo() fluidui.Element {
+func appMark() fluidui.Element {
 	bitmap, err := fluidui.DecodeSVG(logoMark)
 	if err != nil {
 		// The mark is part of the app and was rendered at build time, so this
