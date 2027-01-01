@@ -1,5 +1,81 @@
 # muxon
 
+## 0.6.0
+
+### Minor Changes
+
+- [#126](https://github.com/angelrdavila/muxon/pull/126) [`f2949df`](https://github.com/angelrdavila/muxon/commit/f2949dfe8a223c0ec39f144ff6ce72116ffc3fb4) Thanks [@angelrdavila](https://github.com/angelrdavila)! - You can start every new session in a git worktree of its own. Turn it on in the new General page of the settings in the desktop app, or write `always = true` under `[worktree]` in `~/.muxon/config.toml`. It counts for the desktop app and for `muxon` in the terminal, where `--worktree=false` works in the folder itself.
+
+- [#137](https://github.com/angelrdavila/muxon/pull/137) [`5227955`](https://github.com/angelrdavila/muxon/commit/5227955035cf1c1c2d2ec1e1146e3e27fc4bbc8d) Thanks [@angelrdavila](https://github.com/angelrdavila)! - You can install muxon with Go: `go install github.com/angelrdavila/muxon/harness/cmd/muxon@latest`. The Go module had a placeholder in its path until now, so this didn't work.
+
+- [#121](https://github.com/angelrdavila/muxon/pull/121) [`3db5b93`](https://github.com/angelrdavila/muxon/commit/3db5b93063f9339dd3bf4e6cb8ed4a7f635f9dba) Thanks [@angelrdavila](https://github.com/angelrdavila)! - See all git worktrees of a project in one place. `muxon worktrees` and the new Worktrees tab in the desktop app list every worktree of the repository, also those that other programs made, and mark the one you are in. Each shows its uncommitted files, how many commits are not in your main branch yet, its size, when something last changed there and its last session. `muxon worktrees --json` prints the same for scripts.
+
+- [#122](https://github.com/angelrdavila/muxon/pull/122) [`47db17c`](https://github.com/angelrdavila/muxon/commit/47db17c06ca521ca71a0e7b320a07886a2f60d19) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Run models on your own computer with llama.cpp, free and without a key. Give muxon a link to a GGUF model, such as its page on Hugging Face, and it installs llama.cpp, downloads the model and connects to it. You can also use a model file or a folder that you already have, or a model server that is already running. Use `/providers llamacpp <link>` in a chat, `muxon models add <link>` in a terminal, or the llama.cpp page in the settings of the desktop app. If a page has several versions of a model, muxon shows their sizes and lets you pick one.
+  
+  `muxon models local` lists what you added, and `muxon models remove` takes it back. muxon deletes only files that it downloaded. To use your own build of llama.cpp, set `path` under `[llamacpp]` in `~/.muxon/config.toml`.
+
+- [#117](https://github.com/angelrdavila/muxon/pull/117) [`6a7c2a3`](https://github.com/angelrdavila/muxon/commit/6a7c2a363241d119c55f2af27323607c238b7a6f) Thanks [@angelrdavila](https://github.com/angelrdavila)! - A long chat no longer fails with "budget exhausted". When a goal reaches its token or cost limit, the chat pauses, says which limit it was and which setting changes it, and sums up what is left, if the budget has room for that. `/continue` in the CLI, or a new message in the CLI or the desktop app, goes on with a fresh budget. `muxon run` still fails at a limit.
+  
+  Input that the provider had cached no longer counts toward the token limit, so a goal can run much longer before it reaches it.
+
+- [#127](https://github.com/angelrdavila/muxon/pull/127) [`2c73d6a`](https://github.com/angelrdavila/muxon/commit/2c73d6a1cad5f9ea9e48e5a4e00c9d9c23290602) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Mock-ups, reports and other files that the model shows you now belong to the project, and all its sessions share them. The Docs tab of the desktop app lists them and opens them inside the app: web pages, Markdown, Word, PDF, pictures, sound, video and text. The new "Documents" button in the sidebar shows those of all projects. You can search them, add files of your own, rename them and sort them into folders without moving a file in your project. In the terminal, `/docs` and `muxon docs` do the same.
+  
+  - The model can show a file of any type, and can make Word and PDF files. You can export a document yourself, too.
+  - Mock-ups from a worktree are no longer lost with it. muxon keeps them in `~/.muxon/documents/` and gives each session a copy.
+  - All pages now come from one small server on your computer instead of one for each session. It runs only while a page is open and ends with muxon.
+
+- [#119](https://github.com/angelrdavila/muxon/pull/119) [`1e40514`](https://github.com/angelrdavila/muxon/commit/1e40514c7141775476f68f8421f05224d1f064e2) Thanks [@angelrdavila](https://github.com/angelrdavila)! - You can sign in to a provider in the browser instead of pasting a key. "Sign in with ChatGPT" uses your ChatGPT plan for OpenAI models, and "Sign in with OpenRouter" gives muxon a key of its own. Run `muxon auth login openai`, open `/providers`, or use the settings of the desktop app. `muxon auth logout` signs you out again. Pasted keys work as before.
+  
+  OpenRouter is now one of the providers that muxon ships. In `catalog.json`, the new `sign_in` setting adds a sign-in for any provider that uses standard OAuth.
+
+- [#117](https://github.com/angelrdavila/muxon/pull/117) [`6a7c2a3`](https://github.com/angelrdavila/muxon/commit/6a7c2a363241d119c55f2af27323607c238b7a6f) Thanks [@angelrdavila](https://github.com/angelrdavila)! - `token_budget` under `[session]` in `~/.muxon/config.toml` sets how many tokens one goal may use, in chats and in `muxon run`. The default stays 2 million.
+
+- [#140](https://github.com/angelrdavila/muxon/pull/140) [`3541e7e`](https://github.com/angelrdavila/muxon/commit/3541e7e22f2d7f85d3e1b0f049946f170742d89f) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Your computer stays usable while several sessions run tests and builds. Commands that muxon's agents run now have a lower priority than muxon itself and your other programs, so windows keep reacting. When nothing else needs the processor, they are as fast as before.
+  
+  At most two long commands now run at once, in all muxon windows and terminals together. Long means that a command may take more than two minutes, as a check of the work does by default. Others wait for their turn, the chat says so, and the wait does not count toward their time limit.
+
+### Patch Changes
+
+- [#123](https://github.com/angelrdavila/muxon/pull/123) [`60ffc32`](https://github.com/angelrdavila/muxon/commit/60ffc32787c9b50bb69654f0d80caee751c1fa34) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Turning on auto mode while a command or site waits for your approval now approves it, so the goal goes on at once. Before, it kept waiting until you answered.
+  
+  When the model has read content from the web, muxon still asks before each command and new site until the goal ends, also in auto mode. The CLI and the desktop app now say so and show auto mode as paused, instead of only as on.
+
+- [#130](https://github.com/angelrdavila/muxon/pull/130) [`7e46119`](https://github.com/angelrdavila/muxon/commit/7e46119b7939edcdf82988e3a5974dcb015b0352) Thanks [@angelrdavila](https://github.com/angelrdavila)! - A new session in the desktop app now shows a centered muxon title in the middle of the empty chat, like the CLI does, until the first goal adds messages.
+
+- [#120](https://github.com/angelrdavila/muxon/pull/120) [`9014a42`](https://github.com/angelrdavila/muxon/commit/9014a424c2cc1ee6b1de6f6889a26c759a4b0155) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In the desktop app chat, every goal and reply now shows how long ago it arrived next to its Copy button, such as "just now", "3 hours ago" or, for older rows, the date.
+
+- [#129](https://github.com/angelrdavila/muxon/pull/129) [`e504298`](https://github.com/angelrdavila/muxon/commit/e5042989c2a5838089ff137948d24d014e3c8fbf) Thanks [@angelrdavila](https://github.com/angelrdavila)! - When you go on with a model that has a larger context window, it gets back what was taken out of the conversation for a smaller one.
+
+- [#138](https://github.com/angelrdavila/muxon/pull/138) [`0397ce2`](https://github.com/angelrdavila/muxon/commit/0397ce25b834894bf67e8cf3d9eccb2365a77210) Thanks [@angelrdavila](https://github.com/angelrdavila)! - On Windows, Ctrl+C now always stops the program in a terminal of the desktop app. It did nothing when muxon was started by a program that ignores Ctrl+C itself.
+
+- [#138](https://github.com/angelrdavila/muxon/pull/138) [`21f549a`](https://github.com/angelrdavila/muxon/commit/21f549a44a06a876fdf36acd8541a1016993885e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - On Windows, a session that another muxon window is still working in can now be deleted completely. Before, its trace file stayed behind and the session was still listed.
+
+- [#114](https://github.com/angelrdavila/muxon/pull/114) [`c24d4c4`](https://github.com/angelrdavila/muxon/commit/c24d4c423137319cccb5a93bd9961c5cb15a8c17) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In the list of sessions in the desktop app, the hint with the full title now opens to the right of the row. It no longer covers the sessions above it, and it closes when the mouse leaves the row, so you can move up and down the list. Long titles wrap.
+
+- [#129](https://github.com/angelrdavila/muxon/pull/129) [`e504298`](https://github.com/angelrdavila/muxon/commit/e5042989c2a5838089ff137948d24d014e3c8fbf) Thanks [@angelrdavila](https://github.com/angelrdavila)! - `preview` now also finds text that is too small, too pale, covered or drawn on other text, in charts too. A mock-up made of loose files counts as one, so muxon no longer asks for a look at its styles and scripts.
+
+- [#129](https://github.com/angelrdavila/muxon/pull/129) [`e504298`](https://github.com/angelrdavila/muxon/commit/e5042989c2a5838089ff137948d24d014e3c8fbf) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Mock-ups follow the design file of the project instead of an earlier mock-up, keep what the screen can already do, and get their controls tried.
+
+- [#131](https://github.com/angelrdavila/muxon/pull/131) [`ce72aaa`](https://github.com/angelrdavila/muxon/commit/ce72aaa0aa792abe7521d8f3b8cdf9649a26128e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The release files are built with the newest version of Go. Earlier ones were built with Go 1.26.0, whose standard library has known vulnerabilities, so please update.
+
+- [#129](https://github.com/angelrdavila/muxon/pull/129) [`e504298`](https://github.com/angelrdavila/muxon/commit/e5042989c2a5838089ff137948d24d014e3c8fbf) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Pages no longer crash in the browser tool after muxon read them in recent versions of Chrome.
+
+- [#125](https://github.com/angelrdavila/muxon/pull/125) [`3231c16`](https://github.com/angelrdavila/muxon/commit/3231c16601e0891bbeffaeda021b6345746a6c8f) Thanks [@angelrdavila](https://github.com/angelrdavila)! - On Windows, the desktop app now shows mock-ups in Docs and web pages in Browser. They loaded before, but the space for them stayed empty.
+
+- [#124](https://github.com/angelrdavila/muxon/pull/124) [`0014880`](https://github.com/angelrdavila/muxon/commit/0014880e40584abc0f62a8b505c14c219d9cedde) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In the desktop app, Changes, Files, Docs, Terminal, Browser and Worktrees are now icons at the top right of the window, in place of the **Panel** button. Click one to open it beside the chat, and click it again to close the panel. Ctrl or Cmd+J still closes the panel, and opens it again where you were.
+
+- [#116](https://github.com/angelrdavila/muxon/pull/116) [`79deb18`](https://github.com/angelrdavila/muxon/commit/79deb18090dc1f5913e20d09357d87bafa147f0f) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In the desktop app, **+** beside a project still opens a new session at once, and you can now choose below the prompt box where it works: in the project folder or in a new worktree. The worktree is made when you send the first goal. Before, a new worktree was only in the **…** menu of the project. It now always starts from the last commit, without a question. To take uncommitted changes along, use `muxon --worktree --uncommitted`. A menu in the list of sessions also stays open now when another session starts or ends.
+
+- [#129](https://github.com/angelrdavila/muxon/pull/129) [`e504298`](https://github.com/angelrdavila/muxon/commit/e5042989c2a5838089ff137948d24d014e3c8fbf) Thanks [@angelrdavila](https://github.com/angelrdavila)! - A model that reads a part of a file now learns how long the file is, so it no longer takes the first part for all of it.
+
+- [#118](https://github.com/angelrdavila/muxon/pull/118) [`f473f18`](https://github.com/angelrdavila/muxon/commit/f473f183e41d2925b5a7a38b747f49704e2eece4) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon could say that it can't push or open a pull request, although it can run commands. The model is now told that it can use any installed command-line program, such as `git` or `gh`, and to check its tools before it says that something is not possible. It is also told to do work outside the workspace only when you ask for it. Commands still need your approval unless auto mode is on.
+
+- [#141](https://github.com/angelrdavila/muxon/pull/141) [`fd41e16`](https://github.com/angelrdavila/muxon/commit/fd41e16e1b9af73e51d026aece6449ef5164c76e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In the desktop app, the Documents and Settings buttons at the bottom of the sidebar now put their icon and label at the left edge, lined up with the rest of the sidebar, instead of centring them.
+
+- [#129](https://github.com/angelrdavila/muxon/pull/129) [`e504298`](https://github.com/angelrdavila/muxon/commit/e5042989c2a5838089ff137948d24d014e3c8fbf) Thanks [@angelrdavila](https://github.com/angelrdavila)! - When a goal stops early and you type what to do next, the skills that it used stay loaded, as with "Continue".
+
+- [#128](https://github.com/angelrdavila/muxon/pull/128) [`be4f126`](https://github.com/angelrdavila/muxon/commit/be4f126b73ecf67eb44f20162e17c90ab152b4b6) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Scrolling in a long chat of the desktop app is up to twice as fast, and no longer stops when earlier messages load. Tool output that you opened and answers that you began to type are still there when you scroll back to them.
+
 ## 0.5.0
 
 ### Minor Changes
