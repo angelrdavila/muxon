@@ -9,11 +9,20 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"testing"
 )
 
+// testsUseBrowser is the environment variable that lets a Go test use the installed browser.
+// The package testutil reads it too.
+const testsUseBrowser = "MUXON_REQUIRE_BROWSER"
+
 // Find returns the browser to start: path when it is set, or the first common one that
-// is installed.
+// is installed. In a Go test there is no installed browser unless MUXON_REQUIRE_BROWSER is
+// set, so that a test which does not ask for one never opens it on the user's computer.
 func Find(path string) (string, error) {
+	if path == "" && testing.Testing() && os.Getenv(testsUseBrowser) == "" {
+		return "", fmt.Errorf("no browser was found, because a test uses an installed one only when %s is set", testsUseBrowser)
+	}
 	return find(path, installed(runtime.GOOS, os.Getenv))
 }
 
