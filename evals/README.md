@@ -104,7 +104,7 @@ Runs are saved in `~/.muxon/eval/runs/<run-id>/`, for every checkout and worktre
 
 ## The results table
 
-`evals check`, `run` and `rerun`, and `make eval`, add each run to [`results.jsonl`](results.jsonl) and rebuild the tables in the [main README](../README.md#eval-results). Commit both files to keep the result.
+`evals check`, `run` and `rerun`, and `task eval`, add each run to [`results.jsonl`](results.jsonl) and rebuild the tables in the [main README](../README.md#eval-results). Commit both files to keep the result.
 
 - A model has one row for its normal settings, and one for each set of `--set` and `--off` changes.
 - A cell uses the newest run of each check, so running one section updates only that section.
@@ -112,7 +112,7 @@ Runs are saved in `~/.muxon/eval/runs/<run-id>/`, for every checkout and worktre
 
 `evals harbor <job folder>` adds a [public benchmark](harbor/README.md#add-a-run-to-the-results-table) to its own table.
 
-`evals table` rebuilds the tables, which you need after a merge conflict in the README or a change to a check. `evals table <run>` also adds a saved run that is missing, such as one from `muxon eval basket`, a `make eval` that ended with an error, CI or another worktree.
+`evals table` rebuilds the tables, which you need after a merge conflict in the README or a change to a check. `evals table <run>` also adds a saved run that is missing, such as one from `muxon eval basket`, a `task eval` that ended with an error, CI or another worktree.
 
 # Full tasks
 
@@ -168,7 +168,7 @@ Each fixture has a doc that states the full behavior and a visible test that cov
 These commands use the legacy runner and do not opt into v2 confirmation. From the repo root:
 
 ```sh
-make eval
+task eval
 ```
 
 Or directly, from `harness/`:

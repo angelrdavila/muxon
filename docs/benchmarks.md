@@ -176,7 +176,7 @@ Commands:
 
 ```text
 muxon eval basket --matrix evals/matrices/default.yaml --trials 3 --budget-usd 20
-make eval
+task eval
 muxon eval report <run-id>
 muxon eval compare <run-a> <run-b>
 muxon eval export-swebench --instance repo__repo-1 --model muxon+qwen3-32b -o predictions.jsonl
