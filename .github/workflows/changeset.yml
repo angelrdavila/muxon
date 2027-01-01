@@ -1,5 +1,5 @@
 # Refuse a pull request without a changeset (.changeset/README.md). Kept apart from ci.yml so it runs
-# on every PR while the test matrix is manual.
+# on every PR, also while the repository is private.
 name: changeset
 
 on:
@@ -21,17 +21,17 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_REF: ${{ github.head_ref }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          # the Release PR consumes changesets; it never adds one
-          case "$HEAD_REF" in changeset-release/*) echo "release PR"; exit 0 ;; esac
+          # the Release PR consumes changesets; it never adds one, and never comes from a fork
+          case "$FORK:$HEAD_REF" in false:changeset-release/*) echo "release PR"; exit 0 ;; esac
+          # Dependabot can't write one, and a job that did it would need a write token on a PR that
+          # others can influence. A maintainer adds one if the update has to ship.
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then echo "dependency update"; exit 0; fi
           added=$(git diff --name-only --diff-filter=A "$BASE"...HEAD -- .changeset)
           if printf '%s\n' "$added" | grep -E '^\.changeset/.+\.md$' | grep -vqx '.changeset/README.md'; then
             echo "changeset found"; exit 0
           fi
-          if [ "$AUTHOR" = "dependabot[bot]" ]; then
-            echo "::error::no changeset yet; dependabot-changeset.yml adds one, re-run once it has"
-          else
-            echo "::error::this PR has no changeset. Run 'pnpm changeset' (or 'pnpm changeset --empty' for docs-only or internal changes). See docs/RELEASING.md."
-          fi
+          echo "::error::this PR has no changeset. Run 'pnpm changeset' (or 'pnpm changeset --empty' for docs-only or internal changes), or write the file by hand. See CONTRIBUTING.md."
           exit 1

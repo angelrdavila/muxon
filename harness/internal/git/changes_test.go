@@ -271,9 +271,9 @@ func TestLinkedWorktree(t *testing.T) {
 }
 
 func TestOddNames(t *testing.T) {
-	names := []string{"-U0", "a b.txt", "näme ✓.txt", "[a]*.txt", "{x}.txt"}
+	names := []string{"-U0", "a b.txt", "näme ✓.txt", "[a].txt", "{x}.txt"}
 	if runtime.GOOS != "windows" {
-		names = append(names, "line\nbreak", "tab\t.txt", `quo"te\.txt`, ":(top)x", "*", "~")
+		names = append(names, "[a]*.txt", "line\nbreak", "tab\t.txt", `quo"te\.txt`, ":(top)x", "*", "~")
 	}
 	folder := newRepository(t)
 	for _, name := range names {

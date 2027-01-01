@@ -1,7 +1,6 @@
 # Survey: [awesome-cli-coding-agents](https://github.com/bradAGI/awesome-cli-coding-agents)
 
-**Local mirror:** `docs/research/_sources/awesome-cli-coding-agents` (shallow clone, README dated **2026-10-12**).  
-**Machine parse:** `docs/research/_sources/awesome-cli-coding-agents-parsed.json` (381 linked entries extracted from README bullets).
+**Read:** the README dated **2026-10-12**, with 381 linked entries.
 
 This document catalogs what the list contains, classifies projects by **fit for muxon**, and records **what to steal** vs **what to avoid** (frontier-default loops).
 

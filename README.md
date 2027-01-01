@@ -13,13 +13,13 @@ Monorepo for **muxon**: a free, open-source, CLI-first coding agent harness that
 | [`docs/harness-architecture/design-plan.md`](docs/harness-architecture/design-plan.md) | Plan for `DESIGN.md` and mock-ups of the user's app |
 | [`docs/`](docs/) | Architecture specs, research, benchmarks |
 
-**Status:** Milestones **M0**, **A** (headless), **B** (TUI), **C** (replay and local eval report), and **D** (release stubs) are in the tree. Scripted `muxon run` and `muxon chat` can fix [`go-failing-test`](harness/testdata/fixtures/go-failing-test). Live model-matrix scoring, probe thresholds, and a tagged release are still open. See [implementation plan](docs/harness-architecture/implementation-plan.md). The module path is still `github.com/PLACEHOLDER/muxon/harness`.
+**Status:** Milestones **M0**, **A** (headless), **B** (TUI), **C** (replay and local eval report), and **D** (release stubs) are in the tree. Scripted `muxon run` and `muxon chat` can fix [`go-failing-test`](harness/testdata/fixtures/go-failing-test). Live model-matrix scoring and probe thresholds are still open. See [implementation plan](docs/harness-architecture/implementation-plan.md). The module path is still `github.com/PLACEHOLDER/muxon/harness`.
 
 ---
 
 ## Prerequisites
 
-- **Go 1.24+** ([install](https://go.dev/doc/install))
+- **Go 1.26+** ([install](https://go.dev/doc/install))
 - **Git**
 - Optional: **ripgrep** (`rg`) makes the `search` tool faster; muxon falls back to a built-in search without it
 
@@ -30,7 +30,7 @@ Monorepo for **muxon**: a free, open-source, CLI-first coding agent harness that
 ### Clone and build
 
 ```bash
-git clone git@github.com:angelrdavila/muxon.git
+git clone https://github.com/angelrdavila/muxon.git
 cd muxon
 ```
 
@@ -87,11 +87,7 @@ go test ./...
 
 ## Install
 
-Release archives are built with [`.goreleaser.yml`](.goreleaser.yml) (`linux`, `darwin` and `windows`, `amd64` and `arm64`) when a `vX.Y.Z` tag is pushed; versions and `CHANGELOG.md` come from [changesets](.changeset/README.md). See [docs/RELEASING.md](docs/RELEASING.md). No release is tagged yet. Until then:
-
-```bash
-go build -o muxon ./harness/cmd/muxon
-```
+Download the archive for your system from the [newest release](https://github.com/angelrdavila/muxon/releases/latest) (Linux, macOS and Windows, `amd64` and `arm64`), unpack it, and put `muxon` in a folder on your `PATH`. [CHANGELOG.md](CHANGELOG.md) says what changed. You can also [build it yourself](#clone-and-build).
 
 ## Commands (milestone D)
 
@@ -279,7 +275,9 @@ Public benchmarks are graded by hidden tests that others wrote, and muxon can't 
 
 ---
 
-## Development
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, test and send a change. Report security problems in private, as [SECURITY.md](SECURITY.md) describes.
 
 From the repo root:
 
@@ -295,7 +293,7 @@ cd harness
 golangci-lint run
 ```
 
-GitHub Actions runs test, vet, lint, and build on **linux** and **macOS** for changes under `harness/`.
+GitHub Actions runs the tests, vet, lint and build on Linux, macOS and Windows for each pull request, once the repository is public.
 
 ---
 

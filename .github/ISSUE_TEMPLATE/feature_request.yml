@@ -1,0 +1,27 @@
+name: Feature request
+description: Something muxon should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem do you have?
+      description: Say what you wanted to get done and what got in the way. Examples help.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should muxon do?
+      description: muxon works with any language, framework and model. If your idea is for one of them, what would it look like for the others?
+  - type: textarea
+    id: others
+    attributes:
+      label: What have you tried?
+      description: Workarounds, or how other tools do it.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I'd like to work on this

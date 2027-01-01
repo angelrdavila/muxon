@@ -1,0 +1,60 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Remove API keys, private code and names before you paste something.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get? Add the error text if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `muxon` in ...
+        2. Ask it to ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Where does it happen?
+      options:
+        - CLI (`muxon`, `muxon chat`)
+        - Headless (`muxon run`)
+        - Desktop app
+        - Several of them
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `muxon version`
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and terminal
+      placeholder: Windows 11, Windows Terminal
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and provider
+      placeholder: qwen4-35b on DeepInfra
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `muxon doctor`
+      description: It doesn't print keys.
+      render: text

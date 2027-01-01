@@ -1,18 +1,23 @@
+# Runs by itself once the repository is public, where runners are free. While it is private the jobs
+# are skipped, except when started by hand, and a skipped job counts as passed for a required check.
 name: CI
 
-# Automatic runs are off for now; the changeset check stays on, in changeset.yml. To turn these back
-# on, restore:
-#   push:
-#     branches: [main]
-#   pull_request:
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
     strategy:
       fail-fast: false
       matrix:
@@ -23,10 +28,12 @@ jobs:
         shell: bash
         working-directory: harness
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: harness/go.mod
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable # what release.yml ships, see there
           cache-dependency-path: harness/go.sum
       - name: Install ripgrep
         run: |
@@ -42,7 +49,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./...
-      - uses: golangci/golangci-lint-action@v7
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.15.0
           working-directory: harness
@@ -50,22 +57,25 @@ jobs:
 
   # the desktop app is a module of its own, whose newer libraries the engine must also work with
   desktop:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
         working-directory: harness/desktop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: harness/desktop/go.mod
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
           cache-dependency-path: harness/desktop/go.sum
       - run: go vet ./...
       - run: go test ./...
       - run: go build -tags production -ldflags "-H=windowsgui" -o muxon-desktop.exe .
       - run: go test github.com/PLACEHOLDER/muxon/harness/...
-      - uses: golangci/golangci-lint-action@v7
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.15.0
           working-directory: harness/desktop
@@ -73,14 +83,28 @@ jobs:
 
   # every task's check must reject the untouched fixture and the wrong solution, and accept the reference
   eval-tasks:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: harness
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: harness/go.mod
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
           cache-dependency-path: harness/go.sum
       - run: go run ./cmd/muxon eval validate
+
+  # the one check that main requires, so that the matrix can change without the ruleset
+  ci:
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private) }}
+    needs: [test, desktop, eval-tasks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+        run: test "$PASSED" = true
