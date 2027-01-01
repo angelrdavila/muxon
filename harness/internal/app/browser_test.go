@@ -40,7 +40,6 @@ func browse(t *testing.T, s *Session, events <-chan Event, args map[string]any) 
 }
 
 func TestBrowserStaysOverGoals(t *testing.T) {
-	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	for name, during := range map[string]bool{"closed between goals": false, "closed during a call": true} {
 		t.Run(name, func(t *testing.T) {
@@ -86,7 +85,6 @@ func TestBrowserStaysOverGoals(t *testing.T) {
 }
 
 func TestClearKeepsTheBrowser(t *testing.T) {
-	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	_, left := testutil.TempFolder(t)
 	page := testutil.NewLivePage(t, "<h1>Hello</h1>")

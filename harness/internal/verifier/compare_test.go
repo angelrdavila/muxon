@@ -181,6 +181,18 @@ func TestCompareIgnoresValuesThatChangeOnEveryRun(t *testing.T) {
 	}
 }
 
+// TestTempPathsWithASeparatorAtTheEnd covers TMPDIR on macOS, which ends with one.
+func TestTempPathsWithASeparatorAtTheEnd(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "zorp")
+	temp := tempPaths(dir + string(filepath.Separator))
+	if temp == nil {
+		t.Fatal("tempPaths() = nil, want a pattern")
+	}
+	if got := temp.ReplaceAllString(filepath.Join(dir, "run-12", "a.txt"), "#/$1"); got != "#/a.txt" {
+		t.Errorf("the path becomes %q, want #/a.txt", got)
+	}
+}
+
 func TestTempPathsNeedsAFolder(t *testing.T) {
 	for _, dir := range []string{"", ".", "tmp", filepath.VolumeName(os.TempDir()) + string(filepath.Separator)} {
 		if got := tempPaths(dir); got != nil {

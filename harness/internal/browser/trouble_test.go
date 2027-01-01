@@ -125,7 +125,10 @@ func TestPageCrash(t *testing.T) {
 	u.open(s.URL)
 	tab, _ := u.b.engine.current()
 	send(u.b.engine.conn, tab.session, page.Crash, cdp.Empty{})
-	time.Sleep(300 * time.Millisecond)
+	for deadline := time.Now().Add(20 * time.Second); !tab.crashed && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+		tab, _ = u.b.engine.current()
+	}
 	_, err := u.b.Read(t.Context(), anywhere, "")
 	u.fails(err, "the page crashed")
 	u.open(s.URL)

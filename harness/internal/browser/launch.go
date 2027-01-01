@@ -21,7 +21,9 @@ import (
 )
 
 const (
-	startLimit = 20 * time.Second
+	// startLimit leaves time for the first start on a slow or busy computer, which has to load
+	// the whole browser from the disk.
+	startLimit = time.Minute
 	// removeLimit bounds how often the profile is deleted again, because a part of the
 	// browser that is just ending can still write to it.
 	removeLimit = 5 * time.Second
@@ -180,7 +182,7 @@ func (p *program) serve(handle handler) {
 	go func() {
 		defer close(p.ended)
 		<-p.process.Done()
-		p.removeErr = errors.Join(p.transport.Close(), removeAll(p.profile))
+		p.removeErr = errors.Join(p.transport.Close(), removeSockets(p.profile), removeAll(p.profile))
 	}()
 }
 
@@ -245,6 +247,39 @@ func writeJSON(path string, content any) error {
 		return err
 	}
 	return os.WriteFile(path, raw, 0o600)
+}
+
+// removeSockets removes the folders that the links in the profile lead to. On Linux and macOS
+// the browser puts a socket into a temporary folder outside of the profile, because the path
+// of a socket has to be short, and leaves it behind when it does not end by itself. A folder
+// with anything else than sockets and links stays.
+func removeSockets(profile string) error {
+	entries, err := os.ReadDir(profile)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		target, readErr := os.Readlink(filepath.Join(profile, entry.Name()))
+		if readErr != nil || !filepath.IsAbs(target) {
+			err = errors.Join(err, readErr)
+			continue
+		}
+		folder := filepath.Dir(target)
+		found, readErr := os.ReadDir(folder)
+		if errors.Is(readErr, os.ErrNotExist) {
+			continue
+		}
+		foreign := slices.ContainsFunc(found, func(e os.DirEntry) bool { return e.Type()&(os.ModeSocket|os.ModeSymlink) == 0 })
+		if readErr != nil || foreign {
+			err = errors.Join(err, readErr)
+			continue
+		}
+		err = errors.Join(err, removeAll(folder))
+	}
+	return err
 }
 
 func removeAll(folder string) error {

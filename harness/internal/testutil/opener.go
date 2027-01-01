@@ -13,6 +13,8 @@ import (
 // file was opened last.
 func FakeOpener(t *testing.T, script string) func() string {
 	t.Helper()
+	// It comes before the skip, so that a parallel test, which can't use this, fails everywhere.
+	t.Setenv("DISPLAY", ":0")
 	if runtime.GOOS == "windows" {
 		t.Skip("needs a program that is a script")
 	}
@@ -23,7 +25,6 @@ func FakeOpener(t *testing.T, script string) func() string {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("DISPLAY", ":0")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return func() string {
 		file, err := os.ReadFile(last) //nolint:gosec // G304: the test's own file

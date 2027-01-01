@@ -388,7 +388,6 @@ func TestBrowserIsOfferedLikeSites(t *testing.T) {
 }
 
 func TestGoalEndsItsOwnBrowser(t *testing.T) {
-	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	_, left := testutil.TempFolder(t)
 	page := testutil.NewLivePage(t, "<h1>Hello</h1>")

@@ -4,6 +4,8 @@ package browser
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -56,4 +58,36 @@ func TestCloseAFrozenBrowser(t *testing.T) {
 		t.Errorf("closing took %s", took)
 	}
 	checkGone(t, e)
+}
+
+// TestRemoveSockets removes the folder of a socket, and nothing that has other files.
+func TestRemoveSockets(t *testing.T) {
+	t.Parallel()
+	profile, sockets, files := t.TempDir(), filepath.Join(t.TempDir(), "a"), t.TempDir()
+	if err := os.Mkdir(sockets, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{
+		filepath.Join(sockets, "cookie"): "4711",
+		filepath.Join(profile, "cookie"): "4711",
+		filepath.Join(profile, "socket"): filepath.Join(sockets, "socket"),
+		filepath.Join(profile, "gone"):   filepath.Join(sockets, "not", "there"),
+		filepath.Join(profile, "file"):   filepath.Join(files, "a.txt"),
+	} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(files, "a.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeSockets(profile); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(sockets); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the folder of the socket is still there (%v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(files, "a.txt")); err != nil {
+		t.Errorf("a file outside of the profile is gone: %v", err)
+	}
 }
