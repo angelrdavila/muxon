@@ -488,8 +488,10 @@ func trialConfig(task Task, opt TrialOptions, manifest *config.Manifest, work st
 		// The score belongs to the arm's own model, so nothing takes over from it
 		// unless the arm asks for that.
 		DisableEscalation: true,
-		DisableSkills:     true,
-		DisablePreview:    true,
+		// An arm runs with the protocol that its report names.
+		DisableToolTrial: true,
+		DisableSkills:    true,
+		DisablePreview:   true,
 	}
 	if len(task.VerifyCmd) > 0 {
 		cfg.VerifyArgv = append([]string(nil), task.VerifyCmd...)
@@ -644,7 +646,7 @@ func applyOverrides(m *config.Manifest, modelID string, ov map[string]string) (*
 	for k, v := range ov {
 		switch k {
 		case "tool_protocol":
-			md.Capabilities.ToolProtocol = v
+			md.Capabilities.ToolProtocol, md.Capabilities.ProtocolAssumed = v, false
 		case "prompt_variant":
 			md.Capabilities.PromptVariant = v
 		case "edit_format":

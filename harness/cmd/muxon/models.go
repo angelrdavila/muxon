@@ -54,7 +54,11 @@ var modelsShowCmd = &cobra.Command{
 		if md.InputPerM != 0 || md.OutputPerM != 0 {
 			rates = fmt.Sprintf("in=%.4f out=%.4f", md.InputPerM, md.OutputPerM)
 		}
-		fmt.Printf("%s provider=%s model=%s protocol=%s rates=%s\n", md.ID, md.Provider, md.Model, md.Capabilities.ToolProtocol, rates)
+		protocol := md.Capabilities.ToolProtocol
+		if md.Capabilities.ProtocolAssumed {
+			protocol += " (native if the model turns out to call tools)"
+		}
+		fmt.Printf("%s provider=%s model=%s protocol=%s rates=%s\n", md.ID, md.Provider, md.Model, protocol, rates)
 		return nil
 	},
 }

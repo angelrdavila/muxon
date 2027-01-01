@@ -34,7 +34,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 | `tool.call` | name, round, arguments (evals only), args_hash, phase, parse_ok, constrained, salvaged, salvage_step, repair_attempt |
 | `profile.downgrade` | field (`tool_protocol`, `structured_output`, `reasoning_history`, `served_context`), from, to, cause |
 | `vision.off` | model_id. A goal came with pictures of the user, but the model is not known to see any. |
-| `vision.refused` | model_id. The server refused a picture, and the model gets none for the rest of the session. |
+| `vision.refused` | model_id. The server takes no pictures, and the model gets none for the rest of the session. |
 | `loop.detected` | pattern, count, response (`nudge`, `escalate`, `fail`) |
 | `tool.result` | name, round, output (evals only), ok, truncated, duration_ms, apply_strategy (patch), trust, cancelled |
 | `approval` | tool, decision, reason (policy, taint, trust) |

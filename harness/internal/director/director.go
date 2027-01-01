@@ -146,6 +146,9 @@ type Config struct {
 	// Windows carries the context windows that servers stated from one goal to the next.
 	// Nil means that nothing is known yet.
 	Windows *Windows
+	// Protocols carries which models take tools natively from one goal to the next. Nil means
+	// that nothing is known yet.
+	Protocols *Protocols
 	// AskUser, AskCommand and AskSite block until the user answers. Leave them nil
 	// when no user is present.
 	AskUser    func(ctx context.Context, question string, choices []string) (string, error)
@@ -169,9 +172,11 @@ type Config struct {
 	// conversation would be saved without its start.
 	ChatID string
 	// Ablation controls. Zero values keep the production defaults.
-	EditFormat                  string
-	StructuredOutput            string
-	DisableSalvage              bool
+	EditFormat       string
+	StructuredOutput string
+	DisableSalvage   bool
+	// DisableToolTrial keeps a model without a profile on the assumed tool protocol.
+	DisableToolTrial            bool
 	DisableCompaction           bool
 	DisableLoopDetection        bool
 	DisableVerificationFeedback bool
@@ -518,6 +523,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if vision == nil {
 		vision = NewVision()
 	}
+	protocols := cfg.Protocols
+	if protocols == nil {
+		protocols = NewProtocols()
+	}
 	goalSkills = skills.NewSet(library, func() int { return contextengine.SkillRoom(contextWindow()) })
 	for _, name := range cfg.Skills {
 		if _, err := goalSkills.Load(name); err != nil {
@@ -537,7 +546,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			},
 			sequence: &callSeq,
 		}
-		return &pictureProvider{base: accounted, workspace: ws.Root(), refused: func(err error) {
+		return &pictureProvider{base: accounted, workspace: ws.Root(), vision: vision, model: md, failed: func(err error, refused bool) {
+			if !refused {
+				recordChatLog(database, chatID, "warn", "a request only worked without its pictures", "provider", err.Error())
+				return
+			}
 			vision.refuse(md)
 			recordChatLog(database, chatID, "warn", "the server refused a picture", "provider", err.Error())
 			emit(observability.VisionRefusedEvent(md.Model))
@@ -591,6 +604,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	overflowRetries := 0
 	maxOutputTokens := func() int { return max(outputCap(caps, model), outputFloor) }
 
+	// protocol is how the present model gets its tools. It is empty until that is known.
+	protocol := ""
 	tryEscalate := func(in router.EscalationInput) bool {
 		if cfg.DisableEscalation {
 			return false
@@ -641,6 +656,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		model, reachable = windows.apply(ctx, escalatedModel, escalatedProv), escalatedProv
 		activeProv = newProvider(escalatedProv, model, "escalated", contextWindow)
 		servedWindow, outputFloor, overflowRetries = 0, 0, 0
+		protocol = ""
 		emit(observability.StateTransitionEvent(StateEscalating, StateActing, "model_swapped"))
 		return true
 	}
@@ -672,6 +688,24 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	affordable := func(calls, input, output int) bool {
 		return budget.FitsModelCall(calls*input, calls*output) && budget.FitsCost(float64(calls)*costOf(input, output))
+	}
+
+	chooseProtocol := func() string {
+		if known, ok := protocols.known(model); ok {
+			return known
+		}
+		assumed := model.Capabilities.ToolProtocol
+		unpriced := caps.CostBudgetUSD > 0 && !router.RatesFromModel(model).CanEnforce()
+		if cfg.DisableToolTrial || unpriced || !affordable(1, trialInput, trialOutput) {
+			return assumed
+		}
+		found, err := protocols.try(ctx, model, newProvider(reachable, model, "tool_trial", nil))
+		if err != nil {
+			recordChatLog(database, chatID, "warn", "could not find out whether the model calls tools natively", "provider", err.Error())
+			return found
+		}
+		recordChatLog(database, chatID, "info", "tool protocol of "+model.Model+": "+found, "provider", "")
+		return found
 	}
 
 	pause := func(o Outcome, limit, detail string) (Outcome, error) {
@@ -747,6 +781,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			if session.ToolRounds >= (caps.MaxToolRounds*60)/100 && !session.EverVerifyPassed {
 				tryEscalate(router.EscalationInput{})
 			}
+			if protocol == "" {
+				protocol = chooseProtocol()
+				if err := ctx.Err(); errors.Is(err, context.Canceled) {
+					return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
+				}
+			}
 			window := contextWindow()
 			if !budget.Compacted {
 				if whole, ok := shortened.Restore(history, model.Capabilities.ContextWindow); ok {
@@ -758,7 +798,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			turn := contextengine.BuildTurn(contextengine.TurnInput{
 				Goal:              cfg.Goal,
 				History:           history,
-				ToolProtocol:      model.Capabilities.ToolProtocol,
+				ToolProtocol:      protocol,
 				PromptVariant:     model.Capabilities.PromptVariant,
 				ToolSpecs:         reg.Specs(),
 				WorkspaceRoot:     ws.Root(),
@@ -816,7 +856,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				structuredOutput = model.Capabilities.StructuredOut
 			}
 			out, resp, err := toolcall.Next(ctx, activeProv, req, toolcall.DispatchInput{
-				ToolProtocol:     model.Capabilities.ToolProtocol,
+				ToolProtocol:     protocol,
 				Phase:            phase,
 				Specs:            reg.Specs(),
 				StructuredOutput: structuredOutput,

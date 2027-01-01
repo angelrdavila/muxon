@@ -282,7 +282,7 @@ func streamError(body string) error {
 	if provider.IsContextLength(http.StatusBadRequest, body) {
 		return &provider.APIError{Kind: provider.APIErrorContextLength, StatusCode: http.StatusBadRequest, Message: "openai chat: " + body}
 	}
-	return fmt.Errorf("openai chat stream: %s", body)
+	return &serverStreamError{body: body}
 }
 
 // doStream sends a request whose reply is streamed. The timeout of the client then

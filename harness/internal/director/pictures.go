@@ -31,6 +31,11 @@ const (
 	maxPictures  = 4
 	keptPictures = 2
 
+	// maxPictureFailures is how many requests in a row may fail on the server and then work
+	// without their pictures, before a server that took pictures earlier counts as one
+	// that takes none.
+	maxPictureFailures = 2
+
 	visionLimit = 10 * time.Second
 )
 
@@ -39,6 +44,7 @@ const (
 	blindModel   = "you can't see pictures"
 	goneForever  = "its file was removed or changed"
 	refusedReply = "the server takes no pictures, so you can't see them"
+	failedReply  = "the server failed to answer with it, so you can't see it right now"
 )
 
 // Vision remembers which models see pictures. It is safe for concurrent use.
@@ -46,10 +52,16 @@ type Vision struct {
 	mu sync.Mutex
 	// sees has what the providers said, and that a server refused a picture.
 	sees map[string]bool
+	// took has the models that answered a request with pictures, and failures how many
+	// requests in a row failed since then and worked without.
+	took     map[string]bool
+	failures map[string]int
 }
 
 // NewVision returns a Vision that knows nothing yet.
-func NewVision() *Vision { return &Vision{sees: map[string]bool{}} }
+func NewVision() *Vision {
+	return &Vision{sees: map[string]bool{}, took: map[string]bool{}, failures: map[string]int{}}
+}
 
 func visionKey(model *config.ModelDef) string { return model.Provider + "\n" + model.Model }
 
@@ -58,6 +70,38 @@ func (v *Vision) refuse(model *config.ModelDef) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.sees[visionKey(model)] = false
+}
+
+// accepted records that the server of a model answered a request with pictures.
+func (v *Vision) accepted(model *config.ModelDef) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.took[visionKey(model)] = true
+	v.failures[visionKey(model)] = 0
+}
+
+// worked reports whether the server of a model ever answered a request with pictures.
+func (v *Vision) worked(model *config.ModelDef) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.took[visionKey(model)]
+}
+
+// refuses reports whether err, after which the same request worked without its pictures,
+// shows that the server takes none. A server that took some before can also have failed for
+// another reason, so it takes more than one failure unless the server turned the request
+// down.
+func (v *Vision) refuses(model *config.ModelDef, err error) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	key := visionKey(model)
+	v.failures[key]++
+	return !v.took[key] || turnedDown(err) || v.failures[key] >= maxPictureFailures
+}
+
+func turnedDown(err error) bool {
+	var failed *provider.APIError
+	return errors.As(err, &failed) && failed.StatusCode >= http.StatusBadRequest && failed.StatusCode < http.StatusInternalServerError
 }
 
 // of reports whether a model sees pictures: what the server showed comes before the
@@ -165,10 +209,12 @@ func pictureData(workspace string, image provider.Image) []byte {
 type pictureProvider struct {
 	base      provider.Provider
 	workspace string
-	// refused is called when a request only worked without its pictures. From then on, blind
-	// is set and no request has any.
-	refused func(error)
-	blind   bool
+	vision    *Vision
+	model     *config.ModelDef
+	// failed is called when a request only worked without its pictures. If refused is true,
+	// the server takes none. From then on, blind is set and no request has any.
+	failed func(err error, refused bool)
+	blind  bool
 }
 
 func (p *pictureProvider) load(req provider.Request) provider.Request {
@@ -207,17 +253,24 @@ func (p *pictureProvider) Complete(ctx context.Context, req provider.Request) (p
 		return p.base.Complete(ctx, req)
 	}
 	resp, err := p.base.Complete(ctx, p.load(req))
+	if err == nil {
+		p.vision.accepted(p.model)
+	}
 	if ctx.Err() != nil || !mayRefusePictures(err) {
 		return resp, err
 	}
 	if req.OnDelta != nil {
 		req.OnDelta(provider.Delta{Reset: true})
 	}
-	req.Messages = withoutPictures(req.Messages, refusedReply)
+	why := refusedReply
+	if p.vision.worked(p.model) && !turnedDown(err) {
+		why = failedReply
+	}
+	req.Messages = withoutPictures(req.Messages, why)
 	resp, again := p.base.Complete(ctx, req)
 	if again == nil {
-		p.blind = true
-		p.refused(err)
+		p.blind = p.vision.refuses(p.model, err)
+		p.failed(err, p.blind)
 	}
 	return resp, again
 }

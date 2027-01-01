@@ -88,8 +88,11 @@ type Capabilities struct {
 	ContextWindow int `yaml:"context_window" json:"context_window"`
 	// WindowAssumed means that no profile gives the ContextWindow of this model, so that
 	// what its server says comes first.
-	WindowAssumed     bool   `yaml:"-" json:"-"`
-	ToolProtocol      string `yaml:"tool_protocol" json:"tool_protocol"`
+	WindowAssumed bool   `yaml:"-" json:"-"`
+	ToolProtocol  string `yaml:"tool_protocol" json:"tool_protocol"`
+	// ProtocolAssumed means that no profile names the ToolProtocol, so that muxon lets the
+	// model try native tools first. [ApplyDefaults] sets it.
+	ProtocolAssumed   bool   `yaml:"-" json:"-"`
 	EditFormat        string `yaml:"edit_format" json:"edit_format"`
 	PromptVariant     string `yaml:"prompt_variant" json:"prompt_variant"`
 	StructuredOut     string `yaml:"structured_output" json:"structured_output"`
@@ -123,7 +126,7 @@ func ApplyDefaults(c *Capabilities) {
 		c.ContextWindow, c.WindowAssumed = 32768, true
 	}
 	if c.ToolProtocol == "" {
-		c.ToolProtocol = "two_step"
+		c.ToolProtocol, c.ProtocolAssumed = "two_step", true
 	}
 	if c.EditFormat == "" {
 		c.EditFormat = "search_replace"
