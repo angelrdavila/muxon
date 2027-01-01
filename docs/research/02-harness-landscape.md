@@ -36,9 +36,9 @@ Everything in this landscape is filtered against what you described building:
 
 | Item | Detail |
 |------|--------|
-| **Mirror path** | `docs/research/_sources/awesome-cli-coding-agents/` |
+| **Source** | [bradAGI/awesome-cli-coding-agents](https://github.com/bradAGI/awesome-cli-coding-agents) |
 | **README date** | 2026-10-12 |
-| **Parsed entries** | **381** bullets → `awesome-cli-coding-agents-parsed.json` |
+| **Parsed entries** | **381** bullets |
 | **Sections** | ~106 OSS agents, 12 OpenClaw, 18 closed-source, 85 session managers, 51 orchestrators, 126 infrastructure |
 
 **Takeaway:** Most entries are **not** alternative harness cores — they are **wrappers** (parallel tmux), **swarms**, or **infra**. For architecture, prioritize **Tier A** in [03-awesome-cli-coding-agents-survey.md](./03-awesome-cli-coding-agents-survey.md) (~20 projects), not all 381.
@@ -464,9 +464,9 @@ Run baseline: “fat context + single frontier model” vs muxon routing.
 - [arXiv:2609.20804](https://arxiv.org/abs/2609.20804) — empirical harness components  
 - AutoCompact, CliffCompaction, Slipstream, CompactionRL (links in §3a)
 
-### Awesome list (local)
+### Awesome list
 - [03-awesome-cli-coding-agents-survey.md](./03-awesome-cli-coding-agents-survey.md)  
-- Clone: `docs/research/_sources/awesome-cli-coding-agents`
+- [bradAGI/awesome-cli-coding-agents](https://github.com/bradAGI/awesome-cli-coding-agents)
 
 ---
 

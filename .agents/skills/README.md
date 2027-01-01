@@ -22,7 +22,7 @@ The refresh commands below don't touch them.
 | `go-spec-reviewer` | Review design/spec before large implementations |
 | `go-release` | GoReleaser, versioning, release hygiene |
 
-Source: https://github.com/spf13/go-skills
+Source: https://github.com/spf13/go-skills (Apache License 2.0)
 
 ## cxuu/golang-skills (subset)
 
@@ -38,7 +38,7 @@ Source: https://github.com/spf13/go-skills
 
 Scripts (e.g. `go-code-review/scripts/pre-review.sh`) live under each skill directory when present.
 
-Source: https://github.com/cxuu/golang-skills
+Source: https://github.com/cxuu/golang-skills (Apache License 2.0)
 
 ## Refresh
 

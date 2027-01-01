@@ -1,9 +1,9 @@
 # Releasing
 
-> **The test matrix is manual for now.** `ci.yml` and `eval.yml` only run from the Actions tab, and
-> `dependabot-changeset.yml` is off, so run the tests before merging, the Release PR included. The
-> changeset check and the release flow below run on their own. Each workflow file says how to turn
-> it back on.
+> **While this repository is private**, `ci.yml` and `security.yml` skip their jobs on a pull
+> request, because runners cost money there. Start `ci.yml` from the Actions tab, or run the tests
+> yourself, before merging, the Release PR included. Both run on their own once the repository is
+> public. `eval.yml` is always started by hand.
 
 `muxon` is one Go binary (`harness/cmd/muxon`) shipped as archives for Linux, macOS and Windows,
 versioned with [changesets](https://github.com/changesets/changesets). The version lives in the
@@ -21,7 +21,10 @@ root `package.json`, which exists only for the release tooling; nothing is publi
    changed meaning, a config key renamed, a trace schema bump), add an `**Upgrade:**` line to the
    changeset. It ends up in the changelog and the GitHub release.
 4. `changeset.yml` refuses a PR without a changeset. `ci.yml` tests and builds on all three
-   platforms when started by hand.
+   platforms.
+
+Dependabot's PRs pass without a changeset. If an update has to reach users, such as a security fix,
+add a `patch` changeset to its branch before merging. Without one it waits for the next release.
 
 ## Versions (before 1.0)
 
@@ -47,7 +50,8 @@ root `package.json`, which exists only for the release tooling; nothing is publi
 A manual run of `release.yml` (`workflow_dispatch`) builds a goreleaser snapshot and publishes
 nothing.
 
-By hand, without the workflow: `pnpm release:version` on `main`, commit, `pnpm release:tag`.
+By hand, without the workflow: run `pnpm release:version` on a branch `changeset-release/<name>`, merge
+its pull request, then run `pnpm release:tag` on `main`.
 
 ## Pre-releases
 
@@ -68,13 +72,29 @@ setting.
 
 - `secrets.RELEASE_TOKEN`: a fine-grained PAT of `angelrdavila` with `contents: write` and
   `pull-requests: write` on this repository. It is required because tags pushed with the default
-  `GITHUB_TOKEN` do not trigger `release.yml`. changesets/action (the Release PR),
-  `pnpm release:tag` and the Dependabot changeset job all use it. `release.yml` itself publishes
-  with `GITHUB_TOKEN`.
+  `GITHUB_TOKEN` do not trigger `release.yml`. changesets/action (the Release PR)
+  and `pnpm release:tag` use it. `release.yml` itself publishes with `GITHUB_TOKEN`. No workflow
+  that runs for a pull request may use it, and none may use `pull_request_target`.
 - Settings → Actions → General:
   - "Workflow permissions": **Read repository contents**, and "Allow GitHub Actions to create and
     approve pull requests" **off**. Every workflow declares its own `permissions:`.
-- Settings → Branches → `main`: require the `changeset` check, and the `test` matrix (`ci`) once
-  it runs on its own again. The Release PR is merged like any other.
-- Settings → Rules → tag ruleset `v*`: restrict creation, update, deletion and force pushes, with
-  only `angelrdavila` on the bypass list, so only the release flow creates version tags.
+- Settings → Rules → ruleset `main`: changes only through a pull request, no force push, no
+  deletion, and the `changeset` and `ci` checks have to pass. `ci` stands for every job of `ci.yml`.
+  It asks for no approval, because nobody can approve their own PR and only `angelrdavila` can
+  merge. Ask for one when there is a second maintainer.
+- Settings → Rules → ruleset `version tags` (`v*`): only an admin can create, move or delete one,
+  so only the release flow makes version tags.
+- Settings → Advanced Security: Dependabot alerts and security updates **on**.
+
+## Making the repository public
+
+Check first what becomes visible with it: every branch and pull request, the Actions logs, and the
+e-mail addresses in the commits. Then change it under Settings → General, and right after that turn
+on what GitHub offers only there:
+
+- Settings → Advanced Security: **private vulnerability reporting**, which
+  [SECURITY.md](../SECURITY.md) and the [code of conduct](../CODE_OF_CONDUCT.md) link to, and
+  **secret scanning** with **push protection**.
+- Settings → Actions → General: approval for **all external contributors** before a workflow runs on
+  a pull request from a fork.
+- Start `ci.yml` and `security.yml` once from the Actions tab and check that they pass.

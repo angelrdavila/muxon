@@ -35,8 +35,10 @@ jobs:
           echo "version=$(printf %s "$pkg" | tr -cd 'A-Za-z0-9.+-')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: harness/go.mod
-          cache-dependency-path: harness/go.sum
+          # the newest Go, because go.mod names the oldest one that builds muxon, and its standard
+          # library has known vulnerabilities that would ship in the binaries
+          go-version: stable
+          cache: false # nothing that another workflow left behind goes into a release
 
       # the release body is this version's CHANGELOG.md section (what changesets wrote), not the tag message
       - name: Release notes

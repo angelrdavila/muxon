@@ -2,7 +2,7 @@
 
 **Decision:** The muxon **core** is implemented in **Go** as a single CLI binary (`muxon`). The paid muxon-server lives in a separate private repo; BYOK direct mode does not depend on it.
 
-**Go version:** **1.24+** (pin current stable in `go.mod` at implementation time).
+**Go version:** **1.26+**, the oldest that builds muxon (`go.mod`). CI and releases use the newest stable Go, for the security fixes in its standard library.
 
 Agent capabilities (search, patch, shell, etc.) are **product architecture**, not stack choices—see [tool-runtime.md](./tool-runtime.md).
 
