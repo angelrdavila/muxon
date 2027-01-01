@@ -218,6 +218,10 @@ func (w *Window) content() fluidui.Element {
 }
 
 func (w *Window) sidebar() fluidui.Element {
+	atStart := func(b fluidui.Element) fluidui.Element {
+		b.Widget.LabelStart = true
+		return b
+	}
 	return fluidui.FlexColumn(
 		fluidui.FlexRow(
 			fluidui.Text("muxon").FontSize(16).Weight(700),
@@ -225,8 +229,8 @@ func (w *Window) sidebar() fluidui.Element {
 		).Gap(8).Align(fluidui.AlignCenter),
 		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
 		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projects.element()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
-		fluidui.Button("Documents").Icon("library").ID("documents-open").AccessibleName("Documents of all projects").Variant(fluidui.Ghost).OnClick(w.documents.show),
-		fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show),
+		atStart(fluidui.Button("Documents").Icon("library").ID("documents-open").AccessibleName("Documents of all projects").Variant(fluidui.Ghost).OnClick(w.documents.show)),
+		atStart(fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show)),
 	).ID("sidebar").Width(fluidui.Px(sidebarWidth)).NoShrink().Gap(12).Padding(16).
 		Background(fluidui.Paint{Theme: fluidui.ColorSidebar})
 }
