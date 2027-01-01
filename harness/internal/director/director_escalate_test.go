@@ -68,6 +68,64 @@ func TestDirectorVerifyFailEmitsEscalate(t *testing.T) {
 	}
 }
 
+func TestDirectorProviderFailureEscalates(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	finishArgs, _ := json.Marshal(map[string]string{"summary": "done"})
+	script := []provider.Response{
+		{},
+		{ToolCalls: []provider.ToolCall{{ID: "1", Name: "finish", Arguments: finishArgs}}, FinishReason: "tool_calls"},
+	}
+	prov := scripted.New(script)
+	flaky := &failureProvider{Provider: prov, failures: []error{
+		&provider.APIError{StatusCode: 502, Message: `openai chat: 502: {"error":"structured_output_failed"}`},
+	}}
+	tracePath := filepath.Join(t.TempDir(), "trace.jsonl")
+	manifest := escalateTestManifest()
+	out, err := Run(context.Background(), Config{
+		Goal: "say done", Workspace: t.TempDir(), Trusted: true, MuxonVersion: "test",
+		Provider: flaky, Manifest: manifest, TracePath: tracePath, MaxRounds: 30,
+		Caps: SessionCaps{MaxToolRounds: 30, MaxEscalations: 1},
+	})
+	data, _ := os.ReadFile(tracePath)
+	if err != nil || out.State != StateDone {
+		t.Fatalf("Run() = %+v, %v\ntrace: %s", out, err, data)
+	}
+	if !strings.Contains(string(data), `"reason":"provider_error"`) {
+		t.Fatalf("missing provider_error escalation: %s", data)
+	}
+}
+
+func TestDirectorRefusalDoesNotEscalate(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	prov := scripted.New(nil)
+	flaky := &failureProvider{Provider: prov, failures: []error{
+		&provider.APIError{Kind: provider.APIErrorRefused, StatusCode: 429, Message: "the plan is used up"},
+	}}
+	manifest := escalateTestManifest()
+	out, err := Run(context.Background(), Config{
+		Goal: "say done", Workspace: t.TempDir(), Trusted: true, MuxonVersion: "test",
+		Provider: flaky, Manifest: manifest, TracePath: filepath.Join(t.TempDir(), "trace.jsonl"), MaxRounds: 30,
+		Caps: SessionCaps{MaxToolRounds: 30, MaxEscalations: 1},
+	})
+	if err == nil || out.State != StateFailed || out.Reason != "model_error" {
+		t.Fatalf("Run() = %+v, %v, want model_error without escalation", out, err)
+	}
+}
+
+type failureProvider struct {
+	provider.Provider
+	failures []error
+}
+
+func (p *failureProvider) Complete(ctx context.Context, req provider.Request) (provider.Response, error) {
+	if len(p.failures) > 0 {
+		err := p.failures[0]
+		p.failures = p.failures[1:]
+		return provider.Response{}, err
+	}
+	return p.Provider.Complete(ctx, req)
+}
+
 func escalateTestManifest() *config.Manifest {
 	m, err := config.LoadEmbeddedManifest()
 	if err != nil {

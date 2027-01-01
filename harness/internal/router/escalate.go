@@ -11,6 +11,7 @@ type EscalationInput struct {
 	VerifyPassed           bool
 	ConsecutiveMalformed   bool
 	LoopSecondFire         bool
+	ProviderFailed         bool
 	LowRouterConfidence    bool
 	TagMatchAlwaysEscalate bool
 	ForceUser              bool
@@ -53,6 +54,9 @@ func ShouldEscalate(in EscalationInput) EscalationDecision {
 	}
 	if in.ConsecutiveMalformed {
 		return EscalationDecision{Escalate: true, Reason: "tool_parse"}
+	}
+	if in.ProviderFailed {
+		return EscalationDecision{Escalate: true, Reason: "provider_error"}
 	}
 	if in.LoopSecondFire {
 		return EscalationDecision{Escalate: true, Reason: "loop"}
