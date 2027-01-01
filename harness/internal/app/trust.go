@@ -111,12 +111,9 @@ func (s *Session) Trust() error {
 
 // TrustProject saves that the user trusts a folder.
 func TrustProject(folder string) error {
-	store, err := security.LoadTrust()
-	if err != nil {
-		return err
-	}
-	store.AddRootWithConfigHash(folder, security.HashMuxonToml(folder))
-	return security.SaveTrust(store)
+	return security.UpdateTrust(func(s *security.TrustStore) {
+		s.AddRootWithConfigHash(folder, security.HashMuxonToml(folder))
+	})
 }
 
 // TrustNotice is [TrustNotice] for this session. It also says why trust in the project is not

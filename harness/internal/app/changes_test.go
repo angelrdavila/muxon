@@ -11,7 +11,7 @@ import (
 )
 
 func TestUncommittedNeedsTrust(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	s := emptySession(t, SessionOptions{})
 	if _, err := s.Uncommitted(t.Context()); !errors.Is(err, ErrUntrusted) {
 		t.Errorf("Uncommitted() = %v, want ErrUntrusted", err)
@@ -26,7 +26,7 @@ func TestUncommittedNeedsTrust(t *testing.T) {
 }
 
 func TestUncommittedShowsTheWorkOfAGoal(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	s := emptySession(t, SessionOptions{Trusted: true})
 	if out, err := exec.Command("git", "init", "-q", s.Workspace()).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)

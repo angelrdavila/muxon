@@ -52,7 +52,7 @@ func runCheckTrial(t *testing.T, check PreparedTask, protocol string, replies []
 	}
 	dir := t.TempDir()
 	res, err := RunTrial(context.Background(), check.Task, TrialOptions{
-		ModelID: "m0-worker", Manifest: manifest, Trusted: true, TaskDir: check.TaskDir, ArtifactDir: dir,
+		ModelID: "m0-worker", Manifest: manifest, Trusted: true, TaskDir: check.TaskDir, ArtifactDir: dir, HarnessSHA: "zorp",
 		Provider: scripted.New(scriptReplies(t, replies, copies)), Overrides: map[string]string{"tool_protocol": protocol},
 	})
 	if err != nil {
@@ -115,6 +115,7 @@ func compacted(t *testing.T, dir string) bool {
 // TestChecksCoverOtherLanguages keeps the checks from drifting back to Go only,
 // which would hide that muxon works worse elsewhere.
 func TestChecksCoverOtherLanguages(t *testing.T) {
+	t.Parallel()
 	checks, err := LoadChecks(checkGlob)
 	if err != nil {
 		t.Fatal(err)
@@ -131,6 +132,7 @@ func TestChecksCoverOtherLanguages(t *testing.T) {
 }
 
 func TestEverySectionHasChecks(t *testing.T) {
+	t.Parallel()
 	checks, err := LoadChecks(checkGlob)
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +148,7 @@ func TestEverySectionHasChecks(t *testing.T) {
 }
 
 func TestParseCheckRejectsBadFiles(t *testing.T) {
+	t.Parallel()
 	const ok = `{"id":"a","section":"edit","prompt":"p","turns":1,"verify_cmd":["git","--version"],"expect":{"saw":"x"},"good":[{"text":"x"}],"wrong":[{"text":"y"}]}`
 	if _, err := parseCheck([]byte(ok)); err != nil {
 		t.Fatal(err)

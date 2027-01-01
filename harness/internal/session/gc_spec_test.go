@@ -16,6 +16,7 @@ var specNow = time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)
 const specDay = 24 * time.Hour
 
 func TestSpecGC(t *testing.T) {
+	t.Parallel()
 	const (
 		oldID   = "20260501T090000Z-aaaaaa"
 		freshID = "20260629T090000Z-bbbbbb"
@@ -96,6 +97,7 @@ func TestSpecGC(t *testing.T) {
 }
 
 func TestSpecGCWithoutGit(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	specFile(t, root, "20260501T090000Z-aaaaaa/trace.jsonl", specNow.Add(-20*specDay))
 	specAgeDirs(t, root)

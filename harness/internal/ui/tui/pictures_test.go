@@ -41,6 +41,7 @@ func withPictures(t *testing.T) (m Model, older, newer provider.Image) {
 }
 
 func TestPictureCommand(t *testing.T) {
+	t.Parallel()
 	opened := testutil.FakeOpener(t, "")
 	m, older, newer := withPictures(t)
 	wide, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -80,6 +81,7 @@ func TestPictureCommand(t *testing.T) {
 }
 
 func TestPictureCommandWithoutPictures(t *testing.T) {
+	t.Parallel()
 	m, open := enter(t, sessionModel(t.TempDir()), "/picture")
 	if text := m.transcriptText(); text != "no screenshot to open yet · ask the model to look at a page" || open != nil {
 		t.Errorf("transcript = %q", text)
@@ -87,12 +89,14 @@ func TestPictureCommandWithoutPictures(t *testing.T) {
 }
 
 func TestRefusedPictureInTheTranscript(t *testing.T) {
+	t.Parallel()
 	if line, ok := FormatEvent(observability.VisionRefusedEvent("zorp")); !ok || line != "[harness] "+app.PicturesRefused {
 		t.Errorf("FormatEvent() = %q, %t", line, ok)
 	}
 }
 
 func TestDroppedPictureInTheTranscript(t *testing.T) {
+	t.Parallel()
 	picture := provider.Image{Path: "x.png", Name: "board.jpg", Width: 80, Height: 60}
 	past := director.PastSession{Messages: []director.PastMessage{{Message: provider.Message{Role: "user", Content: "like this", Images: []provider.Image{picture}}}}}
 	m := NewModel(Options{Workspace: t.TempDir(), SessionID: "s1", Trusted: true, Resumed: &past})

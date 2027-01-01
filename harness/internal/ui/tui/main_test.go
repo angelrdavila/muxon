@@ -3,9 +3,9 @@ package tui
 import (
 	"testing"
 
-	"github.com/angelrdavila/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
 )
 
 func TestMain(m *testing.M) {
-	testutil.RunWithTempHome(m)
+	testsession.Run(m)
 }

@@ -9,6 +9,7 @@ import (
 )
 
 func TestValidateTask(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	const wrong = "solutions/value.wrong.patch"
 	strict := []string{"git", "grep", "-q", "fixed", "--", "value.txt"}
@@ -33,6 +34,7 @@ func TestValidateTask(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			files := map[string]string{
 				"fixtures/value/value.txt": "broken\n",
@@ -70,6 +72,7 @@ func TestValidateTask(t *testing.T) {
 }
 
 func TestValidateTaskRequiresCheckAndContainedSolution(t *testing.T) {
+	t.Parallel()
 	task := PreparedTask{TaskDir: t.TempDir(), Task: Task{ID: "t"}}
 	if err := ValidateTask(context.Background(), task, ValidationOptions{}); err == nil || !strings.Contains(err.Error(), "independent check") {
 		t.Fatalf("ValidateTask(no check) error = %v", err)

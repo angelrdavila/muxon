@@ -8,6 +8,7 @@ import (
 )
 
 func TestTrialProgressLines(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	p := NewTrialProgress(&buf)
 	p.SetTotal(2)

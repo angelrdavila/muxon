@@ -14,6 +14,7 @@ import (
 )
 
 func TestOutputCapPrefersModel(t *testing.T) {
+	t.Parallel()
 	caps := SessionCaps{MaxOutputTokens: 4096}
 	model := &config.ModelDef{}
 	if got := outputCap(caps, model); got != 4096 {
@@ -26,6 +27,7 @@ func TestOutputCapPrefersModel(t *testing.T) {
 }
 
 func TestChargeLeavesOutCachedInput(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		usage provider.Usage
@@ -49,6 +51,7 @@ func TestChargeLeavesOutCachedInput(t *testing.T) {
 }
 
 func TestDefaultTokenBudgetKeepsTheOtherCaps(t *testing.T) {
+	t.Parallel()
 	b := NewBudget(SessionCaps{CostBudgetUSD: 0.5})
 	if b.Remaining != DefaultCaps().TokenBudget || b.Caps.CostBudgetUSD != 0.5 {
 		t.Errorf("NewBudget() = %+v, want the default tokens and the given cost", b)
@@ -85,6 +88,7 @@ func TestConfigSetsTheTokenBudget(t *testing.T) {
 }
 
 func TestOutOfBudget(t *testing.T) {
+	t.Parallel()
 	const summary = "Read the notes. Next: write them."
 	tokens := provider.Usage{OutputTokens: 1_998_500}
 	tests := []struct {
@@ -103,7 +107,6 @@ func TestOutOfBudget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, "notes.zz"), []byte("old\n"), 0o600); err != nil {
 				t.Fatal(err)
@@ -144,6 +147,7 @@ func TestOutOfBudget(t *testing.T) {
 }
 
 func TestCachedInputDoesNotStopAChat(t *testing.T) {
+	t.Parallel()
 	const files = 12
 	tests := []struct {
 		name      string
@@ -156,7 +160,6 @@ func TestCachedInputDoesNotStopAChat(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			dir := t.TempDir()
 			prov := &meteredProvider{cached: tt.cached, summary: "Stopped halfway."}
 			for i := range files {

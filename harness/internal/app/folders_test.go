@@ -32,7 +32,7 @@ func busy(t *testing.T, s *Session, goal string) {
 }
 
 func TestOneGoalInAFolder(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	first := emptySession(t, SessionOptions{Trusted: true})
 	busy(t, first, "Paint it blue")
 	inside := filepath.Join(first.Workspace(), "part")
@@ -66,7 +66,7 @@ func TestOneGoalInAFolder(t *testing.T) {
 }
 
 func TestShareAFolder(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	first := emptySession(t, SessionOptions{Trusted: true})
 	busy(t, first, "Paint it blue")
 	second := emptySession(t, SessionOptions{Workspace: first.Workspace(), Trusted: true, ShareFolder: true})
@@ -93,7 +93,7 @@ func TestShareAFolder(t *testing.T) {
 }
 
 func TestLimitOfGoals(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	goals := NewGoals(2)
 	next := func() *Session { return emptySession(t, SessionOptions{Trusted: true, Goals: goals}) }
 	first, second, third := next(), next(), next()
@@ -144,7 +144,7 @@ func TestOpenASessionOnce(t *testing.T) {
 }
 
 func TestSixSessionsAtOnce(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	goals := NewGoals(6)
 	var sessions []*Session
 	var events []<-chan Event

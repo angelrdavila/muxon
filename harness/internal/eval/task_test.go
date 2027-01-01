@@ -6,6 +6,7 @@ import (
 )
 
 func TestRepoEvalTasksResolve(t *testing.T) {
+	t.Parallel()
 	tasks, err := LoadTasks(filepath.Join("..", "..", "..", "evals", "tasks", "*.json"))
 	if err != nil {
 		t.Fatal(err)

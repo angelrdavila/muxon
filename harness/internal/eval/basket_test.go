@@ -8,6 +8,7 @@ import (
 )
 
 func TestLatestRunID(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	type savedRun struct {
 		id      string
@@ -97,6 +98,7 @@ func TestLatestRunID(t *testing.T) {
 }
 
 func TestLatestRunIDWithoutRuns(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "runs"), 0o750); err != nil {
 		t.Fatal(err)

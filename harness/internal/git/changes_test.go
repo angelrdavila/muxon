@@ -14,7 +14,10 @@ import (
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
+
+func TestMain(m *testing.M) { testutil.RunWithGitSettings(m, "[maintenance]\n\tauto = false\n") }
 
 func must(t *testing.T, err error) {
 	t.Helper()
@@ -42,13 +45,9 @@ func write(t *testing.T, folder, name, content string) {
 	must(t, os.WriteFile(path, []byte(content), 0o644))
 }
 
-// newRepository returns a repository without commits. The settings of the user have no
-// effect on it.
+// newRepository returns a repository without commits.
 func newRepository(t *testing.T) string {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
 	folder := filepath.Join(t.TempDir(), "zorp")
 	must(t, os.Mkdir(folder, 0o755))
 	do(t, folder, "init", "-q", "-b", "main")
@@ -117,6 +116,7 @@ func wantPatch(t *testing.T, found Changes, path string, kind checkpoint.ChangeK
 }
 
 func TestUncommitted(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a line of text\n", 20)
 	folder := newRepository(t)
 	for name, content := range map[string]string{
@@ -179,6 +179,7 @@ func TestUncommitted(t *testing.T) {
 }
 
 func TestNoCommits(t *testing.T) {
+	t.Parallel()
 	folder := newRepository(t)
 	if found := wantChanges(t, folder); !found.NoCommits {
 		t.Error("the repository has no commits")
@@ -192,6 +193,7 @@ func TestNoCommits(t *testing.T) {
 }
 
 func TestPartOfARepository(t *testing.T) {
+	t.Parallel()
 	top := newRepository(t)
 	for _, name := range []string{"outside.txt", "a/b/inside.txt", "a/moved in.txt"} {
 		write(t, top, name, name+"\n")
@@ -214,6 +216,7 @@ func TestPartOfARepository(t *testing.T) {
 }
 
 func TestConflicts(t *testing.T) {
+	t.Parallel()
 	folder := newRepository(t)
 	write(t, folder, "both.txt", "base\n")
 	write(t, folder, "deleted.txt", "base\n")
@@ -235,6 +238,7 @@ func TestConflicts(t *testing.T) {
 }
 
 func TestRepositoriesInside(t *testing.T) {
+	t.Parallel()
 	library := newRepository(t)
 	write(t, library, "a.txt", "one\n")
 	commit(t, library)
@@ -259,6 +263,7 @@ func TestRepositoriesInside(t *testing.T) {
 }
 
 func TestLinkedWorktree(t *testing.T) {
+	t.Parallel()
 	folder := newRepository(t)
 	write(t, folder, "a.txt", "one\n")
 	commit(t, folder)
@@ -271,6 +276,7 @@ func TestLinkedWorktree(t *testing.T) {
 }
 
 func TestOddNames(t *testing.T) {
+	t.Parallel()
 	names := []string{"-U0", "a b.txt", "näme ✓.txt", "[a].txt", "{x}.txt"}
 	if runtime.GOOS != "windows" {
 		names = append(names, "[a]*.txt", "line\nbreak", "tab\t.txt", `quo"te\.txt`, ":(top)x", "*", "~")
@@ -297,6 +303,7 @@ func TestOddNames(t *testing.T) {
 }
 
 func TestLinksAreNotFollowed(t *testing.T) {
+	t.Parallel()
 	folder := newRepository(t)
 	secret := filepath.Join(t.TempDir(), "secret")
 	must(t, os.WriteFile(secret, []byte("secret\n"), 0o600))
@@ -320,6 +327,7 @@ func TestNoRepository(t *testing.T) {
 }
 
 func TestBrokenRepository(t *testing.T) {
+	t.Parallel()
 	folder := newRepository(t)
 	must(t, os.WriteFile(filepath.Join(folder, ".git", "HEAD"), []byte("zorp"), 0o600))
 	if _, err := Uncommitted(t.Context(), folder); err == nil || errors.Is(err, ErrNoRepository) || !strings.Contains(err.Error(), "git") {
@@ -328,6 +336,7 @@ func TestBrokenRepository(t *testing.T) {
 }
 
 func TestStopped(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := Uncommitted(ctx, newRepository(t)); !errors.Is(err, context.Canceled) {

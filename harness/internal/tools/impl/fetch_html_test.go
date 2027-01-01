@@ -9,6 +9,7 @@ import (
 )
 
 func TestHTMLText(t *testing.T) {
+	t.Parallel()
 	const at = "https://docs.example/guide/start?x=1"
 	tests := []struct{ name, html, want string }{
 		{"headings and paragraphs", "<h1>One  <em>two</em></h1><p>a\n b<p>c<h3>Three</h3>d", "# One two\n\na b\n\nc\n\n### Three\n\nd"},
@@ -52,6 +53,7 @@ func TestHTMLText(t *testing.T) {
 }
 
 func TestHTMLTextTitleAndScripts(t *testing.T) {
+	t.Parallel()
 	page := htmlText("<title> A\n title </title><svg><title>icon</title></svg><title>b</title><script type='application/ld+json'>{}</script>x", "https://a.example", 100)
 	if page.title != "A title" || page.scripted || page.text != "x" {
 		t.Errorf("page = %+v", page)

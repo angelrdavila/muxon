@@ -105,6 +105,7 @@ func finished(t *testing.T, events <-chan Event) GoalFinished {
 }
 
 func TestGoalRunsToDone(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	if err := send(t, s, "fix the failing test", scripted.New(scripted.FixtureFix())); err != nil {
@@ -142,6 +143,7 @@ func (p blockingProvider) Complete(ctx context.Context, _ provider.Request) (pro
 }
 
 func TestGoalTellsItsModel(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	manifest, err := config.LoadEmbeddedManifest()
@@ -163,6 +165,7 @@ func TestGoalTellsItsModel(t *testing.T) {
 }
 
 func TestCancelMidRun(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	stuck := blockingProvider{asked: make(chan struct{}, 1)}
@@ -186,6 +189,7 @@ func TestCancelMidRun(t *testing.T) {
 }
 
 func TestQuestionWaitsForItsAnswer(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	ask := toolCall(t, "ask_user", map[string]any{"question": "Which file?", "choices": []string{"a", "b"}})
@@ -212,6 +216,7 @@ func TestQuestionWaitsForItsAnswer(t *testing.T) {
 }
 
 func TestCancelClosesTheQuestion(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	ask := toolCall(t, "ask_user", map[string]any{"question": "Really?"})
@@ -229,6 +234,7 @@ func TestCancelClosesTheQuestion(t *testing.T) {
 }
 
 func TestLateSubscriberSeesTheSameEvents(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	early := watch(t, s)
 	ask := toolCall(t, "ask_user", map[string]any{"question": "Go on?"})
@@ -252,6 +258,7 @@ func TestLateSubscriberSeesTheSameEvents(t *testing.T) {
 }
 
 func TestSlowSubscriberDoesNotHoldUpTheGoal(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	release := make(chan struct{})
 	_, stop := s.Subscribe(func(Event) { <-release })
@@ -265,6 +272,7 @@ func TestSlowSubscriberDoesNotHoldUpTheGoal(t *testing.T) {
 }
 
 func TestTwoSessionsAtOnce(t *testing.T) {
+	t.Parallel()
 	var wg sync.WaitGroup
 	for _, s := range []*Session{testSession(t), testSession(t)} {
 		events := watch(t, s)
@@ -286,6 +294,7 @@ func TestTwoSessionsAtOnce(t *testing.T) {
 }
 
 func TestCloseEndsTheGoalAndTheSubscription(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	stuck := blockingProvider{asked: make(chan struct{}, 1)}
@@ -306,6 +315,7 @@ func TestCloseEndsTheGoalAndTheSubscription(t *testing.T) {
 }
 
 func TestCommandWaitsForADecision(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name   string
 		answer tools.Answer
@@ -342,6 +352,7 @@ func TestCommandWaitsForADecision(t *testing.T) {
 }
 
 func TestSiteIsAskedAboutOncePerSession(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "hello") }))
 	defer server.Close()
 	for _, tt := range []struct {
@@ -392,6 +403,7 @@ func TestSiteIsAskedAboutOncePerSession(t *testing.T) {
 }
 
 func TestToolIDsAreUniqueAcrossGoals(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	started := map[string]bool{}
@@ -424,6 +436,7 @@ func (p halfReply) Complete(ctx context.Context, req provider.Request) (provider
 }
 
 func TestReplyShowsWhileItIsWritten(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	p := halfReply{blockingProvider{asked: make(chan struct{}, 1)}}

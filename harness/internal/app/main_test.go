@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/angelrdavila/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
 )
 
 func TestMain(m *testing.M) {
 	if project := os.Getenv(projectEnv); project != "" {
 		os.Exit(setUp(project, os.Args[1]))
 	}
-	testutil.RunWithTempHome(m)
+	testsession.Run(m)
 }
 
 // setUp is what this program does as the setup command of a worktree.

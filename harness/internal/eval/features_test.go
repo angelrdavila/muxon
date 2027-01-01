@@ -13,6 +13,7 @@ import (
 )
 
 func TestParseFeatureControlsRejectsUnknown(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseFeatureControls(map[string]bool{"magic": true}); err == nil {
 		t.Fatal("unknown feature accepted")
 	}
@@ -29,6 +30,7 @@ func TestParseFeatureControlsRejectsUnknown(t *testing.T) {
 }
 
 func TestValidateArmFeaturesRejectsUnsupportedCombinations(t *testing.T) {
+	t.Parallel()
 	if err := ValidateArmFeatures(ModelSpec{Overrides: map[string]string{"structured_output": "json_object"}}, "native"); err == nil {
 		t.Fatal("structured output accepted for native protocol")
 	}
@@ -47,6 +49,7 @@ func TestValidateArmFeaturesRejectsUnsupportedCombinations(t *testing.T) {
 }
 
 func TestFeatureTogglesChangeArmIdentity(t *testing.T) {
+	t.Parallel()
 	a := ModelSpec{ModelID: "m", Features: map[string]bool{"loop_detection": true}}
 	b := ModelSpec{ModelID: "m", Features: map[string]bool{"loop_detection": false}}
 	if a.effectiveArmID() == b.effectiveArmID() {
@@ -55,6 +58,7 @@ func TestFeatureTogglesChangeArmIdentity(t *testing.T) {
 }
 
 func TestEditFormatOverrideChangesRenderedRequest(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +95,7 @@ func TestEditFormatOverrideChangesRenderedRequest(t *testing.T) {
 }
 
 func TestStructuredOutputOverrideChangesRenderedRequest(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

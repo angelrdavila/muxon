@@ -12,6 +12,7 @@ import (
 )
 
 func TestWebSearchReturnsSearchResults(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.Query().Get("q"); got != "Go context" {
 			t.Errorf("query = %q, want %q", got, "Go context")
@@ -40,6 +41,7 @@ func TestWebSearchReturnsSearchResults(t *testing.T) {
 }
 
 func TestWebSearchRejectsEmptyQuery(t *testing.T) {
+	t.Parallel()
 	tool := &webSearchTool{client: http.DefaultClient, endpoint: "https://example.com"}
 	result, err := tool.Run(context.Background(), &tools.Env{Trusted: true}, json.RawMessage(`{"query":"  "}`))
 	if err != nil {
@@ -51,6 +53,7 @@ func TestWebSearchRejectsEmptyQuery(t *testing.T) {
 }
 
 func TestNormalizeWebSearchURL(t *testing.T) {
+	t.Parallel()
 	got, ok := normalizeWebSearchURL("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fpage")
 	if !ok || got != "https://example.com/page" {
 		t.Fatalf("normalizeWebSearchURL() = %q, %v", got, ok)

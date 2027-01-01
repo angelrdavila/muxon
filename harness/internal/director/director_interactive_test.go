@@ -18,7 +18,6 @@ import (
 
 func runInteractive(t *testing.T, script []provider.Response, ask func(context.Context, string, []string) (string, error)) (Outcome, []string) {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -40,7 +39,7 @@ func runInteractive(t *testing.T, script []provider.Response, ask func(context.C
 }
 
 func TestProviderErrorIsReturned(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -60,6 +59,7 @@ func TestProviderErrorIsReturned(t *testing.T) {
 }
 
 func TestFollowUpKeepsPriorTurn(t *testing.T) {
+	t.Parallel()
 	readArgs, _ := json.Marshal(map[string]any{"path": "sum.go", "start_line": 1, "end_line": 5})
 	first, _ := runInteractiveGoal(t, "explain tool calling", nil, []provider.Response{
 		{ToolCalls: []provider.ToolCall{{ID: "1", Name: "read", Arguments: readArgs}}, FinishReason: "tool_calls"},
@@ -84,7 +84,6 @@ func TestFollowUpKeepsPriorTurn(t *testing.T) {
 
 func runInteractiveGoal(t *testing.T, goal string, history []provider.Message, script []provider.Response) (Outcome, []string) {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -119,6 +118,7 @@ func historyText(msgs []provider.Message) string {
 }
 
 func TestRejectedToolCallStaysPaired(t *testing.T) {
+	t.Parallel()
 	args, _ := json.Marshal(map[string]any{"command": "ls"})
 	first, _ := runInteractiveGoal(t, "add a clear command", nil, []provider.Response{
 		{ToolCalls: []provider.ToolCall{{ID: "call_zorp", Name: "zorp", Arguments: args}}, FinishReason: "tool_calls"},
@@ -149,7 +149,7 @@ func TestRejectedToolCallStaysPaired(t *testing.T) {
 }
 
 func TestToolRunErrorKeepsResult(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -221,6 +221,7 @@ func unpairedToolCalls(msgs []provider.Message) error {
 }
 
 func TestInteractivePlainReplyAnswers(t *testing.T) {
+	t.Parallel()
 	out, said := runInteractive(t, []provider.Response{{Text: "Hi! What should I work on?"}}, nil)
 	if out.State != StateDone || out.Reason != "answered" {
 		t.Fatalf("%+v", out)
@@ -231,6 +232,7 @@ func TestInteractivePlainReplyAnswers(t *testing.T) {
 }
 
 func TestInteractiveFinishWithoutChanges(t *testing.T) {
+	t.Parallel()
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "nothing to change"})
 	out, said := runInteractive(t, []provider.Response{
 		{ToolCalls: []provider.ToolCall{{ID: "1", Name: "finish", Arguments: finishArgs}}, FinishReason: "tool_calls"},
@@ -244,6 +246,7 @@ func TestInteractiveFinishWithoutChanges(t *testing.T) {
 }
 
 func TestInteractiveAskUserWaitsForAnswer(t *testing.T) {
+	t.Parallel()
 	askArgs, _ := json.Marshal(map[string]any{"question": "Which file?", "choices": []string{"sum.go", "main.go"}})
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "ok"})
 	var asked string

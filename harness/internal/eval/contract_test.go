@@ -5,6 +5,7 @@ import (
 )
 
 func TestClassifyOutcome(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		input       OutcomeInput
@@ -35,6 +36,7 @@ func TestClassifyOutcome(t *testing.T) {
 }
 
 func TestApplyOutcome(t *testing.T) {
+	t.Parallel()
 	row := ResultRow{Reward: 1, PatchValid: true}
 	row.ApplyOutcome(OutcomeTimeout, false)
 	if row.Reward != 0 || !row.PatchValid || row.ValidScored {
@@ -47,6 +49,7 @@ func TestApplyOutcome(t *testing.T) {
 }
 
 func TestControlExpectationDefaults(t *testing.T) {
+	t.Parallel()
 	change := (ControlExpectation{}).WithDefaults()
 	if change.Kind != ControlChangeRequired || change.Base != "fail" || change.NoOp != "fail" || change.Reference != "pass" || change.Wrong != "fail" {
 		t.Errorf("change defaults = %+v", change)

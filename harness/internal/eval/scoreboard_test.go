@@ -61,6 +61,7 @@ func wantLine(t *testing.T, text, want string) {
 }
 
 func TestScoreboardKeepsNewestScorePerTask(t *testing.T) {
+	t.Parallel()
 	board := testScoreboard(t)
 	arm := ModelSpec{ModelID: "never-listed-model"}
 	readme := recordScores(t, board,
@@ -76,6 +77,7 @@ func TestScoreboardKeepsNewestScorePerTask(t *testing.T) {
 }
 
 func TestScoreboardRecordsARunOnce(t *testing.T) {
+	t.Parallel()
 	board := testScoreboard(t)
 	run := scoredRun("r", 1, ModelSpec{ModelID: "m"}, board.Checks, map[string][]int{"edit/a": {1}})
 	first := recordScores(t, board, run)
@@ -89,6 +91,7 @@ func TestScoreboardRecordsARunOnce(t *testing.T) {
 }
 
 func TestScoreboardLeavesOutMisleadingScores(t *testing.T) {
+	t.Parallel()
 	board := testScoreboard(t)
 	arm := ModelSpec{ModelID: "m"}
 	pass := map[string][]int{"edit/a": {1}}
@@ -108,6 +111,7 @@ func TestScoreboardLeavesOutMisleadingScores(t *testing.T) {
 }
 
 func TestScoreboardSeparatesSettings(t *testing.T) {
+	t.Parallel()
 	board := testScoreboard(t)
 	plain := ModelSpec{ModelID: "a|b"}
 	changed := ModelSpec{ModelID: "a|b", Overrides: map[string]string{"x": "y"}, Features: map[string]bool{"z": false}}
@@ -124,6 +128,7 @@ func TestScoreboardSeparatesSettings(t *testing.T) {
 }
 
 func TestScoreboardNeedsMarkers(t *testing.T) {
+	t.Parallel()
 	board := testScoreboard(t)
 	if err := os.WriteFile(board.Readme, []byte("no table"), 0o600); err != nil {
 		t.Fatal(err)

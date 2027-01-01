@@ -18,7 +18,7 @@ import (
 )
 
 func TestTwoStepAccountsEveryCall(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

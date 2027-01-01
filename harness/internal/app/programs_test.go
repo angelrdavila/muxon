@@ -12,6 +12,7 @@ import (
 // A desktop app has no console, so on Windows each program that starts without
 // subproc.Command opens a window.
 func TestProgramsStartThroughSubproc(t *testing.T) {
+	t.Parallel()
 	list := exec.Command("go", "list", "-deps", "-f", `{{if .Module}}{{if .Module.Main}}{{$dir := .Dir}}{{range .GoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}`, ".")
 	out, err := list.Output()
 	if err != nil {

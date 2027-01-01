@@ -6,6 +6,7 @@ import (
 )
 
 func TestExport(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, map[string]string{"zorp.md": "# Zorp", "old.docx": "old", "zorp.bin": "\x00\x01"})
 	export := func(path, to string) (bool, string) {
 		t.Helper()

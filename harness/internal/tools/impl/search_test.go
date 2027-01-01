@@ -13,6 +13,7 @@ import (
 )
 
 func TestSearchFindsSum(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("rg"); err != nil {
 		t.Skip("rg not installed")
 	}

@@ -8,6 +8,7 @@ import (
 )
 
 func TestGCRemovesOldSessions(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	old := filepath.Join(root, ".muxon", "sessions", "old")
 	if err := os.MkdirAll(old, 0o755); err != nil {

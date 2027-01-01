@@ -12,6 +12,7 @@ import (
 )
 
 func TestACheckTakesItsTurn(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []bool{false, true} {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()

@@ -38,7 +38,7 @@ func checkDesign(t *testing.T, s *Session, path string, exists bool, goal string
 }
 
 func TestWriteDesign(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	s := testSession(t)
 	writeFile(t, s, "muxon.toml", "[verify]\ncommand = \"go version\"\n")
 	checkDesign(t, s, "DESIGN.md", false, "Write DESIGN.md")
@@ -78,7 +78,7 @@ func TestWriteDesign(t *testing.T) {
 }
 
 func TestWriteDesignAtAnotherPath(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	s := testSession(t)
 	writeFile(t, s, "muxon.toml", "[design]\nfile = \"docs/look.md\"\n")
 	writeFile(t, s, "DESIGN.md", "not this one")
@@ -96,7 +96,7 @@ func TestWriteDesignAtAnotherPath(t *testing.T) {
 }
 
 func TestWriteDesignStartsNothing(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	t.Run("without a provider", func(t *testing.T) {
 		s := testSession(t)
 		if err := s.WriteDesign(); !errors.Is(err, ErrNoProvider) || s.Running() {
@@ -147,7 +147,7 @@ func TestWriteDesignStartsNothing(t *testing.T) {
 }
 
 func TestDesignFileThatCantBeUsedIsToldOncePerSession(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	s := testSession(t)
 	writeFile(t, s, "muxon.toml", "[design]\nfile = \"../look.md\"\n")
 	events := watch(t, s)

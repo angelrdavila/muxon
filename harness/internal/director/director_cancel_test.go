@@ -30,7 +30,7 @@ func (blockingProvider) Stream(ctx context.Context, req provider.Request) (provi
 }
 
 func TestDirectorCancelExit130(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	manifest, _ := config.LoadEmbeddedManifest()
@@ -72,6 +72,7 @@ func (c cancelledTool) Run(ctx context.Context, _ *tools.Env, _ json.RawMessage)
 }
 
 func TestCancelIsNotAFailure(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

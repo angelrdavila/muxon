@@ -94,7 +94,7 @@ func document(t *testing.T, project, name string) Document {
 }
 
 func TestSessionsOfAProjectShareMockups(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	one, two := tree(t, project), tree(t, project)
 	put(t, one, zorpPage, "first")
@@ -127,7 +127,7 @@ func TestSessionsOfAProjectShareMockups(t *testing.T) {
 }
 
 func TestBothVersionsOfAMockupStay(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	one, two := tree(t, project), tree(t, project)
 	put(t, one, zorpPage, "first")
@@ -146,7 +146,7 @@ func TestBothVersionsOfAMockupStay(t *testing.T) {
 }
 
 func TestAChangeWinsOverADeletion(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	one, two := tree(t, project), tree(t, project)
 	put(t, one, zorpPage, "first")
@@ -160,7 +160,7 @@ func TestAChangeWinsOverADeletion(t *testing.T) {
 }
 
 func TestLostFoldersDeleteNothing(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	one, two := tree(t, project), tree(t, project)
 	put(t, one, zorpPage, "first")
@@ -245,7 +245,7 @@ func TestDocumentsFromBeforeAreFound(t *testing.T) {
 }
 
 func TestTheNewerFileIsTheDocument(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	work := tree(t, project)
 	put(t, project, "plan.md", "old")
@@ -278,7 +278,7 @@ func TestTheNewerFileIsTheDocument(t *testing.T) {
 }
 
 func TestAddDocument(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	work := tree(t, project)
 	put(t, project, "docs/a.zorp", "\x00\x01")
@@ -305,7 +305,7 @@ func TestAddDocument(t *testing.T) {
 }
 
 func TestOrganizeDocuments(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	for _, name := range []string{"a.md", "b.md", "c.md"} {
 		put(t, project, name, name)
@@ -358,7 +358,7 @@ func TestOrganizeDocuments(t *testing.T) {
 }
 
 func TestOpenDocuments(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	one, two := tree(t, project), tree(t, project)
 	put(t, one, zorpPage, "<title>zorp</title>")
@@ -407,7 +407,7 @@ func TestOpenDocuments(t *testing.T) {
 }
 
 func TestRemoveMockup(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	one := tree(t, project)
 	put(t, one, zorpPage, "zorp")
@@ -441,7 +441,7 @@ func TestRemoveMockup(t *testing.T) {
 }
 
 func TestOpenNearADocument(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	project := db.ProjectPath(t.TempDir())
 	put(t, project, "docs/plan.md", "# The plan")
 	put(t, project, "docs/more.zorp", "\x00")

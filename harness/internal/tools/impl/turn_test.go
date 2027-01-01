@@ -42,6 +42,7 @@ func TestCommandsTakeTurnsAndYield(t *testing.T) {
 }
 
 func TestACommandThatWaitsCanBeStopped(t *testing.T) {
+	t.Parallel()
 	env, _ := commandEnv(t)
 	env.TakeTurn = func(context.Context, []string, time.Duration) (func(), error) { return func() {}, context.Canceled }
 	if res := runShell(t, env, map[string]any{"argv": testutil.Program(t, "file=ran")}); res.OK || !strings.Contains(res.Text, "before it started") {

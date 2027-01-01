@@ -10,6 +10,7 @@ import (
 )
 
 func TestDescribeApprovals(t *testing.T) {
+	t.Parallel()
 	site := func(raw string, req tools.SiteRequest) SiteAsked {
 		address, err := security.ParseAddress(raw)
 		if err != nil {

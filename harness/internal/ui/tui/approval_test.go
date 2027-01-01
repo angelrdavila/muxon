@@ -10,6 +10,7 @@ import (
 )
 
 func TestApprovalAnswers(t *testing.T) {
+	t.Parallel()
 	for _, mayAllowAll := range []bool{true, false} {
 		command := app.CommandAsked{CommandRequest: tools.CommandRequest{Argv: []string{"zorp", "build"}, Dir: ".", MayAllowAll: mayAllowAll}}
 		site := app.SiteAsked{SiteRequest: tools.SiteRequest{Address: webAddress(t, "http://localhost:3000"), MayAllowAll: mayAllowAll}}
@@ -47,6 +48,7 @@ func webAddress(t *testing.T, raw string) security.Address {
 }
 
 func TestApprovalQuestionShowsWhatWouldHappen(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		req  app.Approval
 		want []string

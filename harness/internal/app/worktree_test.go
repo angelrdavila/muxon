@@ -44,7 +44,6 @@ func put(t *testing.T, folder, name, content string) {
 // gitProject returns a repository with these files committed, that the user trusts.
 func gitProject(t *testing.T, files map[string]string) string {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
 	folder := filepath.Join(t.TempDir(), "zorp")
 	put(t, folder, "a.zz", "one\n")
 	put(t, folder, ".gitignore", ".env\n.muxon/sessions/\n.muxon/shadow/\n")
@@ -85,6 +84,7 @@ func answer(text string) provider.Provider {
 }
 
 func TestWorktreeWhileTheProjectIsBusy(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	first := openIn(t, OpenOptions{Workspace: project})
 	busy(t, first, "Paint it blue")
@@ -124,6 +124,7 @@ func TestWorktreeWhileTheProjectIsBusy(t *testing.T) {
 }
 
 func TestHistoryOfAWorktree(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	first := chatIn(t, project, "in the project")
 	for session.NewID()[:16] == first.ID()[:16] {
@@ -187,6 +188,7 @@ func TestHistoryOfAWorktree(t *testing.T) {
 }
 
 func TestWorktreeThatIsGone(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	w := newWorktree(t, WorktreeOptions{Project: project})
 	chat := openIn(t, OpenOptions{Workspace: project, Worktree: w})
@@ -212,6 +214,7 @@ func TestWorktreeThatIsGone(t *testing.T) {
 }
 
 func TestUnusedWorktreeIsRemoved(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
 	project := gitProject(t, nil)
 	branches := func() string { return inGit(t, project, "branch", "--format=%(refname:short)") }
 	open := func() *Session {
@@ -243,6 +246,7 @@ func TestUnusedWorktreeIsRemoved(t *testing.T) {
 }
 
 func TestWorktreeNeedsARepositoryAndTrust(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	plain := t.TempDir()
 	if err := TrustProject(plain); err != nil {
@@ -263,17 +267,13 @@ func TestWorktreeNeedsARepositoryAndTrust(t *testing.T) {
 
 func distrust(t *testing.T, folder string) {
 	t.Helper()
-	store, err := security.LoadTrust()
-	if err != nil {
-		t.Fatal(err)
-	}
-	store.RemoveRoot(folder)
-	if err := security.SaveTrust(store); err != nil {
+	if err := security.UpdateTrust(func(s *security.TrustStore) { s.RemoveRoot(folder) }); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestTrustInAWorktree(t *testing.T) {
+	t.Parallel()
 	const skill = "---\nname: zorp\ndescription: Zorp it\n---\n"
 	files := map[string]string{"muxon.toml": "[verify]\ncommand = \"zorp check\"\n", "AGENTS.md": "Be kind.", ".muxon/skills/zorp/SKILL.md": skill + "Zorp."}
 	for name, test := range map[string]struct {
@@ -297,6 +297,7 @@ func TestTrustInAWorktree(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			project := gitProject(t, files)
 			test.change(project)
 			w := newWorktree(t, WorktreeOptions{Project: project, Uncommitted: test.uncommitted})
@@ -316,6 +317,7 @@ func TestTrustInAWorktree(t *testing.T) {
 }
 
 func TestTrustInAWorktreeEndsWithThatInTheProject(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	w := newWorktree(t, WorktreeOptions{Project: project})
 	s := openIn(t, OpenOptions{Workspace: project, Worktree: w})
@@ -353,6 +355,7 @@ func setups(events []Event) []WorktreeSetup {
 }
 
 func TestSetupRunsOnce(t *testing.T) {
+	t.Parallel()
 	project := setupProject(t, "work", "")
 	w := newWorktree(t, WorktreeOptions{Project: project})
 	s := openIn(t, OpenOptions{Workspace: project, Worktree: w})
@@ -384,6 +387,7 @@ func TestSetupRunsOnce(t *testing.T) {
 }
 
 func TestSetupThatFails(t *testing.T) {
+	t.Parallel()
 	project := setupProject(t, "fail", "")
 	w := newWorktree(t, WorktreeOptions{Project: project})
 	s := openIn(t, OpenOptions{Workspace: project, Worktree: w})
@@ -410,6 +414,7 @@ func TestSetupThatFails(t *testing.T) {
 }
 
 func TestSetupThatHangs(t *testing.T) {
+	t.Parallel()
 	for name, more := range map[string]string{"stopped": "", "not done after 1s": "timeout = \"1s\"\n"} {
 		t.Run(name, func(t *testing.T) {
 			project := setupProject(t, "hang", more)
@@ -434,6 +439,7 @@ func TestSetupThatHangs(t *testing.T) {
 }
 
 func TestNoSetupInTheProject(t *testing.T) {
+	t.Parallel()
 	project := setupProject(t, "work", "")
 	s := openIn(t, OpenOptions{Workspace: project})
 	events := watch(t, s)
@@ -466,6 +472,7 @@ func TestDotEnvOfAWorktree(t *testing.T) {
 }
 
 func TestWorktreeOfAWorktree(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	first := newWorktree(t, WorktreeOptions{Project: project})
 	put(t, first.Folder, "a.zz", "two\n")
@@ -479,6 +486,7 @@ func TestWorktreeOfAWorktree(t *testing.T) {
 }
 
 func TestStartsInWorktree(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
 	project := gitProject(t, nil)
 	plain := t.TempDir()
 	starts := func(folder string) bool {
@@ -517,6 +525,7 @@ func TestStartsInWorktree(t *testing.T) {
 }
 
 func TestAWorktreeGoesOnFromASession(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		toml       string
 		auto, want bool
@@ -526,6 +535,7 @@ func TestAWorktreeGoesOnFromASession(t *testing.T) {
 		"auto mode is not allowed": {"[security]\nmax_permission = \"edit\"\n", true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			project := gitProject(t, map[string]string{"muxon.toml": test.toml})
 			if err := os.Remove(filepath.Join(project, "muxon.toml")); err != nil {
 				t.Fatal(err)
@@ -550,6 +560,7 @@ func TestAWorktreeGoesOnFromASession(t *testing.T) {
 }
 
 func TestReadyWithoutTrust(t *testing.T) {
+	t.Parallel()
 	project := gitProject(t, nil)
 	distrust(t, project)
 	s := openIn(t, OpenOptions{Workspace: project})

@@ -14,6 +14,7 @@ import (
 )
 
 func TestReadSlice(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f.txt")
 	if err := os.WriteFile(path, []byte("a\nb\nc\n"), 0o644); err != nil {
@@ -35,6 +36,7 @@ func TestReadSlice(t *testing.T) {
 }
 
 func TestReadSaysWhereTheFileGoesOn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for name, text := range map[string]string{"three.zz": "a\nb\nc\n", "open.zz": "a\nb\nc", "empty.zz": ""} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
@@ -75,6 +77,7 @@ func TestReadSaysWhereTheFileGoesOn(t *testing.T) {
 }
 
 func TestReadDeniesEnv(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("SECRET=1"), 0o644); err != nil {
 		t.Fatal(err)

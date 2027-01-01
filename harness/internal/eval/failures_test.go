@@ -29,6 +29,7 @@ func endEvent(reason string, rounds int) observability.Event {
 }
 
 func TestDiagnose(t *testing.T) {
+	t.Parallel()
 	join := func(parts ...[]observability.Event) []observability.Event {
 		var all []observability.Event
 		for _, part := range parts {
@@ -85,6 +86,7 @@ func TestDiagnose(t *testing.T) {
 }
 
 func TestSummarizeTraceReadsUnnamedResults(t *testing.T) {
+	t.Parallel()
 	s := summarizeTrace([]observability.Event{
 		{Type: "tool.call", Name: "list"}, {Type: "tool.result"},
 		{Type: "tool.call", Name: "read"}, {Type: "tool.result", OK: true},
@@ -129,6 +131,7 @@ func saveRun(t *testing.T, root, id string, header RunHeader, rows []ResultRow, 
 }
 
 func TestFailureReport(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	header := RunHeader{Tasks: []TaskIdentity{{TaskID: "a", Areas: []Area{AreaEdit}}, {TaskID: "b", Areas: []Area{AreaEdit, AreaSearch}}}}
 	saveRun(t, root, "one", header, []ResultRow{

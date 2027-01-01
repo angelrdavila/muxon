@@ -6,6 +6,7 @@ import (
 )
 
 func TestVersionCommand(t *testing.T) {
+	t.Parallel()
 	buf := new(bytes.Buffer)
 	versionCmd.SetOut(buf)
 	versionCmd.Run(versionCmd, nil)

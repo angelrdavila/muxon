@@ -86,7 +86,7 @@ func readText(t *testing.T, path string) string {
 }
 
 func TestUndoAndResumeASession(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := t.TempDir()
 	notes := filepath.Join(dir, "docs", "notes.zz")
 	prov := &stepProvider{steps: []step{
@@ -151,6 +151,7 @@ func TestUndoAndResumeASession(t *testing.T) {
 }
 
 func TestAnswerOpenCalls(t *testing.T) {
+	t.Parallel()
 	msgs := []PastMessage{
 		{Message: provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "a"}, {ID: "b"}}}},
 		{Message: provider.Message{Role: "tool", ToolCallID: "a", Content: "ok"}},
@@ -163,6 +164,7 @@ func TestAnswerOpenCalls(t *testing.T) {
 }
 
 func TestStoredArgsSurviveResume(t *testing.T) {
+	t.Parallel()
 	for _, args := range []string{`{"path":"a"}`, `{"path":`} {
 		if got := originalArgs(storableArgs(json.RawMessage(args))); string(got) != args {
 			t.Errorf("args %s came back as %s", args, got)
@@ -175,7 +177,7 @@ func overflow() error {
 }
 
 func TestOverflowShortensAndRetries(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := &stepProvider{steps: []step{
 		{err: overflow()},
 		{resp: provider.Response{Text: "Fits now."}},
@@ -203,7 +205,7 @@ func TestOverflowShortensAndRetries(t *testing.T) {
 }
 
 func TestOverflowGivesUp(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := &stepProvider{steps: slices.Repeat([]step{{err: overflow()}}, 10)}
 	out, err := Run(context.Background(), sessionConfig(t, t.TempDir(), prov))
 	if out.State != StateFailed || err == nil || !strings.Contains(err.Error(), "too long") {
@@ -215,6 +217,7 @@ func TestOverflowGivesUp(t *testing.T) {
 }
 
 func TestCutOffReplyRaisesTheLimit(t *testing.T) {
+	t.Parallel()
 	refused := &provider.APIError{StatusCode: 400, Message: "max_tokens above 5000"}
 	cutOffReply := provider.Response{FinishReason: "length"}
 	tests := []struct {
@@ -228,7 +231,6 @@ func TestCutOffReplyRaisesTheLimit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			prov := &stepProvider{steps: tt.steps}
 			cfg := sessionConfig(t, t.TempDir(), prov)
 			for i := range cfg.Manifest.Models {
@@ -249,7 +251,7 @@ func TestCutOffReplyRaisesTheLimit(t *testing.T) {
 }
 
 func TestCutOffReplyStaysInBudget(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := &stepProvider{steps: []step{{resp: provider.Response{FinishReason: "length"}}, {resp: provider.Response{Text: "ok"}}}}
 	cfg := sessionConfig(t, t.TempDir(), prov)
 	cfg.Caps = DefaultCaps()
@@ -319,6 +321,7 @@ func TestForcedEscalation(t *testing.T) {
 
 // TestHangingVerify is the check that TestHangingCheckEndsTheRun runs.
 func TestHangingVerify(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("MUXON_TEST_HANG") == "" {
 		t.Skip("only runs as a subprocess")
 	}

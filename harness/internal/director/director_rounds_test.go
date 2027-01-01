@@ -14,6 +14,7 @@ import (
 )
 
 func TestResolveCapsInteractiveDefault(t *testing.T) {
+	t.Parallel()
 	interactive := ResolveCaps(true, SessionCaps{}, 0, config.UserConfig{})
 	if interactive.MaxToolRounds != DefaultInteractiveMaxToolRounds {
 		t.Fatalf("interactive MaxToolRounds = %d, want %d", interactive.MaxToolRounds, DefaultInteractiveMaxToolRounds)
@@ -42,6 +43,7 @@ func TestResolveCapsInteractiveDefault(t *testing.T) {
 }
 
 func TestInteractivePausesAtToolRoundLimit(t *testing.T) {
+	t.Parallel()
 	summary := "Stopped after reading sum.go. Next: patch the return."
 	out, said := runRoundLimit(t, true, summary)
 	if out.State != StatePaused || out.Reason != "tool_rounds_exhausted" || out.ExitCode != 0 {
@@ -57,6 +59,7 @@ func TestInteractivePausesAtToolRoundLimit(t *testing.T) {
 }
 
 func TestHeadlessFailsAtToolRoundLimit(t *testing.T) {
+	t.Parallel()
 	summary := "this summary must not be requested"
 	out, said := runRoundLimit(t, false, summary)
 	if out.State != StateFailed || out.Reason != "tool_rounds_exhausted" || out.ExitCode != 1 {
@@ -72,7 +75,6 @@ func TestHeadlessFailsAtToolRoundLimit(t *testing.T) {
 
 func runRoundLimit(t *testing.T, interactive bool, summary string) (Outcome, []string) {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {

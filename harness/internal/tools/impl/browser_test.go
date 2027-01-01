@@ -364,6 +364,7 @@ func TestBrowserPageCannotPretend(t *testing.T) {
 }
 
 func TestBrowserRefuses(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, args string
 		change     func(*webUser)
@@ -407,6 +408,7 @@ func TestBrowserRefuses(t *testing.T) {
 // TestBrowserWhenTheServerRestarts checks a page whose server is away for a while, as
 // when muxon pauses it.
 func TestBrowserWhenTheServerRestarts(t *testing.T) {
+	t.Parallel()
 	u := newWebUser(t)
 	const page = `<h1>Shop</h1><a href="/cart">Cart</a><button onclick="fetch('/').then(() => out.textContent = 'loaded')">Load</button><p id="out"></p>`
 	server := pages(t, map[string]string{"/": page, "/cart": "<h1>Cart</h1>"})
