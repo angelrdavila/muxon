@@ -56,6 +56,9 @@ type chatView struct {
 	autoState *fluidui.Property[string]
 	// archived is whether the session is archived.
 	archived *fluidui.Property[bool]
+	// empty is set while the session has no conversation yet, so the muxon title shows
+	// in the middle of the chat.
+	empty *fluidui.Property[bool]
 	// timing is set while a tick is due that updates how long a check has been running.
 	timing bool
 	// loading is set while other messages are about to be loaded.
@@ -73,6 +76,7 @@ func newChatView(l *liveSession) *chatView {
 	c.auto = fluidui.NewProperty(l.session.Auto())
 	c.autoState = fluidui.NewProperty(autoState(l.session))
 	c.archived = fluidui.NewProperty(false)
+	c.empty = fluidui.NewProperty(len(c.chat.Rows()) == 0)
 	return c
 }
 
@@ -117,7 +121,10 @@ func (c *chatView) post(do func()) {
 func (c *chatView) element() fluidui.Element {
 	return fluidui.FlexColumn(
 		c.archivedNote().BindVisible(c.archived),
-		fluidui.FlexColumn(c.messages()).ID("messages-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
+		fluidui.FlexColumn(
+			c.welcome(),
+			c.messages(),
+		).ID("messages-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		fluidui.FlexColumn(
 			fluidui.NewTaskList(fluidui.TaskListProps{Tasks: c.plan(), Active: c.chat.Status().Running}).ID("tasks").Into(&c.tasks).BindVisible(c.planned),
 			c.attachments.element(),
@@ -130,6 +137,14 @@ func (c *chatView) element() fluidui.Element {
 			}).ID("prompt").Into(&c.prompt).BindEnabled(c.place.ready),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 40, 24),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
+}
+
+// welcome is the muxon title in the middle of a chat that has no conversation yet.
+func (c *chatView) welcome() fluidui.Element {
+	return fluidui.FlexColumn(
+		fluidui.Text("muxon").ID("chat-empty-title").FontSize(28).Weight(700),
+		fluidui.Text("Ask muxon to change something in this project.").FontSize(13).Muted().TextAlign(fluidui.TextAlignCenter).MaxWidth(fluidui.Px(320)),
+	).ID("chat-empty").Fluid().Grow(1).Center().Gap(8).BindVisible(c.empty)
 }
 
 // controls are the settings and actions below the prompt. They take more lines where the
@@ -146,7 +161,7 @@ func (c *chatView) messages() fluidui.Element {
 		Flex: &fluidui.FlexStyle{Width: fluidui.Percent(100), Grow: 1, Basis: fluidui.Px(0), MinHeight: fluidui.Px(0)},
 		Gap:  14, Padding: fluidui.Edges{Top: 20, Right: 24, Bottom: 12, Left: 24},
 		Follow: c.loaded.Newest(), MaxWidth: 860, Messages: c.elements(c.loaded.Rows(), true), OnChange: c.scrolled,
-	}).ID("messages").Into(&c.scroller)
+	}).ID("messages").Into(&c.scroller).BindVisible(fluidui.Computed(c.empty, func(empty bool) bool { return !empty }))
 }
 
 // elements makes the elements of rows that are not shown yet, and records them after
@@ -171,6 +186,7 @@ func (c *chatView) elements(rows []*state.Row, after bool) []fluidui.Element {
 
 // sync makes the screen match the chat.
 func (c *chatView) sync() {
+	c.empty.Set(len(c.chat.Rows()) == 0)
 	c.status.draw()
 	c.time()
 	running := c.chat.Status().Running
