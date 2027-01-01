@@ -30,7 +30,9 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
 <script nonce="{{.Nonce}}">
 'use strict';
 const files = {{.Files}}, start = {{.Start}}, changes = {{.Changes}};
-const every = 500, giveUp = 3, shown = 10;
+/* muxon reads a page once it has asked for nothing for half a second. The pause between two
+   questions has to be clearly longer, or a slow computer never finds this page quiet. */
+const every = 1000, giveUp = 3, shown = 10;
 const headings = {
   blocked: 'Not loaded or opened, because a preview stays off the internet:',
   outside: 'Not loaded or opened, because it is not in the folder of this page:',
