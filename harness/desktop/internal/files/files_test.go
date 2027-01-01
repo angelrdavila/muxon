@@ -368,26 +368,35 @@ func TestMissingAndForbiddenFolders(t *testing.T) {
 }
 
 // TestOddNames has no hidden character in the name of a program, because virus scanners
-// take such a file for malware and remove it.
+// take such a file for malware and remove it. A file system may keep a file under another name
+// than it was given, so the names come from the folder.
 func TestOddNames(t *testing.T) {
 	t.Parallel()
 	p, root := project(t, nil)
-	made := map[string]bool{}
 	for _, name := range []string{"line\nbreak", "bell\a", "\u202egnp.zorp", "bad\xff", "$HOME", "a\\b", "Same", "same", " space ", "[x]*?"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o644); err != nil {
 			t.Logf("this file system has no %q: %v", name, err)
-			continue
 		}
-		made[name] = true
+	}
+	listed, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, item := range listed {
+		want = append(want, item.Name())
 	}
 	found := read(t, p, ".")
 	if len(found.Entries) == 0 || found.Err != nil {
 		t.Fatalf("found %+v", found)
 	}
+	got := names(found)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
 	for _, entry := range found.Entries {
-		if !made[entry.Name] {
-			t.Errorf("found %q, which nobody made", entry.Name)
-		}
 		if _, err := p.File(entry.Path); err != nil {
 			t.Errorf("File(%q): %v", entry.Path, err)
 		}
