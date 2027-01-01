@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/skills"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // defaultDesignFile is where the design file is when the settings name no other place.

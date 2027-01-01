@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // zorpSignIn sets up a provider that muxon does not know, where a user can sign in. more

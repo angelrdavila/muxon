@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 // State says what a process does.

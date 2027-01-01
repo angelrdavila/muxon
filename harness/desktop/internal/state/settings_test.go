@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 func values(p app.ProviderInfo) map[string]string {

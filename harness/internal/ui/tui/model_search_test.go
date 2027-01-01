@@ -9,9 +9,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 )
 
 func press(t *testing.T, m Model, msgs ...tea.KeyMsg) Model {

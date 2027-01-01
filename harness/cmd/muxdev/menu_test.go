@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/ui/devmenu"
+	"github.com/angelrdavila/muxon/harness/internal/ui/devmenu"
 )
 
 func TestMenuNeedsTerminal(t *testing.T) {

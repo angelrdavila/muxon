@@ -11,10 +11,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/files"
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/files"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 )
 
 // filesTab returns the tab with the files.

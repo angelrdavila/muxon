@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/toolcall"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/toolcall"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 var hiddenWrite = tools.Spec{

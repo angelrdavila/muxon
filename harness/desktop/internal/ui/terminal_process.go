@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/process"
+	"github.com/angelrdavila/muxon/harness/internal/process"
 )
 
 // processRun shows the output of a process that the agent started. The user can't type

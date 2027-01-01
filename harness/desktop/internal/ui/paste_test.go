@@ -11,9 +11,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/clipboard"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/clipboard"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // slowClipboard answers after the frame that asks, as on Linux.

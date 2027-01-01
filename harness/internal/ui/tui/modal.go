@@ -3,7 +3,7 @@ package tui
 import (
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 // Modal is an approval or trust prompt.

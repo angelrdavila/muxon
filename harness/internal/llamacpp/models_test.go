@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func TestParseMetadata(t *testing.T) {

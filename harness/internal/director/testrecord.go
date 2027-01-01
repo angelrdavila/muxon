@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/company"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
-	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
-	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
+	"github.com/angelrdavila/muxon/harness/internal/company"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/verifier"
+	"github.com/angelrdavila/muxon/harness/internal/workspace"
 )
 
 const testRecordTimeout = 20 * time.Second

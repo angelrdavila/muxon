@@ -3,8 +3,8 @@ package tui
 import (
 	"fmt"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 // FormatEvent returns one transcript line for verify and harness events.

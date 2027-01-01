@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/mockup"
 )
 
 func TestSnapshotsHaveTheMockups(t *testing.T) {

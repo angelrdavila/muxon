@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // limitField is the request field that carries the output limit.

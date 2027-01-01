@@ -7,11 +7,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
-	"github.com/PLACEHOLDER/muxon/harness/internal/db"
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/contextengine"
+	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 // warnDB logs a failed write to the database. It says nothing about a chat that is not

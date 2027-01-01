@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/index"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/index"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/skills"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 const wrapUpNudge = "You are near the tool round limit. Finish the current change, then call finish with a summary of what is done and what remains."

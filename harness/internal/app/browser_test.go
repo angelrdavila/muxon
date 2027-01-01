@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/browser"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // browse lets the model use the browser once in a goal, and returns what it got. Sites are

@@ -3,7 +3,7 @@ package ollama
 import (
 	"encoding/json"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 type chatRequest struct {

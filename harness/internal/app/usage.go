@@ -3,8 +3,8 @@ package app
 import (
 	"fmt"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // Usage is what the model calls of a session used.

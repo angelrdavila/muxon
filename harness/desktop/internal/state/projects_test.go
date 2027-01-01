@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 func TestProjects(t *testing.T) {

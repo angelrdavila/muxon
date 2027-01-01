@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 const ownDir = ".muxon"

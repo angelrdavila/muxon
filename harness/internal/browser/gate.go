@@ -16,7 +16,7 @@ import (
 	"github.com/chromedp/cdproto/storage"
 	"github.com/chromedp/cdproto/target"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 // longAddress is where an address gets too long for [security.ParseAddress]. Pages use

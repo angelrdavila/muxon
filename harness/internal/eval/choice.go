@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
 // ModelChoice names the provider and model an operator wants to evaluate. The

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
+	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
 )
 
 func must(t *testing.T, err error) {

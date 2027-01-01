@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/git"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/git"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func TestMain(m *testing.M) { testutil.RunWithTempHome(m) }

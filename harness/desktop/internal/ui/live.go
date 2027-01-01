@@ -5,10 +5,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/process"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/recent"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/state"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/process"
 )
 
 // processCheck is how long the news about processes wait for more of them.

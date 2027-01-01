@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/browser"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // browserTool uses web pages like a person. The browser is not its own and can outlive

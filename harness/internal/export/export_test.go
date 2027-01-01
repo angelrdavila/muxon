@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
-	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/browser"
+	"github.com/angelrdavila/muxon/harness/internal/preview"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func folder(t *testing.T, files map[string]string) *preview.Server {

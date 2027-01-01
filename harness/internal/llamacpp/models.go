@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 const modelExt = ".gguf"

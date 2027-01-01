@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 const (

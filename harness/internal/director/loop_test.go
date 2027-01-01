@@ -3,7 +3,7 @@ package director
 import (
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 func TestRepeatedCallAfterEarlierWrite(t *testing.T) {

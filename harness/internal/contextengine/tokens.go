@@ -1,7 +1,7 @@
 package contextengine
 
 import (
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 const approxCharsPerToken = 3.5

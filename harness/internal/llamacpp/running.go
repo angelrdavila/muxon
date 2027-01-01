@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 )
 
 // Running returns the models of a server that the user started. base is its address, which

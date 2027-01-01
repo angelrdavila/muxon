@@ -3,7 +3,7 @@ HARNESS := ./harness
 MUXON    := $(HARNESS)/cmd/muxon
 
 # Newest vX.Y.Z tag, plus the commits since it: 0.1.0 or 0.1.0-10-g3802c35.
-VERSION = $(or $(patsubst v%,%,$(shell git describe --tags)),dev)
+VERSION = $(or $(patsubst v%,%,$(shell git describe --tags --match "v*")),dev)
 LDFLAGS = -ldflags "-X main.version=$(VERSION)"
 
 .PHONY: help build install muxon dev test vet fmt lint eval

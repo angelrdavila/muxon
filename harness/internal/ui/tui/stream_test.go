@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 func TestRunningCheckNamesItsCommand(t *testing.T) {

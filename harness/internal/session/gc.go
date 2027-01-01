@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 const gcAge = 14 * 24 * time.Hour

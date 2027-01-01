@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 // Mode selects CLI output style.

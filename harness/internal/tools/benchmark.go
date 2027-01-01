@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
-	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
+	"github.com/angelrdavila/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/verifier"
 )
 
 // BenchmarkPolicy enables immutable-base tool protections for one benchmark

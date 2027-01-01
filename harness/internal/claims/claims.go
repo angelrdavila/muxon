@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/filelock"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/filelock"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 const (

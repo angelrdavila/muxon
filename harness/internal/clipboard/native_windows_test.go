@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/picture"
+	"github.com/angelrdavila/muxon/harness/internal/picture"
 )
 
 func TestChoose(t *testing.T) {

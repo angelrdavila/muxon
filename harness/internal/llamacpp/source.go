@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 )
 
 const (

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/toolcall"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/toolcall"
 )
 
 func repairableToolErr(err error) bool {

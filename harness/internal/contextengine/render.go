@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/assets"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/assets"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 const (

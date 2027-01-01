@@ -12,7 +12,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/picture"
+	"github.com/angelrdavila/muxon/harness/internal/picture"
 )
 
 const (

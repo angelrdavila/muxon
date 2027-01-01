@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 var worktreesCmd = &cobra.Command{

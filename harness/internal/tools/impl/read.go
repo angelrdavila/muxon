@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools/schema"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/tools/schema"
 )
 
 const maxReadLines = 400

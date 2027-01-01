@@ -3,7 +3,7 @@ package toolcall
 import (
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 func calls(n int) provider.Response {

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/docx"
+	"github.com/angelrdavila/muxon/harness/internal/docx"
 )
 
 const (

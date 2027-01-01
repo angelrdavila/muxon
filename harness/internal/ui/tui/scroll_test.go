@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/director"
 )
 
 func longSession(t *testing.T) Model {

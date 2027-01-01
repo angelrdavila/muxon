@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 const (

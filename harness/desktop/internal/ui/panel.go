@@ -6,7 +6,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/recent"
 )
 
 // Widths in logical pixels.

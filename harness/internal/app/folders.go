@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
+	"github.com/angelrdavila/muxon/harness/internal/claims"
 )
 
 // MaxGoals is how many goals an interface with several sessions runs at once. Each has a

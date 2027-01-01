@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 func TestConnectAndDisconnect(t *testing.T) {

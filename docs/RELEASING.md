@@ -38,10 +38,14 @@ add a `patch` changeset to its branch before merging. Without one it waits for t
 1. Merging to `main` runs `version.yml`, which keeps a **"Release"** pull request open. It bumps
    the version, writes `CHANGELOG.md` from the pending changesets and deletes them. Review it like
    any PR: is the changelog readable, are upgrade notes present.
-2. Merge. `version.yml` runs `pnpm release:tag`, which pushes `vX.Y.Z`. `release.yml` runs
-   the tests with a real browser, which run nowhere else, and publishes nothing when one fails. It
-   checks the tag matches `package.json`, builds the archives with goreleaser (`.goreleaser.yml`), attests
-   them (`gh attestation verify <archive> --owner angelrdavila`), and publishes the GitHub release
+2. Merge. `version.yml` runs `pnpm release:tag`, which pushes two tags on the same commit: `vX.Y.Z`
+   and `harness/vX.Y.Z`. Go needs the second one to find the release, because the module is in a
+   subfolder. From then on `go install` offers the version, also when `release.yml` fails, and Go
+   refuses a tag that was moved, so fix a bad release with a new version.
+   `release.yml` runs for the first tag. It runs the tests with a real browser, which run
+   nowhere else, and publishes nothing when one fails. It checks the tag matches `package.json`,
+   builds the archives with goreleaser (`.goreleaser.yml`), attests them
+   (`gh attestation verify <archive> --owner angelrdavila`), and publishes the GitHub release
    with the archives and `checksums.txt`. The release notes are the changelog section
    (`scripts/release-notes.mjs`; maintainers' "Thanks @…!" credits are dropped, outside
    contributors' stay). While this repository is private the attestation is skipped, because GitHub
@@ -84,8 +88,8 @@ setting.
   deletion, and the `changeset` and `ci` checks have to pass. `ci` stands for every job of `ci.yml`.
   It asks for no approval, because nobody can approve their own PR and only `angelrdavila` can
   merge. Ask for one when there is a second maintainer.
-- Settings → Rules → ruleset `version tags` (`v*`): only an admin can create, move or delete one,
-  so only the release flow makes version tags.
+- Settings → Rules → ruleset `version tags` (`v*` and `harness/v*`): only an admin can create, move or
+  delete one, so only the release flow makes version tags.
 - Settings → Advanced Security: Dependabot alerts and security updates **on**.
 
 ## Making the repository public

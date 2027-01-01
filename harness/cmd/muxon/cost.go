@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 var costCmd = &cobra.Command{

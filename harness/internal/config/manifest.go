@@ -8,7 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/assets"
+	"github.com/angelrdavila/muxon/harness/internal/assets"
 )
 
 // Manifest is the parsed models.yaml document.

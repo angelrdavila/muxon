@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/picture"
+	"github.com/angelrdavila/muxon/harness/internal/picture"
 )
 
 // picture takes a picture and returns the color at a place in it.

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/process"
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/process"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // Processes returns the commands that the model started in the background, from the oldest

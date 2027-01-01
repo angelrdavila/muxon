@@ -3,8 +3,8 @@ package observability
 import (
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 const SchemaVersion = "1.0.0"

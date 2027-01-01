@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/db"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/export"
-	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
-	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/export"
+	"github.com/angelrdavila/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/preview"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 // DocumentKind is how a document can be shown.

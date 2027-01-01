@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/company"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/company"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
 // DefaultServer is the provider id of a muxon-server that the user did not name.

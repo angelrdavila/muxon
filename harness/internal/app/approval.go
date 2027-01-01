@@ -1,6 +1,6 @@
 package app
 
-import "github.com/PLACEHOLDER/muxon/harness/internal/tools"
+import "github.com/angelrdavila/muxon/harness/internal/tools"
 
 // AllowAllLabel is the answer that turns auto mode on.
 const AllowAllLabel = "Run commands and open sites without asking"

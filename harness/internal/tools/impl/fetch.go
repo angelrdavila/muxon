@@ -22,9 +22,9 @@ import (
 
 	"golang.org/x/net/html/charset"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 const (

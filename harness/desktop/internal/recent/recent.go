@@ -11,7 +11,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 const (

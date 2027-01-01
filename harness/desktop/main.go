@@ -13,10 +13,10 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/platform"
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/ui"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/platform"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/ui"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 var version = "dev"

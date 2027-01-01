@@ -1,6 +1,6 @@
 package app
 
-import "github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
+import "github.com/angelrdavila/muxon/harness/internal/contextengine"
 
 // designSkill is the built-in skill that says how to write a design file.
 const designSkill = "design-file"

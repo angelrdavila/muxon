@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // encryptedReasoning asks for the reasoning in a form that can be sent back to a server

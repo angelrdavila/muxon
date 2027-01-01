@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
-	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
-	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/verifier"
+	"github.com/angelrdavila/muxon/harness/internal/workspace"
 )
 
 const (

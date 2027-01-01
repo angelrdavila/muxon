@@ -1,8 +1,8 @@
 package router
 
 import (
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // RatesFromModel extracts list prices from a model definition.

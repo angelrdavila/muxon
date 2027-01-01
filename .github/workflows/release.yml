@@ -100,6 +100,7 @@ jobs:
           args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }} # the commit also has the harness/v tag
 
       # `gh attestation verify muxon_linux_amd64.tar.gz --owner angelrdavila` proves an archive came
       # from this workflow in this repository. GitHub does not offer attestations on a user-owned

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/platform"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/platform"
 )
 
 // maxWaiting is how much output waits to be drawn before the programs have to. It is

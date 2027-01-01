@@ -9,7 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/state"
 )
 
 // browserTab shows the web pages that the user opens, mainly the one that they are building.

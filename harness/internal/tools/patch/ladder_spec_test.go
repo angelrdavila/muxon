@@ -3,7 +3,7 @@ package patch_test
 import (
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools/patch"
+	"github.com/angelrdavila/muxon/harness/internal/tools/patch"
 )
 
 func TestSpecWhitespaceStep(t *testing.T) {

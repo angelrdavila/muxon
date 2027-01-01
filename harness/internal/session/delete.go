@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
+	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
 )
 
 // ErrID means that something is not the id of a session.

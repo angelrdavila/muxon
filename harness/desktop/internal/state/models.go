@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"net/url"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 // ModelInUse is the model of a chat, for every part of the window that shows it.

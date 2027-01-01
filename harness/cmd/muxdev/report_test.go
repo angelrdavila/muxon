@@ -2,15 +2,15 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/eval"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func writeJSON(t *testing.T, path string, value any) {
