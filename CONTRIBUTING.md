@@ -52,6 +52,8 @@ go test ./harness/...
 
 If you changed `harness/internal/app` or something below it, also run `go test ./...` in `harness/desktop` on Windows. If you have no Windows machine, say so in the pull request.
 
+The tests that start a real browser are skipped, and run before each release. To run them yourself after a change to how muxon uses the browser, set `MUXON_REQUIRE_BROWSER=1`.
+
 CI also runs [golangci-lint](https://golangci-lint.run), and only complains about what your change adds. To see the same, run this in `harness`:
 
 ```bash

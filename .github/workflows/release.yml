@@ -1,5 +1,6 @@
-# Release: on a version tag (v1.2.3), build the muxon binaries with goreleaser (.goreleaser.yml),
-# attest them, and publish the GitHub release. The body is this version's CHANGELOG.md section.
+# Release: on a version tag (v1.2.3), run the tests with a real browser, build the muxon binaries
+# with goreleaser (.goreleaser.yml), attest them, and publish the GitHub release. The body is this
+# version's CHANGELOG.md section.
 name: release
 
 on:
@@ -12,7 +13,44 @@ permissions:
   contents: read
 
 jobs:
+  # the tests with a real browser run only here, and nothing is published when one fails
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, module: harness }
+          - { os: macos-latest, module: harness }
+          - { os: windows-latest, module: harness }
+          - { os: windows-latest, module: harness/desktop }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Install ripgrep
+        run: |
+          if command -v apt-get >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ripgrep
+          elif command -v brew >/dev/null 2>&1; then
+            brew install ripgrep
+          elif command -v choco >/dev/null 2>&1; then
+            choco install ripgrep -y --no-progress
+          fi
+      - run: go test ./...
+        env:
+          MUXON_REQUIRE_BROWSER: "1"
+
   release:
+    needs: browser
     runs-on: ubuntu-latest
     permissions:
       contents: write      # create the GitHub release

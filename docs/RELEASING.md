@@ -40,8 +40,9 @@ add a `patch` changeset to its branch before merging. Without one it waits for t
    any PR: is the changelog readable, are upgrade notes present.
 2. Merge. `version.yml` runs `pnpm release:tag`, which pushes two tags on the same commit: `vX.Y.Z`
    and `harness/vX.Y.Z`. Go needs the second one to find the release, because the module is in a
-   subfolder. `release.yml` runs for the first. It checks the tag matches `package.json`, builds the
-   archives with goreleaser (`.goreleaser.yml`), attests them
+   subfolder. `release.yml` runs for the first. It runs the tests with a real browser, which run
+   nowhere else, and publishes nothing when one fails. It checks the tag matches `package.json`,
+   builds the archives with goreleaser (`.goreleaser.yml`), attests them
    (`gh attestation verify <archive> --owner angelrdavila`), and publishes the GitHub release
    with the archives and `checksums.txt`. The release notes are the changelog section
    (`scripts/release-notes.mjs`; maintainers' "Thanks @…!" credits are dropped, outside
@@ -49,8 +50,9 @@ add a `patch` changeset to its branch before merging. Without one it waits for t
    does not offer it there; it starts on its own once the repository is public.
 3. Download one archive and check `muxon version` prints the new version.
 
-A manual run of `release.yml` (`workflow_dispatch`) builds a goreleaser snapshot and publishes
-nothing.
+A manual run of `release.yml` (`workflow_dispatch`) runs the tests with a real browser, builds a
+goreleaser snapshot and publishes nothing. Start one before you merge the Release PR, to find a
+failure before the version tag exists.
 
 By hand, without the workflow: run `pnpm release:version` on a branch `changeset-release/<name>`, merge
 its pull request, then run `pnpm release:tag` on `main`.
