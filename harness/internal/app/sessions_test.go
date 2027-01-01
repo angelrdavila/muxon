@@ -50,7 +50,7 @@ func titles(list SessionList) []string {
 }
 
 func TestSessionsOfTwoProjects(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	first, second := t.TempDir(), t.TempDir()
 	if list := sessionsOf(t, SessionFilter{Workspace: first}); len(list.Sessions) != 0 || list.More {
 		t.Errorf("sessions before the first goal: %+v", list)
@@ -87,7 +87,7 @@ func TestSessionsOfTwoProjects(t *testing.T) {
 }
 
 func TestSessionsLimit(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	folder := t.TempDir()
 	oldest := chatIn(t, folder, "1").ID()
 	chatIn(t, folder, "2")
@@ -109,7 +109,7 @@ func TestSessionsLimit(t *testing.T) {
 }
 
 func TestSessionsIncludeSeveral(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	folder := t.TempDir()
 	first, second := chatIn(t, folder, "1").ID(), chatIn(t, folder, "2").ID()
 	chatIn(t, folder, "3")

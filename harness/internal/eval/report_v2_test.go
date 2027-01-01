@@ -67,6 +67,7 @@ func v2Rows(runID, blockID, armID string, tasks []TaskIdentity, trials int, rewa
 }
 
 func TestCompareRunsPairsDisjointArms(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a", "b", "c", "d")
 	leftHeader := v2Header("run-left", "block-1", "small", tasks, 1)
 	rightHeader := v2Header("run-right", "block-1", "large", tasks, 1)
@@ -98,6 +99,7 @@ func TestCompareRunsPairsDisjointArms(t *testing.T) {
 }
 
 func TestCompareRunsRejectsMissingCell(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a", "b")
 	leftHeader := v2Header("run-left", "block-1", "small", tasks, 1)
 	rightHeader := v2Header("run-right", "block-1", "large", tasks, 1)
@@ -110,6 +112,7 @@ func TestCompareRunsRejectsMissingCell(t *testing.T) {
 }
 
 func TestCompareRunsRejectsIncompatibleBlock(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a")
 	leftHeader := v2Header("run-left", "block-1", "small", tasks, 1)
 	rightHeader := v2Header("run-right", "block-2", "large", tasks, 1)
@@ -121,6 +124,7 @@ func TestCompareRunsRejectsIncompatibleBlock(t *testing.T) {
 }
 
 func TestCompareRunsConfirmRequiresFrozenConfirmationRole(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a", "b")
 	leftHeader := v2Header("run-left", "block-1", "small", tasks, 1)
 	rightHeader := v2Header("run-right", "block-1", "large", tasks, 1)
@@ -132,6 +136,7 @@ func TestCompareRunsConfirmRequiresFrozenConfirmationRole(t *testing.T) {
 }
 
 func TestCompareRunsConfirmCompleteFrozenBlock(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a", "b")
 	leftHeader := v2Header("run-left", "block-1", "small", tasks, 1)
 	rightHeader := v2Header("run-right", "block-1", "large", tasks, 1)
@@ -156,6 +161,7 @@ func TestCompareRunsConfirmCompleteFrozenBlock(t *testing.T) {
 }
 
 func TestCompareRunsRepeatedTrialsUseTaskMeans(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a", "b")
 	leftHeader := v2Header("run-left", "block-1", "small", tasks, 2)
 	rightHeader := v2Header("run-right", "block-1", "large", tasks, 2)
@@ -184,6 +190,7 @@ func TestCompareRunsRepeatedTrialsUseTaskMeans(t *testing.T) {
 }
 
 func TestFormatRunReportReportsDualCosts(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a", "b")
 	header := v2Header("run-cost", "block-1", "arm", tasks, 1)
 	rows := v2Rows("run-cost", "block-1", "arm", tasks, 1, func(string, int) int { return 1 })
@@ -205,6 +212,7 @@ func TestFormatRunReportReportsDualCosts(t *testing.T) {
 }
 
 func TestFormatRunReportMarksUnknownIncompleteCost(t *testing.T) {
+	t.Parallel()
 	tasks := v2Tasks("a")
 	header := v2Header("run-cost", "block-1", "arm", tasks, 1)
 	rows := v2Rows("run-cost", "block-1", "arm", tasks, 1, func(string, int) int { return 1 })
@@ -221,6 +229,7 @@ func TestFormatRunReportMarksUnknownIncompleteCost(t *testing.T) {
 }
 
 func TestFormatRunReportClustersBootstrapByCluster(t *testing.T) {
+	t.Parallel()
 	tasks := []TaskIdentity{
 		{TaskID: "a", Repository: "repo", Cluster: "shared", Stratum: "micro"},
 		{TaskID: "b", Repository: "repo", Cluster: "shared", Stratum: "micro"},
@@ -237,6 +246,7 @@ func TestFormatRunReportClustersBootstrapByCluster(t *testing.T) {
 }
 
 func TestFormatRunReportRejectsUnsupportedSchema(t *testing.T) {
+	t.Parallel()
 	header := RunHeader{SchemaVersion: "1.9.0", RunID: "old"}
 	if _, err := FormatRunReport(header, nil, ReportOptions{}); err == nil {
 		t.Fatal("FormatRunReport() accepted an unsupported schema")

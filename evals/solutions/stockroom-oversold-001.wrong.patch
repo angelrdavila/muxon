@@ -1,0 +1,45 @@
+diff --git a/stockroom/inventory/reservations.py b/stockroom/inventory/reservations.py
+index b0bc395..46671a1 100644
+--- a/stockroom/inventory/reservations.py
++++ b/stockroom/inventory/reservations.py
+@@ -9,27 +9,31 @@ class Reservations(Projection):
+     def __init__(self, catalog):
+         self._catalog = catalog
+         self._reserved = {}
++        # What an order line was reserved with. The bundle may change later.
++        self._contents = {}
+ 
+     def on_order_placed(self, data):
+         for line in data["lines"]:
+-            self._change(line["sku"], line["quantity"])
++            self._contents[data["order"], line["sku"]] = self._catalog.units(line["sku"])
++            self._change(data["order"], line["sku"], line["quantity"])
+ 
+     def on_order_shipped(self, data):
+-        self._release(data["lines"])
++        self._release(data)
+ 
+     def on_order_cancelled(self, data):
+-        self._release(data["lines"])
++        self._release(data)
+ 
+     def reserved(self, sku):
+         return self._reserved.get(sku, 0)
+ 
+-    def _release(self, lines):
+-        for sku, quantity in lines.items():
+-            self._change(sku, -quantity)
++    def _release(self, data):
++        for sku, quantity in data["lines"].items():
++            self._change(data["order"], sku, -quantity)
+ 
+-    def _change(self, sku, quantity):
+-        for part, units in self._catalog.units(sku, quantity).items():
+-            self._reserved[part] = max(0, self.reserved(part) + units)
++    def _change(self, order, sku, quantity):
++        contents = self._contents.get((order, sku)) or self._catalog.units(sku)
++        for part, each in contents.items():
++            self._reserved[part] = max(0, self.reserved(part) + each * quantity)
+ 
+     def state(self):
+         return dict(self._reserved)

@@ -32,9 +32,9 @@ func isStep2(req provider.Request) bool {
 }
 
 func TestGoalIsSentOnce(t *testing.T) {
+	t.Parallel()
 	for _, protocol := range []string{"native", "two_step", "fenced"} {
 		t.Run(protocol, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
 			patch := func(id, search, replace string) []provider.Response {
 				return useTool(t, protocol, id, "patch", map[string]any{
 					"path": "sum.go", "format": "search_replace", "replacements": []map[string]string{{"search": search, "replace": replace}},
@@ -81,8 +81,8 @@ func TestGoalIsSentOnce(t *testing.T) {
 }
 
 func TestSameGoalTwice(t *testing.T) {
+	t.Parallel()
 	const again = "Go on with the zorp."
-	t.Setenv("MUXON_HOME", t.TempDir())
 	run := func(history []provider.Message, answer string) skillResult {
 		t.Helper()
 		calls := append(useTool(t, "native", "1", "list", map[string]any{"path": "."}), provider.Response{Text: answer})
@@ -105,7 +105,7 @@ func TestSameGoalTwice(t *testing.T) {
 
 // The note about a missing picture changes the text of the goal.
 func TestGoalWithAPictureIsSentOnce(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	calls := append(useTool(t, "native", "1", "list", map[string]any{"path": "."}), provider.Response{Text: "Done."})
 	got := skillRun{protocol: "native", calls: calls, edit: func(cfg *Config) {
 		cfg.Goal, cfg.Pictures = longGoal, []provider.Image{{Path: "gone.png", MediaType: "image/png", Width: 9, Height: 9}}
@@ -122,7 +122,7 @@ func TestGoalWithAPictureIsSentOnce(t *testing.T) {
 }
 
 func TestGoalStaysWholeInALongChat(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	const files = 6
 	var calls []provider.Response
 	for i := range files {

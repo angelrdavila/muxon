@@ -15,6 +15,7 @@ import (
 )
 
 func TestHiddenCheckOverridesDirectorDone(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	checkDir := filepath.Join(base, "checks", "hidden")
 	if err := os.MkdirAll(checkDir, 0o755); err != nil {
@@ -49,6 +50,7 @@ func TestHiddenCheckOverridesDirectorDone(t *testing.T) {
 }
 
 func TestTrialsUseSeparateWorkspaces(t *testing.T) {
+	t.Parallel()
 	task := Task{ID: "fix-test-001", Prompt: "fix the failing test", Fixture: "go-failing-test"}
 	opt := TrialOptions{Trusted: true, KeepWorkspace: true, Timeout: time.Minute}
 	opt.Provider = scripted.New(scripted.FixtureFix())
@@ -88,6 +90,7 @@ func (blockProvider) Stream(ctx context.Context, req provider.Request) (provider
 }
 
 func TestTimeoutIsFailure(t *testing.T) {
+	t.Parallel()
 	task := Task{ID: "fix-test-001", Prompt: "fix the failing test", Fixture: "go-failing-test"}
 	res, err := RunTrial(context.Background(), task, TrialOptions{
 		Provider: blockProvider{},
@@ -103,6 +106,7 @@ func TestTimeoutIsFailure(t *testing.T) {
 }
 
 func TestBasketStopsAtBudget(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -156,6 +160,7 @@ func TestBasketStopsAtBudget(t *testing.T) {
 }
 
 func TestTrialConfigEnablesBenchmarkPolicy(t *testing.T) {
+	t.Parallel()
 	task := Task{
 		ID:             "guarded",
 		Prompt:         "edit code",
@@ -174,6 +179,7 @@ func TestTrialConfigEnablesBenchmarkPolicy(t *testing.T) {
 }
 
 func TestTrialConfigRejectsEscapingProtectedPath(t *testing.T) {
+	t.Parallel()
 	task := Task{ID: "guarded", Prompt: "edit code", ProtectedPaths: []string{"../outside"}}
 	cfg := trialConfig(task, TrialOptions{ModelID: "m0-worker"}, &config.Manifest{}, t.TempDir())
 	if err := cfg.BenchmarkPolicy.Validate(); err == nil {

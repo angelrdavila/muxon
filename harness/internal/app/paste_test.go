@@ -42,6 +42,7 @@ func names(pictures []Attachment) []string {
 }
 
 func TestPaste(t *testing.T) {
+	t.Parallel()
 	image, broken := pngOf(t, 30, 20), errors.New("zorp")
 	board, second := savePNG(t, "board.png", 30, 20), savePNG(t, "second.png", 3, 2)
 	notes := filepath.Join(t.TempDir(), "notes.zorp")
@@ -93,6 +94,7 @@ func TestPaste(t *testing.T) {
 }
 
 func TestPastePicturesIgnoresText(t *testing.T) {
+	t.Parallel()
 	read, _ := copied(clipboard.Content{Image: pngOf(t, 30, 20)}, nil)
 	s := emptySession(t, SessionOptions{Clipboard: read})
 	if pictures, err := s.PastePictures(t.Context()); err != nil || len(pictures) != 1 || pictures[0].Width != 30 {
@@ -105,6 +107,7 @@ func TestPastePicturesIgnoresText(t *testing.T) {
 }
 
 func TestPastedPicturesStayApart(t *testing.T) {
+	t.Parallel()
 	read, _ := copied(clipboard.Content{Image: pngOf(t, 30, 20)}, nil)
 	past := director.PastSession{Messages: []director.PastMessage{{Message: provider.Message{Role: "user", Content: "like this", Images: []provider.Image{{Name: "Pasted picture 4"}, {Name: "board.png"}}}}}}
 	s := emptySession(t, SessionOptions{Clipboard: read, Past: &past, Trusted: true})
@@ -133,6 +136,7 @@ func TestPastedPicturesStayApart(t *testing.T) {
 }
 
 func TestPastedPicturesFromAnotherSessionStayApart(t *testing.T) {
+	t.Parallel()
 	read, _ := copied(clipboard.Content{Image: pngOf(t, 30, 20)}, nil)
 	s := emptySession(t, SessionOptions{Clipboard: read})
 	s.TakeOver([]Attachment{{Name: "Pasted picture 2"}, {Name: "board.png"}, {Name: "Pasted picture 1"}})
@@ -143,6 +147,7 @@ func TestPastedPicturesFromAnotherSessionStayApart(t *testing.T) {
 }
 
 func TestPasteAfterClosing(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	read, _ := copied(clipboard.Content{Files: []string{savePNG(t, "a.png", 3, 3)}}, nil)

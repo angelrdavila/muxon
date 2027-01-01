@@ -13,6 +13,7 @@ import (
 // TestLargerModelGetsTheConversationBack has a small model read a file with rules, so that
 // they are soon taken out again, and other models go on.
 func TestLargerModelGetsTheConversationBack(t *testing.T) {
+	t.Parallel()
 	const rule = "Zorps are never round."
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	files := map[string]string{"rules.zz": strings.Repeat(strings.Repeat("Blips are small. ", 8)+"\n", 40) + rule}

@@ -46,17 +46,7 @@ task muxon -- version
 task test
 ```
 
-**Make shortcuts** (optional; on Windows, `winget install ezwinports.make`):
-
-```bash
-make help
-make build          # → harness/muxon
-make install        # → Go's bin folder, so `muxon` runs from any directory
-make muxon ARGS=version
-make test
-```
-
-**Go directly** (same as above, no Make):
+**Go directly** (same as above, no Task):
 
 ```bash
 go run ./harness/cmd/muxon version
@@ -269,7 +259,8 @@ What each model scores with muxon. Every `muxdev evals` run updates these tables
 
 | Model | Provider | All | edit | search | planning | verify | Cost per trial | Last run | muxon |
 |---|---|---|---|---|---|---|---|---|---|
-| claude-haiku-5-5 | anthropic | 100% (10/10) | 100% (4/4) | 100% (3/3) | 100% (4/4) | 100% (4/4) | $0.0097 | 2027-01-01 | 06607e3+edits |
+| claude-haiku-5-5 | anthropic | 100% (16/16) | 100% (4/4) | 100% (6/6) | 100% (7/7) | 100% (7/7) | $0.0127 | 2027-01-01 | e1ebce7+edits |
+| claude-sonnet-5-6 | anthropic | 100% (16/16) | 100% (4/4) | 100% (6/6) | 100% (7/7) | 100% (7/7) | $0.14 | 2027-01-01 | e1ebce7+edits |
 
 **Public benchmarks**
 
@@ -292,8 +283,8 @@ Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up
 From the repo root:
 
 ```bash
-make fmt test vet    # or: gofmt -w harness/ && go test ./harness/... && go vet ./harness/...
-make lint            # golangci-lint in harness/
+task fmt test vet    # or: gofmt -w harness/ && go test ./harness/... && go vet ./harness/...
+task lint            # golangci-lint in harness/
 ```
 
 Lint (optional, matches CI):

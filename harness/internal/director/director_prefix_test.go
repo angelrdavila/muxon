@@ -14,7 +14,7 @@ import (
 )
 
 func TestEditKeepsSystemPrompt(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	patch, err := json.Marshal(map[string]any{
 		"path": "sum.go", "format": "search_replace",

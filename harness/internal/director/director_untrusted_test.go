@@ -10,7 +10,7 @@ import (
 )
 
 func TestUntrustedHeadlessExit3(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, _ := config.LoadEmbeddedManifest()
 	out, err := Run(context.Background(), Config{

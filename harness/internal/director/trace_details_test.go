@@ -14,9 +14,9 @@ import (
 )
 
 func TestTraceToolDetails(t *testing.T) {
+	t.Parallel()
 	const secret = "sk-abcdefghijklmnop"
 	for _, details := range []bool{false, true} {
-		t.Setenv("MUXON_HOME", t.TempDir())
 		args, err := json.Marshal(map[string]string{"path": "missing-" + secret + ".go"})
 		if err != nil {
 			t.Fatal(err)

@@ -233,7 +233,8 @@ func TestTheDesignGoalStartsInAWorktree(t *testing.T) {
 	w.newInWorktree(folder)
 	w.use(scripted.New([]provider.Response{{Text: "Done."}}))
 	w.chat.prompt.SetValue("and then")
-	w.click("design")
+	w.click("attach")
+	w.clickNamed("Write or update the design file")
 	w.inWorktree(folder)
 	w.wait("end of the goal", func() bool { return !w.chat.session.Running() && w.chat.session.Title() == "Write DESIGN.md" })
 	if got := w.chat.prompt.Value(); got != "and then" {

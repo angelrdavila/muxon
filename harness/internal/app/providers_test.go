@@ -83,6 +83,7 @@ func findProvider(t *testing.T, id string) ProviderChoice {
 }
 
 func TestConnectedProviderKeepsParallelAcrossModelSwitch(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +145,7 @@ func TestProtocolOfAnotherModel(t *testing.T) {
 }
 
 func TestDefaultModelsAreInManifest(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -289,6 +290,7 @@ func TestLocalModels(t *testing.T) {
 }
 
 func TestMatchModelName(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		query string
 		want  ModelMatch
@@ -382,6 +384,7 @@ func TestSetModelLeavesARunningGoalAlone(t *testing.T) {
 }
 
 func TestChatModelsHidesOtherKinds(t *testing.T) {
+	t.Parallel()
 	conn := Connection{ProviderID: "zorp", Model: "chat-2", Manifest: &config.Manifest{Models: []config.ModelDef{{Provider: "zorp", Model: "chat-3", InputPerM: 1}}}}
 	list := ModelList{Models: []openai.ModelInfo{{ID: "chat-1"}, {ID: "embed-1", Kind: "embedding"}, {ID: "chat-2", Kind: "chat"}, {ID: "chat-3"}}}
 	if got := strings.Join(conn.ChatModels(list), " "); got != "chat-2 chat-3 chat-1" {

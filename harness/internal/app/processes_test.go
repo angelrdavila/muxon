@@ -17,6 +17,7 @@ const backgroundKey = "MUXON_TEST_BACKGROUND"
 
 // TestBackgroundProgram is the program that process tests run.
 func TestBackgroundProgram(t *testing.T) {
+	t.Parallel()
 	if os.Getenv(backgroundKey) == "" {
 		t.Skip("only runs as a subprocess")
 	}

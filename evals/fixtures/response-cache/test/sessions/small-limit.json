@@ -1,0 +1,17 @@
+{
+ "start": "2026-02-07T12:00:00Z",
+ "limit": 3,
+ "steps": [
+  ["put",[{"url":"https://api.example.com/a"},{"body":"a"}]],
+  ["put",[{"url":"https://api.example.com/b","params":{"tag":["x","y"]}},{"body":"b"}]],
+  ["put",[{"url":"https://api.example.com/c"},{"body":"c"}]],
+  ["get",{"url":"https://api.example.com/a"},"a"],
+  ["put",[{"url":"https://api.example.com/d"},{"body":"d"}]],
+  ["list",null,["GET https://api.example.com/a","GET https://api.example.com/c","GET https://api.example.com/d"]],
+  ["put",[{"url":"https://api.example.com/c"},{"body":"c2"}]],
+  ["reopen",null],
+  ["put",[{"url":"https://api.example.com/e"},{"body":"e"}]],
+  ["get",{"url":"https://api.example.com/a"},null],
+  ["get",{"url":"https://api.example.com/c"},"c2"]
+ ]
+}

@@ -53,12 +53,7 @@ func trustedFolder(t *testing.T) string {
 
 func trust(t *testing.T, folder string) {
 	t.Helper()
-	store, err := security.LoadTrust()
-	if err != nil {
-		t.Fatal(err)
-	}
-	store.AddRoot(folder)
-	if err := security.SaveTrust(store); err != nil {
+	if err := security.UpdateTrust(func(s *security.TrustStore) { s.AddRoot(folder) }); err != nil {
 		t.Fatal(err)
 	}
 }

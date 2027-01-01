@@ -14,6 +14,7 @@ import (
 )
 
 func TestGitWorktreeUnavailable(t *testing.T) {
+	t.Parallel()
 	ws, err := workspace.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +30,7 @@ func TestGitWorktreeUnavailable(t *testing.T) {
 }
 
 func TestGitCommitHeadlessDenied(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cmd := exec.Command("git", "init", "--template=")
 	cmd.Dir = dir

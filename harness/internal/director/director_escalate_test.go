@@ -15,7 +15,7 @@ import (
 )
 
 func TestDirectorVerifyFailEmitsEscalate(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	wrongPatch, _ := json.Marshal(map[string]interface{}{
 		"path": "sum.go", "format": "search_replace",
@@ -69,7 +69,7 @@ func TestDirectorVerifyFailEmitsEscalate(t *testing.T) {
 }
 
 func TestDirectorProviderFailureEscalates(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "done"})
 	script := []provider.Response{
 		{},
@@ -96,7 +96,7 @@ func TestDirectorProviderFailureEscalates(t *testing.T) {
 }
 
 func TestDirectorRefusalDoesNotEscalate(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	prov := scripted.New(nil)
 	flaky := &failureProvider{Provider: prov, failures: []error{
 		&provider.APIError{Kind: provider.APIErrorRefused, StatusCode: 429, Message: "the plan is used up"},

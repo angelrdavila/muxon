@@ -8,6 +8,7 @@ import (
 )
 
 func TestToolActivityIDsTellCallsApart(t *testing.T) {
+	t.Parallel()
 	list := func(id string) provider.ToolCall {
 		return provider.ToolCall{ID: id, Name: "list", Arguments: json.RawMessage(`{"path":"."}`)}
 	}

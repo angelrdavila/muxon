@@ -46,7 +46,7 @@ type chatView struct {
 	prompt   *fluidui.PromptInput
 	status   *statusLine
 	picker   *modelPicker
-	design   *designButton
+	design   *designAction
 	place    *placePicker
 	// attachments go with the next goal.
 	attachments *attachments
@@ -69,7 +69,7 @@ type chatView struct {
 func newChatView(l *liveSession) *chatView {
 	c := &chatView{liveSession: l, views: map[string]*fluidui.MarkdownView{}, opened: map[string]bool{}, written: map[string]string{}}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignButton(c)
+	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignAction(c)
 	c.attachments, c.place = newAttachments(c), newPlacePicker(c)
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
@@ -133,8 +133,9 @@ func (c *chatView) element() fluidui.Element {
 				Busy:        c.chat.Status().Running,
 				OnSubmit:    c.send,
 				OnStop:      c.session.Cancel,
-				Footer:      []fluidui.Element{c.controls()},
+				Footer:      []fluidui.Element{c.attachments.button()},
 			}).ID("prompt").Into(&c.prompt).BindEnabled(c.place.ready),
+			c.controls(),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 40, 24),
 	).ID("session").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0))
 }
@@ -150,8 +151,8 @@ func (c *chatView) welcome() fluidui.Element {
 // controls are the settings and actions below the prompt. They take more lines where the
 // chat is narrow.
 func (c *chatView) controls() fluidui.Element {
-	return fluidui.FlexRow(c.picker.element(), c.attachments.button(), c.design.element(), c.autoSwitch(), c.place.element()).ID("controls").
-		Wrap().GapXY(4, 8).Align(fluidui.AlignCenter).MinWidth(fluidui.Px(0))
+	return fluidui.FlexRow(c.picker.element(), c.autoSwitch(), c.place.element()).ID("controls").
+		Wrap().GapXY(8, 8).Align(fluidui.AlignCenter).MinWidth(fluidui.Px(0))
 }
 
 func (c *chatView) messages() fluidui.Element {

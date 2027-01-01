@@ -22,8 +22,6 @@ func runEmptyWorkspace(t *testing.T, interactive bool, script []provider.Respons
 // runIn runs a scripted goal in dir with every tool. edit completes the config.
 func runIn(t *testing.T, dir string, script []provider.Response, edit func(*Config)) Outcome {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
-	t.Setenv("MUXON_VERIFY_CMD", "")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +52,7 @@ func writeAndFinish(t *testing.T, path, content string) []provider.Response {
 }
 
 func TestEmptyWorkspaceAnswersQuestion(t *testing.T) {
+	t.Parallel()
 	out := runEmptyWorkspace(t, true, []provider.Response{{Text: "Hi!"}}, nil)
 	if out.State != StateDone || out.Reason != "answered" {
 		t.Fatalf("Run() = %+v, want done answered", out)
@@ -65,6 +64,7 @@ func finishCall(id, args string) provider.Response {
 }
 
 func TestHeadlessWorksWithoutVerifyCommand(t *testing.T) {
+	t.Parallel()
 	out := runEmptyWorkspace(t, false, []provider.Response{finishCall("1", `{"summary":"nothing to do"}`)}, nil)
 	if out.State != StateDone || out.Reason != "no_changes" || out.ExitCode != 0 {
 		t.Errorf("without a change: %+v, want done no_changes with exit 0", out)
@@ -76,6 +76,7 @@ func TestHeadlessWorksWithoutVerifyCommand(t *testing.T) {
 }
 
 func TestChangedWorkspaceAsksForVerifyCommand(t *testing.T) {
+	t.Parallel()
 	const noIdea = `{"summary":"added a file"}`
 	tests := []struct {
 		name        string
@@ -117,6 +118,7 @@ func TestChangedWorkspaceAsksForVerifyCommand(t *testing.T) {
 }
 
 func TestVerifyCommandDetectedAfterChange(t *testing.T) {
+	t.Parallel()
 	script := writeAndFinish(t, "main.go", "package main\n\nfunc main() {}\n")
 	mod, err := json.Marshal(map[string]string{"path": "go.mod", "content": "module example.com/m\n\ngo 1.21\n"})
 	if err != nil {
@@ -144,6 +146,7 @@ func writeCall(t *testing.T, id, path, content string) provider.Response {
 }
 
 func TestClosingMessageAfterChangeIsVerified(t *testing.T) {
+	t.Parallel()
 	mod := writeCall(t, "1", "go.mod", "module example.com/m\n\ngo 1.21\n")
 	broken := writeCall(t, "2", "main_test.go", "package main\n\nfunc broken( {}\n")
 	fixed := writeCall(t, "3", "main_test.go", "package main\n")
@@ -172,7 +175,7 @@ func TestClosingMessageAfterChangeIsVerified(t *testing.T) {
 }
 
 func TestLastRoundIsStillVerified(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

@@ -23,6 +23,7 @@ func pressKey(t *testing.T, m Model, msg tea.KeyMsg) Model {
 }
 
 func TestAutoModeToggle(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	shiftTab := tea.KeyMsg{Type: tea.KeyShiftTab}
 	m = pressKey(t, m, shiftTab)
@@ -51,6 +52,7 @@ func TestAutoModeToggle(t *testing.T) {
 }
 
 func TestAutoModeStart(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		permission, ceiling string
 		start, after        string
@@ -73,6 +75,7 @@ func TestAutoModeStart(t *testing.T) {
 }
 
 func TestIdleHintFitsOneLine(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	if got := lipgloss.Width(m.activityView()); got > m.contentWidth() {
 		t.Errorf("hint is %d wide, room for %d", got, m.contentWidth())
@@ -80,7 +83,7 @@ func TestIdleHintFitsOneLine(t *testing.T) {
 }
 
 func TestRunAllAnswerStopsAsking(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +125,7 @@ func TestRunAllAnswerStopsAsking(t *testing.T) {
 }
 
 func TestAutoModeDuringARequest(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.asking = &askUserMsg{id: "2"}
 	m.state = director.StateBlocked
@@ -141,7 +145,7 @@ func TestAutoModeDuringARequest(t *testing.T) {
 }
 
 func TestAutoModePauseIsShown(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

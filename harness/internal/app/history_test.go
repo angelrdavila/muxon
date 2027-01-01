@@ -15,6 +15,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
 )
 
 // writeNote runs a goal that writes notes.zz and returns its path.
@@ -58,7 +59,7 @@ func emptySession(t *testing.T, opt SessionOptions) *Session {
 }
 
 func TestUntrustedWorkspaceRunsNothing(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	s := emptySession(t, SessionOptions{})
 	prov := scripted.New([]provider.Response{{Text: "Hi."}, {Text: "Hi."}})
 	if err := send(t, s, "hello", prov); !errors.Is(err, ErrUntrusted) {
@@ -85,6 +86,7 @@ func TestUntrustedWorkspaceRunsNothing(t *testing.T) {
 }
 
 func TestSendNeedsAProvider(t *testing.T) {
+	t.Parallel()
 	s := emptySession(t, SessionOptions{Trusted: true})
 	if err := s.Send("hello"); !errors.Is(err, ErrNoProvider) {
 		t.Errorf("Send() = %v, want ErrNoProvider", err)
@@ -92,6 +94,7 @@ func TestSendNeedsAProvider(t *testing.T) {
 }
 
 func TestUndoTellsTheModel(t *testing.T) {
+	t.Parallel()
 	s := emptySession(t, SessionOptions{Trusted: true})
 	path := writeNote(t, s)
 	res, err := s.Undo()
@@ -111,6 +114,7 @@ func TestUndoTellsTheModel(t *testing.T) {
 }
 
 func TestUndoKeepsLaterEdits(t *testing.T) {
+	t.Parallel()
 	s := emptySession(t, SessionOptions{Trusted: true})
 	path := writeNote(t, s)
 	if err := os.WriteFile(path, []byte("my own edit"), 0o600); err != nil {
@@ -126,6 +130,7 @@ func TestUndoKeepsLaterEdits(t *testing.T) {
 }
 
 func TestUndoAndClearWaitForTheGoal(t *testing.T) {
+	t.Parallel()
 	s := emptySession(t, SessionOptions{Trusted: true})
 	stuck := blockingProvider{asked: make(chan struct{}, 1)}
 	if err := send(t, s, "wait", stuck); err != nil {
@@ -144,6 +149,7 @@ func TestUndoAndClearWaitForTheGoal(t *testing.T) {
 }
 
 func TestResumeShowsAndContinuesTheConversation(t *testing.T) {
+	t.Parallel()
 	first := emptySession(t, SessionOptions{Trusted: true})
 	writeNote(t, first)
 	id, past, err := LoadPast(first.Workspace(), "")
@@ -174,6 +180,7 @@ func TestResumeShowsAndContinuesTheConversation(t *testing.T) {
 }
 
 func TestResumedCallsKeepTheirResults(t *testing.T) {
+	t.Parallel()
 	call := func(args string) director.PastMessage {
 		return director.PastMessage{Message: provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{ID: "same", Name: "read", Arguments: json.RawMessage(args)}}}}
 	}
@@ -197,6 +204,7 @@ func TestResumedCallsKeepTheirResults(t *testing.T) {
 }
 
 func TestSessionStoppedByACrashCanContinue(t *testing.T) {
+	t.Parallel()
 	past := director.PastSession{Messages: []director.PastMessage{{Message: provider.Message{Role: "user", Content: "add a page"}}}}
 	s := emptySession(t, SessionOptions{Past: &past, Trusted: true})
 	if got := s.LastOutcome(); got.State != director.StatePaused || !s.CanContinue() {
@@ -226,6 +234,7 @@ func TestSessionStoppedByACrashCanContinue(t *testing.T) {
 }
 
 func TestPermission(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		permission, ceiling string
 		start, auto         string
@@ -249,6 +258,7 @@ func TestPermission(t *testing.T) {
 }
 
 func TestEscalation(t *testing.T) {
+	t.Parallel()
 	manifest := &config.Manifest{
 		Providers: map[string]config.ProviderDef{"zorp": {EscalatedModel: "big"}},
 		Models:    []config.ModelDef{{ID: "small", Provider: "zorp", Model: "zorp/small"}, {ID: "big", Provider: "zorp", Model: "zorp/big"}},
@@ -276,6 +286,7 @@ func TestEscalation(t *testing.T) {
 }
 
 func TestChangesCountFromTheFirstGoal(t *testing.T) {
+	testsession.WithSnapshots(t)
 	s := emptySession(t, SessionOptions{Trusted: true})
 	if got, err := s.Changes(t.Context()); err != nil || len(got.Files) != 0 || got.Incomplete != "" {
 		t.Errorf("Changes() before the first goal = %+v, %v", got, err)

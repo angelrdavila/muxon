@@ -1,0 +1,155 @@
+diff --git a/src/cache.js b/src/cache.js
+index 558f9fb..62154fd 100644
+--- a/src/cache.js
++++ b/src/cache.js
+@@ -1,5 +1,5 @@
+ import { evict } from "./evict.js";
+-import { keyOf } from "./key.js";
++import { describe, keyOf } from "./key.js";
+ import { matcher } from "./purge.js";
+ import { toUrl } from "./request.js";
+ import { countHosts } from "./stats.js";
+@@ -63,24 +63,28 @@ export class ResponseCache {
+   /** Removes entries and returns how many there were. See docs/cache.md. */
+   purge(what) {
+     const matches = matcher(what);
+-    const keys = [...this.#entries.keys()].filter(matches);
+-    for (const key of keys) this.#entries.delete(key);
+-    return keys.length;
++    const found = [...this.#entries].filter(([, entry]) => matches(entry.request));
++    for (const [key] of found) this.#entries.delete(key);
++    return found.length;
+   }
+ 
+   list() {
+-    return [...this.#entries.keys()].sort();
++    return this.#requests().map(describe).sort();
+   }
+ 
+   stats() {
+     return {
+       entries: this.#entries.size,
+-      hosts: countHosts(this.#entries.keys()),
++      hosts: countHosts(this.#requests()),
+       hits: this.#hits,
+       misses: this.#misses,
+     };
+   }
+ 
++  #requests() {
++    return [...this.#entries.values()].map((entry) => entry.request);
++  }
++
+   save() {
+     if (this.#file) writeEntries(this.#file, this.#entries);
+   }
+diff --git a/src/key.js b/src/key.js
+index df260ea..aa4a951 100644
+--- a/src/key.js
++++ b/src/key.js
+@@ -1,25 +1,13 @@
+-import { normalize } from "./request.js";
++import { normalize, toUrl, wireValue } from "./request.js";
+ 
+-/** The key of a request's entry, such as `GET https://api.example.com/search?page=2&tag=a,b`. */
++/** The key of a request's entry. Only requests that are sent the same way share one. */
+ export function keyOf(request) {
+-  const { method, address, params } = normalize(request);
+-  const query = params.map(([name, items]) => `${name}=${items.join(",")}`).join("&");
+-  return `${method} ${address}${query && `?${query}`}`;
++  return `${normalize(request).method} ${toUrl(request)}`;
+ }
+ 
+-/** Takes a key apart again. */
+-export function parseKey(key) {
+-  const space = key.indexOf(" ");
+-  const mark = key.indexOf("?");
+-  const query = mark < 0 ? "" : key.slice(mark + 1);
+-  const params = new Map();
+-  for (const part of query ? query.split("&") : []) {
+-    const equals = part.indexOf("=");
+-    params.set(part.slice(0, equals), part.slice(equals + 1).split(","));
+-  }
+-  return {
+-    method: key.slice(0, space),
+-    address: key.slice(space + 1, mark < 0 ? undefined : mark),
+-    params,
+-  };
++/** One line about a request, for people. Different requests can look the same. */
++export function describe(request) {
++  const { method, address, params } = normalize(request);
++  const query = params.map(([name, items]) => `${name}=${items.map(wireValue).join(",")}`).join("&");
++  return `${method} ${address}${query && `?${query}`}`;
+ }
+diff --git a/src/purge.js b/src/purge.js
+index 25fe72f..b74c05d 100644
+--- a/src/purge.js
++++ b/src/purge.js
+@@ -1,13 +1,14 @@
+-import { parseKey } from "./key.js";
++import { normalize, wireValue } from "./request.js";
+ 
+-/** Tells which keys a purge is about. */
++/** Tells which requests a purge is about. */
+ export function matcher({ url, param, value }) {
+   if (url === undefined && param === undefined) throw new TypeError("purge needs a url or a param");
+   const start = url && new URL(url).href;
+-  return (key) => {
+-    const { address, params } = parseKey(key);
++  return (request) => {
++    const { address, params } = normalize(request);
+     if (start && !address.startsWith(start)) return false;
+     if (param === undefined) return true;
+-    return value === undefined ? params.has(param) : Boolean(params.get(param)?.includes(String(value)));
++    const items = new Map(params).get(param);
++    return value === undefined ? items !== undefined : Boolean(items?.map(wireValue).includes(wireValue(value)));
+   };
+ }
+diff --git a/src/stats.js b/src/stats.js
+index 8caf3bb..584cbea 100644
+--- a/src/stats.js
++++ b/src/stats.js
+@@ -1,10 +1,8 @@
+-import { parseKey } from "./key.js";
+-
+-/** Counts the entries per host. */
+-export function countHosts(keys) {
++/** Counts the requests per host. */
++export function countHosts(requests) {
+   const hosts = {};
+-  for (const key of keys) {
+-    const { host } = new URL(parseKey(key).address);
++  for (const { url } of requests) {
++    const { host } = new URL(url);
+     hosts[host] = (hosts[host] ?? 0) + 1;
+   }
+   return hosts;
+diff --git a/src/store.js b/src/store.js
+index b61c872..a114fc1 100644
+--- a/src/store.js
++++ b/src/store.js
+@@ -1,8 +1,14 @@
+ import { readFileSync, renameSync, writeFileSync } from "node:fs";
+ 
++import { keyOf } from "./key.js";
++
+ const VERSION = 1;
+ 
+-/** Reads the entries of a cache file into a map from key to entry. */
++/**
++ * Reads the entries of a cache file into a map from key to entry.
++ *
++ * Older versions made other keys, so the key comes from the request of each entry.
++ */
+ export function readEntries(file) {
+   let content;
+   try {
+@@ -11,7 +17,7 @@ export function readEntries(file) {
+     return new Map();
+   }
+   if (content?.version !== VERSION) return new Map();
+-  return new Map(Object.entries(content.entries));
++  return new Map(Object.values(content.entries).map((entry) => [keyOf(entry.request), entry]));
+ }
+ 
+ export function writeEntries(file, entries) {

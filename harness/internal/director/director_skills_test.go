@@ -146,7 +146,7 @@ func TestNoSkillsNoSkillTool(t *testing.T) {
 }
 
 func TestBuiltInSkillsAreOfferedInEverySession(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	for _, protocol := range []string{"native", "two_step", "fenced"} {
 		t.Run(protocol, func(t *testing.T) {
 			got := skillRun{protocol: protocol, calls: []provider.Response{{Text: "Hi."}, {Text: "Hi."}}}.run(t)
@@ -223,7 +223,7 @@ func TestGoalStartsWithSkills(t *testing.T) {
 }
 
 func TestSkillOfAProjectNeedsTrust(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	writeSkill(t, filepath.Join(dir, ".muxon"), "zorp", "Zorp the project.")
 	writeSkill(t, filepath.Join(dir, ".muxon"), "empty", "")

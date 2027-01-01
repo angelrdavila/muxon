@@ -11,6 +11,7 @@ import (
 )
 
 func TestPatchFormatChangesSpec(t *testing.T) {
+	t.Parallel()
 	udiff := NewPatchFormat(EditFormatUDiff).Spec()
 	search := NewPatchFormat(EditFormatSearchReplace).Spec()
 	if !strings.Contains(strings.ToLower(udiff.Description), "unified diff") {
@@ -72,6 +73,7 @@ func TestPatchSearchReplaceStillDefaults(t *testing.T) {
 }
 
 func TestPatchSpecNamesReplacementKeys(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{EditFormatAny, EditFormatSearchReplace} {
 		var schema struct {
 			Properties struct {
@@ -94,6 +96,7 @@ func TestPatchSpecNamesReplacementKeys(t *testing.T) {
 }
 
 func TestPatchNamesKeysWhenSearchIsMissing(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, map[string]string{"a.txt": "hello\n"})
 	res := runTool(t, NewPatch(), env, `{"path":"a.txt","replacements":[{"old_string":"hello","new_string":"bye"}]}`)
 	if res.OK || !strings.Contains(res.Text, `"search"`) || !strings.Contains(res.Text, `"replace"`) {

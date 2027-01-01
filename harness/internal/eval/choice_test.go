@@ -10,6 +10,7 @@ import (
 )
 
 func TestSelectModel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		choice  ModelChoice
@@ -64,6 +65,7 @@ func TestSelectModel(t *testing.T) {
 }
 
 func TestEveryProviderHasPricedModels(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +86,7 @@ func TestEveryProviderHasPricedModels(t *testing.T) {
 }
 
 func TestCountBroken(t *testing.T) {
+	t.Parallel()
 	rows := []ResultRow{
 		{Outcome: OutcomeSolved}, {Outcome: OutcomeUnsolved}, {Outcome: OutcomeAgentLimit}, {Outcome: OutcomeTimeout},
 		{Outcome: OutcomeProviderError}, {Outcome: OutcomeRuntimeError}, {Outcome: OutcomeGraderInvalid},
@@ -94,6 +97,7 @@ func TestCountBroken(t *testing.T) {
 }
 
 func TestFilterTasks(t *testing.T) {
+	t.Parallel()
 	tasks := []PreparedTask{{Task: Task{ID: "a"}}, {Task: Task{ID: "b"}}, {Task: Task{ID: "c"}}}
 	all, err := FilterTasks(tasks, nil)
 	if err != nil || len(all) != 3 {

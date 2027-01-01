@@ -8,6 +8,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
 )
 
 func (w *testWindow) widget(id string) *fluidui.Widget {
@@ -20,6 +21,7 @@ func (w *testWindow) widget(id string) *fluidui.Widget {
 }
 
 func TestChatIdInTheHeader(t *testing.T) {
+	testsession.WithSnapshots(t)
 	replies := scripted.FixtureFix()
 	for i := range replies {
 		replies[i].Usage = provider.Usage{InputTokens: 1000, OutputTokens: 10}

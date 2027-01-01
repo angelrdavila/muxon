@@ -38,7 +38,6 @@ func readCall(id, path string) provider.ToolCall {
 
 func runBatch(t *testing.T, parallel bool, allTools bool, script []provider.Response) (Outcome, string) {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	trace := filepath.Join(t.TempDir(), "t.jsonl")
 	out, err := Run(context.Background(), Config{
@@ -56,6 +55,7 @@ func runBatch(t *testing.T, parallel bool, allTools bool, script []provider.Resp
 }
 
 func TestBatchOfReadsIsOneRound(t *testing.T) {
+	t.Parallel()
 	out, trace := runBatch(t, true, false, []provider.Response{
 		{ToolCalls: []provider.ToolCall{
 			readCall("1", "sum.go"),
@@ -82,6 +82,7 @@ func TestBatchOfReadsIsOneRound(t *testing.T) {
 }
 
 func TestFinishEndsBatch(t *testing.T) {
+	t.Parallel()
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "nothing to change"})
 	out, _ := runBatch(t, true, false, []provider.Response{{
 		ToolCalls: []provider.ToolCall{
@@ -100,6 +101,7 @@ func TestFinishEndsBatch(t *testing.T) {
 }
 
 func TestFailedFinishDoesNotEndGoal(t *testing.T) {
+	t.Parallel()
 	todoArgs, _ := json.Marshal(map[string]string{"action": "add", "text": "left"})
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "done"})
 	out, _ := runBatch(t, true, true, []provider.Response{
@@ -119,6 +121,7 @@ func TestFailedFinishDoesNotEndGoal(t *testing.T) {
 }
 
 func TestMultipleCallsRunWhenParallelOff(t *testing.T) {
+	t.Parallel()
 	out, trace := runBatch(t, false, false, []provider.Response{
 		{ToolCalls: []provider.ToolCall{
 			readCall("1", "sum.go"),
@@ -139,6 +142,7 @@ func TestMultipleCallsRunWhenParallelOff(t *testing.T) {
 }
 
 func TestCallsOverBatchLimitAreReportedNotRun(t *testing.T) {
+	t.Parallel()
 	var batch []provider.ToolCall
 	for i := range toolcall.MaxBatchCalls + 2 {
 		batch = append(batch, readCall(strconv.Itoa(i), "sum.go"))
@@ -188,6 +192,7 @@ func toolRoundsInTrace(t *testing.T, path string) int {
 }
 
 func TestListRunsInSession(t *testing.T) {
+	t.Parallel()
 	out, _ := runBatch(t, true, true, []provider.Response{
 		{ToolCalls: []provider.ToolCall{
 			{ID: "1", Name: "list", Arguments: json.RawMessage(`{}`)},

@@ -34,7 +34,6 @@ func finishResponse() provider.Response {
 
 func runAblation(t *testing.T, cfg Config) (Outcome, []byte) {
 	t.Helper()
-	t.Setenv("MUXON_HOME", t.TempDir())
 	tracePath := filepath.Join(t.TempDir(), "trace.jsonl")
 	cfg.TracePath = tracePath
 	cfg.Trusted = true
@@ -49,6 +48,7 @@ func runAblation(t *testing.T, cfg Config) (Outcome, []byte) {
 }
 
 func TestDisableEscalationSuppressesEscalateEvent(t *testing.T) {
+	t.Parallel()
 	script := []provider.Response{
 		patchResponse("return a - b", "return 0"), finishResponse(),
 		readResponse("sum.go"), patchResponse("return 0", "return 1"), finishResponse(),
@@ -70,6 +70,7 @@ func TestDisableEscalationSuppressesEscalateEvent(t *testing.T) {
 }
 
 func TestDisableLoopDetectionSuppressesLoopEvent(t *testing.T) {
+	t.Parallel()
 	script := []provider.Response{
 		readResponse("sum.go"), readResponse("sum.go"), readResponse("sum.go"),
 		finishResponse(),
@@ -88,6 +89,7 @@ func TestDisableLoopDetectionSuppressesLoopEvent(t *testing.T) {
 }
 
 func TestDisableVerificationFeedbackOmitsFailureFromHistory(t *testing.T) {
+	t.Parallel()
 	script := []provider.Response{
 		patchResponse("return a - b", "return 0"), finishResponse(),
 		readResponse("sum.go"), patchResponse("return 0", "return a + b"), finishResponse(),
@@ -112,6 +114,7 @@ func TestDisableVerificationFeedbackOmitsFailureFromHistory(t *testing.T) {
 }
 
 func TestDisableCompactionKeepsHistory(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -150,6 +153,7 @@ func TestDisableCompactionKeepsHistory(t *testing.T) {
 }
 
 func TestVerificationFeedbackEnabledInjectsFailure(t *testing.T) {
+	t.Parallel()
 	script := []provider.Response{
 		patchResponse("return a - b", "return 0"), finishResponse(),
 		readResponse("sum.go"), patchResponse("return 0", "return a + b"), finishResponse(),
@@ -177,6 +181,7 @@ func TestVerificationFeedbackEnabledInjectsFailure(t *testing.T) {
 }
 
 func TestFinishVerifiesAfterRereadingEditedFile(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

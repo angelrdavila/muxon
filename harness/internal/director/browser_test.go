@@ -135,6 +135,7 @@ func serveText(t *testing.T, html string) string {
 // TestModelFixesWhatThePageReports starts a server, finds an error in the console of its
 // page, fixes the file and looks again.
 func TestModelFixesWhatThePageReports(t *testing.T) {
+	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	for _, protocol := range []string{"native", "two_step"} {
 		t.Run(protocol, func(t *testing.T) {
@@ -211,6 +212,7 @@ func TestModelFixesWhatThePageReports(t *testing.T) {
 // TestPageAfterTheServerWasPaused opens a page before a check, which pauses its server and
 // starts it again, and uses it afterwards.
 func TestPageAfterTheServerWasPaused(t *testing.T) {
+	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(`<h1>Shop</h1><a href="cart.html">Cart</a>`), 0o600); err != nil {
@@ -363,6 +365,7 @@ func TestModelUsesItsOwnMockup(t *testing.T) {
 }
 
 func TestBrowserIsOfferedLikeSites(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		edit func(*Config)
@@ -385,6 +388,7 @@ func TestBrowserIsOfferedLikeSites(t *testing.T) {
 }
 
 func TestGoalEndsItsOwnBrowser(t *testing.T) {
+	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	_, left := testutil.TempFolder(t)
 	page := testutil.NewLivePage(t, "<h1>Hello</h1>")
@@ -407,8 +411,10 @@ func elsewhere(url, name string) string {
 
 func findElsewhere(t *testing.T) {
 	t.Helper()
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
 	settings := "[browser]\nargs = [\"--host-resolver-rules=MAP *.elsewhere.test 127.0.0.1\"]\n"
-	if err := os.WriteFile(filepath.Join(os.Getenv("MUXON_HOME"), "config.toml"), []byte(settings), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -460,6 +466,7 @@ func TestOpenPageTaintsTheNextGoal(t *testing.T) {
 }
 
 func TestBrowserAndLoops(t *testing.T) {
+	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	url := serveText(t, `<p id="n">0</p><button onclick="n.textContent++">More</button><button>Dead</button>`)
 	open := browserCall(t, map[string]any{"action": "open", "url": url})

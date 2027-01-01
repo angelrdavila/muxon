@@ -85,6 +85,7 @@ func undo(t *testing.T, s *Store) ([]string, []string) {
 }
 
 func TestUndoRestoresEdits(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		edit func(t *testing.T, root string, s *Store)
@@ -140,6 +141,7 @@ func TestUndoRestoresEdits(t *testing.T) {
 }
 
 func TestUndoStepsBack(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "f", "0")
 	for _, content := range []string{"1", "2", "3"} {
@@ -159,6 +161,7 @@ func TestUndoStepsBack(t *testing.T) {
 }
 
 func TestUndoKeepsForeignChanges(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "a", "A")
 	write(t, root, "b", "B")
@@ -177,6 +180,7 @@ func TestUndoKeepsForeignChanges(t *testing.T) {
 }
 
 func TestUndoCommand(t *testing.T) {
+	t.Parallel()
 	for _, inGit := range []bool{false, true} {
 		t.Run(map[bool]string{false: "plain folder", true: "git repository"}[inGit], func(t *testing.T) {
 			root := t.TempDir()
@@ -219,6 +223,7 @@ func TestUndoCommand(t *testing.T) {
 }
 
 func TestUndoReportsFilesWithoutACopy(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, ".gitignore", "local.cfg\n")
 	write(t, root, "local.cfg", "old")
@@ -234,6 +239,7 @@ func TestUndoReportsFilesWithoutACopy(t *testing.T) {
 }
 
 func TestUndoSkipsFailedEdits(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "f", "0")
 	s := New(root, "s")
@@ -250,6 +256,7 @@ func TestUndoSkipsFailedEdits(t *testing.T) {
 }
 
 func TestSaveRejectsPathsOutside(t *testing.T) {
+	t.Parallel()
 	s := New(t.TempDir(), "s")
 	for _, path := range []string{"..", "../x", "a/../../x"} {
 		if err := s.Save(path); err == nil {
@@ -259,6 +266,7 @@ func TestSaveRejectsPathsOutside(t *testing.T) {
 }
 
 func TestCheckpointsAreLimited(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := New(root, "s")
 	for range keep + 5 {
@@ -272,6 +280,7 @@ func TestCheckpointsAreLimited(t *testing.T) {
 }
 
 func TestUndoCaseOnlyRename(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "Foo.txt", "old")
 	write(t, root, "Src/a.txt", "a")
@@ -290,6 +299,7 @@ func TestUndoCaseOnlyRename(t *testing.T) {
 }
 
 func TestUndoKeepsWhatItReplaces(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "a", "old")
 	s := New(root, "s")
@@ -319,6 +329,7 @@ func link(t *testing.T, target, path string) {
 }
 
 func TestUndoWithLinksOutOfTheWorkspace(t *testing.T) {
+	t.Parallel()
 	root, outside := t.TempDir(), t.TempDir()
 	write(t, outside, "theirs", "untouched")
 	write(t, root, "pkg/a", "A")
@@ -346,6 +357,7 @@ func TestUndoWithLinksOutOfTheWorkspace(t *testing.T) {
 }
 
 func TestSnapshotSurvivesTrouble(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	write(t, root, "a", "old")
 	write(t, root, "nested/b", "in a repository without a commit")

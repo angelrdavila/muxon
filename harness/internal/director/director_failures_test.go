@@ -15,6 +15,7 @@ import (
 )
 
 func TestFinishWithPreexistingFailures(t *testing.T) {
+	t.Parallel()
 	finishCall := func(preexisting bool) provider.Response {
 		args, err := json.Marshal(map[string]any{"summary": "s", "preexisting_failures": preexisting})
 		if err != nil {
@@ -50,7 +51,7 @@ func TestFinishWithPreexistingFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("MUXON_HOME", t.TempDir())
+			t.Parallel()
 			dir := t.TempDir()
 			for name, content := range map[string]string{
 				"go.mod":      "module example.com/m\n\ngo 1.21\n",
@@ -98,6 +99,7 @@ func TestFinishWithPreexistingFailures(t *testing.T) {
 
 // TestCountedCheck is the check that TestTheCheckRunsOnlyAfterAChange runs.
 func TestCountedCheck(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("MUXON_TEST_CHECKS")
 	if path == "" {
 		t.Skip("only runs as a subprocess")

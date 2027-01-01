@@ -6,6 +6,7 @@ import (
 )
 
 func TestFormatReport(t *testing.T) {
+	t.Parallel()
 	text := FormatReport([]ResultRow{{
 		TaskID: "fix-test-001", Reward: 1, CostUSD: 0.1, InputTokens: 10, OutputTokens: 2, WallS: 1,
 		ToolRounds: 2, SalvagedToolCalls: 1,
@@ -22,6 +23,7 @@ func TestFormatReport(t *testing.T) {
 }
 
 func TestCompareRowsMcNemar(t *testing.T) {
+	t.Parallel()
 	a := []ResultRow{{TaskID: "a", ModelID: "m", Reward: 1}, {TaskID: "b", ModelID: "m", Reward: 0}}
 	b := []ResultRow{{TaskID: "a", ModelID: "m", Reward: 0}, {TaskID: "b", ModelID: "m", Reward: 1}}
 	text := CompareRows(a, b)
@@ -34,6 +36,7 @@ func TestCompareRowsMcNemar(t *testing.T) {
 }
 
 func TestBootstrapPassRatePinned(t *testing.T) {
+	t.Parallel()
 	rows := []ResultRow{
 		{TaskID: "a", Reward: 1},
 		{TaskID: "b", Reward: 0},

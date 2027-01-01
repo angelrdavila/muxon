@@ -1,33 +1,60 @@
 package testutil
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 // RunWithTempHome runs the tests of a package with MUXON_HOME set to a temp
-// directory, so that no test writes to the developer's muxon home. Call it from
-// TestMain. Go programs that the tests compile are [WithoutPaths].
-func RunWithTempHome(m *testing.M) {
+// directory, so that no test writes to the developer's muxon home, and without the
+// developer's MUXON_VERIFY_CMD. Call it from TestMain. Tests that share this home can be
+// parallel; one that needs a home of its own sets MUXON_HOME again. Go programs that the
+// tests compile are [WithoutPaths].
+func RunWithTempHome(m *testing.M) { os.Exit(runWithTempHome(m)) }
+
+func runWithTempHome(m *testing.M) int {
 	home, err := os.MkdirTemp("", "muxon-test-home-")
 	if err == nil {
 		err = os.Setenv("MUXON_HOME", home)
+	}
+	if err == nil {
+		err = os.Unsetenv("MUXON_VERIFY_CMD")
 	}
 	if err == nil {
 		err = WithoutPaths()
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "set up the tests:", err)
-		os.Exit(1)
+		return 1
 	}
+	limitParallel()
 	code := m.Run()
+	if err := shortenTestLog(); err != nil {
+		fmt.Fprintln(os.Stderr, "shorten the test log:", err)
+	}
 	if err := os.RemoveAll(home); err != nil {
 		fmt.Fprintln(os.Stderr, "remove temp muxon home:", err)
 	}
-	os.Exit(code)
+	return code
+}
+
+// mostParallel is how many tests of a package run at the same time, unless -parallel says
+// so. Most of them wait for programs, and a system that is asked to start many at once
+// starts fewer per second. Packages run at the same time too.
+const mostParallel = 8
+
+func limitParallel() {
+	flag.Parse()
+	given := false
+	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "test.parallel" })
+	if !given && runtime.GOMAXPROCS(0) > mostParallel {
+		_ = flag.Set("test.parallel", fmt.Sprint(mostParallel))
+	}
 }
 
 // WithoutPaths makes Go leave the folder of the source out of the programs that it

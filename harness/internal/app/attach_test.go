@@ -32,6 +32,7 @@ func savePNG(t *testing.T, name string, width, height int) string {
 }
 
 func TestSplitWords(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		text    string
 		escapes bool
@@ -55,6 +56,7 @@ func TestSplitWords(t *testing.T) {
 }
 
 func TestPicturesInText(t *testing.T) {
+	t.Parallel()
 	plain, spaced := savePNG(t, "a.png", 30, 20), savePNG(t, "it (1) b.zorp", 30, 20)
 	known := savePNG(t, "known.png", 3, 3)
 	fake := filepath.Join(t.TempDir(), "fake.png")
@@ -96,6 +98,7 @@ func TestPicturesInText(t *testing.T) {
 }
 
 func TestPicturesOnAnotherComputer(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("only Windows connects to a server for a path")
 	}
@@ -122,6 +125,7 @@ func taken(t *testing.T, events []Event) GoalPictures {
 }
 
 func TestSendPictures(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	connect(t, s, scripted.New([]provider.Response{{Text: "Seen."}}))
@@ -160,6 +164,7 @@ func TestSendPictures(t *testing.T) {
 }
 
 func TestTooManyPictures(t *testing.T) {
+	t.Parallel()
 	s := testSession(t)
 	events := watch(t, s)
 	connect(t, s, scripted.New([]provider.Response{{Text: "Seen."}}))

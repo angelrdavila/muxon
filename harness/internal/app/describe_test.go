@@ -14,6 +14,7 @@ import (
 )
 
 func TestDescribeTool(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, args  string
 		ok          bool
@@ -84,6 +85,7 @@ func TestDescribeTool(t *testing.T) {
 // TestTypedTextIsNotShown checks that what the model types into a page is shown nowhere,
 // because it can be a password.
 func TestTypedTextIsNotShown(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]string{
 		`{"action":"type","ref":"e4","text":"hunter2"}`: `{"action":"type","ref":"e4","text":"(not shown)"}`,
 		`{"action":"fill","text":"hunter2"}`:            `{"action":"fill","text":"(not shown)"}`,
@@ -106,6 +108,7 @@ func TestTypedTextIsNotShown(t *testing.T) {
 }
 
 func TestDescribeToolLeavesOutQuestionsAndTheEnd(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"ask_user", "finish"} {
 		if call, ok := DescribeTool(director.ToolActivity{Name: name}); ok {
 			t.Errorf("%s = %+v, want it left out", name, call)
@@ -114,6 +117,7 @@ func TestDescribeToolLeavesOutQuestionsAndTheEnd(t *testing.T) {
 }
 
 func TestDescribeRunningTool(t *testing.T) {
+	t.Parallel()
 	call, _ := DescribeTool(director.ToolActivity{Name: "read", Args: json.RawMessage(`{"path":"a.go"}`)})
 	if call.Title != "Read a.go" || call.Summary != "" || call.Text != "" {
 		t.Errorf("running call = %+v", call)
@@ -121,6 +125,7 @@ func TestDescribeRunningTool(t *testing.T) {
 }
 
 func TestDescribeGroup(t *testing.T) {
+	t.Parallel()
 	read := func(path string, ok bool) ToolCall {
 		args, err := json.Marshal(map[string]string{"path": path})
 		if err != nil {
@@ -141,6 +146,7 @@ func TestDescribeGroup(t *testing.T) {
 }
 
 func TestDescribeReply(t *testing.T) {
+	t.Parallel()
 	for want, reply := range map[string]provider.Delta{
 		"":                     {},
 		"thinking":             {Reasoning: "a"},

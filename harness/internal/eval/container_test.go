@@ -12,12 +12,14 @@ import (
 )
 
 func TestCheckLiveReadinessRequiresExecutor(t *testing.T) {
+	t.Parallel()
 	if _, err := CheckLiveReadiness(context.Background(), nil, "alpine@sha256:x"); err == nil || !strings.Contains(err.Error(), "container executor") {
 		t.Fatalf("err = %v, want missing executor", err)
 	}
 }
 
 func TestCheckLiveReadinessRequiresDigest(t *testing.T) {
+	t.Parallel()
 	if _, err := CheckLiveReadiness(context.Background(), &FakeContainerExecutor{DigestValue: "sha256:abc"}, ""); err == nil {
 		t.Fatal("empty image accepted")
 	}
@@ -28,6 +30,7 @@ func TestCheckLiveReadinessRequiresDigest(t *testing.T) {
 }
 
 func TestCheckLiveReadinessRejectsRoot(t *testing.T) {
+	t.Parallel()
 	executor := &FakeContainerExecutor{
 		DigestValue: "sha256:abc",
 		Results:     []ContainerResult{{ExitCode: 0, Stdout: []byte("0\n")}},
@@ -38,6 +41,7 @@ func TestCheckLiveReadinessRejectsRoot(t *testing.T) {
 }
 
 func TestCheckLiveReadinessPasses(t *testing.T) {
+	t.Parallel()
 	executor := &FakeContainerExecutor{
 		DigestValue: "sha256:abc",
 		Results:     []ContainerResult{{ExitCode: 0, Stdout: []byte("65532\n")}},
@@ -59,6 +63,7 @@ func TestCheckLiveReadinessPasses(t *testing.T) {
 }
 
 func TestRunTrialRequiresIsolationBeforeInference(t *testing.T) {
+	t.Parallel()
 	task := Task{ID: "iso", Prompt: "fix", Fixture: "go-failing-test", Check: Check{Cmd: []string{"go", "test", "."}}}
 	artifactDir := t.TempDir()
 	res, err := RunTrial(context.Background(), task, TrialOptions{
@@ -81,6 +86,7 @@ func TestRunTrialRequiresIsolationBeforeInference(t *testing.T) {
 }
 
 func TestRunTrialContainerErrorIsGraderInvalid(t *testing.T) {
+	t.Parallel()
 	task := Task{ID: "fix-test-001", Prompt: "fix the failing test", Fixture: "go-failing-test", Check: Check{Cmd: []string{"go", "test", "."}}}
 	executor := &FakeContainerExecutor{Err: context.DeadlineExceeded}
 	res, _ := RunTrial(context.Background(), task, TrialOptions{
@@ -97,6 +103,7 @@ func TestRunTrialContainerErrorIsGraderInvalid(t *testing.T) {
 }
 
 func TestRunContainerCheckHardensExecution(t *testing.T) {
+	t.Parallel()
 	work := t.TempDir()
 	executor := &FakeContainerExecutor{Results: []ContainerResult{{ExitCode: 0, Stdout: []byte("ok\n")}}}
 	task := Task{ID: "t", Prompt: "p", Check: Check{Cmd: []string{"go", "test", "."}}}
@@ -122,6 +129,7 @@ func TestRunContainerCheckHardensExecution(t *testing.T) {
 }
 
 func TestDockerRunArgumentsUseImmutableDigest(t *testing.T) {
+	t.Parallel()
 	args := dockerRunArguments(ContainerSpec{
 		Image: "grader:latest", ImageDigest: "sha256:immutable", Argv: []string{"go", "test", "./..."},
 	})
@@ -135,6 +143,7 @@ func TestDockerRunArgumentsUseImmutableDigest(t *testing.T) {
 }
 
 func TestValidateContainerSpecRejectsSecretEnv(t *testing.T) {
+	t.Parallel()
 	if err := validateContainerSpec(ContainerSpec{Image: "img", Env: []string{"OPENAI_API_KEY=sk-x"}}); err == nil {
 		t.Fatal("secret environment variable accepted")
 	}
@@ -144,6 +153,7 @@ func TestValidateContainerSpecRejectsSecretEnv(t *testing.T) {
 }
 
 func TestLiveBasketFailsReadinessBeforeScheduling(t *testing.T) {
+	t.Parallel()
 	out := t.TempDir()
 	task := PreparedTask{Task: Task{ID: "t", Prompt: "p", Fixture: "go-failing-test"}}
 	_, _, err := RunBasket(context.Background(), []PreparedTask{task}, []ModelSpec{{ModelID: "m0-worker"}}, BasketOptions{

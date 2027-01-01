@@ -12,6 +12,7 @@ import (
 )
 
 func TestSnapshotsHaveTheMockups(t *testing.T) {
+	t.Parallel()
 	for name, ignore := range map[string]string{"plain": "", "ignored by the project": ".muxon/\n*.css\n"} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -70,6 +71,7 @@ func TestSnapshotsHaveTheMockups(t *testing.T) {
 }
 
 func TestSnapshotDoesNotFollowALinkInsteadOfTheMockups(t *testing.T) {
+	t.Parallel()
 	root, other := t.TempDir(), t.TempDir()
 	write(t, other, "zorp/index.html", "x")
 	write(t, root, ".muxon/rules.zz", "own\n")

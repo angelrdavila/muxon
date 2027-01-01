@@ -7,7 +7,7 @@ Evals show how well muxon works with a real model. You rarely need the whole set
 | Is muxon's code correct? | `go test ./...` in `harness/` | Free |
 | Does one section work better after my change? | `evals check --section edit` | 1 to 2 cents on qwen3-9b, about $1 on Opus |
 | Does muxon finish whole coding jobs? | `evals run --task cron-schedule-001` | Cents on a small model, dollars on Opus |
-| Is a release or a new model good enough? | `evals run --trials 3` | The most expensive: 30 full jobs |
+| Is a release or a new model good enough? | `evals run --trials 3` | The most expensive: 36 full jobs |
 
 Costs are estimates from prompt sizes. Every run prints its real cost and stops at `--budget-usd`: $1 for checks and $5 for full tasks unless you change it. Calls that are running at that moment still finish.
 
@@ -104,7 +104,7 @@ Runs are saved in `~/.muxon/eval/runs/<run-id>/`, for every checkout and worktre
 
 ## The results table
 
-`evals check`, `run` and `rerun`, and `make eval`, add each run to [`results.jsonl`](results.jsonl) and rebuild the tables in the [main README](../README.md#eval-results). Commit both files to keep the result.
+`evals check`, `run` and `rerun`, and `task eval`, add each run to [`results.jsonl`](results.jsonl) and rebuild the tables in the [main README](../README.md#eval-results). Commit both files to keep the result.
 
 - A model has one row for its normal settings, and one for each set of `--set` and `--off` changes.
 - A cell uses the newest run of each check, so running one section updates only that section.
@@ -112,7 +112,7 @@ Runs are saved in `~/.muxon/eval/runs/<run-id>/`, for every checkout and worktre
 
 `evals harbor <job folder>` adds a [public benchmark](harbor/README.md#add-a-run-to-the-results-table) to its own table.
 
-`evals table` rebuilds the tables, which you need after a merge conflict in the README or a change to a check. `evals table <run>` also adds a saved run that is missing, such as one from `muxon eval basket`, a `make eval` that ended with an error, CI or another worktree.
+`evals table` rebuilds the tables, which you need after a merge conflict in the README or a change to a check. `evals table <run>` also adds a saved run that is missing, such as one from `muxon eval basket`, a `task eval` that ended with an error, CI or another worktree.
 
 # Full tasks
 
@@ -145,6 +145,8 @@ The first five come from real muxon bugs, using muxon's own packages as the fixt
 | `shop-money-001` | `float64` to cents in seven packages | Rounding, and old files that hold float results |
 | `loader-cache-001` | A cache that shares loads | Callers that leave, invalidation during a load |
 | `py-templates-001` | Loop and whitespace features in one long file | Scoping of nested loops |
+| `stockroom-oversold-001` | The cause of wrong stock numbers, from the symptom alone, in a project of 35 files | The same cause in shipping, returns, pick lists, mails, reports and old snapshots |
+| `response-cache-keys-001` | A cache key that never mixes up two requests | Old cache files whose entries must not answer another request |
 
 ### Areas
 
@@ -153,22 +155,29 @@ The first five come from real muxon bugs, using muxon's own packages as the fixt
 | Area | What it tests | Tasks |
 |------|---------------|-------|
 | `edit` | Many edits, or exact edits in long files | `muxon-patch-indent`, `muxon-udiff-hunks`, `muxon-stale-edit`, `py-templates` |
-| `search` | Finding the right code across packages | `billing-statement`, `muxon-salvage-json`, `shop-money` |
-| `planning` | Work with many steps, from a spec | `cron-schedule`, `loader-cache`, `py-templates`, `shop-money` |
-| `verify` | Working from test results until the task is done | `cron-schedule`, `loader-cache`, `muxon-salvage-json`, `muxon-session-gc` |
+| `search` | Finding the right code across packages | `billing-statement`, `muxon-salvage-json`, `shop-money`, `stockroom-oversold` |
+| `planning` | Work with many steps, from a spec | `cron-schedule`, `loader-cache`, `py-templates`, `shop-money`, `stockroom-oversold` |
+| `verify` | Working from test results until the task is done | `cron-schedule`, `loader-cache`, `muxon-salvage-json`, `muxon-session-gc`, `response-cache-keys` |
 
 The tags follow the tool use seen in one batch of a small model. Every task uses most tools, so an area is a focus, not an isolated test.
 
 Each fixture has a doc that states the full behavior and a visible test that covers part of it. The agent sees that test fail and can work against it. The hidden check covers the rest of the doc, so passing the visible test isn't enough.
 
-**Difficulty isn't measured with muxon yet.** In a trial outside muxon, a small hosted model working in a mature coding agent solved all ten in one attempt each, after being told that hidden tests cover the whole doc. So the tasks are solvable and the docs are clear enough, but a strong model may score close to 100%. They are most useful for weaker models and for comparing harness changes. After the first real baseline, harden or drop the tasks that every model solves.
+**These tasks are easy for current hosted models.** claude-haiku-5-5 and claude-sonnet-5-6 both solved the first ten in one trial each, and the last two in three of three trials. In all of these trials the tests passed the first time. Use the tasks as a smoke test, for weaker models and to compare harness changes.
+
+The last two were meant to be harder, and need rework before they can tell these models apart:
+
+- `stockroom-oversold-001` names no file, package or doc. The agent has to get from a recorded log to the cause.
+- `response-cache-keys-001` was meant to test recovery: fixing the key in the obvious way breaks recorded sessions in `test/sessions/`, which the agent sees when it calls `finish`. No trial needed to recover. `docs/cache.md` says what must keep working, and the models did that from the start. Evals don't offer the `shell` tool, so `finish` is the only way to run the tests.
+
+Keep a new task only if it tells models apart: run it three to five times on a weak and a strong model, and rework it if both always pass or both always fail.
 
 ## Run the exploratory basket
 
 These commands use the legacy runner and do not opt into v2 confirmation. From the repo root:
 
 ```sh
-make eval
+task eval
 ```
 
 Or directly, from `harness/`:

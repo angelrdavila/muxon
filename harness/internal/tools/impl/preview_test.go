@@ -20,6 +20,7 @@ import (
 const mockupPage = ".muxon/mockups/zorp/index.html"
 
 func TestPreviewShowsAPageToTheUser(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, map[string]string{"docs/zorp.html": "<p>zorp", "docs/other.html": "<p>other"})
 	var shown []string
 	env.ShowPreview = func(_ context.Context, path string) (string, error) {
@@ -46,6 +47,7 @@ func TestPreviewShowsAPageToTheUser(t *testing.T) {
 }
 
 func TestPreviewWithoutAUserNamesThePath(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, map[string]string{
 		"docs/index.html": "<p>zorp", "docs/zorp.md": "# Zorp", "notes.txt": "zorp", "zorp.zorp": "\x00\x01", ".env": "<html>", mockupPage: "<p>zorp",
 	})
@@ -143,6 +145,7 @@ func TestMockupIsNoTest(t *testing.T) {
 }
 
 func TestMockupsAreProtectedInABenchmark(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, nil)
 	env.BenchmarkPolicy = &tools.BenchmarkPolicy{}
 	if res := runToolArgs(t, NewWrite(), env, map[string]any{"path": mockupPage, "content": "x"}); res.OK {
@@ -262,6 +265,7 @@ func TestPreviewTellsWhatThePageLooksLike(t *testing.T) {
 }
 
 func TestPreviewAsksForAReviewOfAMockup(t *testing.T) {
+	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	env := toolEnv(t, map[string]string{mockupPage: "<p>zorp"})
 	look := func() string {
@@ -288,6 +292,7 @@ func TestPreviewAsksForAReviewOfAMockup(t *testing.T) {
 // TestPreviewKnowsWhatAPageIsMadeOf changes only a script that a style and a page away from it
 // load.
 func TestPreviewKnowsWhatAPageIsMadeOf(t *testing.T) {
+	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	const script = ".muxon/mockups/zorp.js"
 	env := toolEnv(t, map[string]string{
@@ -310,6 +315,7 @@ func TestPreviewKnowsWhatAPageIsMadeOf(t *testing.T) {
 
 // TestPreviewNeedsNoApproval lets the model open the page that muxon shows, and no other one.
 func TestPreviewNeedsNoApproval(t *testing.T) {
+	t.Parallel()
 	env := toolEnv(t, map[string]string{"zorp.html": "<p>zorp"})
 	env.Approvals, env.Session.Tainted = tools.NewApprovals(false), true
 	env.ShowPreview = func(context.Context, string) (string, error) { return "http://127.0.0.1:4000/ZORP/", nil }

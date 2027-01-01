@@ -13,7 +13,7 @@ import (
 )
 
 func TestDirectorReplayVerifyFailThenPass(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	wrongPatch, _ := json.Marshal(map[string]interface{}{
 		"path": "sum.go", "format": "search_replace",

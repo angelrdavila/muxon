@@ -35,6 +35,7 @@ func sessionModel(dir string) Model {
 }
 
 func TestViewHasRegions(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := sessionModel(dir)
 	view := m.View()
@@ -49,6 +50,7 @@ func TestViewHasRegions(t *testing.T) {
 }
 
 func TestTranscriptRendersBlocks(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.appendLine("> fix the test")
 	runTool(&m, "patch", `{"path":"sum.go"}`, true, "")
@@ -68,6 +70,7 @@ func runTool(m *Model, name, args string, ok bool, output string) {
 }
 
 func TestToolRowsShowArgsAndSummary(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	runTool(&m, "search", `{"pattern":"agent loop"}`, true, "a.go:1:x\nb.go:2:y\n")
 	m.appendLine("[assistant] reading")
@@ -81,6 +84,7 @@ func TestToolRowsShowArgsAndSummary(t *testing.T) {
 }
 
 func TestConsecutiveReadsCollapse(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	for _, p := range []string{"a.go", "b.go", "c.go", "d.go", "e.go"} {
 		runTool(&m, "read", `{"path":"`+p+`","start_line":1,"end_line":2}`, true, "x\ny")
@@ -105,6 +109,7 @@ func TestConsecutiveReadsCollapse(t *testing.T) {
 }
 
 func TestHiddenToolsSkipTranscript(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	runTool(&m, "ask_user", `{"question":"q"}`, true, "")
 	runTool(&m, "finish", `{"summary":"s"}`, true, "")
@@ -114,6 +119,7 @@ func TestHiddenToolsSkipTranscript(t *testing.T) {
 }
 
 func TestMainScreenWithoutProvider(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := NewModel(Options{Workspace: dir, Permission: "edit", Trusted: true, Connection: app.Connection{Model: "m0"}})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
@@ -285,6 +291,7 @@ func TestAutoConnectLastProvider(t *testing.T) {
 }
 
 func TestSlashExit(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.input.SetValue("/exit")
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -297,6 +304,7 @@ func TestSlashExit(t *testing.T) {
 }
 
 func TestSlashHelp(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.input.SetValue("/help")
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -307,6 +315,7 @@ func TestSlashHelp(t *testing.T) {
 }
 
 func TestApprovalModalKeys(t *testing.T) {
+	t.Parallel()
 	modal := NewApprovalModal()
 	modal.Press("y")
 	if !modal.Done || modal.Decision != "allow_once" {
@@ -315,6 +324,7 @@ func TestApprovalModalKeys(t *testing.T) {
 }
 
 func TestTrustModalKeys(t *testing.T) {
+	t.Parallel()
 	tests := map[string]string{"t": "trust", "o": "trust_once", "d": "dont_trust", "esc": "dont_trust"}
 	for key, want := range tests {
 		modal := NewTrustModal("/ws")
@@ -387,6 +397,7 @@ func TestTrustSavesWorkspace(t *testing.T) {
 }
 
 func TestInterruptSecondCancels(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	now := time.Now()
 	m.Interrupt(now)
@@ -397,7 +408,7 @@ func TestInterruptSecondCancels(t *testing.T) {
 }
 
 func TestScriptedFixtureDone(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -445,9 +456,9 @@ func TestScriptedFixtureDone(t *testing.T) {
 }
 
 func TestAskUserShowsQuestionAndSendsAnswer(t *testing.T) {
+	t.Parallel()
 	askArgs, _ := json.Marshal(map[string]any{"question": "Which file?", "choices": []string{"sum.go", "main.go"}})
 	finishArgs, _ := json.Marshal(map[string]string{"summary": "picked sum.go"})
-	t.Setenv("MUXON_HOME", t.TempDir())
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -494,6 +505,7 @@ func TestAskUserShowsQuestionAndSendsAnswer(t *testing.T) {
 }
 
 func TestPausedOutcomeOffersContinue(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	for _, tt := range []struct {
 		out  director.Outcome
@@ -515,7 +527,7 @@ func TestPausedOutcomeOffersContinue(t *testing.T) {
 }
 
 func TestContinueAfterPauseKeepsHistory(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	dir := testutil.CopyFixture(t, "go-failing-test")
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
@@ -592,6 +604,7 @@ func drainGoal(t *testing.T, model Model, cmd tea.Cmd) Model {
 }
 
 func TestOverlappingCallsToOneToolKeepTheirResults(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	for _, id := range []string{"1", "2"} {
 		m.applyTool(director.ToolActivity{ID: id, Name: "zorp"})
@@ -604,6 +617,7 @@ func TestOverlappingCallsToOneToolKeepTheirResults(t *testing.T) {
 }
 
 func TestReplyGrowsOnScreen(t *testing.T) {
+	t.Parallel()
 	m := sessionModel(t.TempDir())
 	m.appendLine("> hello")
 	m.state = director.StateActing
@@ -652,6 +666,7 @@ func (p slowProvider) Complete(ctx context.Context, _ provider.Request) (provide
 }
 
 func TestShutdownWaitsForRunningGoal(t *testing.T) {
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)
@@ -668,6 +683,7 @@ func TestShutdownWaitsForRunningGoal(t *testing.T) {
 }
 
 func TestTheEndSaysWhatMuxonDidNotCheck(t *testing.T) {
+	t.Parallel()
 	updated, _ := sessionModel(t.TempDir()).Update(goalDone{out: director.Outcome{State: director.StateDone, Reason: director.ReasonPreexistingFailures}})
 	if text := updated.(Model).transcriptText(); !strings.Contains(text, "[done] preexisting_failures: "+director.PreexistingFailuresDetail) {
 		t.Errorf("transcript = %q", text)

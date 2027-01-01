@@ -1,14 +1,19 @@
 package security
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/filelock"
 )
 
 // TrustStore lists trusted workspace roots.
@@ -24,7 +29,11 @@ func LoadTrust() (TrustStore, error) {
 		return TrustStore{}, err
 	}
 	path := filepath.Join(home, "trust.json")
-	b, err := os.ReadFile(path)
+	var b []byte
+	err = patiently(func() (err error) {
+		b, err = os.ReadFile(path)
+		return err
+	})
 	if err != nil {
 		if os.IsNotExist(err) {
 			return TrustStore{}, nil
@@ -38,8 +47,12 @@ func LoadTrust() (TrustStore, error) {
 	return s, nil
 }
 
-// SaveTrust writes the trust store.
-func SaveTrust(s TrustStore) error {
+// trustWait is how long [UpdateTrust] waits for another program or session.
+const trustWait = 10 * time.Second
+
+// UpdateTrust changes the trust store. What other programs and sessions save at the same
+// time is kept, and readers never see half a file.
+func UpdateTrust(change func(*TrustStore)) error {
 	home, err := config.MuxonHome()
 	if err != nil {
 		return err
@@ -47,11 +60,44 @@ func SaveTrust(s TrustStore) error {
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		return err
 	}
+	lock, err := os.OpenFile(filepath.Join(home, "trust.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), trustWait)
+	defer cancel()
+	if err := filelock.Lock(ctx, lock); err != nil {
+		return err
+	}
+	s, err := LoadTrust()
+	if err != nil {
+		return err
+	}
+	change(&s)
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(home, "trust.json"), b, 0o644)
+	written := filepath.Join(home, "trust.json.new")
+	if err := os.WriteFile(written, b, 0o644); err != nil {
+		return err
+	}
+	return patiently(func() error { return os.Rename(written, filepath.Join(home, "trust.json")) })
+}
+
+// patiently tries again for a moment while do fails. Windows refuses to replace a file while
+// another program or session reads it, and to read one that is being replaced.
+func patiently(do func() error) error {
+	const wait, pause = time.Second, 5 * time.Millisecond
+	began := time.Now()
+	for {
+		err := do()
+		if err == nil || errors.Is(err, fs.ErrNotExist) || time.Since(began) > wait {
+			return err
+		}
+		time.Sleep(pause)
+	}
 }
 
 // AddRoot adds a workspace root if missing.

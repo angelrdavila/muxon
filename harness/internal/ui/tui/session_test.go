@@ -74,6 +74,7 @@ func TestSlashSession(t *testing.T) {
 }
 
 func TestWelcomeFitsDefaultTerminal(t *testing.T) {
+	t.Parallel()
 	m := NewModel(Options{Workspace: t.TempDir(), Trusted: true})
 	if got := strings.Count(m.View(), "\n") + 1; got > m.height {
 		t.Errorf("View() has %d lines, want at most %d", got, m.height)
@@ -81,6 +82,7 @@ func TestWelcomeFitsDefaultTerminal(t *testing.T) {
 }
 
 func TestWelcomeFitsEveryHeight(t *testing.T) {
+	t.Parallel()
 	const more = "/help shows all"
 	for height := 12; height <= 40; height++ {
 		m := NewModel(Options{Workspace: t.TempDir(), Trusted: true})
@@ -100,7 +102,7 @@ func TestWelcomeFitsEveryHeight(t *testing.T) {
 }
 
 func TestWarnAboutASharedFolder(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
+	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		t.Fatal(err)

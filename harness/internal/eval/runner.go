@@ -535,7 +535,8 @@ func prepareWorkspace(task Task, opt TrialOptions) (string, error) {
 			return "", err
 		}
 	}
-	gitBaseline(work)
+	// Without git the goal still runs, only without a repository.
+	_ = gitBaseline(work)
 	return work, nil
 }
 

@@ -23,6 +23,7 @@ const (
 
 // TestHelperProcess is the program that command tests run.
 func TestHelperProcess(t *testing.T) {
+	t.Parallel()
 	switch os.Getenv(helperModeKey) {
 	case "":
 		t.Skip("only runs as a subprocess")
@@ -151,6 +152,7 @@ func TestShellUsesTheProjectsTestFiles(t *testing.T) {
 }
 
 func TestShellRejects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		args map[string]any
@@ -179,6 +181,7 @@ func TestShellRejects(t *testing.T) {
 }
 
 func TestFetchesWeb(t *testing.T) {
+	t.Parallel()
 	tests := map[string]bool{
 		"http://localhost:3000/api":   false,
 		"http://127.0.0.1:8080":       false,

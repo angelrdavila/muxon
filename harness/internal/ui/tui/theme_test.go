@@ -6,6 +6,7 @@ import (
 )
 
 func TestFooterShowsVersion(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ version, want string }{
 		{"", "muxon dev "},
 		{"dev", "muxon dev "},

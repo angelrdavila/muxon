@@ -9,6 +9,7 @@ import (
 )
 
 func TestCandidateBuildUsesEvaluatorSnapshot(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	work := t.TempDir()
 	writeCandidateTestFile(t, work, "go.mod", "module example\n\ngo 1.26\n")
@@ -66,6 +67,7 @@ func TestCandidateBuildUsesEvaluatorSnapshot(t *testing.T) {
 }
 
 func TestCandidateBuildRejectsProtectedEdit(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	work := t.TempDir()
 	writeCandidateTestFile(t, work, "sum.go", "package sum\n")

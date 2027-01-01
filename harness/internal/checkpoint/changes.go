@@ -88,6 +88,9 @@ type start struct {
 // calls do nothing, also after a failure, because by then the session may have
 // changed files.
 func (s *Store) Start(ctx context.Context) error {
+	if SkipSnapshots {
+		return nil
+	}
 	path := filepath.Join(filepath.Dir(s.dir), startFile)
 	if _, err := os.Stat(path); err == nil {
 		return nil
