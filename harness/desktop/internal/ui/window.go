@@ -154,7 +154,6 @@ func (w *Window) focused() {
 	w.projects.refresh()
 	w.refreshDocuments()
 	if w.chat != nil {
-		w.chat.design.refresh()
 		w.chat.place.draw()
 	}
 }
