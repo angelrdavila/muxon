@@ -1,5 +1,6 @@
 # muxon — documentation
 
+**User guide:** [guide.md](./guide.md)  
 **Product:** [product.md](./product.md)
 
 ## Harness architecture (spec)
