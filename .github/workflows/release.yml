@@ -45,6 +45,11 @@ jobs:
           elif command -v choco >/dev/null 2>&1; then
             choco install ripgrep -y --no-progress
           fi
+      # Chrome installs an updater that replaces it while the tests run, and the system then ends
+      # the browsers that are just starting. The updater can't change files that root owns.
+      - name: Keep Chrome from updating itself
+        if: runner.os == 'macOS'
+        run: sudo chown -R root:wheel "/Applications/Google Chrome.app"
       # One package at a time, because each starts browsers, and more of them than the machine
       # has processors for make pages miss the time limits that the tests check.
       - run: go test -p 1 -parallel 2 -timeout 20m ./...

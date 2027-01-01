@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -24,6 +25,10 @@ const (
 	// startLimit leaves time for the first start on a slow or busy computer, which has to load
 	// the whole browser from the disk.
 	startLimit = time.Minute
+	// startTries is how often a browser is started that ends before it answers. An update
+	// that replaces its files at that moment makes the system end it.
+	startTries = 3
+	startPause = time.Second
 	// removeLimit bounds how often the profile is deleted again, because a part of the
 	// browser that is just ending can still write to it.
 	removeLimit = 5 * time.Second
@@ -103,9 +108,27 @@ type program struct {
 	removeErr error
 }
 
-// launch starts the browser and returns when it answers. handler gets the events. Nothing
-// is left behind when it fails or when ctx ends first.
+// errEndedAtOnce says that the browser ended before it answered.
+var errEndedAtOnce = errors.New("it ended at once")
+
+// launch starts the browser and returns when it answers. handler gets the events of each
+// try. Nothing is left behind when it fails or when ctx ends first.
 func launch(ctx context.Context, opt Options, handler func(*program) handler) (*program, error) {
+	for try := 1; ; try++ {
+		p, err := launchOnce(ctx, opt, handler)
+		if try == startTries || !errors.Is(err, errEndedAtOnce) {
+			return p, err
+		}
+		slog.Warn("the browser is started again", "err", err)
+		select {
+		case <-time.After(startPause):
+		case <-ctx.Done():
+			return nil, errors.Join(context.Cause(ctx), err)
+		}
+	}
+}
+
+func launchOnce(ctx context.Context, opt Options, handler func(*program) handler) (*program, error) {
 	path, err := Find(opt.Path)
 	if err != nil {
 		return nil, err
@@ -138,9 +161,9 @@ func (p *program) greet(ctx context.Context) error {
 		return errors.Join(context.Cause(ctx), stopErr)
 	}
 	if errors.Is(err, errLost) {
-		err = errors.New("it ended at once")
+		err = errEndedAtOnce
 		if state := p.process.State(); state != nil {
-			err = fmt.Errorf("it ended at once (%s)", state)
+			err = fmt.Errorf("%w (%s)", errEndedAtOnce, state)
 		}
 	}
 	if output := strings.TrimSpace(p.output.String()); output != "" {

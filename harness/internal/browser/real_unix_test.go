@@ -14,6 +14,7 @@ import (
 	"github.com/chromedp/cdproto/systeminfo"
 
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // checkNoProcess fails when a part of the browser still runs. All of them are in its
@@ -89,5 +90,26 @@ func TestRemoveSockets(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(files, "a.txt")); err != nil {
 		t.Errorf("a file outside of the profile is gone: %v", err)
+	}
+}
+
+// TestStartDuringAnUpdate starts a browser that the system ends at first, as it does while
+// an update replaces its files.
+func TestStartDuringAnUpdate(t *testing.T) {
+	t.Parallel()
+	testutil.NeedBrowser(t, Find)
+	installed, err := Find("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := filepath.Join(t.TempDir(), "updated")
+	b := New(Options{Path: script(t, "if mkdir '"+updated+"' 2>/dev/null; then kill -9 $$; fi\nexec '"+installed+"' \"$@\"\n")})
+	closeAfter(t, b)
+	s := newSite(t, map[string]string{"/": `<h1>Home</h1>`})
+	if _, err := b.Open(t.Context(), anywhere, address(t, s.URL)); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(updated); err != nil {
+		t.Error("the first start did not fail:", err)
 	}
 }

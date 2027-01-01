@@ -68,7 +68,7 @@ visible = true                    # default: false, no window
 args = ["--lang=de"]              # extra flags, default: none
 ```
 
-Only the user can set these, never a project, because `path` is a program that muxon runs. They are read again with each `open` and count from the next start of the browser, so a corrected `path` needs no new session. Without a browser the tool is still offered, and its first call says what was looked for and how to set `path`.
+Only the user can set these, never a project, because `path` is a program that muxon runs. They are read again with each `open` and count from the next start of the browser, so a corrected `path` needs no new session. A browser that ends before it answers is started up to three times, because one that is just updating itself can't start. Without a browser the tool is still offered, and its first call says what was looked for and how to set `path`.
 
 **Own profile.** The browser starts with an empty profile in a temporary folder, so it has none of the user's sign-ins, history or extensions. It is deleted when the browser ends. So is the folder that Chromium makes beside it on Linux and macOS for a socket. The browser's own sandbox stays on. Its environment is scrubbed like that of any [subprocess](../tool-runtime.md#subprocesses).
 
