@@ -16,3 +16,10 @@ var PromptFS embed.FS
 //
 //go:embed skills
 var SkillsFS embed.FS
+
+// LogosFS holds the logos that a provider of the manifest can name, as logos/<name>.svg. They
+// are from Lobe Icons (https://github.com/lobehub/lobe-icons, MIT; see logos/LICENSE). The
+// trademarks belong to their owners.
+//
+//go:embed logos/*.svg logos/LICENSE
+var LogosFS embed.FS

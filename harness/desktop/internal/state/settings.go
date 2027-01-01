@@ -70,6 +70,7 @@ var providerFields = []Field{
 	}),
 	special(text("responses_url", "Address of OpenAI Responses", "Only if it is not the address above followed by /responses.", func(d *config.ProviderDef) *string { return &d.ResponsesURL })),
 	special(text("session_header", "Session header", "The HTTP header in which the provider wants a session id.", func(d *config.ProviderDef) *string { return &d.SessionHeader })),
+	special(text("logo", "Logo", "The path of an SVG, PNG, JPEG or GIF file, or the name of a logo that muxon ships.", func(d *config.ProviderDef) *string { return &d.Logo })),
 	special(Field{
 		ID: "order", Label: "Position in lists", Help: "A number. The lowest comes first.",
 		get: func(d config.ProviderDef) string {

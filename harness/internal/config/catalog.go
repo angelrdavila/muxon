@@ -107,6 +107,7 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 			existing.MaxConc = p.MaxConc
 		}
 		existing.Title = cmp.Or(p.Title, existing.Title)
+		existing.Logo = cmp.Or(p.Logo, existing.Logo)
 		existing.Order = cmp.Or(p.Order, existing.Order)
 		existing.DefaultModel = cmp.Or(p.DefaultModel, existing.DefaultModel)
 		existing.EscalatedModel = cmp.Or(p.EscalatedModel, existing.EscalatedModel)

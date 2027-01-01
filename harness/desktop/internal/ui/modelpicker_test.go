@@ -373,3 +373,100 @@ func TestPickerKeepsTheSearchWhileItLoads(t *testing.T) {
 	}
 	w.drafting("")
 }
+
+// providerRows are the rows of the providers beside the models, as a screen reader says them.
+func (w *testWindow) providerRows() []string {
+	w.t.Helper()
+	list, rows := w.chat.picker.providers, []string{}
+	for i := range list.Count() {
+		rows = append(rows, w.chat.picker.describeProvider(i))
+	}
+	return rows
+}
+
+// clickProvider clicks a row of the providers with the mouse.
+func (w *testWindow) clickProvider(row int) {
+	w.t.Helper()
+	b := w.chat.picker.providers.RowBounds(row)
+	w.ui.PointerDown(b.X+b.W/2, b.Y+b.H/2)
+	w.ui.PointerUp(b.X+b.W/2, b.Y+b.H/2)
+	w.layout()
+}
+
+func TestFilterTheModelsByProvider(t *testing.T) {
+	s := serveAll(t)
+	w := openChat(t, s, nil)
+	w.openPicker()
+	if at := w.ui.Focused(); at != "model-list::input" {
+		t.Errorf("the focus is on %q, want the search", at)
+	}
+	want := []string{"Models of all providers", "Only models of Zorp", "Only models of Office LAN", "Only models of Broken", "Only models of Ollama"}
+	if got := w.providerRows(); !slices.Equal(got, want) {
+		t.Fatalf("the providers are %q, want %q", got, want)
+	}
+	all := w.offered()
+	s.requests()
+
+	for _, tt := range []struct {
+		row  int
+		want []string
+		hint string
+	}{
+		{row: 2, want: []string{"lan/org/one"}, hint: "Use one to see all models of Office LAN."},
+		{row: 4, want: []string{"ollama/tiny:1b"}, hint: "muxon checks a model of another provider"},
+		{row: 1, want: []string{"zorp/org/one", "zorp/org/two"}, hint: "muxon checks a model of another provider"},
+		{row: 0, want: all, hint: "muxon checks a model of another provider"},
+	} {
+		w.clickProvider(tt.row)
+		if got := w.offered(); !slices.Equal(got, tt.want) {
+			t.Errorf("row %d shows %q, want %q", tt.row, got, tt.want)
+		}
+		if hint := w.widget("model-hint").Text; !strings.Contains(hint, tt.hint) {
+			t.Errorf("row %d has the hint %q, want %q", tt.row, hint, tt.hint)
+		}
+	}
+	if asked := s.requests(); len(asked) > 0 {
+		t.Errorf("filtering sent %q", asked)
+	}
+
+	w.ui.KeyDown(fluidui.KeyDown, false)
+	w.ui.KeyDown(fluidui.KeyDown, false)
+	w.ui.KeyDown(fluidui.KeyEnter, false)
+	w.layout()
+	if at := w.ui.Focused(); at != "model-list::input" {
+		t.Errorf("after Enter the focus is on %q, want the search", at)
+	}
+	w.ui.TextInput("one")
+	w.layout()
+	if got := w.offered(); !slices.Equal(got, []string{"lan/org/one"}) {
+		t.Errorf("the search in one provider finds %q", got)
+	}
+	w.ui.KeyDown(fluidui.KeyEnter, false)
+	w.wait("connection", func() bool { return w.chat.session.Connection().ProviderID == "lan" })
+
+	w.openPicker()
+	if got := w.chat.picker.providers.Selected(); got != 0 || len(w.offered()) != len(all) {
+		t.Errorf("opened again, row %d is chosen and the list has %q", got, w.offered())
+	}
+}
+
+func TestFilterByAProviderThatGoesAway(t *testing.T) {
+	w := openChat(t, serveAll(t), nil)
+	w.openPicker()
+	w.clickProvider(3)
+	if err := config.DeleteProviderKey("broken"); err != nil {
+		t.Fatal(err)
+	}
+	done := false
+	w.models.load(nil, func(_, err error) {
+		if err != nil {
+			t.Error(err)
+		}
+		w.models.offer()
+		done = true
+	})
+	w.wait("the providers", func() bool { return done })
+	if got := w.offered(); w.chat.picker.only != "" || w.chat.picker.providers.Selected() != 0 || got[0] != "zorp/org/one" {
+		t.Errorf("without the provider the list has %q, filtered by %q", got, w.chat.picker.only)
+	}
+}

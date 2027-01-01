@@ -64,7 +64,8 @@ func providerChoices(manifest *config.Manifest) []ProviderChoice {
 			others = append(others, choice)
 		}
 	}
-	local = append(local, ProviderChoice{ID: router.OllamaProvider, Title: "Ollama", Local: true})
+	ollama := config.ProviderDef{Logo: cmp.Or(manifest.Providers[router.OllamaProvider].Logo, "ollama")}
+	local = append(local, ProviderChoice{ID: router.OllamaProvider, Title: "Ollama", Def: ollama, Local: true})
 	return slices.Concat(servers, others, local)
 }
 

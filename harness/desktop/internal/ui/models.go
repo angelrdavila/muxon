@@ -27,8 +27,11 @@ type models struct {
 	// read, and newest is the one that found shows.
 	loaded bool
 	found  app.Settings
-	loads  atomic.Int64
-	newest int64
+	// logos are the pictures of the providers in found, and badLogos says which can't be shown.
+	logos    map[string]logo
+	badLogos map[string]error
+	loads    atomic.Int64
+	newest   int64
 
 	// conn is the connection made while no chat is open.
 	conn app.Connection
@@ -68,9 +71,11 @@ func (m *models) load(work func(context.Context) error, done func(err, loadErr e
 		}
 		turn := m.loads.Add(1)
 		found, loadErr := app.LoadSettings()
+		pictures, bad := logos(found.Providers)
 		m.w.ui.Post(func() {
 			if turn > m.newest {
 				m.found, m.loaded, m.newest = found, true, turn
+				m.logos, m.badLogos = pictures, bad
 			}
 			done(err, loadErr)
 		})
@@ -253,6 +258,12 @@ func (m *models) listed(conn app.Connection, list app.ModelList, err error) stri
 		return fmt.Sprintf("Models of %s that can't chat are not shown: %d.", m.title(conn), hidden)
 	}
 	return ""
+}
+
+// asked reports whether the provider was asked for its models, or is being asked.
+func (m *models) asked(id string) bool {
+	_, answered := m.offers[id]
+	return answered || m.asking[id]
 }
 
 // askLocal asks the servers on this computer for their models, which costs nothing.

@@ -100,6 +100,7 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 | `api` | `openai_chat` (default), `openai_responses`, `anthropic_messages`, `ollama_chat`, or `llama_cpp` for [model files that muxon runs itself](#model-files-with-llamacpp), which needs no `base_url` |
 | `model_paths` | Model files and folders of a `llama_cpp` provider. `muxon models add` writes it |
 | `title`, `order` | Display name, and position in lists (lowest first) |
+| `logo` | The logo in the desktop app: the path of an SVG, PNG, JPEG or GIF file up to 1 MB, or the name of one that muxon ships, such as `openai`. A relative path starts at the folder of `catalog.json`. A provider without a logo shows the first letter of its name. SVGs that use `currentColor` follow the light or dark theme |
 | `default_model` | Model id a new connection starts with. Without any known model, muxon asks the provider for its list |
 | `escalated_model` | Model id that takes over when the worker is stuck. `"escalated"` at the top level of the file sets one for all providers, and may belong to another provider |
 | `responses_models` | Models that speak the Responses API although `api` is `openai_chat`. `*` matches part of a name, as in `gpt-6-*`. Adds to the shipped list |

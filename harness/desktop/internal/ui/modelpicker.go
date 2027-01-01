@@ -16,8 +16,11 @@ import (
 )
 
 const (
-	pickerWidth  = 640
+	pickerWidth  = 720
 	pickerInside = pickerWidth - 16
+	// pickerProviders is the width of the providers beside the models.
+	pickerProviders = 168
+	pickerHeight    = 336
 )
 
 // modelPicker shows the model in use in the prompt box, and lets the user pick another
@@ -33,6 +36,11 @@ type modelPicker struct {
 	// problem says what could not be read when the list was opened.
 	problem string
 	open    bool
+	// groups are the providers that are ready. only is the one whose models the list shows, or
+	// empty for all of them.
+	groups    []state.ModelGroup
+	only      string
+	providers *fluidui.VirtualList
 	// options are the models of the list, by the ID of their item.
 	options map[string]state.ModelOption
 }
@@ -57,12 +65,17 @@ func (p *modelPicker) element() fluidui.Element {
 			Options:      fluidui.PopoverOptions{AnchorID: "model", Side: fluidui.PopoverTop, Align: fluidui.PopoverStart},
 			OnOpenChange: p.toggled,
 		}, fluidui.FlexColumn(
-			fluidui.NewCommand(fluidui.CommandProps{
+			fluidui.FlexRow(fluidui.NewCommand(fluidui.CommandProps{
 				Options: fluidui.CommandOptions{
-					Placeholder: "Search all models", EmptyText: "No model has these words in its name.", Loop: true, Filter: matchModel,
+					Placeholder: "Search models", EmptyText: "No model has these words in its name.", Loop: true, Filter: matchModel,
 				},
 				OnSelect: func(picked fluidui.CommandSelection) { p.pick(picked.ID) },
-			}).ID("model-list").Width(fluidui.Px(pickerInside)).Height(fluidui.Px(336)),
+			}).ID("model-list").Width(fluidui.Px(pickerInside-pickerProviders-8)).Height(fluidui.Px(pickerHeight)),
+				fluidui.NewVirtualList(fluidui.VirtualListOptions{
+					RowHeight: 32, Count: 1, Paint: p.paintProvider, AccessibleLabel: p.describeProvider,
+					OnSelect: p.filter, OnActivate: func(int) { p.search() },
+				}).ID("model-providers-list").Into(&p.providers).Width(fluidui.Px(pickerProviders)).Height(fluidui.Px(pickerHeight)),
+			).Direction(fluidui.RowReverse).Gap(8),
 			fluidui.FlexRow(
 				fluidui.Text("").BindText(p.hint).ID("model-hint").FontSize(12).Muted().Grow(1).Basis(fluidui.Px(0)),
 				setUp,
@@ -100,7 +113,7 @@ func (p *modelPicker) toggled(open bool) {
 	if found, ok := state.FindProvider(m.found, conn.ProviderID); ok && found.Local {
 		delete(m.offers, conn.ProviderID)
 	}
-	p.problem = ""
+	p.problem, p.only = "", ""
 	p.c.w.report("Show the models", p.c.w.ui.SetCommandQuery("model-list", ""))
 	m.readModels()
 	p.offer()
@@ -113,6 +126,60 @@ func (p *modelPicker) toggled(open bool) {
 		m.askLocal()
 		m.offer()
 	})
+}
+
+// providerTitle is the text of a row of the providers. The first row is all of them.
+func (p *modelPicker) providerTitle(row int) string {
+	if row < 1 || row > len(p.groups) {
+		return "All providers"
+	}
+	return p.groups[row-1].Title
+}
+
+func (p *modelPicker) describeProvider(row int) string {
+	if row == 0 {
+		return "Models of all providers"
+	}
+	return "Only models of " + p.providerTitle(row)
+}
+
+func (p *modelPicker) paintProvider(r *fluidui.Renderer, row int, b fluidui.Rect, state fluidui.VirtualRowState) {
+	paintListRow(r, b, state)
+	icon := fluidui.Rect{X: b.X + 8, Y: b.Y + (b.H-16)/2, W: 16, H: 16}
+	if row > 0 && row <= len(p.groups) {
+		p.c.w.models.logos[p.groups[row-1].ProviderID].paint(r, icon)
+	} else if err := r.DrawIcon(icon, lucide.Layers, fluidui.IconOptions{Color: r.Theme.MutedForeground}); err != nil {
+		slog.Debug("draw the icon of all providers", "err", err)
+	}
+	text := fluidui.Rect{X: b.X + 32, Y: b.Y, W: b.W - 40, H: b.H}
+	r.DrawIconLabel(text, p.providerTitle(row), fluidui.IconSlots{}, fluidui.TextProps{Size: 13, Weight: 500}, r.Theme.Foreground)
+}
+
+// filter shows only the models of the provider in that row.
+func (p *modelPicker) filter(row int) {
+	p.only = ""
+	if row > 0 && row <= len(p.groups) {
+		p.only = p.groups[row-1].ProviderID
+	}
+	p.offer()
+	conn := p.c.w.models.connection()
+	p.highlight(state.ModelOption{ProviderID: conn.ProviderID, Name: conn.Model}.ID())
+}
+
+// search goes back to the words to search for.
+func (p *modelPicker) search() { p.c.w.report("Focus", p.c.w.ui.Focus("model-list::input")) }
+
+// shown are the providers whose models the list has. If the chosen one is not ready any
+// longer, it has all of them again.
+func (p *modelPicker) shown() []state.ModelGroup {
+	at := slices.IndexFunc(p.groups, func(g state.ModelGroup) bool { return g.ProviderID == p.only })
+	p.providers.SetCount(len(p.groups) + 1)
+	p.providers.Select(at + 1)
+	if at < 0 {
+		p.only = ""
+		return p.groups
+	}
+	return p.groups[at : at+1]
 }
 
 // highlight moves to an option, if the list shows it.
@@ -136,15 +203,16 @@ func (p *modelPicker) offer() {
 		items    []fluidui.CommandItem
 	)
 	p.options = map[string]state.ModelOption{}
-	groups := state.ModelGroups(m.found, m.connection(), m.offers)
-	for i, group := range groups {
+	p.groups = state.ModelGroups(m.found, m.connection(), m.offers)
+	for i, group := range p.shown() {
 		headings = append(headings, fluidui.CommandGroup{ID: group.ProviderID, Heading: group.Title, SeparatorBefore: i > 0})
 		item := fluidui.CommandItem{Group: group.ProviderID, Keywords: []string{group.Title, group.ProviderID}}
+		item.PaintIcon = m.logos[group.ProviderID].paint
 		for _, option := range group.Models {
 			item.ID, item.Text, item.Shortcut = option.ID(), option.Text(), option.Price
-			item.Icons.Leading, item.PaintIcon = lucide.Check, nil
-			if !option.InUse {
-				item.PaintIcon = func(*fluidui.Renderer, fluidui.Rect) {}
+			item.Icons.Trailing = lucide.Invalid
+			if option.InUse {
+				item.Icons.Trailing = lucide.Check
 			}
 			p.options[item.ID] = option
 			items = append(items, item)
@@ -160,13 +228,13 @@ func (p *modelPicker) offer() {
 	if now, err := ui.CommandState("model-list"); err == nil && slices.Contains(now.VisibleIDs, at) {
 		p.highlight(at)
 	}
-	p.hint.Set(p.advice(len(groups)))
+	p.hint.Set(p.advice())
 	if m.loaded && len(p.options) == 0 && len(m.asking) == 0 {
 		p.c.w.report("Focus", ui.Focus("model-providers"))
 	}
 }
 
-func (p *modelPicker) advice(providers int) string {
+func (p *modelPicker) advice() string {
 	m := p.c.w.models
 	switch {
 	case p.problem != "":
@@ -175,9 +243,11 @@ func (p *modelPicker) advice(providers int) string {
 		return "Looking for the providers that are ready…"
 	case len(p.options) == 0:
 		return "No provider is ready yet. Set one up to choose a model."
-	case m.modelNote.Get() != "":
+	case p.only != "" && p.only != m.connection().ProviderID && !m.asked(p.only):
+		return "These are the models that muxon knows. Use one to see all models of " + p.providerTitle(p.providers.Selected()) + "."
+	case m.modelNote.Get() != "" && (p.only == "" || p.only == m.connection().ProviderID):
 		return m.modelNote.Get()
-	case providers > 1:
+	case len(p.groups) > 1:
 		return "muxon checks a model of another provider with one small request."
 	default:
 		return ""
