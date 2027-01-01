@@ -102,10 +102,31 @@ func (c *Connection) AddModels(list ModelList) error {
 	if len(list.local) > 0 {
 		id := list.local[0].Provider
 		router.InstallLocal(manifest, id, manifest.Providers[id], list.local)
-	} else if err := manifest.AddListing(cmp.Or(list.ProviderID, c.ProviderID), config.Listing{Models: list.Models}); err != nil {
+	} else if err := c.addListed(manifest, list); err != nil {
 		return err
 	}
 	c.Manifest = manifest
+	return nil
+}
+
+// addListed adds the listed models to manifest. The model in use keeps what c knows about it
+// and the list does not say.
+func (c Connection) addListed(manifest *config.Manifest, list ModelList) error {
+	var known config.Capabilities
+	id := manifest.Roles["worker"].ModelID
+	if md, err := manifest.ResolveModel(id); err == nil {
+		known = md.Capabilities
+	}
+	if err := manifest.AddListing(cmp.Or(list.ProviderID, c.ProviderID), config.Listing{Models: list.Models}); err != nil {
+		return err
+	}
+	md, err := manifest.ResolveModel(id)
+	if err != nil || !md.Listed {
+		return nil
+	}
+	assumed := md.Capabilities.WindowAssumed
+	fillProfile(&md.Capabilities, known)
+	md.Capabilities.WindowAssumed = assumed && known.WindowAssumed
 	return nil
 }
 

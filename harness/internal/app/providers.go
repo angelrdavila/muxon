@@ -185,11 +185,16 @@ func (c *Connection) connectKey(ctx context.Context, choice ProviderChoice, key 
 		return fmt.Errorf("save provider: %w", err)
 	}
 	c.Manifest.Providers[choice.ID] = choice.Def
-	addKept(c.Manifest, choice.ID)
 	client := choice
 	if key != "" {
 		client.Def.SignIn = nil
 	}
+	if client.dropOldListing() {
+		if fresh, ok := FindProvider(choice.ID); ok {
+			choice.Model, client.Model = fresh.Model, fresh.Model
+		}
+	}
+	addKept(c.Manifest, choice.ID)
 	if opt.Model != "" && findModel(c.Manifest, choice.ID, opt.Model) == nil {
 		add, stop := learnModels(ctx, client)
 		defer stop()

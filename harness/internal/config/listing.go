@@ -32,13 +32,29 @@ type Listing struct {
 	Read    time.Time `json:"read"`
 	// Public is set when the models come from the public catalog, because there was no key to
 	// ask the provider with.
-	Public bool                 `json:"public,omitempty"`
-	Models []provider.ModelInfo `json:"models"`
+	Public bool `json:"public,omitempty"`
+	// Account tells the keys and sign-ins apart that the list was read with, because each can
+	// see other models. SignIn is set for a sign-in.
+	Account string               `json:"account,omitempty"`
+	SignIn  bool                 `json:"sign_in,omitempty"`
+	Models  []provider.ModelInfo `json:"models"`
 }
 
 // SaveListing keeps the list of a provider for later sessions.
 func SaveListing(providerID string, listing Listing) error {
 	return SaveModelFile(providerID, listing)
+}
+
+// DropListing forgets the list of a provider.
+func DropListing(providerID string) error {
+	path, err := modelFile(providerID)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // keptListings has the lists that were read from a file, because muxon needs them often.
@@ -114,7 +130,7 @@ func SaveModelFile(name string, value any) error {
 	}
 	_, err = file.Write(data)
 	if err = errors.Join(err, file.Close()); err == nil {
-		err = os.Rename(file.Name(), path)
+		err = replaceFile(file.Name(), path)
 	}
 	if err != nil {
 		_ = os.Remove(file.Name())
@@ -123,13 +139,33 @@ func SaveModelFile(name string, value any) error {
 	return nil
 }
 
+// replaceFile renames a file to path. Windows refuses that while somebody reads the old file,
+// which takes only a moment.
+func replaceFile(name, path string) error {
+	modelFiles.Lock()
+	defer modelFiles.Unlock()
+	var err error
+	for range 20 {
+		if err = os.Rename(name, path); err == nil || !errors.Is(err, fs.ErrPermission) {
+			return err
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return err
+}
+
+// modelFiles keeps this process from reading a file while it replaces one.
+var modelFiles sync.RWMutex
+
 // LoadModelFile reads what [SaveModelFile] wrote into value. A missing file changes nothing.
 func LoadModelFile(name string, value any) error {
 	path, err := modelFile(name)
 	if err != nil {
 		return err
 	}
+	modelFiles.RLock()
 	data, err := os.ReadFile(path)
+	modelFiles.RUnlock()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -158,6 +194,9 @@ func (m *Manifest) addListings(base *Manifest, cat Catalog) {
 		if err != nil {
 			slog.Warn("the kept list of models is not used", "provider", id, "err", err)
 			continue
+		}
+		if signedIn, _ := SignedIn(id); signedIn != listing.SignIn {
+			listing.Public = true
 		}
 		m.addListing(id, listing, base, cat)
 	}
@@ -197,8 +236,22 @@ func (m *Manifest) addListing(providerID string, listing Listing, base *Manifest
 		}
 		shipped := slices.ContainsFunc(base.Models, func(b ModelDef) bool { return b.ID == md.ID && b.Model == md.Model && b.Provider == providerID })
 		listed := slices.ContainsFunc(models, func(info provider.ModelInfo) bool { return info.ID == md.Model })
-		md.Gone = shipped && !listed
+		md.Gone = shipped && !listed && !cat.names(md.ID)
 	}
+}
+
+// names reports whether the user wrote something about the model with that id. Then the
+// provider may take it although its list does not have it, for example under another name.
+func (c Catalog) names(id string) bool {
+	if id == c.Worker || id == c.Escalated || slices.ContainsFunc(c.Models, func(md ModelDef) bool { return md.ID == id }) {
+		return true
+	}
+	for _, p := range c.Providers {
+		if id == p.DefaultModel || id == p.EscalatedModel {
+			return true
+		}
+	}
+	return false
 }
 
 func withoutAPI(models []provider.ModelInfo) []provider.ModelInfo {

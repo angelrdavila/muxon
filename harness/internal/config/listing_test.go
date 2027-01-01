@@ -136,15 +136,104 @@ func TestShippedModelsThatAreGone(t *testing.T) {
 }
 
 func TestOwnAddressDropsTheShippedResponsesAPI(t *testing.T) {
-	base := &Manifest{Providers: map[string]ProviderDef{"zorp": {BaseURL: zorpURL, ResponsesURL: zorpURL + "/other", API: "openai_responses"}}}
-	for address, want := range map[string]ProviderDef{
-		zorpURL:              {ResponsesURL: zorpURL + "/other", API: "openai_responses"},
-		"http://localhost:1": {API: "openai_chat"},
+	base := &Manifest{
+		Providers: map[string]ProviderDef{"zorp": {BaseURL: zorpURL, ResponsesURL: zorpURL + "/other", ResponsesModels: []string{"org/*"}, API: "openai_responses"}},
+		Models:    []ModelDef{{ID: "z", Provider: "zorp", Model: "org/one", API: "openai_responses"}},
+	}
+	tests := []struct {
+		name          string
+		own           ProviderDef
+		models        []ModelDef
+		api, modelAPI string
+	}{
+		{"the shipped address", ProviderDef{BaseURL: zorpURL + "/"}, nil, "openai_responses", "openai_responses"},
+		{"another address", ProviderDef{BaseURL: "http://localhost:1"}, nil, "openai_chat", ""},
+		{"another address and API", ProviderDef{BaseURL: "http://localhost:1", API: "openai_responses"}, nil, "openai_responses", ""},
+		{"an API for the model", ProviderDef{BaseURL: "http://localhost:1"}, []ModelDef{{ID: "z", API: "anthropic_messages"}}, "openai_chat", "anthropic_messages"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			merged := MergeCatalog(base, Catalog{Providers: map[string]ProviderDef{"zorp": tt.own}, Models: tt.models})
+			if def, md := merged.Providers["zorp"], merged.Models[0]; def.API != tt.api || md.API != tt.modelAPI {
+				t.Errorf("it speaks %q and its model %q, want %q and %q", def.API, md.API, tt.api, tt.modelAPI)
+			}
+			if base.Models[0].API != "openai_responses" {
+				t.Error("the shipped manifest changed")
+			}
+		})
+	}
+	own := MergeCatalog(&Manifest{}, Catalog{Providers: map[string]ProviderDef{"new": {API: "openai_responses", BaseURL: zorpURL}}})
+	if got := own.Providers["new"].API; got != "openai_responses" {
+		t.Errorf("a provider of the user speaks %q", got)
+	}
+}
+
+func TestModelsOfTheUserAreNeverGone(t *testing.T) {
+	base, err := LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shipped := base.Models[0]
+	for name, cat := range map[string]Catalog{
+		"entry":     {Models: []ModelDef{{ID: shipped.ID, InputPerM: 9, OutputPerM: 9}}},
+		"worker":    {Worker: shipped.ID},
+		"escalated": {Escalated: shipped.ID},
+		"default":   {Providers: map[string]ProviderDef{shipped.Provider: {DefaultModel: shipped.ID}}},
 	} {
-		merged := MergeCatalog(base, Catalog{Providers: map[string]ProviderDef{"zorp": {BaseURL: address}}})
-		if got := merged.Providers["zorp"]; got.ResponsesURL != want.ResponsesURL || got.API != want.API {
-			t.Errorf("with the address %s it speaks %s, and the Responses API is at %q, want %+v", address, got.API, got.ResponsesURL, want)
+		merged := MergeCatalog(base, cat)
+		merged.addListing(shipped.Provider, Listing{Models: []provider.ModelInfo{{ID: "org/only"}}}, base, cat)
+		if md, err := merged.ResolveModel(shipped.ID); err != nil || md.Gone {
+			t.Errorf("%s: the model is gone: %+v, %v", name, md, err)
 		}
+	}
+}
+
+func TestListingOfASignIn(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	base, err := LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shipped := base.Models[0]
+	listing := Listing{Address: base.Providers[shipped.Provider].BaseURL, SignIn: true, Models: []provider.ModelInfo{{ID: "org/plan"}}}
+	if err := SaveListing(shipped.Provider, listing); err != nil {
+		t.Fatal(err)
+	}
+	if md := modelsOf(t, shipped.Provider)[shipped.Model]; md.ID == "" || md.Gone {
+		t.Errorf("without the sign-in its list still hides models: %+v", md)
+	}
+}
+
+func TestListingsAreReadWhileTheyAreSaved(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	listing := Listing{Address: zorpURL, Models: []provider.ModelInfo{{ID: "org/one"}}}
+	if err := SaveListing("zorp", listing); err != nil {
+		t.Fatal(err)
+	}
+	stop, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				done <- nil
+				return
+			default:
+			}
+			var got Listing
+			if err := LoadModelFile("zorp", &got); err != nil {
+				done <- err
+				return
+			}
+		}
+	}()
+	for range 50 {
+		if err := SaveListing("zorp", listing); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(stop)
+	if err := <-done; err != nil {
+		t.Error(err)
 	}
 }
 

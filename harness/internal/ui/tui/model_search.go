@@ -85,6 +85,9 @@ func (m Model) modelRows(options []app.ModelOption) []suggestion {
 		}
 		if option.ProviderID != m.conn().ProviderID {
 			ref = option.Ref()
+			if slices.Contains(m.modelChoices, ref) {
+				ref = option.ProviderID + " " + option.Name
+			}
 			notes = append(notes, option.Provider)
 		}
 		if note := option.Note(); note != "" {

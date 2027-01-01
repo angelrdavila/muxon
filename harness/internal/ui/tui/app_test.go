@@ -198,7 +198,7 @@ func pickOpenCode(t *testing.T, m Model, open string) Model {
 
 func TestProvidersConnectsOpenCode(t *testing.T) {
 	const secret = "sk-test-opencode-key"
-	fake := &fakeOpenCode{status: 200, body: `{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OK"}]}]}`}
+	fake := &fakeOpenCode{status: 200, body: `{"choices":[{"message":{"content":"OK"}}]}`}
 	home := setupOpenCode(t, fake, secret)
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {

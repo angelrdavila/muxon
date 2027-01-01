@@ -93,6 +93,9 @@ func (c *Client) completeResponses(ctx context.Context, req provider.Request, ca
 		}
 	})
 	if err == nil {
+		if !reasoning.carries {
+			reasoning.worked()
+		}
 		out.Replay = provider.SealReplay(c.responsesOrigin(req.ModelID), out.Replay)
 	}
 	return out, err

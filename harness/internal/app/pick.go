@@ -164,14 +164,26 @@ func FilterOptions(options []ModelOption, query string) []ModelOption {
 	return slices.Concat(found[ExactMatch], found[NameMatch], found[ProviderMatch])
 }
 
-// FindOption returns the model that ref names, as [ModelOption.Ref] writes it or by the name
-// of a model that only one provider has.
+// FindRef returns the model that ref names with its provider, as [ModelOption.Ref] writes it
+// or with a space in place of the first slash.
+func FindRef(options []ModelOption, ref string) (ModelOption, bool) {
+	i := slices.IndexFunc(options, func(o ModelOption) bool {
+		return strings.EqualFold(o.Ref(), ref) || strings.EqualFold(o.ProviderID+" "+o.Name, ref)
+	})
+	if i < 0 {
+		return ModelOption{}, false
+	}
+	return options[i], true
+}
+
+// FindOption returns the model that ref names, as [FindRef] does or by the name of a model
+// that only one provider has.
 func FindOption(options []ModelOption, ref string) (ModelOption, bool) {
+	if option, ok := FindRef(options, ref); ok {
+		return option, true
+	}
 	var named []ModelOption
 	for _, option := range options {
-		if strings.EqualFold(option.Ref(), ref) {
-			return option, true
-		}
 		if strings.EqualFold(option.Name, ref) {
 			named = append(named, option)
 		}

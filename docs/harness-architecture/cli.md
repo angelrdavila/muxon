@@ -230,7 +230,7 @@ Future: `/resume`, `/checkpoint` — defer until loop is stable.
 
 ### Model picker
 
-`/model` lists the models of all providers and [what they cost](./providers.md#lists-of-models-and-prices): first those of the connected provider, then those of the other ones that have a key, then those that need a key. Picking a model of another provider connects that one first. If it needs a key, muxon asks for it and then uses the picked model. `/model <provider>/<model>` does the same without the list. If a provider does not answer, muxon says so and shows the models that it knows.
+`/model` lists the models of all providers and [what they cost](./providers.md#lists-of-models-and-prices): first those of the connected provider, then those of the other ones that have a key, then those that need a key. Picking a model of another provider connects that one first. If it needs a key, muxon asks for it and then uses the picked model. `/model <provider>/<model>` does the same without the list. If the provider in use has a model of exactly that name, that one counts, and `/model <provider> <model>` picks the other. If a provider does not answer, muxon says so and shows the models that it knows.
 
 **Ollama** needs no key. Choosing it in `/providers` lists the models installed on the machine, and the next session starts with the last one used. If Ollama isn't running then, the session starts without a provider instead of using a cloud one. `OLLAMA_HOST` sets another address.
 

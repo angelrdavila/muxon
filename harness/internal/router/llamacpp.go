@@ -88,7 +88,7 @@ func InstallNamed(ctx context.Context, m *config.Manifest, modelID string) error
 	}
 	id, _, _ := strings.Cut(modelID, "/")
 	def, ok := m.Providers[id]
-	if !ok || !RunsFiles(def) {
+	if !ok && id != OllamaProvider || !IsLocal(id, def) {
 		return nil
 	}
 	models, err := ModelsOf(ctx, id, def)

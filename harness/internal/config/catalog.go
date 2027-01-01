@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // Catalog is the user-level provider registry (catalog.json).
@@ -99,13 +100,14 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 	if out.Providers == nil {
 		out.Providers = map[string]ProviderDef{}
 	}
+	out.Models = slices.Clone(base.Models)
 	for id, p := range cat.Providers {
 		existing := out.Providers[id]
+		if p.BaseURL != "" {
+			out.move(id, &existing, p.BaseURL)
+		}
 		if p.API != "" {
 			existing.API = p.API
-		}
-		if p.BaseURL != "" {
-			existing = existing.movedTo(p.BaseURL)
 		}
 		if p.APIKeyEnv != "" {
 			existing.APIKeyEnv = p.APIKeyEnv
@@ -154,16 +156,23 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 	return &out
 }
 
-// movedTo returns p with another address. What muxon ships about the Responses API is then
-// left out, because most servers speak only Chat Completions.
-func (p ProviderDef) movedTo(address string) ProviderDef {
-	if address != p.BaseURL {
-		p.BaseURL, p.ResponsesURL = address, ""
-		if p.API == "openai_responses" {
-			p.API = ProviderAPIs[0]
+// move gives def, the provider with that id, another address. What muxon ships about the
+// Responses API is then left out, because most servers speak only Chat Completions.
+func (m *Manifest) move(id string, def *ProviderDef, address string) {
+	old := def.BaseURL
+	def.BaseURL = address
+	if strings.TrimRight(address, "/") == strings.TrimRight(old, "/") {
+		return
+	}
+	def.ResponsesURL, def.ResponsesModels = "", nil
+	if def.API == responsesAPI {
+		def.API = ProviderAPIs[0]
+	}
+	for i := range m.Models {
+		if md := &m.Models[i]; md.Provider == id {
+			md.API, md.BaseURL = "", ""
 		}
 	}
-	return p
 }
 
 func mergeModel(base, over ModelDef) ModelDef {

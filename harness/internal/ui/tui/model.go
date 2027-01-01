@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -125,6 +126,10 @@ func (m *Model) modelCommand(rest string) tea.Cmd {
 	rest = strings.TrimSpace(rest)
 	if rest == "" {
 		return m.openModelPicker()
+	}
+	own := slices.ContainsFunc(m.modelChoices, func(name string) bool { return strings.EqualFold(name, rest) })
+	if option, ok := app.FindRef(m.modelOptions(), rest); ok && !own {
+		return m.pickOption(option)
 	}
 	if _, known := app.MatchModel(m.modelChoices, rest); !known {
 		if option, ok := app.FindOption(m.otherModels, rest); ok {

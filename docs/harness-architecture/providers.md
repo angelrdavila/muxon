@@ -105,7 +105,7 @@ Model entries in `models.yaml` reference `provider: my-deepinfra` (or inline ove
 | `default_model` | Model id a new connection starts with. Without any known model, muxon asks the provider for its list |
 | `escalated_model` | Model id that takes over when the worker is stuck. `"escalated"` at the top level of the file sets one for all providers, and may belong to another provider |
 | `responses_models` | Models that speak the Responses API although `api` is `openai_chat`. `*` matches part of a name, as in `gpt-6-*`. Adds to the shipped list |
-| `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses`. With a `base_url` of your own, muxon does not use the shipped one |
+| `responses_url` | The Responses endpoint, if it isn't `base_url` + `/responses`. With a `base_url` of your own, muxon uses nothing that it ships about the Responses API. Set `api` or `responses_models` if that server speaks it |
 | `session_header` | HTTP header in which the provider wants a session id |
 | `sign_in` | How the user can [sign in in the browser](#sign-in-in-the-browser) |
 
@@ -123,13 +123,14 @@ From a list muxon takes the name, the price, the context window, whether the mod
 
 1. `catalog.json` of the user.
 2. The list of the provider.
-3. [models.dev](https://models.dev), a public catalog of many providers. It fills the gaps in the list of a provider, and stands in for the list while the provider has no key. muxon finds the provider there by its `base_url`, or else by its id.
+3. [models.dev](https://models.dev), a public catalog of many providers. It fills the gaps in the list of a provider, and stands in for the list while the provider has no key or refuses it. muxon finds the provider there by its `base_url`, or else by its id.
 4. `models.yaml`. Its capabilities are measured, so they come before those of the lists.
 
 - A model without a price anywhere says "price unknown". It is never shown as free.
 - When a price rises with the length of the prompt, the context window ends before that. `context_window` in `catalog.json` can set more.
 - An `api` address from a list only counts on the server of the provider itself, because the key goes there.
-- A shipped model that the provider does not list any longer is not offered. As the stronger model it gives an error that says so.
+- A shipped model that the provider does not list any longer is not offered, unless `catalog.json` names it. As the stronger model it gives an error that says so.
+- A list counts only for the key or sign-in that it was read with.
 - The catalog of models.dev is downloaded at most once a day, and the request says nothing about the user. Set another address, or `"off"`, in `~/.muxon/config.toml`:
 
 ```toml

@@ -126,3 +126,34 @@ func TestProvidersThatDoNotAnswer(t *testing.T) {
 		t.Errorf("the failure is not shown:\n%s", m.View())
 	}
 }
+
+func TestSameTextForTwoProviders(t *testing.T) {
+	m := withOthers(t)
+	m.modelPicker = false
+	m.modelChoices = append(m.modelChoices, "zorp/org/one")
+	rows := map[string]string{}
+	for _, row := range m.modelRows(m.filterOptions("org/one")) {
+		rows[row.insert] = row.desc
+	}
+	if len(rows) != 2 || !strings.Contains(rows["/model zorp org/one"], "Zorp") {
+		t.Fatalf("the rows insert %q", rows)
+	}
+	typed := m
+	typed.modelCommand("zorp/org/one")
+	if conn := typed.conn(); conn.ProviderID != "opencode-go" || conn.Model != "zorp/org/one" {
+		t.Errorf("the name of a model in use's provider picks %s of %s", conn.Model, conn.ProviderID)
+	}
+	m = finish(t, m, m.modelCommand("zorp org/one"))
+	if conn := m.conn(); conn.ProviderID != "zorp" || conn.Model != "org/one" {
+		t.Errorf("the session uses %s of %s", conn.Model, conn.ProviderID)
+	}
+}
+
+func TestModelWithTheProviderInUse(t *testing.T) {
+	m := withOthers(t)
+	m.modelPicker = false
+	m.modelCommand("opencode-go/gpt-6-luna")
+	if conn := m.conn(); conn.ProviderID != "opencode-go" || conn.Model != "gpt-6-luna" {
+		t.Errorf("the session uses %s of %s: %s", conn.Model, conn.ProviderID, m.transcriptText())
+	}
+}

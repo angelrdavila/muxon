@@ -176,3 +176,20 @@ func TestResponsesDropsReasoningThatTheServerCannotRead(t *testing.T) {
 		t.Errorf("Complete() = %q, %v after %d requests, want 2", out.Text, err, len(*bodies))
 	}
 }
+
+func TestResponsesRemembersThatReasoningIsRefused(t *testing.T) {
+	c, bodies := reasoningServer(t, `{"output":[`+streamedText+`]}`, func(body string) string {
+		if strings.Contains(body, "reasoning.encrypted_content") {
+			return "reasoning.encrypted_content is not supported"
+		}
+		return ""
+	})
+	c.ResponsesModels = []string{AllModels}
+	for _, want := range []int{2, 1, 1} {
+		*bodies = nil
+		out, err := c.Complete(t.Context(), provider.Request{ModelID: "zorp", Messages: hello()})
+		if err != nil || out.Text != "Hello" || len(*bodies) != want {
+			t.Errorf("Complete() = %q, %v after %d requests, want %d", out.Text, err, len(*bodies), want)
+		}
+	}
+}

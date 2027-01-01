@@ -23,8 +23,10 @@ type Manifest struct {
 // files, unless its address names a server that the user started.
 const LlamaCppAPI = "llama_cpp"
 
+const responsesAPI = "openai_responses"
+
 // ProviderAPIs are the values of [ProviderDef].API, the default first.
-var ProviderAPIs = []string{"openai_chat", "openai_responses", "anthropic_messages", "ollama_chat", LlamaCppAPI}
+var ProviderAPIs = []string{"openai_chat", responsesAPI, "anthropic_messages", "ollama_chat", LlamaCppAPI}
 
 // ProviderDef names a provider endpoint and credential env var. API is one of
 // [ProviderAPIs].

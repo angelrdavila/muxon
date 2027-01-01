@@ -43,7 +43,10 @@ func runSQL(t *testing.T, statement string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = database.Exec(statement)
+	database.SetMaxOpenConns(1)
+	if _, err = database.Exec("PRAGMA busy_timeout = 5000"); err == nil {
+		_, err = database.Exec(statement)
+	}
 	if err := errors.Join(err, database.Close()); err != nil {
 		t.Fatal(err)
 	}
