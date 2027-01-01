@@ -225,7 +225,7 @@ func (w *Window) sidebar() fluidui.Element {
 	}
 	return fluidui.FlexColumn(
 		fluidui.FlexRow(
-			logo(),
+			appMark(),
 			fluidui.Text("muxon").FontSize(16).Weight(700),
 			fluidui.Text(w.opt.Version).FontSize(12).Muted(),
 		).Gap(8).Align(fluidui.AlignCenter),

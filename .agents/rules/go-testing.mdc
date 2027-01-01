@@ -21,6 +21,11 @@ Align with `docs/harness-architecture/implementation-plan.md` § Testing strateg
 - Failures: include inputs and got/want (`t.Errorf("Parse(%q): got %v, want %v", ...)`).
 - Use `t.Parallel()` only when tests don't share mutable global state or temp dirs.
 
+## Tests that compile programs
+
+- A package whose tests compile Go programs, also through `muxon`, calls `testutil.RunWithTempHome` or `testutil.WithoutPaths` in `TestMain`. Otherwise each temp folder gives a new program, and a virus scanner such as Microsoft Defender checks every one of them.
+- Don't find files with `runtime.Caller`. It gives no real path under `-trimpath`.
+
 ## Real browser
 
 - A test that starts a real browser calls `testutil.NeedBrowser` first. It is skipped unless `MUXON_REQUIRE_BROWSER` is set, as `release.yml` does, so a normal `go test` opens no browser. `browser.Find` finds none in a test without it, so a test that forgets the call fails or runs without a browser.
