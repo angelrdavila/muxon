@@ -21,6 +21,11 @@ Align with `docs/harness-architecture/implementation-plan.md` § Testing strateg
 - Failures: include inputs and got/want (`t.Errorf("Parse(%q): got %v, want %v", ...)`).
 - Use `t.Parallel()` only when tests don't share mutable global state or temp dirs.
 
+## Real browser
+
+- A test that starts a real browser calls `testutil.NeedBrowser` first. It is skipped unless `MUXON_REQUIRE_BROWSER` is set, as `release.yml` does, so a normal `go test` opens no browser.
+- Leave `MUXON_REQUIRE_BROWSER` unset on a user's computer unless the user asks for these tests. Say in the pull request when they did not run.
+
 ## Fakes
 
 - `internal/provider/replay` for director loop regression.

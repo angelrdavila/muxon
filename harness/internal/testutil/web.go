@@ -6,23 +6,44 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-// requireBrowser is the environment variable that makes a missing browser a failure.
+// requireBrowser is the environment variable that turns on the tests with a real browser.
 const requireBrowser = "MUXON_REQUIRE_BROWSER"
 
-// NeedBrowser skips a test where find knows no installed browser. Give it browser.Find.
-// With MUXON_REQUIRE_BROWSER set the test fails instead.
+// mostBrowsers is how many tests of a package may use a browser at the same time.
+const mostBrowsers = 4
+
+var (
+	browserSlots = make(chan struct{}, mostBrowsers)
+	// browserTests are the tests that have a slot.
+	browserTests sync.Map
+)
+
+// NeedBrowser skips a test that starts a real browser, unless MUXON_REQUIRE_BROWSER is
+// set, as for a release. Then the test fails where find knows no installed browser, and waits
+// while too many other tests use one. Give it browser.Find, and call it before anything
+// that starts a browser. A test and its parallel subtests must not both call it, because
+// the subtests could wait for the test forever.
 func NeedBrowser(t testing.TB, find func(path string) (string, error)) {
 	t.Helper()
-	if _, err := find(""); err != nil {
-		if os.Getenv(requireBrowser) != "" {
-			t.Fatal(err)
-		}
-		t.Skipf("%v. Set %s=1 to make this a failure.", err, requireBrowser)
+	if os.Getenv(requireBrowser) == "" {
+		t.Skipf("This test starts a real browser. Set %s=1 to run it.", requireBrowser)
 	}
+	if _, err := find(""); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := browserTests.LoadOrStore(t, true); has {
+		return
+	}
+	browserSlots <- struct{}{}
+	t.Cleanup(func() {
+		browserTests.Delete(t)
+		<-browserSlots
+	})
 }
 
 // LivePage is a web page that calls home for as long as a browser shows it.
