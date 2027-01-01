@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
+	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
@@ -36,8 +37,21 @@ func (a *attachments) element() fluidui.Element {
 }
 
 func (a *attachments) button() fluidui.Element {
-	return fluidui.Button("Add pictures").Icon("image-plus").ID("attach").Variant(fluidui.Ghost).Small().
-		WithTooltip("Show the model what you mean. You can also paste pictures, or drop them on the window").OnClick(a.choose)
+	return fluidui.NewDropdownMenu("", fluidui.DropdownMenuProps{
+		Options: []fluidui.SelectOption{
+			{Value: "pictures", Label: "Add pictures", Icons: fluidui.IconSlots{Leading: lucide.ImagePlus}},
+			{Value: "design", Label: "Write or update the design file", Icons: fluidui.IconSlots{Leading: lucide.Palette}},
+		},
+		OnAction: func(action string) {
+			switch action {
+			case "pictures":
+				a.choose()
+			case "design":
+				a.c.design.start()
+			}
+		},
+	}).ID("attach").AccessibleName("Add pictures or write the project design file").Icon("plus").
+		Variant(fluidui.Ghost).Small().WithTooltip("Add pictures or write the project design file. You can also paste pictures, or drop them on the window")
 }
 
 // choose lets the user pick pictures in the dialog of the system.

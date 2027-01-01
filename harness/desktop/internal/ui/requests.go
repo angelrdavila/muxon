@@ -162,7 +162,7 @@ func (c *chatView) announce(row *state.Row, text string) {
 func (c *chatView) autoSwitch() fluidui.Element {
 	return fluidui.FlexRow(
 		fluidui.Switch().ID("auto").AccessibleName(app.AllowAllLabel).BindChecked(c.auto).OnChange(c.setAuto),
-		fluidui.Text("Commands and sites without asking").FontSize(12).Muted(),
+		fluidui.Text("Auto mode").FontSize(12).Muted().WithTooltip(autoWarning),
 		fluidui.Text("").BindText(c.autoState).ID("auto-on").FontSize(12).Weight(600).Tone(fluidui.ToneWarning).BindVisible(c.auto),
 	).Gap(8).Align(fluidui.AlignCenter)
 }

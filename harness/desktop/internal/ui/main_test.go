@@ -143,6 +143,25 @@ func (w *testWindow) click(id string) {
 	w.t.Fatalf("nothing to click at %s; the window shows:\n%s", id, w.text())
 }
 
+// clickNamed activates an accessible item with the given name, such as a menu action.
+func (w *testWindow) clickNamed(name string) {
+	w.t.Helper()
+	for _, node := range w.ui.AccessibilityTree() {
+		matches := node.Name == name || node.Description == name
+		if node.Text != nil {
+			matches = matches || node.Text.Value == name
+			if node.Text.Content != nil {
+				matches = matches || node.Text.Content.Value() == name
+			}
+		}
+		if matches && w.ui.PerformAccessibilityAction(node.ID, fluidui.AccessibilityActivate) {
+			w.layout()
+			return
+		}
+	}
+	w.t.Fatalf("nothing named %q to click; the window shows:\n%s", name, w.text())
+}
+
 // newSession returns a session in a copy of a project with a failing test.
 func newSession(t *testing.T, p provider.Provider) *app.Session {
 	t.Helper()
