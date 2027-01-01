@@ -85,7 +85,10 @@ type ModelDef struct {
 
 // Capabilities holds model capability profile fields.
 type Capabilities struct {
-	ContextWindow     int    `yaml:"context_window" json:"context_window"`
+	ContextWindow int `yaml:"context_window" json:"context_window"`
+	// WindowAssumed means that no profile gives the ContextWindow of this model, so that
+	// what its server says comes first.
+	WindowAssumed     bool   `yaml:"-" json:"-"`
 	ToolProtocol      string `yaml:"tool_protocol" json:"tool_protocol"`
 	EditFormat        string `yaml:"edit_format" json:"edit_format"`
 	PromptVariant     string `yaml:"prompt_variant" json:"prompt_variant"`
@@ -117,7 +120,7 @@ func ParseManifest(data []byte) (*Manifest, error) {
 // ApplyDefaults fills conservative capability defaults (D6-related defaults).
 func ApplyDefaults(c *Capabilities) {
 	if c.ContextWindow == 0 {
-		c.ContextWindow = 32768
+		c.ContextWindow, c.WindowAssumed = 32768, true
 	}
 	if c.ToolProtocol == "" {
 		c.ToolProtocol = "two_step"

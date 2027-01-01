@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // ModelInfo is one entry in a provider's model list.
@@ -20,6 +22,8 @@ type ModelInfo struct {
 	Kind string
 	// Vision is set when the provider says that the model sees pictures.
 	Vision bool
+	// Window is what the provider says about the context window.
+	Window provider.Window
 	// Position is the place of the model in the list of the provider.
 	Position int
 }
@@ -66,8 +70,18 @@ type modelEntry struct {
 	Visibility string `json:"visibility"`
 	Type       string `json:"type"`
 	Metadata   struct {
-		Tags []string `json:"tags"`
+		Tags          []string        `json:"tags"`
+		ContextLength json.RawMessage `json:"context_length"`
 	} `json:"metadata"`
+	// The context window. The names differ, so [modelEntry.window] reads them.
+	ContextLength       json.RawMessage `json:"context_length"`
+	ContextWindow       json.RawMessage `json:"context_window"`
+	MaxModelLen         json.RawMessage `json:"max_model_len"`
+	LoadedContextLength json.RawMessage `json:"loaded_context_length"`
+	MaxContextLength    json.RawMessage `json:"max_context_length"`
+	TopProvider         json.RawMessage `json:"top_provider"`
+	Limit               json.RawMessage `json:"limit"`
+	Meta                json.RawMessage `json:"meta"`
 	// What a model takes. The forms differ, so [modelEntry.vision] reads them.
 	Capabilities       json.RawMessage `json:"capabilities"`
 	Modalities         json.RawMessage `json:"modalities"`
@@ -95,6 +109,32 @@ func (e modelEntry) vision() bool {
 		}
 	}
 	return false
+}
+
+// window returns what the entry says about the context window. There is no standard for
+// this either. An entry with several usable sizes gets the smallest, because a request
+// must fit in all of them.
+func (e modelEntry) window() provider.Window {
+	return provider.Window{
+		Usable: smallest(
+			e.ContextLength, e.ContextWindow, e.MaxModelLen, e.LoadedContextLength,
+			e.Metadata.ContextLength, member(e.TopProvider, "context_length"),
+			member(e.Limit, "context"), member(e.Meta, "n_ctx"),
+		),
+		Max: smallest(e.MaxContextLength, member(e.Meta, "n_ctx_train")),
+	}
+}
+
+// smallest returns the smallest of the values that are a positive number of tokens, or 0.
+func smallest(values ...json.RawMessage) int {
+	least := 0
+	for _, raw := range values {
+		var tokens int
+		if json.Unmarshal(raw, &tokens) == nil && tokens > 0 && (least == 0 || tokens < least) {
+			least = tokens
+		}
+	}
+	return least
 }
 
 func isPicture(input string) bool {
@@ -172,7 +212,7 @@ func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
 			continue
 		}
 		seen[id] = true
-		models = append(models, ModelInfo{ID: id, Kind: entry.kind(), Vision: entry.vision(), Position: len(models)})
+		models = append(models, ModelInfo{ID: id, Kind: entry.kind(), Vision: entry.vision(), Window: entry.window(), Position: len(models)})
 	}
 	if len(models) == 0 {
 		return nil, fmt.Errorf("list models: empty")
@@ -188,4 +228,18 @@ func (c *Client) SeesPictures(ctx context.Context, model string) (bool, error) {
 		return false, err
 	}
 	return slices.ContainsFunc(models, func(m ModelInfo) bool { return m.ID == model && m.Vision }), nil
+}
+
+// ContextWindow implements [provider.WindowReporter] with the model list.
+func (c *Client) ContextWindow(ctx context.Context, model string) (provider.Window, error) {
+	models, err := c.ListModels(ctx)
+	if err != nil {
+		return provider.Window{}, err
+	}
+	for _, m := range models {
+		if m.ID == model {
+			return m.Window, nil
+		}
+	}
+	return provider.Window{}, nil
 }

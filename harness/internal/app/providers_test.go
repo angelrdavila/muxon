@@ -120,6 +120,9 @@ func TestConnectedProviderKeepsParallelAcrossModelSwitch(t *testing.T) {
 	if switched.Model != "gpt-6-luna-next" || !switched.Capabilities.ParallelToolCalls {
 		t.Fatalf("worker after /model = %+v", switched)
 	}
+	if !switched.Capabilities.WindowAssumed || connected.Capabilities.WindowAssumed {
+		t.Error("only the model without a profile must take its context window from the server")
+	}
 	if switched.Capabilities.Vision != nil {
 		t.Errorf("a model without a profile sees pictures: %t", *switched.Capabilities.Vision)
 	}
