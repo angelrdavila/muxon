@@ -40,7 +40,9 @@ add a `patch` changeset to its branch before merging. Without one it waits for t
    any PR: is the changelog readable, are upgrade notes present.
 2. Merge. `version.yml` runs `pnpm release:tag`, which pushes two tags on the same commit: `vX.Y.Z`
    and `harness/vX.Y.Z`. Go needs the second one to find the release, because the module is in a
-   subfolder. `release.yml` runs for the first. It runs the tests with a real browser, which run
+   subfolder. From then on `go install` offers the version, also when `release.yml` fails, and Go
+   refuses a tag that was moved, so fix a bad release with a new version.
+   `release.yml` runs for the first tag. It runs the tests with a real browser, which run
    nowhere else, and publishes nothing when one fails. It checks the tag matches `package.json`,
    builds the archives with goreleaser (`.goreleaser.yml`), attests them
    (`gh attestation verify <archive> --owner angelrdavila`), and publishes the GitHub release
