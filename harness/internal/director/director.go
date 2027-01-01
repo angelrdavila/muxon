@@ -915,7 +915,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 					if cfg.OnAssistant != nil {
 						cfg.OnAssistant(text)
 					}
-					msg := provider.Message{Role: "assistant", Content: text}
+					msg := provider.Message{Role: "assistant", Content: text, Replay: resp.Replay}
 					history = append(history, msg)
 					appendMsg(msg)
 					if ws.Revision() == failedRevision && session.CommandsRun == failedCommands {

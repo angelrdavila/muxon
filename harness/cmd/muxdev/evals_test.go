@@ -120,7 +120,7 @@ func TestEvalsModelsShowsKeyStatusNotValue(t *testing.T) {
 	if strings.Contains(out, "private-value") {
 		t.Fatalf("output leaks the key:\n%s", out)
 	}
-	for _, want := range []string{"claude-haiku-5-5", "found", "qwen3-9b", "set DEEPINFRA_API_KEY", "opencode-go-kimi"} {
+	for _, want := range []string{"claude-haiku-5-5", "found", "qwen3-9b", "set DEEPINFRA_API_KEY", "opencode-go-glm"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output is missing %q:\n%s", want, out)
 		}

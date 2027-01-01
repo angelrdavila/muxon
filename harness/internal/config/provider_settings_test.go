@@ -45,7 +45,7 @@ func TestSaveProviderRefuses(t *testing.T) {
 		{"an unknown api", "zorp", ProviderDef{BaseURL: address, API: "zorp_chat"}, "zorp_chat"},
 		{"a key for the variable", "zorp", ProviderDef{BaseURL: address, APIKeyEnv: "sk-hunter2"}, "not the key"},
 		{"an unknown model", "zorp", ProviderDef{BaseURL: address, DefaultModel: "gone"}, "gone"},
-		{"the model of another provider", "zorp", ProviderDef{BaseURL: address, DefaultModel: "gpt-5"}, "belongs to openai"},
+		{"the model of another provider", "zorp", ProviderDef{BaseURL: address, DefaultModel: "gpt-6.2-sol"}, "belongs to openai"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -66,7 +66,7 @@ func TestSaveProviderRefuses(t *testing.T) {
 
 func TestSaveAndRemoveProvider(t *testing.T) {
 	writeCatalog(t, `{"providers":{"other":{"base_url":"http://localhost:1"}},"models":[{"id":"other-1","provider":"other","model":"o"}]}`)
-	own := ProviderDef{BaseURL: " https://zorp.example/v1/ ", DefaultModel: "zorp/big", EscalatedModel: "gpt-5", MaxConc: 3}
+	own := ProviderDef{BaseURL: " https://zorp.example/v1/ ", DefaultModel: "zorp/big", EscalatedModel: "gpt-6.2-sol", MaxConc: 3}
 	big := ModelDef{ID: "zorp/big", Provider: "zorp", Model: "big"}
 	for range 2 {
 		if err := SaveProvider("zorp", own, big); err != nil {
@@ -77,7 +77,7 @@ func TestSaveAndRemoveProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := merged(t)
-	if got := m.Providers["zorp"]; got.BaseURL != "https://zorp.example/v1" || got.MaxConc != 3 || got.EscalatedModel != "gpt-5" {
+	if got := m.Providers["zorp"]; got.BaseURL != "https://zorp.example/v1" || got.MaxConc != 3 || got.EscalatedModel != "gpt-6.2-sol" {
 		t.Errorf("saved provider = %+v", got)
 	}
 	if md, ok := m.DefaultModelFor("zorp"); !ok || md.Model != "big" || m.Roles["worker"].ModelID != "zorp/big" || m.Roles["escalated"].ModelID != "zorp/big" {

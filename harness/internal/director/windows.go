@@ -10,14 +10,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
-const (
-	windowLimit = 5 * time.Second
-
-	// maxStatedWindow bounds the window that muxon takes from a server by itself. Every
-	// call sends the conversation again, so a window of a million tokens makes a long
-	// session slow and expensive. A profile can set more.
-	maxStatedWindow = 131072
-)
+const windowLimit = 5 * time.Second
 
 // Windows remembers the context windows that servers stated. It is safe for concurrent use.
 type Windows struct {
@@ -39,7 +32,7 @@ func (w *Windows) apply(ctx context.Context, model *config.ModelDef, p provider.
 	window := model.Capabilities.ContextWindow
 	switch {
 	case stated.Usable > 0:
-		window = min(stated.Usable, maxStatedWindow)
+		window = min(stated.Usable, config.MaxStatedWindow)
 	case stated.Max > 0:
 		window = min(stated.Max, window)
 	}

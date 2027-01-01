@@ -2,6 +2,7 @@ package ollama
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
@@ -60,13 +61,13 @@ type chatResponse struct {
 	OutputCount *int        `json:"eval_count"`
 }
 
-func (c *Client) chatRequest(req provider.Request) chatRequest {
+func (c *Client) chatRequest(req provider.Request, origin provider.Origin) chatRequest {
 	wire := chatRequest{
 		Model: req.ModelID, Messages: make([]chatMessage, 0, len(req.Messages)),
-		Options: options{NumCtx: c.ContextWindow, NumPredict: req.MaxOutputTokens},
+		Options: options{NumCtx: c.ContextWindow, NumPredict: req.MaxOutputTokens}, Stream: true,
 	}
 	for _, msg := range provider.ImagesAfterResults(req.Messages) {
-		out := chatMessage{Role: msg.Role, Content: msg.Content, ToolName: msg.Name, ToolCallID: msg.ToolCallID}
+		out := chatMessage{Role: msg.Role, Content: msg.Content, ToolName: msg.Name, ToolCallID: msg.ToolCallID, Thinking: carriedThinking(msg, origin)}
 		for _, image := range msg.Sendable() {
 			out.Images = append(out.Images, image.Base64())
 		}
@@ -90,6 +91,52 @@ func (c *Client) chatRequest(req provider.Request) chatRequest {
 		wire.Format = "json"
 	}
 	return wire
+}
+
+// carry keeps the thinking of a reply for the next requests. The template of a model decides
+// which of it the model sees again.
+func carry(thinking string) json.RawMessage {
+	if thinking == "" {
+		return nil
+	}
+	data, err := json.Marshal(thinking)
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func carriedThinking(msg provider.Message, origin provider.Origin) string {
+	var thinking string
+	if data := provider.OpenReplay(msg.Replay, origin); len(data) == 0 || json.Unmarshal(data, &thinking) != nil {
+		return ""
+	}
+	return thinking
+}
+
+// streamedReply puts the pieces of a reply together.
+type streamedReply struct {
+	last           chatResponse
+	text, thinking strings.Builder
+	calls          []toolCallWire
+}
+
+func (r *streamedReply) add(piece chatResponse, onDelta func(provider.Delta)) {
+	r.last = piece
+	r.text.WriteString(piece.Message.Content)
+	r.thinking.WriteString(piece.Message.Thinking)
+	onDelta(provider.Delta{Text: piece.Message.Content, Reasoning: piece.Message.Thinking})
+	for _, call := range piece.Message.ToolCalls {
+		onDelta(provider.Delta{Tool: call.Function.Name})
+		r.calls = append(r.calls, call)
+	}
+}
+
+// whole returns the reply as it is without a stream. The last piece has the counts.
+func (r *streamedReply) whole() chatResponse {
+	out := r.last
+	out.Message.Content, out.Message.Thinking, out.Message.ToolCalls = r.text.String(), r.thinking.String(), r.calls
+	return out
 }
 
 // objectArgs returns args if they are a JSON object, the only kind Ollama

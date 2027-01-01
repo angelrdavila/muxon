@@ -137,7 +137,7 @@ func TestPlansHaveNoPrice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		md, err := manifest.ResolveModel("gpt-5")
+		md, err := manifest.ResolveModel("gpt-6.2-sol")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,7 +157,7 @@ func TestPlansHaveNoPrice(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest.KeysOnly()
-	if md, err := manifest.ResolveModel("gpt-5"); err != nil || md.PlanPays || manifest.Providers["openai"].SignIn != nil {
+	if md, err := manifest.ResolveModel("gpt-6.2-sol"); err != nil || md.PlanPays || manifest.Providers["openai"].SignIn != nil {
 		t.Errorf("KeysOnly() leaves the sign-in: %+v, %v", md, err)
 	}
 }

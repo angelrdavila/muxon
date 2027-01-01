@@ -1,7 +1,7 @@
 # OpenCode Go models. The key is read from OPENCODE_API_KEY, then
 # ~/.local/share/opencode/auth.json under the provider id opencode-go.
 models:
-  - model_id: opencode-go-kimi
+  - model_id: opencode-go-glm
     overrides:
       tool_protocol: native
       prompt_variant: compact

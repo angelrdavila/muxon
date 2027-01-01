@@ -20,6 +20,11 @@ type UserConfig struct {
 	Providers struct {
 		Catalog string `toml:"catalog"`
 	} `toml:"providers"`
+	Models struct {
+		// Catalog is the address of the public catalog that says what models cost when their
+		// provider does not. Empty means models.dev, and "off" means none.
+		Catalog string `toml:"catalog"`
+	} `toml:"models"`
 	Session struct {
 		MaxToolRounds int `toml:"max_tool_rounds"`
 		// TokenBudget limits the uncached input and the output of one goal. Zero keeps
@@ -77,6 +82,20 @@ func LoadUserConfig() (UserConfig, error) {
 		return UserConfig{}, err
 	}
 	return uc, nil
+}
+
+// NoModelCatalog turns the public catalog of models off, in the setting or in the variable
+// that [ModelCatalog] reads.
+const NoModelCatalog = "off"
+
+// ModelCatalog returns what the user set as the address of the public catalog of models:
+// MUXON_MODEL_CATALOG, or else the setting in config.toml.
+func ModelCatalog() (string, error) {
+	if set := os.Getenv("MUXON_MODEL_CATALOG"); set != "" {
+		return set, nil
+	}
+	user, err := LoadUserConfig()
+	return user.Models.Catalog, err
 }
 
 // UserConfigPath returns the path of config.toml, which may not exist.

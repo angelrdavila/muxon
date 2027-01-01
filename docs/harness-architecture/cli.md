@@ -62,6 +62,7 @@ muxon auth logout <provider>   # sign out and delete the saved key
 muxon connect [address]        # log in to a company muxon-server; no address = refresh its models
 muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
+muxon models list --all [text] # the models of all providers with their prices
 muxon models add <source>      # a model for llama.cpp: a link, a file, a folder or the address of a server
 muxon models local|remove      # what was added, and take it back
 
@@ -94,7 +95,7 @@ Project development tasks live in a separate binary, `harness/cmd/muxdev`. With 
 | `--verify-cmd` | Override detected verify command (argv vector; no shell). |
 | `--permission` | `read-only` \| `edit` \| `full` (capped by user `max_permission`). |
 | `--yolo` | Auto-approve within tier up to `max_permission`; enables `shell` in `full`. |
-| `--model` | Force worker SKU (still uses router for classify unless `--no-router`). |
+| `--model` | Force worker SKU, by its id or as `provider/model` from `muxon models list --all` (still uses router for classify unless `--no-router`). |
 | `--no-plan` | Skip planning phase. |
 | `--no-skills` | Don't offer [skills](./tools/skills.md) to the model. `--eval` implies it. |
 | `--eval PATH` | Task file; append row to `.muxon/eval/results.jsonl`. |
@@ -229,7 +230,7 @@ Future: `/resume`, `/checkpoint` — defer until loop is stable.
 
 ### Model picker
 
-`/model` lists the models that the connected provider returns from its `/models` endpoint. Models from other providers are not listed; connect one with `/providers` first.
+`/model` lists the models of all providers and [what they cost](./providers.md#lists-of-models-and-prices): first those of the connected provider, then those of the other ones that have a key, then those that need a key. Picking a model of another provider connects that one first. If it needs a key, muxon asks for it and then uses the picked model. `/model <provider>/<model>` does the same without the list. If the provider in use has a model of exactly that name, that one counts, and `/model <provider> <model>` picks the other. If a provider does not answer, muxon says so and shows the models that it knows.
 
 **Ollama** needs no key. Choosing it in `/providers` lists the models installed on the machine, and the next session starts with the last one used. If Ollama isn't running then, the session starts without a provider instead of using a cloud one. `OLLAMA_HOST` sets another address.
 
@@ -237,7 +238,7 @@ Future: `/resume`, `/checkpoint` — defer until loop is stable.
 
 - **Search:** typing filters the list. Terms are separated by spaces, ignore case, and must all appear in the model id or provider name, in any order. An exact id comes first, then matches on the id alone, then matches that need the provider name. `/model <text>` suggestions use the same search.
 - **Keys:** ↑/↓ move, Enter switches, Backspace edits the search. Esc clears the search, and closes the picker when the search is empty.
-- **Order:** the current model, then models with a price in the manifest (the price is shown), then the rest by id.
+- **Order:** the current model, then the other models of its provider, those with a known price first, then the other providers. A model whose price nobody states says "price unknown".
 - **Non-chat models:** hidden when the provider marks them as such, through OpenCode's `type` field or DeepInfra's `metadata.tags`. The count line says how many are hidden and how many have no stated type. muxon never guesses the type from the name.
 - **Size:** the list scrolls to fit the terminal. A short terminal drops the title and border. The interface needs at least 12 rows.
 

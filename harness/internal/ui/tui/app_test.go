@@ -154,6 +154,10 @@ func setupOpenCode(t *testing.T, fake *fakeOpenCode, secret string) (home string
 	config.SetSecretStore(config.NewMemoryKeyring())
 	t.Cleanup(func() { config.SetSecretStore(nil) })
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
 		var req struct {
 			Model string `json:"model"`
 		}
@@ -205,8 +209,8 @@ func TestProvidersConnectsOpenCode(t *testing.T) {
 	if m.conn().Provider == nil {
 		t.Fatalf("provider not connected: %v", m.transcript)
 	}
-	if m.conn().Model != "kimi-k2.7-code" || fake.model != "kimi-k2.7-code" {
-		t.Errorf("model = %q (sent %q), want kimi-k2.7-code", m.conn().Model, fake.model)
+	if m.conn().Model != "gpt-6-luna" || fake.model != "gpt-6-luna" {
+		t.Errorf("model = %q (sent %q), want gpt-6-luna", m.conn().Model, fake.model)
 	}
 	if fake.auth != "Bearer "+secret || fake.session != "s-1" {
 		t.Errorf("ping headers auth=%q session=%q", fake.auth, fake.session)

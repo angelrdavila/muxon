@@ -41,7 +41,7 @@ func TestWindowOfAModel(t *testing.T) {
 		"profile comes first":   {profile: true, says: provider.Window{Usable: 9000}, want: 32768},
 		"larger than assumed":   {says: provider.Window{Usable: 65536}, want: 65536, asked: 1},
 		"smaller than assumed":  {says: provider.Window{Usable: 9000, Max: 262144}, want: 9000, asked: 1},
-		"very large":            {says: provider.Window{Usable: 1 << 20}, want: maxStatedWindow, asked: 1},
+		"very large":            {says: provider.Window{Usable: 1 << 20}, want: config.MaxStatedWindow, asked: 1},
 		"only a large maximum":  {says: provider.Window{Max: 262144}, want: 32768, asked: 2},
 		"only a small maximum":  {says: provider.Window{Max: 2048}, want: 2048, asked: 2},
 		"server says nothing":   {want: 32768, asked: 2},

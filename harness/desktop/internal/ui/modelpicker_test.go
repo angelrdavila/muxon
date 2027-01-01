@@ -141,7 +141,7 @@ func (w *testWindow) openPicker() {
 	w.click("model")
 	w.wait("models", func() bool {
 		m := w.models
-		return w.chat.picker.open && m.loaded && !m.listing && len(m.asking) == 0 && len(m.offers) > 0
+		return w.chat.picker.open && m.loaded && !m.listing && len(m.asking) == 0 && !m.refreshing && len(m.offers) > 0
 	})
 }
 
@@ -154,14 +154,27 @@ func (w *testWindow) chooseModel(words string) {
 }
 
 // offered are the models of the open list, as "provider/model" with %2F for a slash in
-// the provider.
+// the provider. Those of the providers that muxon ships are left out.
 func (w *testWindow) offered() []string {
 	w.t.Helper()
 	list, err := w.ui.CommandState("model-list")
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return list.VisibleIDs
+	return slices.DeleteFunc(slices.Clone(list.VisibleIDs), func(id string) bool {
+		provider, _, _ := strings.Cut(id, "/")
+		return shippedProvider(w.t, provider)
+	})
+}
+
+func shippedProvider(t *testing.T, id string) bool {
+	t.Helper()
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, shipped := manifest.Providers[id]
+	return shipped
 }
 
 // agree checks that the picker and the settings show the same model.
@@ -190,13 +203,13 @@ func TestPickAModelOfTheProviderInUse(t *testing.T) {
 	w.agree("org/one", "org/one", "muxon works with org/one")
 	w.fill("prompt::input", "my draft")
 	w.openPicker()
-	want := []string{"zorp/org/one", "zorp/org/two", "lan/org/one", "broken/org/bad", "ollama/tiny:1b"}
+	want := []string{"zorp/org/one", "zorp/org/two", "lan/org/one", "broken/org/bad", "ollama/tiny:1b", "keyless/org/locked"}
 	if got := w.offered(); !slices.Equal(got, want) {
 		t.Errorf("the list has %q, want %q", got, want)
 	}
 	asked := s.requests()
 	slices.Sort(asked)
-	if !slices.Equal(asked, []string{"api tags", "zorp models"}) {
+	if !slices.Equal(asked, []string{"api tags", "broken models", "lan models", "zorp models"}) {
 		t.Errorf("opening the list sent %q, want nothing that may cost money", asked)
 	}
 	if text := w.text(); !strings.Contains(text, "Model: org/one") || !strings.Contains(text, "$1.00") {
@@ -296,8 +309,8 @@ func TestPickerWithoutAReadyProvider(t *testing.T) {
 	w.show(newSession(t, nil))
 	w.agree("Choose a model", "No model is connected", "No model is connected")
 	w.openPicker()
-	if hint, at := w.widget("model-hint").Text, w.ui.Focused(); !strings.HasPrefix(hint, "No provider is ready yet") || at != "model-providers" {
-		t.Errorf("it says %q, and the focus is on %q", hint, at)
+	if hint := w.widget("model-hint").Text; !strings.HasPrefix(hint, "No provider is ready yet") {
+		t.Errorf("it says %q", hint)
 	}
 	w.click("model-providers")
 	w.ready()
@@ -401,7 +414,7 @@ func TestFilterTheModelsByProvider(t *testing.T) {
 		t.Errorf("the focus is on %q, want the search", at)
 	}
 	want := []string{"Models of all providers", "Only models of Zorp", "Only models of Office LAN", "Only models of Broken", "Only models of Ollama"}
-	if got := w.providerRows(); !slices.Equal(got, want) {
+	if got := w.providerRows(); !slices.Equal(got[:len(want)], want) || !slices.Contains(got, "Only models of Keyless, which needs a key") {
 		t.Fatalf("the providers are %q, want %q", got, want)
 	}
 	all := w.offered()
@@ -412,7 +425,8 @@ func TestFilterTheModelsByProvider(t *testing.T) {
 		want []string
 		hint string
 	}{
-		{row: 2, want: []string{"lan/org/one"}, hint: "Use one to see all models of Office LAN."},
+		{row: 2, want: []string{"lan/org/one"}, hint: "muxon checks a model of another provider"},
+		{row: 3, want: []string{"broken/org/bad"}, hint: "Broken did not list its models"},
 		{row: 4, want: []string{"ollama/tiny:1b"}, hint: "muxon checks a model of another provider"},
 		{row: 1, want: []string{"zorp/org/one", "zorp/org/two"}, hint: "muxon checks a model of another provider"},
 		{row: 0, want: all, hint: "muxon checks a model of another provider"},
@@ -454,7 +468,7 @@ func TestFilterByAProviderThatGoesAway(t *testing.T) {
 	w := openChat(t, serveAll(t), nil)
 	w.openPicker()
 	w.clickProvider(3)
-	if err := config.DeleteProviderKey("broken"); err != nil {
+	if err := app.RemoveProvider(t.Context(), "broken"); err != nil {
 		t.Fatal(err)
 	}
 	done := false
@@ -468,5 +482,23 @@ func TestFilterByAProviderThatGoesAway(t *testing.T) {
 	w.wait("the providers", func() bool { return done })
 	if got := w.offered(); w.chat.picker.only != "" || w.chat.picker.providers.Selected() != 0 || got[0] != "zorp/org/one" {
 		t.Errorf("without the provider the list has %q, filtered by %q", got, w.chat.picker.only)
+	}
+}
+
+func TestPickAModelThatNeedsAKey(t *testing.T) {
+	s := serveAll(t)
+	w := openChat(t, s, nil)
+	w.openPicker()
+	s.requests()
+	w.chooseModel("locked")
+	w.ready()
+	if !w.settings.open.Get() || w.settings.at.provider != "keyless" || w.chat.picker.open {
+		t.Fatalf("the settings are open: %t, at %q; the picker is open: %t", w.settings.open.Get(), w.settings.at.provider, w.chat.picker.open)
+	}
+	w.fill("settings-key", "key-of-keyless")
+	w.click("settings-connect")
+	w.wait("connection", func() bool { return w.chat.session.Connection().ProviderID == "keyless" })
+	if got := w.chat.session.Connection().Model; got != "org/locked" {
+		t.Errorf("the chat uses %q, want the picked model", got)
 	}
 }

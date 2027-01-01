@@ -32,7 +32,7 @@ func TestLoadSettings(t *testing.T) {
 	setupProviders(t, `{"providers":{
 		"zorp":{"base_url":"http://localhost:1/v1","title":"Zorp","api_key_env":"ZORP_KEY"},
 		"openai":{"base_url":"https://api.openai.com/v1","api_key_env":"MY_OPENAI_KEY"}},
-		"models":[{"id":"zorp-1","provider":"zorp","model":"one"}],"worker":"zorp-1","escalated":"gpt-5"}`)
+		"models":[{"id":"zorp-1","provider":"zorp","model":"one"}],"worker":"zorp-1","escalated":"gpt-6.2-sol"}`)
 	storeKey(t, "zorp")
 	settings, err := LoadSettings()
 	if err != nil {
@@ -50,7 +50,7 @@ func TestLoadSettings(t *testing.T) {
 	if settings.Next != "zorp" {
 		t.Errorf("new sessions start with %q, want the provider of the worker", settings.Next)
 	}
-	if settings.Worker != "zorp-1" || settings.Escalated != "gpt-5" || !strings.HasSuffix(settings.Path, "catalog.json") {
+	if settings.Worker != "zorp-1" || settings.Escalated != "gpt-6.2-sol" || !strings.HasSuffix(settings.Path, "catalog.json") {
 		t.Errorf("worker %q, escalated %q, path %q", settings.Worker, settings.Escalated, settings.Path)
 	}
 

@@ -119,7 +119,7 @@ you can afford to lose, such as a disposable VM.`,
 		Example: `  muxdev evals run --provider anthropic --model claude-haiku-5-5
   muxdev evals run --provider deepinfra --model qwen4-35b --area edit
   muxdev evals run --provider deepinfra --model qwen4-35b --trials 3
-  muxdev evals run --provider opencode-go --model opencode-go-kimi --tasks 'evals/tasks/muxon-*.json'`,
+  muxdev evals run --provider opencode-go --model opencode-go-glm --tasks 'evals/tasks/muxon-*.json'`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runEvals(cmd, opt)

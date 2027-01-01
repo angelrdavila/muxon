@@ -46,7 +46,7 @@ Unknown models get conservative defaults: `two_step`, `structured_output: none`,
 muxon goes by the first of these that says something:
 
 1. `context_window` in the profile, from the user's `catalog.json` or the shipped manifest.
-2. What the server states, in its list of models or, at Anthropic, on the page of the model. There is no standard name for this, so muxon reads the ones that servers document: `context_length`, `context_window`, `max_model_len`, `loaded_context_length`, `limit.context`, `meta.n_ctx`, `metadata.context_length` and `top_provider.context_length`. If an entry has several, the smallest counts. muxon takes at most 131072 tokens this way, because every call sends the conversation again. A profile can set more.
+2. What the server states, in its list of models or, at Anthropic, on the page of the model. There is no standard name for this, so muxon reads the ones that servers document: `context_length`, `context_window`, `max_model_len`, `loaded_context_length`, `limit.context`, `meta.n_ctx`, `metadata.context_length` and `top_provider.context_length`. If an entry has several, the smallest counts. muxon takes at most 131072 tokens this way, because every call sends the conversation again, and no more than the longest prompt at the normal [price](./providers.md#lists-of-models-and-prices). A profile can set more.
 3. 32768 tokens, or the window of the previous model when the user switches to another model of the same provider.
 
 `max_context_length` and `meta.n_ctx_train` are the most that a model can have. The server may have loaded it with less, so they can lower the third one but never raise it.
@@ -82,6 +82,8 @@ What muxon can't notice: a server that takes a picture and drops it without a wo
 3. **Tool protocols.** A few scripted tool calls in each protocol. Records parse rate, which in-text dialect appeared when native calling failed, and calls per tool.
 4. **Edit formats.** One edit in each format against a fixture file. Records which ladder step applied.
 5. **Reasoning.** Checks whether the reply carries `reasoning_content`, `<think>` tags, or reasoning items, and whether a follow-up with prior reasoning stripped still works.
+
+Today it checks structured output and native tool calls. Structured output is only checked with `openai_chat`; with another `api` the profile keeps its value.
 
 The probe picks the cheapest settings that cleared a pass threshold on every step (for example, `native` only if its parse rate matched `two_step`). Results carry the date and endpoint so a stale profile is visible.
 

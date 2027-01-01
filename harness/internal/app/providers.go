@@ -14,8 +14,10 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/anthropic"
 	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 	"github.com/angelrdavila/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/session"
 )
 
 const connectTimeout = 45 * time.Second
@@ -124,6 +126,10 @@ type Connection struct {
 	// ModelGuessed is set when muxon picked the model, because the user never chose
 	// one.
 	ModelGuessed bool
+	// route is what Provider was made for, and client the options for another one. A
+	// connection without a route keeps its client for every model.
+	route  router.Route
+	client ConnectOptions
 }
 
 // ConnectOptions says for whom a connection is made.
@@ -178,14 +184,32 @@ func (c *Connection) connectKey(ctx context.Context, choice ProviderChoice, key 
 	if err := config.RememberProvider(choice.ID, choice.Def.BaseURL, choice.Def.APIKeyEnv); err != nil {
 		return fmt.Errorf("save provider: %w", err)
 	}
+	c.Manifest.Providers[choice.ID] = choice.Def
 	client := choice
 	if key != "" {
 		client.Def.SignIn = nil
+	}
+	if client.dropOldListing() {
+		if fresh, ok := FindProvider(choice.ID); ok {
+			choice.Model, client.Model = fresh.Model, fresh.Model
+		}
+	}
+	addKept(c.Manifest, choice.ID)
+	if opt.Model != "" && findModel(c.Manifest, choice.ID, opt.Model) == nil {
+		add, stop := learnModels(ctx, client)
+		defer stop()
+		add(c.Manifest)
+	}
+	if md := findModel(c.Manifest, choice.ID, opt.Model); md != nil {
+		client.Model = *md
 	}
 	p, err := newClient(client, opt)
 	if err != nil {
 		return err
 	}
+	c.route, c.client = routeOf(client), ConnectOptions{SessionID: opt.SessionID, Version: opt.Version}
+	addPrices, stop := learnModels(ctx, client)
+	defer stop()
 	check, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 	model, guessed := opt.Model, false
@@ -210,14 +234,24 @@ func (c *Connection) connectKey(ctx context.Context, choice ProviderChoice, key 
 	c.Manifest.SetPlan(choice.ID, key == "" && choice.Def.SignIn.Plan)
 	choice.Def.PlanPays = c.Manifest.Providers[choice.ID].PlanPays
 	choice.Model.PlanPays = choice.Def.PlanPays
+	addPrices(c.Manifest)
 	return c.use(p, choice, model, guessed)
+}
+
+// findModel returns a model of a provider by the name that the provider uses, or nil.
+func findModel(manifest *config.Manifest, providerID, name string) *config.ModelDef {
+	i := slices.IndexFunc(manifest.Models, func(md config.ModelDef) bool { return md.Provider == providerID && md.Model == name })
+	if i < 0 {
+		return nil
+	}
+	return &manifest.Models[i]
 }
 
 // signedInModel returns the model to start with after a sign-in: the last one of the user
 // or the usual one, if the account may use it, and else the first that the provider lists.
 // It is empty when the provider can't be asked.
 func signedInModel(ctx context.Context, p provider.Provider, choice ProviderChoice) (model string, guessed bool, err error) {
-	client, ok := p.(*openai.Client)
+	client, ok := p.(modelLister)
 	if !ok {
 		return "", false, nil
 	}
@@ -225,7 +259,7 @@ func signedInModel(ctx context.Context, p provider.Provider, choice ProviderChoi
 	if err != nil {
 		return "", false, err
 	}
-	models = slices.DeleteFunc(models, openai.ModelInfo.NonChat)
+	models = slices.DeleteFunc(models, provider.ModelInfo.NonChat)
 	if len(models) == 0 {
 		return "", false, errors.New("the provider lists no chat models for this account")
 	}
@@ -234,11 +268,11 @@ func signedInModel(ctx context.Context, p provider.Provider, choice ProviderChoi
 		wanted = []string{config.LastModel(), choice.Model.Model}
 	}
 	for _, name := range wanted {
-		if name != "" && slices.ContainsFunc(models, func(m openai.ModelInfo) bool { return m.ID == name }) {
+		if name != "" && slices.ContainsFunc(models, func(m provider.ModelInfo) bool { return m.ID == name }) {
 			return name, false, nil
 		}
 	}
-	first := slices.MinFunc(models, func(a, b openai.ModelInfo) int { return cmp.Compare(a.Position, b.Position) })
+	first := slices.MinFunc(models, func(a, b provider.ModelInfo) int { return cmp.Compare(a.Position, b.Position) })
 	return first.ID, true, nil
 }
 
@@ -248,14 +282,15 @@ func newClient(choice ProviderChoice, opt ConnectOptions) (provider.Provider, er
 	if err != nil {
 		return nil, err
 	}
-	if client, ok := p.(*openai.Client); ok {
-		if client.Headers == nil {
-			client.Headers = map[string]string{}
-		}
-		client.Headers["User-Agent"] = "muxon/" + cmp.Or(opt.Version, "dev")
-		if header := choice.Def.SessionHeader; header != "" {
-			client.Headers[header] = opt.SessionID
-		}
+	headers := map[string]string{"User-Agent": "muxon/" + cmp.Or(opt.Version, "dev")}
+	if header := choice.Def.SessionHeader; header != "" {
+		headers[header] = cmp.Or(opt.SessionID, session.NewID())
+	}
+	switch client := p.(type) {
+	case *openai.Client:
+		client.Headers = headers
+	case *anthropic.Client:
+		client.Headers = headers
 	}
 	return p, nil
 }
@@ -310,6 +345,7 @@ func (c Connection) renew(providerID string, opt ConnectOptions) (Connection, bo
 	if err != nil {
 		return Connection{}, false
 	}
+	next.route, next.client = routeOf(choice), ConnectOptions{SessionID: opt.SessionID, Version: opt.Version}
 	err = next.use(p, choice, opt.Model, false)
 	return next, err == nil
 }
@@ -329,7 +365,7 @@ func checkProvider(ctx context.Context, p provider.Provider, choice *ProviderCho
 	if choice.Model.Model != "" {
 		return false, ping(ctx, p, choice.Model.Model)
 	}
-	client, ok := p.(*openai.Client)
+	client, ok := p.(modelLister)
 	if !ok {
 		return false, errors.New("no model is known for it; add one to catalog.json")
 	}
@@ -353,7 +389,7 @@ func ping(ctx context.Context, p provider.Provider, model string) error {
 	return err
 }
 
-func firstChatModel(ctx context.Context, client *openai.Client) (string, error) {
+func firstChatModel(ctx context.Context, client modelLister) (string, error) {
 	models, err := client.ListModels(ctx)
 	if err != nil {
 		return "", err
@@ -483,6 +519,7 @@ func StartConnection(manifest *config.Manifest) (Start, error) {
 		return start, nil
 	}
 	if start.Provider, err = router.NewProvider(bind); err == nil {
+		start.route = routeOf(ProviderChoice{ID: bind.ProviderName, Def: bind.Provider, Model: *bind.Model})
 		if err := start.restoreModel(); err != nil {
 			slog.Warn("the model of the last session is not restored", "err", err)
 		}

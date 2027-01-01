@@ -23,8 +23,10 @@ type Manifest struct {
 // files, unless its address names a server that the user started.
 const LlamaCppAPI = "llama_cpp"
 
+const responsesAPI = "openai_responses"
+
 // ProviderAPIs are the values of [ProviderDef].API, the default first.
-var ProviderAPIs = []string{"openai_chat", "openai_responses", "anthropic_messages", "ollama_chat", LlamaCppAPI}
+var ProviderAPIs = []string{"openai_chat", responsesAPI, "anthropic_messages", "ollama_chat", LlamaCppAPI}
 
 // ProviderDef names a provider endpoint and credential env var. API is one of
 // [ProviderAPIs].
@@ -52,6 +54,8 @@ type ProviderDef struct {
 	ResponsesModels []string `yaml:"responses_models" json:"responses_models,omitempty"`
 	// ResponsesURL is the Responses endpoint when it is not BaseURL + "/responses".
 	ResponsesURL string `yaml:"responses_url" json:"responses_url,omitempty"`
+	// FreeNote says what limits the use of the free models that the provider lists.
+	FreeNote string `yaml:"free_note" json:"free_note,omitempty"`
 	// ModelPaths are the model files and folders of the user that a llama_cpp provider runs.
 	ModelPaths []string `yaml:"model_paths" json:"model_paths,omitempty"`
 	// MuxonServer marks a company's muxon-server.
@@ -78,6 +82,18 @@ type ModelDef struct {
 	CacheWritePerM  float64 `yaml:"cache_write_per_m" json:"cache_write_per_m"`
 	ReasoningPerM   float64 `yaml:"reasoning_per_m" json:"reasoning_per_m"`
 	Free            bool    `yaml:"free,omitempty" json:"free,omitempty"`
+	// API is one of [ProviderAPIs] when the model needs another one than its provider, and
+	// BaseURL the address for it. An empty BaseURL means that of the provider.
+	API     string `yaml:"api" json:"api,omitempty"`
+	BaseURL string `yaml:"base_url" json:"base_url,omitempty"`
+	// Listed means that the model comes only from a list, so that nobody wrote a profile.
+	Listed bool `yaml:"-" json:"-"`
+	// Gone means that muxon ships the model, but its provider does not list it any longer.
+	Gone bool `yaml:"-" json:"-"`
+	// Hidden keeps the model out of the lists that the user picks from.
+	Hidden bool `yaml:"hidden" json:"hidden,omitempty"`
+	// PriceNote is what the user has to know about the price.
+	PriceNote string `yaml:"-" json:"-"`
 	// PlanPays is set by [Manifest.SetPlan].
 	PlanPays     bool         `yaml:"-" json:"-"`
 	Capabilities Capabilities `yaml:"capabilities" json:"capabilities"`
@@ -150,11 +166,17 @@ func (m *Manifest) ResolveRole(role string) (*ModelDef, error) {
 	return nil, fmt.Errorf("role %q references unknown model_id %q", role, rd.ModelID)
 }
 
-// ResolveModel returns a model entry by id.
+// ResolveModel returns a model entry by its id, or else by its provider and the name that
+// the provider has for it, as in provider/model.
 func (m *Manifest) ResolveModel(id string) (*ModelDef, error) {
 	for i := range m.Models {
 		if m.Models[i].ID == id {
 			return &m.Models[i], nil
+		}
+	}
+	for i := range m.Models {
+		if md := &m.Models[i]; md.Provider != "" && md.Provider+"/"+md.Model == id {
+			return md, nil
 		}
 	}
 	return nil, fmt.Errorf("unknown model id %q", id)
@@ -170,16 +192,17 @@ func (m *Manifest) ProviderForModel(md *ModelDef) (ProviderDef, error) {
 }
 
 // DefaultModelFor returns the model that a new connection to a provider starts
-// with: its default model, else the worker, else the first one listed.
+// with: its default model, else the worker, else the first one with a profile. It skips
+// those that are gone.
 func (m *Manifest) DefaultModelFor(providerID string) (ModelDef, bool) {
-	if md, err := m.ResolveModel(m.Providers[providerID].DefaultModel); err == nil && md.Provider == providerID {
+	if md, err := m.ResolveModel(m.Providers[providerID].DefaultModel); err == nil && md.Provider == providerID && !md.Gone {
 		return *md, true
 	}
-	if md, err := m.ResolveRole("worker"); err == nil && md.Provider == providerID {
+	if md, err := m.ResolveRole("worker"); err == nil && md.Provider == providerID && !md.Gone {
 		return *md, true
 	}
 	for _, md := range m.Models {
-		if md.Provider == providerID {
+		if md.Provider == providerID && !md.Listed && !md.Gone {
 			return md, true
 		}
 	}

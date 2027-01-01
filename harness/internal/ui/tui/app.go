@@ -23,7 +23,6 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/director"
 	"github.com/angelrdavila/muxon/harness/internal/observability"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
-	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
@@ -85,20 +84,27 @@ type Model struct {
 	modelPicker         bool
 	modelPickerIndex    int
 	modelSearch         textinput.Model
-	modelsNonChat       []openai.ModelInfo
+	modelsNonChat       []provider.ModelInfo
 	modelsUnknownKind   int
-	state               string
-	taskType            string
-	rounds              int
-	verifies            int
-	usage               app.Usage
-	modal               *Modal
-	lastOutcome         director.Outcome
-	lastInterrupt       time.Time
-	notice              string
-	width               int
-	height              int
-	session             *app.Session
+	// otherModels are the models of the providers that are not in use. othersNote says which
+	// ones did not answer, and wanted is the one to use once its provider is connected.
+	otherModels   []app.ModelOption
+	othersLoading bool
+	othersAsked   bool
+	othersNote    string
+	wanted        app.ModelOption
+	state         string
+	taskType      string
+	rounds        int
+	verifies      int
+	usage         app.Usage
+	modal         *Modal
+	lastOutcome   director.Outcome
+	lastInterrupt time.Time
+	notice        string
+	width         int
+	height        int
+	session       *app.Session
 	// docs are the ids of the documents that /docs listed last.
 	docs      []string
 	events    <-chan tea.Msg
@@ -368,6 +374,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.finishModels(msg)
 		m.layout()
 		return m, nil
+	case othersLoaded:
+		m.finishOthers(msg)
+		m.layout()
+		return m, nil
 	case tea.MouseMsg:
 		if m.overlayOpen() {
 			return m, nil
@@ -534,7 +544,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateKeyPrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+c" || msg.String() == "esc" {
-		m.awaitingKey = ""
+		m.awaitingKey, m.wanted = "", app.ModelOption{}
 		m.keyInput.SetValue("")
 		m.appendLine("provider setup cancelled")
 		cmd := m.input.Focus()

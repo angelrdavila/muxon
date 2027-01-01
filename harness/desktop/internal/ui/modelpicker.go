@@ -38,11 +38,11 @@ type modelPicker struct {
 	open    bool
 	// groups are the providers that are ready. only is the one whose models the list shows, or
 	// empty for all of them.
-	groups    []state.ModelGroup
+	groups    []app.ModelGroup
 	only      string
 	providers *fluidui.VirtualList
 	// options are the models of the list, by the ID of their item.
-	options map[string]state.ModelOption
+	options map[string]app.ModelOption
 }
 
 func newModelPicker(c *chatView) *modelPicker {
@@ -100,9 +100,8 @@ func (p *modelPicker) close() {
 	p.c.w.report("Close the models", p.c.w.ui.CloseOverlay("model-picker"))
 }
 
-// toggled fills the list when it opens. It asks only the provider in use and the
-// servers on this computer for their models, because the others may charge for a
-// request.
+// toggled fills the list when it opens, first with the models that muxon knows. Then it asks
+// the providers for theirs, which costs nothing.
 func (p *modelPicker) toggled(open bool) {
 	p.open = open
 	if !open {
@@ -117,13 +116,14 @@ func (p *modelPicker) toggled(open bool) {
 	p.c.w.report("Show the models", p.c.w.ui.SetCommandQuery("model-list", ""))
 	m.readModels()
 	p.offer()
-	p.highlight(state.ModelOption{ProviderID: conn.ProviderID, Name: conn.Model}.ID())
+	p.highlight(app.ModelOption{ProviderID: conn.ProviderID, Name: conn.Model}.ID())
 	m.load(nil, func(_, err error) {
 		if err != nil {
 			slog.Error("read the providers", "err", err)
 			p.problem = "Some providers are missing here: " + err.Error()
 		}
 		m.askLocal()
+		m.askOthers()
 		m.offer()
 	})
 }
@@ -137,8 +137,11 @@ func (p *modelPicker) providerTitle(row int) string {
 }
 
 func (p *modelPicker) describeProvider(row int) string {
-	if row == 0 {
+	if row < 1 || row > len(p.groups) {
 		return "Models of all providers"
+	}
+	if p.groups[row-1].NeedsKey {
+		return "Only models of " + p.providerTitle(row) + ", which needs a key"
 	}
 	return "Only models of " + p.providerTitle(row)
 }
@@ -163,7 +166,7 @@ func (p *modelPicker) filter(row int) {
 	}
 	p.offer()
 	conn := p.c.w.models.connection()
-	p.highlight(state.ModelOption{ProviderID: conn.ProviderID, Name: conn.Model}.ID())
+	p.highlight(app.ModelOption{ProviderID: conn.ProviderID, Name: conn.Model}.ID())
 }
 
 // search goes back to the words to search for.
@@ -171,8 +174,8 @@ func (p *modelPicker) search() { p.c.w.report("Focus", p.c.w.ui.Focus("model-lis
 
 // shown are the providers whose models the list has. If the chosen one is not ready any
 // longer, it has all of them again.
-func (p *modelPicker) shown() []state.ModelGroup {
-	at := slices.IndexFunc(p.groups, func(g state.ModelGroup) bool { return g.ProviderID == p.only })
+func (p *modelPicker) shown() []app.ModelGroup {
+	at := slices.IndexFunc(p.groups, func(g app.ModelGroup) bool { return g.ProviderID == p.only })
 	p.providers.SetCount(len(p.groups) + 1)
 	p.providers.Select(at + 1)
 	if at < 0 {
@@ -202,10 +205,14 @@ func (p *modelPicker) offer() {
 		headings []fluidui.CommandGroup
 		items    []fluidui.CommandItem
 	)
-	p.options = map[string]state.ModelOption{}
-	p.groups = state.ModelGroups(m.found, m.connection(), m.offers)
+	p.options = map[string]app.ModelOption{}
+	p.groups = app.ModelGroups(m.found, m.connection(), m.offers)
 	for i, group := range p.shown() {
-		headings = append(headings, fluidui.CommandGroup{ID: group.ProviderID, Heading: group.Title, SeparatorBefore: i > 0})
+		heading := group.Title
+		if group.NeedsKey {
+			heading += " · needs a key"
+		}
+		headings = append(headings, fluidui.CommandGroup{ID: group.ProviderID, Heading: heading, SeparatorBefore: i > 0})
 		item := fluidui.CommandItem{Group: group.ProviderID, Keywords: []string{group.Title, group.ProviderID}}
 		item.PaintIcon = m.logos[group.ProviderID].paint
 		for _, option := range group.Models {
@@ -218,7 +225,7 @@ func (p *modelPicker) offer() {
 			items = append(items, item)
 		}
 		if group.Missing != "" {
-			item.ID, item.Text, item.Disabled = state.ModelOption{ProviderID: group.ProviderID}.ID(), group.Missing, true
+			item.ID, item.Text, item.Disabled = app.ModelOption{ProviderID: group.ProviderID}.ID(), group.Missing, true
 			items = append(items, item)
 		}
 	}
@@ -243,15 +250,26 @@ func (p *modelPicker) advice() string {
 		return "Looking for the providers that are ready…"
 	case len(p.options) == 0:
 		return "No provider is ready yet. Set one up to choose a model."
-	case p.only != "" && p.only != m.connection().ProviderID && !m.asked(p.only):
-		return "These are the models that muxon knows. Use one to see all models of " + p.providerTitle(p.providers.Selected()) + "."
+	case !slices.ContainsFunc(p.groups, func(g app.ModelGroup) bool { return !g.NeedsKey && len(g.Models) > 0 }):
+		return "No provider is ready yet. Choose a model to set up its provider."
+	case p.only != "" && m.unanswered[p.only] != nil && p.only != m.connection().ProviderID:
+		return p.providerTitle(p.providers.Selected()) + " did not list its models, so these are the ones that muxon knows."
+	case p.only != "" && p.locked(p.only):
+		return "Choose a model to set up " + p.providerTitle(p.providers.Selected()) + "."
 	case m.modelNote.Get() != "" && (p.only == "" || p.only == m.connection().ProviderID):
 		return m.modelNote.Get()
+	case m.refreshing:
+		return "Asking the providers for their models…"
 	case len(p.groups) > 1:
 		return "muxon checks a model of another provider with one small request."
 	default:
 		return ""
 	}
+}
+
+// locked reports whether the provider with that id needs a key.
+func (p *modelPicker) locked(id string) bool {
+	return slices.ContainsFunc(p.groups, func(g app.ModelGroup) bool { return g.ProviderID == id && g.NeedsKey })
 }
 
 // pick uses a model of the list and goes back to the prompt.
@@ -261,8 +279,14 @@ func (p *modelPicker) pick(id string) {
 		return
 	}
 	p.close()
-	p.c.focus()
 	m := p.c.w.models
+	if option.NeedsKey {
+		m.wanted = option
+		p.c.w.settings.show()
+		p.c.w.settings.turnTo(page{provider: option.ProviderID})
+		return
+	}
+	p.c.focus()
 	conn := m.connection()
 	switch {
 	case conn.Provider == nil || conn.ProviderID != option.ProviderID:
@@ -277,7 +301,7 @@ func (p *modelPicker) pick(id string) {
 }
 
 // connect uses a model of a provider that is not in use yet.
-func (p *modelPicker) connect(option state.ModelOption) {
+func (p *modelPicker) connect(option app.ModelOption) {
 	c, m := p.c, p.c.w.models
 	fail := func(err error) {
 		text := sentence(err.Error())

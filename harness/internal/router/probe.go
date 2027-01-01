@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,22 +10,60 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // ProbeSnippet is a suggested capability block. Thresholds are still open in the model-router doc.
 type ProbeSnippet struct {
 	ModelID          string `json:"model_id"`
+	Provider         string `json:"provider"`
+	Model            string `json:"model"`
 	StructuredOutput string `json:"structured_output"`
 	ToolProtocol     string `json:"tool_protocol"`
 	Note             string `json:"note"`
 }
 
-// ProbeChat asks an OpenAI-compatible endpoint which structured output and tool protocol it accepted.
-func ProbeChat(ctx context.Context, baseURL, apiKey, modelID string) (ProbeSnippet, error) {
+// Probe asks a model which structured output and tool protocol it accepts. For structured
+// output that works only with Chat Completions, so for another API the profile stays.
+func Probe(ctx context.Context, model config.ModelDef, def config.ProviderDef, apiKey string) (ProbeSnippet, error) {
+	route := RouteOf(def, model)
+	if route.API == config.ProviderAPIs[0] {
+		return probeChat(ctx, strings.TrimRight(route.BaseURL, "/"), apiKey, model)
+	}
 	out := ProbeSnippet{
-		ModelID:          modelID,
+		ModelID: model.ID, Provider: model.Provider, Model: model.Model,
+		StructuredOutput: cmp.Or(model.Capabilities.StructuredOut, "none"), ToolProtocol: "two_step",
+		Note: "checked tool calls with " + route.API,
+	}
+	def.SignIn = nil
+	client, err := NewProvider(&Binding{ProviderName: model.Provider, Provider: def, Model: &model})
+	if err != nil {
+		return out, err
+	}
+	answer, err := client.Complete(ctx, provider.Request{
+		ModelID: model.Model, MaxOutputTokens: probeTokens,
+		Messages: []provider.Message{{Role: "user", Content: "call the ping tool"}},
+		Tools:    []provider.ToolDef{{Name: "ping", Description: "Answers pong", Parameters: json.RawMessage(`{"type":"object","properties":{}}`)}},
+	})
+	if err != nil {
+		return out, fmt.Errorf("probe: %w", err)
+	}
+	if len(answer.ToolCalls) > 0 {
+		out.ToolProtocol = "native"
+	}
+	return out, nil
+}
+
+// probeTokens leaves room for a model that thinks first.
+const probeTokens = 2000
+
+func probeChat(ctx context.Context, baseURL, apiKey string, model config.ModelDef) (ProbeSnippet, error) {
+	modelID := model.Model
+	out := ProbeSnippet{
+		ModelID: model.ID, Provider: model.Provider, Model: model.Model,
 		StructuredOutput: "none",
 		ToolProtocol:     "two_step",
 		Note:             "thresholds open in model-router doc; recorded the setting this endpoint accepted",
@@ -110,7 +149,7 @@ func WriteSnippet(snippet ProbeSnippet) error {
 		}
 	}
 	if !found {
-		md := config.ModelDef{ID: snippet.ModelID, Model: snippet.ModelID}
+		md := config.ModelDef{ID: snippet.ModelID, Provider: snippet.Provider, Model: snippet.Model}
 		md.Capabilities.StructuredOut = snippet.StructuredOutput
 		md.Capabilities.ToolProtocol = snippet.ToolProtocol
 		cat.Models = append(cat.Models, md)

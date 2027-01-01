@@ -163,7 +163,7 @@ func init() {
 	runCmd.Flags().String("verify-cmd", "", "Override verify command (argv string)")
 	runCmd.Flags().String("permission", "", "Permission tier: read-only, edit, full")
 	runCmd.Flags().Bool("yolo", false, "Auto-approve within max_permission")
-	runCmd.Flags().String("model", "", "Force worker model id")
+	runCmd.Flags().String("model", "", "Model to use: an id, or provider/model as muxon models list --all shows it")
 	runCmd.Flags().Bool("no-plan", false, "Skip planning phase")
 	runCmd.Flags().Bool("no-skills", false, "Don't offer skills to the model")
 	runCmd.Flags().String("eval", "", "Append eval result row for task file")
@@ -183,7 +183,7 @@ func loadRunProvider(ctx context.Context, manifest *config.Manifest, modelOverri
 		}
 		return p, w.Model.ID, nil
 	}
-	if err := router.InstallNamed(ctx, manifest, modelOverride); err != nil {
+	if err := app.KnowModel(ctx, manifest, modelOverride); err != nil {
 		return nil, "", err
 	}
 	p, bind, err := router.NewProviderForRole(manifest, "worker", modelOverride)

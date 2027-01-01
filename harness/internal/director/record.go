@@ -94,6 +94,7 @@ func storedRequest(turn contextengine.TurnOutput) json.RawMessage {
 	messages := append([]provider.Message(nil), turn.Messages...)
 	for i := range messages {
 		messages[i].ToolCalls = storableCalls(messages[i].ToolCalls)
+		messages[i].Replay = nil
 	}
 	raw, err := json.Marshal(struct {
 		Messages []provider.Message `json:"messages"`

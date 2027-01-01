@@ -30,9 +30,9 @@ type WindowReporter interface {
 // that it does not say.
 type Window struct {
 	// Usable is what one request can have.
-	Usable int
+	Usable int `json:"usable,omitempty"`
 	// Max is the most that the model can have. The server may have loaded it with less.
-	Max int
+	Max int `json:"max,omitempty"`
 }
 
 // ResponseFormatKind selects structured output mode.
@@ -142,7 +142,7 @@ type Message struct {
 	Name       string
 	// Images are pictures of a user message or of a tool result.
 	Images []Image `json:",omitempty"`
-	// Replay is provider output that must be sent back unchanged on the next turn.
+	// Replay is the Replay of the [Response] that this message came from.
 	Replay json.RawMessage
 	// Goal marks the message of the user that started the present goal. It is for muxon
 	// itself and is never sent.
@@ -167,13 +167,14 @@ type ToolCall struct {
 type Response struct {
 	Text string
 	// Reasoning is the model's thinking, when the provider returns it. It is for
-	// diagnosis only and is never sent back.
+	// people to read. Replay has what the model gets back.
 	Reasoning    string
 	ToolCalls    []ToolCall
 	FinishReason string
 	Usage        Usage
 	ResponseID   string
-	// Replay is provider output that must be sent back unchanged on the next turn.
+	// Replay is what the provider wants back with this reply in the next requests, such as
+	// the reasoning that led to a tool call. See [SealReplay].
 	Replay json.RawMessage
 }
 

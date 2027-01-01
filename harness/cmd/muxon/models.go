@@ -1,11 +1,15 @@
 package main
 
 import (
-	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
+	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/router"
 )
@@ -16,9 +20,18 @@ var modelsCmd = &cobra.Command{
 }
 
 var modelsListCmd = &cobra.Command{
-	Use:   "list",
-	Short: "List roles and models",
+	Use:   "list [words]",
+	Short: "List the models that muxon uses, or all models and their prices",
+	Long: `List the models that muxon uses for its roles.
+
+With --all or words to search for, list the models of all providers and what they cost. muxon
+asks the providers for their models, which costs nothing.`,
+	Example: `  muxon models list --all
+  muxon models list sonnet`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if all, _ := cmd.Flags().GetBool("all"); all || len(args) > 0 {
+			return listAllModels(cmd, strings.Join(args, " "))
+		}
 		m, err := config.LoadMergedManifest()
 		if err != nil {
 			return err
@@ -34,8 +47,25 @@ var modelsListCmd = &cobra.Command{
 	},
 }
 
+// listAllModels prints the models of all providers that contain every word of query.
+func listAllModels(cmd *cobra.Command, query string) error {
+	options, err := app.OtherModels(cmd.Context(), app.Connection{}, true)
+	if err != nil {
+		fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+strings.ReplaceAll(err.Error(), "\n", "\nwarning: "))
+	}
+	options = slices.DeleteFunc(app.FilterOptions(options, query), func(o app.ModelOption) bool { return o.Name == "" })
+	if len(options) == 0 {
+		return errors.New("no model matches")
+	}
+	out := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+	for _, option := range options {
+		fmt.Fprintf(out, "%s\t%s\n", option.Ref(), option.Note())
+	}
+	return out.Flush()
+}
+
 var modelsShowCmd = &cobra.Command{
-	Use:   "show [id]",
+	Use:   "show <id or provider/model>",
 	Short: "Show one model",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -43,7 +73,7 @@ var modelsShowCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if err := router.InstallNamed(cmd.Context(), m, args[0]); err != nil {
+		if err := app.KnowModel(cmd.Context(), m, args[0]); err != nil {
 			return err
 		}
 		md, err := m.ResolveModel(args[0])
@@ -51,6 +81,9 @@ var modelsShowCmd = &cobra.Command{
 			return err
 		}
 		rates := "unset"
+		if md.Free {
+			rates = "free"
+		}
 		if md.InputPerM != 0 || md.OutputPerM != 0 {
 			rates = fmt.Sprintf("in=%.4f out=%.4f", md.InputPerM, md.OutputPerM)
 		}
@@ -64,12 +97,15 @@ var modelsShowCmd = &cobra.Command{
 }
 
 var modelsProbeCmd = &cobra.Command{
-	Use:   "probe [id]",
+	Use:   "probe <id or provider/model>",
 	Short: "Probe a model endpoint and write a catalog snippet",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		m, err := config.LoadMergedManifest()
 		if err != nil {
+			return err
+		}
+		if err := app.KnowModel(cmd.Context(), m, args[0]); err != nil {
 			return err
 		}
 		md, err := m.ResolveModel(args[0])
@@ -84,7 +120,7 @@ var modelsProbeCmd = &cobra.Command{
 		if active, _ := config.SignedIn(md.Provider); active && key == "" {
 			return fmt.Errorf("a probe needs an API key, because it does not use your sign-in to %s; set %s", md.Provider, pd.APIKeyEnv)
 		}
-		sn, err := router.ProbeChat(context.Background(), pd.BaseURL, key, md.ID)
+		sn, err := router.Probe(cmd.Context(), *md, pd, key)
 		if err != nil {
 			return err
 		}
@@ -97,6 +133,7 @@ var modelsProbeCmd = &cobra.Command{
 }
 
 func init() {
+	modelsListCmd.Flags().Bool("all", false, "List the models of all providers with their prices")
 	modelsCmd.AddCommand(modelsListCmd, modelsShowCmd, modelsProbeCmd)
 	rootCmd.AddCommand(modelsCmd)
 }

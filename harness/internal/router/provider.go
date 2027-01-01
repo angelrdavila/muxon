@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
@@ -26,6 +27,13 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 	transport, err := signedIn(b.ProviderName, &def)
 	if err != nil {
 		return nil, err
+	}
+	if transport == nil && b.Model != nil {
+		route := RouteOf(def, *b.Model)
+		if route.BaseURL != def.BaseURL {
+			def.BaseURL, def.ResponsesURL = route.BaseURL, ""
+		}
+		def.API = route.API
 	}
 	switch def.API {
 	case "openai_chat", "openai_responses", "":
@@ -54,7 +62,13 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 		if err != nil {
 			return nil, err
 		}
-		client := anthropic.NewClient(def.BaseURL, key)
+		client := anthropic.NewClient(strings.TrimSuffix(strings.TrimRight(def.BaseURL, "/"), "/v1"), key)
+		if def.SessionHeader != "" {
+			client.Headers = map[string]string{def.SessionHeader: session.NewID()}
+		}
+		if def.MuxonServer {
+			client.HTTPClient.Timeout = ownTimeout
+		}
 		if transport != nil {
 			client.HTTPClient.Transport = transport
 		}
@@ -67,7 +81,7 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 		return client, nil
 	case config.LlamaCppAPI:
 		client := openai.NewClient(cmp.Or(def.BaseURL, llamacpp.BaseURL), "")
-		client.HTTPClient.Timeout = ownTimeout
+		client.HTTPClient.Timeout, client.NamedResults = ownTimeout, true
 		if def.BaseURL == "" {
 			client.HTTPClient.Transport = llamacpp.For(b.ProviderName).Transport()
 		}
@@ -75,6 +89,15 @@ func NewProvider(b *Binding) (provider.Provider, error) {
 	default:
 		return nil, fmt.Errorf("unsupported provider api %q", def.API)
 	}
+}
+
+// Route is how muxon reaches a model: the API and its address.
+type Route struct{ API, BaseURL string }
+
+// RouteOf returns the route to a model of a provider. Without one of its own, a model has
+// that of the provider.
+func RouteOf(def config.ProviderDef, model config.ModelDef) Route {
+	return Route{API: cmp.Or(model.API, def.API, config.ProviderAPIs[0]), BaseURL: cmp.Or(model.BaseURL, def.BaseURL)}
 }
 
 // signedIn returns the transport for the user's sign-in to a provider, and changes def to

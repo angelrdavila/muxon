@@ -1,4 +1,4 @@
-# Model matrix for muxon eval basket. Prices are pinned in models.yaml (2026-10-14).
+# Model matrix for muxon eval basket. models.yaml has their prices, until the provider lists newer ones.
 models:
   - model_id: qwen3-9b
     overrides:
@@ -8,7 +8,7 @@ models:
     overrides:
       tool_protocol: native
       prompt_variant: compact
-  - model_id: gpt-5
+  - model_id: gpt-6.2-sol
     overrides:
       tool_protocol: native
       prompt_variant: standard

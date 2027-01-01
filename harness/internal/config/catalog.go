@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // Catalog is the user-level provider registry (catalog.json).
@@ -77,9 +78,16 @@ func LoadMergedManifest() (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
+	return Merge(base, cat), nil
+}
+
+// Merge is [MergeCatalog] with the models that providers listed before and with the plans
+// that the user signed in to.
+func Merge(base *Manifest, cat Catalog) *Manifest {
 	merged := MergeCatalog(base, cat)
+	merged.addListings(base, cat)
 	merged.MarkPlans()
-	return merged, nil
+	return merged
 }
 
 // MergeCatalog overlays catalog providers and models onto base.
@@ -92,13 +100,14 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 	if out.Providers == nil {
 		out.Providers = map[string]ProviderDef{}
 	}
+	out.Models = slices.Clone(base.Models)
 	for id, p := range cat.Providers {
 		existing := out.Providers[id]
+		if p.BaseURL != "" {
+			out.move(id, &existing, p.BaseURL)
+		}
 		if p.API != "" {
 			existing.API = p.API
-		}
-		if p.BaseURL != "" {
-			existing.BaseURL = p.BaseURL
 		}
 		if p.APIKeyEnv != "" {
 			existing.APIKeyEnv = p.APIKeyEnv
@@ -113,6 +122,7 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 		existing.EscalatedModel = cmp.Or(p.EscalatedModel, existing.EscalatedModel)
 		existing.SessionHeader = cmp.Or(p.SessionHeader, existing.SessionHeader)
 		existing.ResponsesURL = cmp.Or(p.ResponsesURL, existing.ResponsesURL)
+		existing.FreeNote = cmp.Or(p.FreeNote, existing.FreeNote)
 		existing.ResponsesModels = slices.Concat(existing.ResponsesModels, p.ResponsesModels)
 		existing.ModelPaths = slices.Concat(existing.ModelPaths, p.ModelPaths)
 		existing.MuxonServer = existing.MuxonServer || p.MuxonServer
@@ -146,6 +156,25 @@ func MergeCatalog(base *Manifest, cat Catalog) *Manifest {
 	return &out
 }
 
+// move gives def, the provider with that id, another address. What muxon ships about the
+// Responses API is then left out, because most servers speak only Chat Completions.
+func (m *Manifest) move(id string, def *ProviderDef, address string) {
+	old := def.BaseURL
+	def.BaseURL = address
+	if strings.TrimRight(address, "/") == strings.TrimRight(old, "/") {
+		return
+	}
+	def.ResponsesURL, def.ResponsesModels = "", nil
+	if def.API == responsesAPI {
+		def.API = ProviderAPIs[0]
+	}
+	for i := range m.Models {
+		if md := &m.Models[i]; md.Provider == id {
+			md.API, md.BaseURL = "", ""
+		}
+	}
+}
+
 func mergeModel(base, over ModelDef) ModelDef {
 	if over.Provider != "" {
 		base.Provider = over.Provider
@@ -168,6 +197,10 @@ func mergeModel(base, over ModelDef) ModelDef {
 	if over.ReasoningPerM != 0 {
 		base.ReasoningPerM = over.ReasoningPerM
 	}
+	base.Free = base.Free || over.Free
+	base.Hidden = base.Hidden || over.Hidden
+	base.API = cmp.Or(over.API, base.API)
+	base.BaseURL = cmp.Or(over.BaseURL, base.BaseURL)
 	base.Capabilities = mergeCaps(base.Capabilities, over.Capabilities)
 	ApplyDefaults(&base.Capabilities)
 	return base

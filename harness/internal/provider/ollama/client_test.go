@@ -49,7 +49,7 @@ func TestCompleteSendsWindowAndReadsToolCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	options := got["options"].(map[string]any)
-	if options["num_ctx"] != 8192.0 || options["num_predict"] != 500.0 || got["truncate"] != false || got["stream"] != false {
+	if options["num_ctx"] != 8192.0 || options["num_predict"] != 500.0 || got["truncate"] != false || got["stream"] != true {
 		t.Errorf("request = %v", got)
 	}
 	if format, ok := got["format"].(map[string]any); !ok || format["type"] != "object" {
