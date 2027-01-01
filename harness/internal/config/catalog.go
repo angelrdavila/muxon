@@ -199,7 +199,7 @@ func mergeCaps(base, over Capabilities) Capabilities {
 		base.ContextWindow = over.ContextWindow
 	}
 	if over.ToolProtocol != "" {
-		base.ToolProtocol = over.ToolProtocol
+		base.ToolProtocol, base.ProtocolAssumed = over.ToolProtocol, false
 	}
 	if over.EditFormat != "" {
 		base.EditFormat = over.EditFormat

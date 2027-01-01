@@ -39,6 +39,8 @@ Each model entry carries capability fields (schema in [providers.md](./providers
 
 Unknown models get conservative defaults: `two_step`, `structured_output: none`, `text_tool_dialect: auto`, `search_replace`, `prompt_variant: compact`, `reasoning_history: strip`, no parallel calls, no pictures unless the provider says so, 32k context, temperature 0.2. Conservative means a small model works out of the box; a strong model on defaults works too, just with more model calls than it needs.
 
+**Native tools without a profile.** When no profile sets `tool_protocol`, `two_step` is only the fallback. Before the first goal, muxon offers the model one harmless tool and asks for a call (role `tool_trial` in the trace). A model that calls it with valid arguments gets its tools natively. One that answers with text, or a server that refuses the tool, means `two_step`. The result holds for the session and is written to no file. If the trial fails for another reason, or the reply is cut off, the goal uses `two_step` and the next goal tries again. There is no trial in evals, or when the budget has no room or the model no price for a cost cap. To skip it, set `tool_protocol` in `catalog.json`.
+
 ### Vision
 
 No name of a model says whether it sees pictures, so muxon goes by the first of these that says something:
@@ -54,6 +56,8 @@ If none does, the model gets no pictures, and it is told so. To turn them on for
 ```
 
 **A server that refuses.** Servers word this in many ways and use different status codes. So when a request with pictures fails and the reason is not a wrong key, a missing payment, too many calls, the length of the context or the connection, the same request is sent again without pictures. If that works, pictures are off for this model until the session ends, the user is told once, and the goal goes on. If it fails as well, the pictures were not the reason and the second error counts. A server that had an unrelated problem for just that moment looks the same, and then a new session tries again.
+
+A server that already answered a request with pictures is known to take them. If it then fails with a server error, only that one request goes without pictures. It takes two such failures in a row, or a 4xx, to turn them off.
 
 What muxon can't notice: a server that takes a picture and drops it without a word.
 

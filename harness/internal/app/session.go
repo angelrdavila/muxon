@@ -82,6 +82,7 @@ type Session struct {
 	processes *process.Set
 	browser   *browser.Browser
 	vision    *director.Vision
+	protocols *director.Protocols
 
 	// changes lets one comparison run at a time, because they share a git index.
 	changes sync.Mutex
@@ -144,6 +145,7 @@ func NewSession(opt SessionOptions) *Session {
 		processes:   process.NewSet(),
 		browser:     browser.New(browser.Options{}),
 		vision:      director.NewVision(),
+		protocols:   director.NewProtocols(),
 		conn:        opt.Connection,
 		claim:       opt.Claim,
 		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted) || opt.Worktree.trustedNow(),
@@ -322,6 +324,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		Processes:         s.processes,
 		Browser:           s.browser,
 		Vision:            s.vision,
+		Protocols:         s.protocols,
 		Interactive:       true,
 		RegisterAllTools:  true,
 		History:           append([]provider.Message(nil), s.history...),

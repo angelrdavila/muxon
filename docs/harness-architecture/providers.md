@@ -310,8 +310,9 @@ Request `stream_options.include_usage` when streaming on `openai_chat`. Cost for
 | Provider rejects `max_tokens` | Send `max_completion_tokens`, else no limit, and remember it for the model |
 | Tool parse error | Salvage, then return error to model; do not crash session (rules in [tools/README.md](./tools/README.md#salvage-before-repair)) |
 | Provider rejects `tools` | Mark the model `tool_protocol: two_step` for the session and retry once |
-| Provider refuses a picture | Send the request again without pictures. If that works, no more pictures for this model in the session ([Vision](./model-router.md#vision)) |
-| Provider rejects `response_format` or grammar | Downgrade `structured_output` one step for the session and retry once |
+| Provider refuses a picture | Send the request again without pictures. If that works, no more pictures for this model in the session, unless it was a server error and the server took pictures before ([Vision](./model-router.md#vision)) |
+| Provider rejects `response_format` | Send it again with the next looser format, down to none, and remember it for the model |
+| 400 or 422 without a known reason, or a 5xx other than 503 and 504 or an error inside a stream, to a request with `response_format` | The server may have checked the reply and failed it, which it can't say in a common way. A 400 or 422 is sent again without a format, and the retries of the others each use the next looser one. After two calls that only worked that way, remember it for the model |
 | Provider rejects reasoning in history | Switch `reasoning_history` to `strip` for the session and retry once |
 | Reply truncated by the server (usage far below estimate) | Treat as `served_context` too small; compact to the measured size and retry once |
 
