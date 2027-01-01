@@ -3,6 +3,7 @@ package platform
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"sync"
@@ -37,10 +38,12 @@ func userShell(env []string) string {
 // language returns nothing, because Windows programs ask the system for it.
 func language([]string) []string { return nil }
 
-// terminal is a pseudo-console and the programs in it. Its pipes close when nothing uses
-// them any longer, because the library reads and writes them by number.
+// terminal is a pseudo-console and the programs in it.
 type terminal struct {
 	console *xpty.ConPty
+	// input and output are muxon's ends of the pipes. They close when nothing uses them any
+	// longer.
+	input, output *os.File
 	// shell is the process of the shell. job holds it and every program that it starts,
 	// and Windows ends them when muxon ends.
 	shell, job windows.Handle
@@ -62,7 +65,16 @@ func openTerminal(cmd *exec.Cmd, columns, rows int) (*terminal, error) {
 	if err != nil {
 		return nil, errors.Join(err, windows.CloseHandle(job))
 	}
-	t := &terminal{console: console, job: job}
+	t := &terminal{
+		console: console, job: job,
+		input: os.NewFile(console.InPipeWriteFd(), "terminal input"), output: os.NewFile(console.OutPipeReadFd(), "terminal output"),
+	}
+	// The console has its own copies of its ends. The output only ends when no other is open.
+	err = errors.Join(windows.CloseHandle(windows.Handle(console.InPipeReadFd())), windows.CloseHandle(windows.Handle(console.OutPipeWriteFd())))
+	if err != nil {
+		t.hangUp()
+		return nil, errors.Join(err, windows.CloseHandle(job))
+	}
 	if err := t.start(cmd); err != nil {
 		t.hangUp()
 		return nil, errors.Join(err, windows.CloseHandle(job))
@@ -152,8 +164,8 @@ func resumeThread(id uint32) error {
 	return errors.Join(err, windows.CloseHandle(thread))
 }
 
-func (t *terminal) Read(p []byte) (int, error)  { return t.console.Read(p) }
-func (t *terminal) Write(p []byte) (int, error) { return t.console.Write(p) }
+func (t *terminal) Read(p []byte) (int, error)  { return t.output.Read(p) }
+func (t *terminal) Write(p []byte) (int, error) { return t.input.Write(p) }
 
 func (t *terminal) resize(columns, rows int) error {
 	t.mu.Lock()
@@ -194,18 +206,57 @@ func (t *terminal) finish() { t.hangUp() }
 
 // end waits a moment for the programs that are left, and then ends them.
 func (t *terminal) end() error {
+	programs := t.programs()
 	left, err := t.remaining()
 	if err == nil && left > 0 {
+		programs = append(programs, t.programs()...)
 		err = windows.TerminateJobObject(t.job, 1)
 	}
 	if err == nil && left > 0 {
 		left, err = t.remaining()
 	}
+	waitFor(programs)
 	err = errors.Join(err, windows.CloseHandle(t.job))
 	if err == nil && left > 0 {
 		return fmt.Errorf("%d programs of the terminal still run", left)
 	}
 	return err
+}
+
+// programs opens the programs that run in the terminal. One that can't be opened is left
+// out, because it has most likely ended.
+func (t *terminal) programs() []windows.Handle {
+	const basicProcessIDList = 3
+	var list struct {
+		assigned, listed uint32
+		ids              [1024]uintptr
+	}
+	var pin runtime.Pinner
+	pin.Pin(&list)
+	defer pin.Unpin()
+	err := windows.QueryInformationJobObject(t.job, basicProcessIDList,
+		uintptr(unsafe.Pointer(&list)), uint32(unsafe.Sizeof(list)), nil) //nolint:gosec // G103: the call needs an address
+	if err != nil && !errors.Is(err, windows.ERROR_MORE_DATA) {
+		return nil
+	}
+	var programs []windows.Handle
+	for _, id := range list.ids[:list.listed] {
+		if program, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(id)); err == nil { //nolint:gosec // G115: a process number
+			programs = append(programs, program)
+		}
+	}
+	return programs
+}
+
+// waitFor waits a moment until programs are gone, and closes them. A job no longer counts a
+// program shortly before it is gone.
+func waitFor(programs []windows.Handle) {
+	end := time.Now().Add(patience)
+	for _, program := range programs {
+		left := max(time.Until(end), 0)
+		_, _ = windows.WaitForSingleObject(program, uint32(left.Milliseconds())) //nolint:gosec // G115: at most patience
+		_ = windows.CloseHandle(program)                                         // it was only waited for
+	}
 }
 
 // remaining returns how many programs still run after a while.
