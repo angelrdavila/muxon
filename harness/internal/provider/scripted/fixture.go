@@ -3,7 +3,7 @@ package scripted
 import (
 	"encoding/json"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // FixtureFix returns the replies that fix testdata/fixtures/go-failing-test. Tests use it.

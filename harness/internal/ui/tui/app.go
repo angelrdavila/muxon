@@ -17,14 +17,14 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/claims"
-	"github.com/PLACEHOLDER/muxon/harness/internal/clipboard"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/claims"
+	"github.com/angelrdavila/muxon/harness/internal/clipboard"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // Options configures an interactive session.

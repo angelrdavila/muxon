@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/git"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/git"
 )
 
 const (

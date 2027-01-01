@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 )
 
 func savePNG(t *testing.T, name string, width, height int) string {

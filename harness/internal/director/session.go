@@ -8,11 +8,11 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
-	"github.com/PLACEHOLDER/muxon/harness/internal/db"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
+	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // harnessName marks stored user messages that muxon wrote, such as a failed check.

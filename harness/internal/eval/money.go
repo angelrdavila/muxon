@@ -5,9 +5,9 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
 // errRunBudget ends a trial because the money of the whole run is spent, so it

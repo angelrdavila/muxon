@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/llamacpp"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/llamacpp"
+	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
 // ErrNoModels says that a provider runs the models that the user adds, and has none yet.

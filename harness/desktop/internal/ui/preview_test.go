@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/recent"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/state"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 )
 
 const (

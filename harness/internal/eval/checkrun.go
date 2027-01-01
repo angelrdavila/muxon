@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // checkRounds is the round limit of a check. The check's own turn limit ends it

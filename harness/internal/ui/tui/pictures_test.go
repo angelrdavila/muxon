@@ -8,12 +8,12 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // withPictures is a chat that was resumed and in which the model took two pictures.

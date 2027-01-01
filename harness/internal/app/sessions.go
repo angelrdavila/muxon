@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/db"
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/session"
 )
 
 // titleLength is how many characters of a goal a title has at most.

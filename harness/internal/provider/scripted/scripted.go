@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // Provider returns queued responses in order and records every request.

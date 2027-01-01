@@ -25,7 +25,7 @@ Milestone C: PASS (local basket files, results.jsonl, muxon eval report). Live m
 Milestone D: PASS as stubs (goreleaser config, auth, export, gc, completion, serve). No tag published.
 
 Monorepo layout: DONE
-Module path: github.com/PLACEHOLDER/muxon/harness (replace PLACEHOLDER before publish)
+Module path: github.com/angelrdavila/muxon/harness
 
 
 Parts (plan order)
@@ -111,4 +111,3 @@ Part 1 step checklist (harness/)
 Notes
 -----
 - Probe pass thresholds, live models.yaml pricing, ADR-003, and the live model-matrix basket stay open in docs/harness-architecture/adrs.md.
-- Next: replace PLACEHOLDER, then cut a real release tag when ready.

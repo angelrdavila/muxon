@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 const roleKey = "MUXON_TEST_ROLE"

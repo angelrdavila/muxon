@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 const callLogFile = "calls.jsonl"

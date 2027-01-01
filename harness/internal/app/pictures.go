@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 // PicturesRefused says what happened when the server of a model took no picture.

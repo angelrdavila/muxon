@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/browser"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // TestModelUsesThePage lets the model sign in on a page: the user is asked for the site

@@ -1,4 +1,4 @@
-module github.com/PLACEHOLDER/muxon/harness
+module github.com/angelrdavila/muxon/harness
 
 go 1.26.0
 

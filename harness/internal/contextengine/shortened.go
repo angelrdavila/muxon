@@ -3,7 +3,7 @@ package contextengine
 import (
 	"slices"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // Shortened is what compaction took out of a conversation, so that a model with a larger

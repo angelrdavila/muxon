@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/process"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/process"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 const (

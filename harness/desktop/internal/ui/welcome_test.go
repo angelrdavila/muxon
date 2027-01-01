@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 )
 
 func TestMuxonTitleInTheMiddleOfANewChat(t *testing.T) {

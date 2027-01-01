@@ -13,7 +13,7 @@ Monorepo for **muxon**: a free, open-source, CLI-first coding agent harness that
 | [`docs/harness-architecture/design-plan.md`](docs/harness-architecture/design-plan.md) | Plan for `DESIGN.md` and mock-ups of the user's app |
 | [`docs/`](docs/) | Architecture specs, research, benchmarks |
 
-**Status:** Milestones **M0**, **A** (headless), **B** (TUI), **C** (replay and local eval report), and **D** (release stubs) are in the tree. Scripted `muxon run` and `muxon chat` can fix [`go-failing-test`](harness/testdata/fixtures/go-failing-test). Live model-matrix scoring and probe thresholds are still open. See [implementation plan](docs/harness-architecture/implementation-plan.md). The module path is still `github.com/PLACEHOLDER/muxon/harness`.
+**Status:** Milestones **M0**, **A** (headless), **B** (TUI), **C** (replay and local eval report), and **D** (release stubs) are in the tree. Scripted `muxon run` and `muxon chat` can fix [`go-failing-test`](harness/testdata/fixtures/go-failing-test). Live model-matrix scoring and probe thresholds are still open. See [implementation plan](docs/harness-architecture/implementation-plan.md).
 
 ---
 
@@ -87,7 +87,15 @@ go test ./...
 
 ## Install
 
-Download the archive for your system from the [newest release](https://github.com/angelrdavila/muxon/releases/latest) (Linux, macOS and Windows, `amd64` and `arm64`), unpack it, and put `muxon` in a folder on your `PATH`. [CHANGELOG.md](CHANGELOG.md) says what changed. You can also [build it yourself](#clone-and-build).
+Download the archive for your system from the [newest release](https://github.com/angelrdavila/muxon/releases/latest) (Linux, macOS and Windows, `amd64` and `arm64`), unpack it, and put `muxon` in a folder on your `PATH`. [CHANGELOG.md](CHANGELOG.md) says what changed.
+
+With Go 1.26 or newer, you can install the latest release from source. This puts `muxon` in Go's bin folder:
+
+```bash
+go install github.com/angelrdavila/muxon/harness/cmd/muxon@latest
+```
+
+You can also [build it yourself](#clone-and-build).
 
 ## Commands (milestone D)
 
@@ -305,12 +313,6 @@ GitHub Actions runs the tests, vet, lint and build on Linux, macOS and Windows f
 | Implementation plan & milestones | [docs/harness-architecture/implementation-plan.md](docs/harness-architecture/implementation-plan.md) |
 | CLI & TUI (target) | [docs/harness-architecture/cli.md](docs/harness-architecture/cli.md) |
 | muxon-server (paid, installed in a company's own network, separate private repo) | [docs/api/README.md](docs/api/README.md) |
-
----
-
-## Module path
-
-`harness/go.mod` currently uses `github.com/PLACEHOLDER/muxon/harness`. Replace `PLACEHOLDER` with your GitHub org or username before publishing the module or cutting releases.
 
 ---
 

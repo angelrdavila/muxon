@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/picture"
+	"github.com/angelrdavila/muxon/harness/internal/picture"
 )
 
 // ErrNoPicture means that the user copied nothing that could go with a goal.

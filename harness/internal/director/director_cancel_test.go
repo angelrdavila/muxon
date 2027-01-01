@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools/impl"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/tools/impl"
 )
 
 type blockingProvider struct{}

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
-	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/eval"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 )
 
 func TestEvalBasketLiveRequiresGradingImage(t *testing.T) {

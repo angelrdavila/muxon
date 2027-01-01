@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
-	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/workspace"
 )
 
 const zorpPage = ".muxon/mockups/zorp/index.html"

@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 // oldRefs has the snapshots that muxon 0.2.0 and older made at the start of a session, in

@@ -3,7 +3,7 @@ package eval
 import (
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 const maxReasonRunes = 110

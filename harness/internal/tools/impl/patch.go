@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools/patch"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/tools/patch"
 )
 
 // Edit formats accepted by the patch tool. EditFormatAny leaves the choice to

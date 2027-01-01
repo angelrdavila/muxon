@@ -6,14 +6,14 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/llamacpp"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/anthropic"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/ollama"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
-	"github.com/PLACEHOLDER/muxon/harness/internal/signin"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/llamacpp"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/anthropic"
+	"github.com/angelrdavila/muxon/harness/internal/provider/ollama"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/signin"
 )
 
 // ownTimeout allows for the hardware of a company or of the user, which can be slow and busy.

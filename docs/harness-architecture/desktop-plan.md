@@ -145,7 +145,7 @@ Events are plain data: text added, tool started and finished (with a call ID), r
 
 | ID | Decision | Why |
 |---|---|---|
-| DD1 | Module path `github.com/PLACEHOLDER/muxon/harness/desktop`, in `harness/desktop/` | Go only lets code under the harness path import its `internal/` packages. Tested: any other path fails to build. |
+| DD1 | Module path `github.com/angelrdavila/muxon/harness/desktop`, in `harness/desktop/` | Go only lets code under the harness path import its `internal/` packages. Tested: any other path fails to build. |
 | DD2 | The desktop module has its own `go.work` and a `replace` to `../`. It is **not** added to the root `go.work`. | Wails needs newer versions of libraries the CLI also uses, and a shared `go.work` would change the CLI's versions. Tested with the engine and Wails: it builds this way, and `./harness/...` skips it. |
 | DD3 | Wails is pinned to v3.2.0, from [a fork](https://github.com/angelrdavila/wails/tree/v3.2.0-embedded-webview-fix) with two fixes until Wails has them: [web pages on Windows](https://github.com/wailsapp/wails/pull/6951) and [the mouse wheel](https://github.com/wailsapp/wails/pull/6952). An upgrade is its own PR that repeats the Part 0 checks, and drops the `replace` once the release has both fixes. | FluidUI's API may change in any release. Without the fixes, web pages in the app stay empty on Windows, and scrolling stops when earlier messages load. |
 | DD4 | The engine runs inside the app, not as a child process | Simpler. Four sessions ran at once this way in a test. The cost is that a crash in the engine closes the app, so step 4.1 contains panics and restores sessions. |

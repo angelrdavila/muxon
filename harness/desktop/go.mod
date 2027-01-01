@@ -1,9 +1,9 @@
-module github.com/PLACEHOLDER/muxon/harness/desktop
+module github.com/angelrdavila/muxon/harness/desktop
 
 go 1.26.0
 
 require (
-	github.com/PLACEHOLDER/muxon/harness v0.0.0
+	github.com/angelrdavila/muxon/harness v0.0.0
 	github.com/charmbracelet/x/xpty v0.1.2
 	github.com/creack/pty v1.1.24
 	github.com/wailsapp/wails/v3 v3.2.0
@@ -56,7 +56,7 @@ require (
 	modernc.org/sqlite v1.60.1 // indirect
 )
 
-replace github.com/PLACEHOLDER/muxon/harness => ../
+replace github.com/angelrdavila/muxon/harness => ../
 
 // v3.2.0 with https://github.com/wailsapp/wails/pull/6951, without which web pages stay empty on Windows,
 // and https://github.com/wailsapp/wails/pull/6952, without which loading messages stops the mouse wheel.

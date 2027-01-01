@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/verifier"
 )
 
 const (

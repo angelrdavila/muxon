@@ -9,10 +9,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/anthropic"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/anthropic"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 )
 
 func TestWorkerProviderSendsBoundModelID(t *testing.T) {

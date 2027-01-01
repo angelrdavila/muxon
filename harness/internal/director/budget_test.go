@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/contextengine"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 func TestOutputCapPrefersModel(t *testing.T) {

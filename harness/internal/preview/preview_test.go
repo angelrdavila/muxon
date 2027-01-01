@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 const simplePage = "<!doctype html><title>Page</title><link rel=stylesheet href=style.css>"

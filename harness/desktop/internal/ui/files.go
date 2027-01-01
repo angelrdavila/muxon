@@ -15,8 +15,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/syntax"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/files"
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/files"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 const (

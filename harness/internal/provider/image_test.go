@@ -13,10 +13,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/anthropic"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/ollama"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/anthropic"
+	"github.com/angelrdavila/muxon/harness/internal/provider/ollama"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 )
 
 // protocols sends a request to a server that speaks each protocol.

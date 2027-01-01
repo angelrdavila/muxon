@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // shaky is a site whose connections end after a part of the file.

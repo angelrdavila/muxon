@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/skills"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 func TestSkillTool(t *testing.T) {

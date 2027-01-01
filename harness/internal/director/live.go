@@ -3,7 +3,7 @@ package director
 import (
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // liveReply passes the pieces of one model call to show. The second function ends

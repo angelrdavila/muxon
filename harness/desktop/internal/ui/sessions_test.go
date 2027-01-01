@@ -11,14 +11,14 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/recent"
-	"github.com/PLACEHOLDER/muxon/harness/desktop/internal/state"
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/db"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/recent"
+	"github.com/angelrdavila/muxon/harness/desktop/internal/state"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 // saveSession stores a session with a goal and its answer, as the CLI does, but without

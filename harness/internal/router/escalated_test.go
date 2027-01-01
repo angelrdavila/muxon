@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 func TestResolveEscalated(t *testing.T) {

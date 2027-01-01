@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 var errNo = errors.New("the user said no")

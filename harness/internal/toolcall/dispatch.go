@@ -3,8 +3,8 @@ package toolcall
 import (
 	"context"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // DispatchInput selects the tool-calling protocol.

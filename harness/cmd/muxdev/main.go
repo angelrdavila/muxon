@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 func main() {

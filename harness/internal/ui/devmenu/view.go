@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
+	"github.com/angelrdavila/muxon/harness/internal/eval"
 )
 
 const (

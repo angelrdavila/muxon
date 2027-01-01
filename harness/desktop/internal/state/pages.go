@@ -3,7 +3,7 @@ package state
 import (
 	"slices"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 // Pages are the files that were shown to the user in one place, in the order in which they

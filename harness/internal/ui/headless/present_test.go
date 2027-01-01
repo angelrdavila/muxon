@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 func TestNDJSONIncludesSessionEnd(t *testing.T) {

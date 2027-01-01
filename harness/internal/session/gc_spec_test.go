@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/session"
 )
 
 var specNow = time.Date(2026, 6, 30, 12, 0, 0, 0, time.UTC)

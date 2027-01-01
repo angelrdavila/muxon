@@ -12,7 +12,7 @@ import (
 
 	ignore "github.com/sabhiram/go-gitignore"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // maxSearchFileBytes keeps generated files from dominating the built-in search.

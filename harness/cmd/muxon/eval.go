@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/eval"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 var evalCmd = &cobra.Command{

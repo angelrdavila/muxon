@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/browser"
-	"github.com/PLACEHOLDER/muxon/harness/internal/export"
-	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools/schema"
+	"github.com/angelrdavila/muxon/harness/internal/browser"
+	"github.com/angelrdavila/muxon/harness/internal/export"
+	"github.com/angelrdavila/muxon/harness/internal/preview"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/tools/schema"
 )
 
 type exportTool struct {

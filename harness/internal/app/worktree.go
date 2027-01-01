@@ -13,17 +13,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/contextengine"
-	"github.com/PLACEHOLDER/muxon/harness/internal/db"
-	"github.com/PLACEHOLDER/muxon/harness/internal/git"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/session"
-	"github.com/PLACEHOLDER/muxon/harness/internal/skills"
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
-	"github.com/PLACEHOLDER/muxon/harness/internal/verifier"
-	"github.com/PLACEHOLDER/muxon/harness/internal/worktree"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/contextengine"
+	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/git"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/skills"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/verifier"
+	"github.com/angelrdavila/muxon/harness/internal/worktree"
 )
 
 const (

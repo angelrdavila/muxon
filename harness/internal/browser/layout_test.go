@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/picture"
+	"github.com/angelrdavila/muxon/harness/internal/picture"
 )
 
 func (u *user) inspect(width, height int) View {

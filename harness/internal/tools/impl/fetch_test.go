@@ -23,8 +23,8 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools"
+	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // farConn is a connection to a server of the test that claims to be on another

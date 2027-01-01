@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
 // Connection is what the next goal uses.

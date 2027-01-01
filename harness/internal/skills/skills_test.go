@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/assets"
+	"github.com/angelrdavila/muxon/harness/internal/assets"
 )
 
 const release = "---\nname: release\ndescription: Cut a release\n---\n# Release\n\nTag it.\n"

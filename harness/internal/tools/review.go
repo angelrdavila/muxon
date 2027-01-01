@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
-	"github.com/PLACEHOLDER/muxon/harness/internal/preview"
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/preview"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 // MaxLooks is how often the model is told to look at a mock-up and improve it before a goal

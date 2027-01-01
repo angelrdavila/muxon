@@ -13,7 +13,7 @@ index 4f6e750..dca5dc9 100644
  	"strings"
  
 @@ -11,8 +11,6 @@ import (
- 	"github.com/PLACEHOLDER/muxon/harness/internal/tools/schema"
+ 	"github.com/angelrdavila/muxon/harness/internal/tools/schema"
  )
  
 -var fenceRE = regexp.MustCompile("(?s)```(?:json)?\\s*([\\s\\S]*?)```")

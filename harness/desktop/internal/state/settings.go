@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 // FieldKind says how the user fills in a [Field].

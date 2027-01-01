@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 const chatOK = `{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]}`

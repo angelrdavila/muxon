@@ -3,8 +3,8 @@ package director
 import (
 	"fmt"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 // DefaultInteractiveMaxToolRounds is the per-goal cap for an interactive

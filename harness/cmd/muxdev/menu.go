@@ -11,10 +11,10 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/eval"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
-	"github.com/PLACEHOLDER/muxon/harness/internal/ui/devmenu"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/eval"
+	"github.com/angelrdavila/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/ui/devmenu"
 )
 
 func runMenu(cmd *cobra.Command) error {

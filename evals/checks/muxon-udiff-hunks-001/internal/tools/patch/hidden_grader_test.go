@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/tools/patch"
+	"github.com/angelrdavila/muxon/harness/internal/tools/patch"
 )
 
 func TestHiddenUDiff(t *testing.T) {

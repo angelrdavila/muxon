@@ -1,7 +1,7 @@
 package director
 
 import (
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 const (

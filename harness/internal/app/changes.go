@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/checkpoint"
-	"github.com/PLACEHOLDER/muxon/harness/internal/git"
+	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
+	"github.com/angelrdavila/muxon/harness/internal/git"
 )
 
 // Changes returns the files that changed since the session started, whoever changed

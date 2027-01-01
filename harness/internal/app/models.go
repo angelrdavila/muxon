@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/ollama"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/openai"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/provider/ollama"
+	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
+	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
 const listModelsTimeout = 15 * time.Second

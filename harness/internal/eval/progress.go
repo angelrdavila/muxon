@@ -5,7 +5,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 // TrialProgress writes one line when a trial starts and one when it finishes.

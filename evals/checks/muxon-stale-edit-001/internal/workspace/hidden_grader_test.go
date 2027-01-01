@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
+	"github.com/angelrdavila/muxon/harness/internal/workspace"
 )
 
 type hiddenStep struct {

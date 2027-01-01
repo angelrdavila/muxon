@@ -3,7 +3,7 @@ package director
 import (
 	"context"
 	"encoding/json"
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/company"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/company"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
 // TestCompanyServerSession runs a whole task against a stand-in muxon-server.

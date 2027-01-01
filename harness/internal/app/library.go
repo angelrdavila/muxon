@@ -17,10 +17,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/db"
-	"github.com/PLACEHOLDER/muxon/harness/internal/filelock"
-	"github.com/PLACEHOLDER/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/filelock"
+	"github.com/angelrdavila/muxon/harness/internal/mockup"
 )
 
 const (

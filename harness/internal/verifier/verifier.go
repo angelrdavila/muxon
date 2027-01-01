@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/subproc"
+	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
 // DefaultTimeout is how long one check may run when the config sets no timeout.

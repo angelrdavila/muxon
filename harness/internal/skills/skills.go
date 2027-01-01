@@ -17,8 +17,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/assets"
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/assets"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 // BuiltIn is the Source of a skill that ships with muxon.

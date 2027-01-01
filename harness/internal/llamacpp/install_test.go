@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/testutil"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func TestBuilds(t *testing.T) {

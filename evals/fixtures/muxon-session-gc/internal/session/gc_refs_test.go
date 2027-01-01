@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/workspace"
+	"github.com/angelrdavila/muxon/harness/internal/workspace"
 )
 
 func TestGCKeepsRefsOfFreshSession(t *testing.T) {

@@ -3,7 +3,7 @@ package observability
 import (
 	"os"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 // ExportRedacted copies a trace, redacting secret-like strings.

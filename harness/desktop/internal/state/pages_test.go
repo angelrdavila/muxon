@@ -3,7 +3,7 @@ package state
 import (
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 func TestPages(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/observability"
-	"github.com/PLACEHOLDER/muxon/harness/internal/toolcall"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
+	"github.com/angelrdavila/muxon/harness/internal/toolcall"
 )
 
 // Cause groups failed trials by what has to be fixed.

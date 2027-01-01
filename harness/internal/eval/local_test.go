@@ -3,8 +3,8 @@ package eval
 import (
 	"testing"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/config"
-	"github.com/PLACEHOLDER/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/router"
 )
 
 func TestSelectLocalModel(t *testing.T) {

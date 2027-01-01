@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/director"
+	"github.com/angelrdavila/muxon/harness/internal/director"
 )
 
 // TestBrowserCallsInTheTranscript checks that a call says what it does, without what the

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 )
 
 func TestTaskContentHashChangesWithTask(t *testing.T) {

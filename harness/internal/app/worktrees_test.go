@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/git"
-	"github.com/PLACEHOLDER/muxon/harness/internal/worktree"
+	"github.com/angelrdavila/muxon/harness/internal/git"
+	"github.com/angelrdavila/muxon/harness/internal/worktree"
 )
 
 // inspected lists the worktrees of a folder with all that can be found out.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/PLACEHOLDER/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 // Decision is the user's answer to a [CommandRequest] or a [SiteRequest]. The zero
