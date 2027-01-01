@@ -890,6 +890,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				}
 			}
 			if err != nil && !repairableToolErr(err) {
+				if tryEscalate(router.EscalationInput{ProviderFailed: providerFailure(err)}) {
+					recordChatLog(database, chatID, "error", "model call failed", "provider", toolFailureText(err, resp))
+					continue
+				}
 				return finish(Outcome{State: StateFailed, Reason: "model_error", ExitCode: 1}, toolFailureText(err, resp)), err
 			}
 			if err != nil {
