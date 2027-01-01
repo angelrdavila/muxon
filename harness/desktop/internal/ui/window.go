@@ -105,6 +105,7 @@ func Run(opt Options) error {
 	w := NewWindow(opt)
 	desktop := application.New(application.Options{
 		Name:       "muxon",
+		Icon:       logoIcon,
 		Logger:     slog.Default(),
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		OnShutdown: w.close,
@@ -220,6 +221,7 @@ func (w *Window) content() fluidui.Element {
 func (w *Window) sidebar() fluidui.Element {
 	return fluidui.FlexColumn(
 		fluidui.FlexRow(
+			logo(),
 			fluidui.Text("muxon").FontSize(16).Weight(700),
 			fluidui.Text(w.opt.Version).FontSize(12).Muted(),
 		).Gap(8).Align(fluidui.AlignCenter),
