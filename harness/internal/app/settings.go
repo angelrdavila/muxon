@@ -136,6 +136,7 @@ func changed(entry, shipped config.ProviderDef) config.ProviderDef {
 	drop(&entry.BaseURL, shipped.BaseURL)
 	drop(&entry.APIKeyEnv, shipped.APIKeyEnv)
 	drop(&entry.Title, shipped.Title)
+	drop(&entry.Logo, shipped.Logo)
 	drop(&entry.DefaultModel, shipped.DefaultModel)
 	drop(&entry.EscalatedModel, shipped.EscalatedModel)
 	drop(&entry.SessionHeader, shipped.SessionHeader)

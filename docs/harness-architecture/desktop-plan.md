@@ -53,6 +53,8 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | How long a check has been running | No, only that it runs and its command | Yes | Not planned yet |
 | The model's task list | Single tool calls only | Yes | Not planned yet |
 | Change a provider's settings, add or remove one, choose the models for all providers | By editing `catalog.json` | Settings | On purpose |
+| Models of several providers in one list, and a filter by provider | No, `/model` lists those of the provider in use, and `/providers` changes it | Yes | On purpose |
+| Logos of the providers | No, a terminal shows their names | Yes | On purpose |
 | Finish a [sign-in](./providers.md#sign-in-in-the-browser) with a browser on another computer | By pasting the address on which it ended | No, the browser must run on this computer. The address can be copied to another browser on it | On purpose |
 | Sign out of a provider | `muxon auth logout`, which also deletes the saved key | "Sign out", and "Remove the saved key" on its own | On purpose |
 | Read a PDF | In the user's program for PDF files | In the app | On purpose |
@@ -419,7 +421,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.11 — Choose the model in the chat
 **Depends on:** 3.3, 3.5
 
-**Build:** The prompt box shows the model in use. A click opens one searchable list with the models of every provider that is ready, each under its provider and with its price if muxon knows it. Opening the list asks only the provider in use and the servers on this computer for their models. The others show the models that muxon knows, because a request there may cost money. Picking a model of another provider connects that provider first, and the old model stays in use if that fails. A running goal keeps its model, so the choice then counts from the next goal on. The settings use the same code, so both always agree.
+**Build:** The prompt box shows the model in use. A click opens one searchable list with the models of every provider that is ready, each under its provider and with its price if muxon knows it. Beside them are the providers with their [logos](./providers.md#user-provider-registry-catalogjson). A click on one shows only its models, and the search then looks only there. Each time the list opens, it shows all providers. Opening the list asks only the provider in use and the servers on this computer for their models. The others show the models that muxon knows, because a request there may cost money. Picking a model of another provider connects that provider first, and the old model stays in use if that fails. A running goal keeps its model, so the choice then counts from the next goal on. The settings use the same code, so both always agree.
 
 **Tests:** Two providers with the same model name. A provider without a key, one that can't list its models, and one whose connection fails. A choice while a goal runs. A change in the settings and one in the chat.
 

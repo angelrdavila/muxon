@@ -35,6 +35,9 @@ type ProviderDef struct {
 	MaxConc   int    `yaml:"max_concurrency" json:"max_concurrency"`
 	// Title is the display name. The id is shown when it is empty.
 	Title string `yaml:"title" json:"title,omitempty"`
+	// Logo is the name of a logo that muxon ships, or the path of a picture. A relative path
+	// starts at the folder of catalog.json.
+	Logo string `yaml:"logo" json:"logo,omitempty"`
 	// Order sorts provider lists, lowest first.
 	Order int `yaml:"order" json:"order,omitempty"`
 	// DefaultModel is the id of the model that a new connection starts with.

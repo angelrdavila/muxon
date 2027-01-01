@@ -311,8 +311,9 @@ func (v *settingsView) paintProvider(r *fluidui.Renderer, index int, b fluidui.R
 	p := v.found.Providers[index]
 	paintListRow(r, b, row)
 	status, _ := v.providerStatus(p)
-	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 4, W: b.W - 20, H: 18}, p.Title, 13, 500, r.Theme.Foreground, false)
-	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 23, W: b.W - 20, H: 16}, status, 11, 400, r.Theme.MutedForeground, false)
+	v.logos[p.ID].paint(r, fluidui.Rect{X: b.X + 10, Y: b.Y + (b.H-20)/2, W: 20, H: 20})
+	r.Text(fluidui.Rect{X: b.X + 40, Y: b.Y + 4, W: b.W - 50, H: 18}, p.Title, 13, 500, r.Theme.Foreground, false)
+	r.Text(fluidui.Rect{X: b.X + 40, Y: b.Y + 23, W: b.W - 50, H: 16}, status, 11, 400, r.Theme.MutedForeground, false)
 }
 
 // paintListRow fills the row that is selected or under the pointer.

@@ -117,7 +117,13 @@ func (v *settingsView) typedKey() string { return strings.TrimSpace(v.input("key
 func (v *settingsView) provider(p app.ProviderInfo) []fluidui.Element {
 	where := p.ID + " · " + state.Where(p)
 	parts := []fluidui.Element{
-		fluidui.FlexColumn(fluidui.Text(p.Title).FontSize(18).Weight(700).Fluid(), plain(where)).Gap(2).Fluid(),
+		fluidui.FlexRow(
+			fluidui.NewCustom(v.logos[p.ID].paint).Width(fluidui.Px(32)).Height(fluidui.Px(32)).NoShrink(),
+			fluidui.FlexColumn(fluidui.Text(p.Title).FontSize(18).Weight(700).Fluid(), plain(where)).Gap(2).Grow(1).Basis(fluidui.Px(0)),
+		).Gap(12).Align(fluidui.AlignCenter).Fluid(),
+	}
+	if err := v.badLogos[p.ID]; err != nil {
+		parts = append(parts, warning(sentence(err.Error())))
 	}
 	if company.SentInClear(p.Def.BaseURL) {
 		parts = append(parts, warning(clearWarning))
