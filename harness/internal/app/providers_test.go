@@ -125,6 +125,25 @@ func TestConnectedProviderKeepsParallelAcrossModelSwitch(t *testing.T) {
 	}
 }
 
+// TestProtocolOfAnotherModel switches from a model with a profile to one without.
+func TestProtocolOfAnotherModel(t *testing.T) {
+	for protocol, assumed := range map[string]bool{"native": false, "two_step": true, "fenced": true} {
+		manifest := &config.Manifest{
+			Providers: map[string]config.ProviderDef{"zorp": {}},
+			Models:    []config.ModelDef{{ID: "a", Provider: "zorp", Model: "a", Capabilities: config.Capabilities{ToolProtocol: protocol}}},
+			Roles:     map[string]config.RoleDef{"worker": {ModelID: "a"}},
+		}
+		installWorkerModel(manifest, "zorp", "b")
+		worker, err := manifest.ResolveRole("worker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if caps := worker.Capabilities; worker.Model != "b" || caps.ToolProtocol != protocol || caps.ProtocolAssumed != assumed {
+			t.Errorf("after a %s model: %+v, want assumed = %t", protocol, worker, assumed)
+		}
+	}
+}
+
 func TestDefaultModelsAreInManifest(t *testing.T) {
 	t.Parallel()
 	manifest, err := config.LoadEmbeddedManifest()

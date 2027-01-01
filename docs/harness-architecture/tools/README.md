@@ -21,7 +21,7 @@ How a call is made is a property of the bound model (`tool_protocol` in its [cap
 | Protocol | For | How a call works |
 |----------|-----|------------------|
 | `native` | Models with reliable function calling (frontier, strong open coders) | Full tier tool set in `tools[]`, constant for the session. The prompt asks for one call per reply, or allows up to 8 when `parallel_tool_calls` is set. |
-| `two_step` | Small or unprofiled models (default when unknown) | 1. The prompt lists tools by name and one line; the model names **one**. 2. The next request carries that tool's flat schema and one example; the model fills the arguments. |
+| `two_step` | Small models, and unprofiled ones that don't call a tool natively when [tried](../model-router.md#capability-profile) | 1. The prompt lists tools by name and one line; the model names **one**. 2. The next request carries that tool's flat schema and one example; the model fills the arguments. |
 | `fenced` | Models whose native tool calling is broken | Same two steps, but each reply is one fenced block with the same fields. The runtime parses the block. |
 
 `parallel_tool_calls` sets what the prompt asks for, not what muxon accepts. When a native reply contains several calls, muxon runs up to 8 in order and counts the batch as one tool round. Calls past the eighth are reported back as not run. A successful `finish` ends the batch; later calls in that reply are not run. Calls that depend on an earlier result belong in a later turn. `two_step` and `fenced` stay one call per reply. Native models connected through `/providers` default the flag on. Manifest models and unknown models stay off unless the profile sets it.
@@ -49,7 +49,7 @@ Where it is used:
 - **`fenced`:** the grammar covers the fence and the fields.
 - **Router classification** and compaction summaries use the same mechanism.
 
-Constraint does not apply to `native` calls; providers with reliable native tools already validate them. If a provider rejects the constraint parameter, the session downgrades `structured_output` one step and retries once, the same way a rejected `tools[]` downgrades `tool_protocol`.
+Constraint does not apply to `native` calls; providers with reliable native tools already validate them. If a provider rejects the constraint, or fails the call because the finished reply does not match it, the next attempt uses a looser one ([Error handling](../providers.md#error-handling)). The parser and salvage step then do the work.
 
 Constrained JSON can still be valid and wrong (a path that does not exist, a line range past the end). The runtime validates semantics and returns a one-line error as it does for any call.
 

@@ -35,6 +35,19 @@ type ResponseFormat struct {
 	Name   string
 }
 
+// Constrains reports whether the format limits what the model can reply.
+func (f ResponseFormat) Constrains() bool {
+	return f.Kind != "" && f.Kind != FormatNone
+}
+
+// Looser moves one step down the structured output ladder.
+func (f ResponseFormat) Looser() ResponseFormat {
+	if f.Kind == FormatJSONSchema {
+		return ResponseFormat{Kind: FormatJSONObject}
+	}
+	return ResponseFormat{Kind: FormatNone}
+}
+
 // Request is a normalized completion request.
 type Request struct {
 	ModelID         string

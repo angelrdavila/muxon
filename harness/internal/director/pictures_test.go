@@ -268,6 +268,51 @@ func TestServerRefusesAPicture(t *testing.T) {
 	}
 }
 
+// TestServerThatTookPicturesFails has a server that fails for reasons of its own after it
+// answered a request with a picture.
+func TestServerThatTookPicturesFails(t *testing.T) {
+	look := shots(t, 1)[0]
+	for name, test := range map[string]struct {
+		steps   []step
+		want    []string
+		refused int
+	}{
+		"once":                   {[]step{look, look, {err: refusal(502)}, look, answer}, []string{"", "+", "++", "--", "+++"}, 0},
+		"in a reply":             {[]step{look, look, {err: errors.New("zorp")}, look, answer}, []string{"", "+", "++", "--", "+++"}, 0},
+		"now and then":           {[]step{look, look, {err: refusal(500)}, look, look, {err: refusal(500)}, look, answer}, []string{"", "+", "++", "--", "+++", "++++", "----", "---++"}, 0},
+		"twice in a row":         {[]step{look, look, {err: refusal(500)}, look, {err: refusal(500)}, look, answer}, []string{"", "+", "++", "--", "+++", "---", "----"}, 1},
+		"turns the request down": {[]step{look, look, {err: refusal(400)}, look, answer}, []string{"", "+", "++", "--", "---"}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("MUXON_HOME", t.TempDir())
+			prov := &stepProvider{steps: test.steps}
+			cfg := pictureConfig(t, t.TempDir(), prov, yes(true))
+			cfg.Vision = NewVision()
+			refused := 0
+			cfg.OnEvent = func(ev observability.Event) {
+				if ev.Type == "vision.refused" {
+					refused++
+				}
+			}
+			if out, err := Run(t.Context(), cfg); err != nil || out.State != StateDone {
+				t.Fatalf("Run() = %+v, %v", out, err)
+			}
+			if got := allSeen(t, prov.requests); !slices.Equal(got, test.want) {
+				t.Errorf("the model got %q, want %q", got, test.want)
+			}
+			if refused != test.refused {
+				t.Errorf("the user hears %d times that pictures are off, want %d", refused, test.refused)
+			}
+			if sees := cfg.Vision.of(t.Context(), workerOf(t, cfg.Manifest), prov); sees != (test.refused == 0) {
+				t.Errorf("the model gets pictures in the next goal: %t", sees)
+			}
+			if text := historyText(prov.requests[3].Messages); strings.Contains(text, failedReply) != (name != "turns the request down") {
+				t.Errorf("the model is told the wrong reason:\n%s", text)
+			}
+		})
+	}
+}
+
 func TestOtherFailuresAreNotAboutPictures(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {

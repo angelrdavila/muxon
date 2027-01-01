@@ -37,6 +37,7 @@ type Client struct {
 	retryBackoff              time.Duration
 	limits                    outputLimits
 	streams                   streamSupport
+	formats                   formatSupport
 }
 
 // NewClient returns a client with sane defaults.
@@ -159,19 +160,6 @@ func (c *Client) Complete(ctx context.Context, req provider.Request) (provider.R
 	if c.speaksResponses(req.ModelID) {
 		return c.completeResponses(ctx, req, calls)
 	}
-	out, err := c.completeOnce(ctx, req, calls)
-	if err != nil {
-		if apiErr, ok := err.(*provider.APIError); ok && apiErr.Kind == provider.APIErrorConstraintRejected {
-			if req.ResponseFormat.Kind == provider.FormatJSONSchema {
-				req.ResponseFormat = provider.ResponseFormat{Kind: provider.FormatJSONObject}
-				return c.completeOnce(ctx, req, calls)
-			}
-		}
-	}
-	return out, err
-}
-
-func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *callSession) (provider.Response, error) {
 	return c.withOutputLimit(req, func(field limitField) (provider.Response, error) {
 		return c.sendChat(ctx, req, field, calls)
 	})
@@ -180,8 +168,10 @@ func (c *Client) completeOnce(ctx context.Context, req provider.Request, calls *
 func (c *Client) sendChat(ctx context.Context, req provider.Request, field limitField, calls *callSession) (provider.Response, error) {
 	var out provider.Response
 	streamed, failures := 0, 0
-	err := withRetry(ctx, c.retryBackoff, func() error {
+	format := c.formats.try(req)
+	send := func() error {
 		var err error
+		req.ResponseFormat = format.format
 		// The last attempt doesn't stream, so that a server whose streams always
 		// break still answers.
 		if req.OnDelta != nil && streamed < maxAttempts-1 && c.streams.use(req.ModelID) {
@@ -191,7 +181,7 @@ func (c *Client) sendChat(ctx context.Context, req provider.Request, field limit
 				return nil
 			}
 			var apiErr *provider.APIError
-			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests {
+			if blameFormat(req.ResponseFormat, err) != formatFailed && (!errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests) {
 				failures = 1
 			}
 			if !streamRefused(err) {
@@ -203,7 +193,18 @@ func (c *Client) sendChat(ctx context.Context, req provider.Request, field limit
 			c.streams.complete(req.ModelID, out.Usage, failures)
 		}
 		return err
+	}
+	err := withRetry(ctx, c.retryBackoff, func() error {
+		for {
+			err := send()
+			if !format.loosen(err) {
+				return err
+			}
+		}
 	})
+	if err == nil {
+		format.worked()
+	}
 	return out, err
 }
 
@@ -392,7 +393,7 @@ func classifyHTTPError(resp *http.Response, body string) error {
 		return err
 	}
 	low := strings.ToLower(body)
-	if code == 400 && (strings.Contains(low, "response_format") || strings.Contains(low, "json_schema")) {
+	if (code == http.StatusBadRequest || code == http.StatusUnprocessableEntity) && (strings.Contains(low, "response_format") || strings.Contains(low, "json_schema")) {
 		return &provider.APIError{Kind: provider.APIErrorConstraintRejected, StatusCode: code, Message: body}
 	}
 	out := &provider.APIError{

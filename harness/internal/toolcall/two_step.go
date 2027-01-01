@@ -119,7 +119,7 @@ func completeWithConstraintRetry(ctx context.Context, p provider.Provider, req p
 		return resp, nil
 	}
 	if api, ok := err.(*provider.APIError); ok && api.Kind == provider.APIErrorConstraintRejected {
-		req.ResponseFormat = DowngradeFormat(req.ResponseFormat)
+		req.ResponseFormat = req.ResponseFormat.Looser()
 		req = withProtocolCall(req, req.Call.Role+"_constraint_retry", "constraint-retry")
 		return p.Complete(ctx, req)
 	}

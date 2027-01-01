@@ -42,11 +42,3 @@ func Step2Schema(params json.RawMessage) provider.ResponseFormat {
 		Name:   "tool_args",
 	}
 }
-
-// DowngradeFormat moves one step down the structured output ladder.
-func DowngradeFormat(f provider.ResponseFormat) provider.ResponseFormat {
-	if f.Kind == provider.FormatJSONSchema {
-		return provider.ResponseFormat{Kind: provider.FormatJSONObject}
-	}
-	return provider.ResponseFormat{Kind: provider.FormatNone}
-}
