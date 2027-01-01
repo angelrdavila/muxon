@@ -1,0 +1,41 @@
+{"seq": 1, "at": "2026-03-10T08:02:11Z", "type": "product_added", "data": {"sku": "KET-CU", "name": "Copper Kettle", "price": 8900, "grams": 1150, "category": "kettles", "reorder_level": 3}}
+{"seq": 2, "at": "2026-03-10T08:03:11Z", "type": "product_added", "data": {"sku": "KET-ST", "name": "Steel Kettle", "price": 4900, "grams": 980, "category": "kettles", "reorder_level": 3}}
+{"seq": 3, "at": "2026-03-10T08:04:11Z", "type": "product_added", "data": {"sku": "MUG-WH", "name": "White Mug", "price": 900, "grams": 340, "category": "mugs", "reorder_level": 12}}
+{"seq": 4, "at": "2026-03-10T08:05:11Z", "type": "product_added", "data": {"sku": "MUG-BL", "name": "Blue Mug", "price": 950, "grams": 340, "category": "mugs", "reorder_level": 12}}
+{"seq": 5, "at": "2026-03-10T08:06:11Z", "type": "product_added", "data": {"sku": "TEA-EG", "name": "Earl Grey, 100 g", "price": 650, "grams": 120, "category": "tea", "reorder_level": 5}}
+{"seq": 6, "at": "2026-03-10T08:07:11Z", "type": "product_added", "data": {"sku": "TEA-GR", "name": "Green Tea, 100 g", "price": 700, "grams": 120, "category": "tea", "reorder_level": 5}}
+{"seq": 7, "at": "2026-03-10T08:09:11Z", "type": "product_added", "data": {"sku": "INF-01", "name": "Tea Infuser", "price": 550, "grams": 45, "category": "tools", "reorder_level": 0}}
+{"seq": 8, "at": "2026-03-10T08:12:11Z", "type": "bundle_set", "data": {"sku": "SET-GIFT", "name": "Gift Box", "price": 2150, "category": "sets", "contents": {"MUG-BL": 1, "TEA-EG": 1, "INF-01": 1}}}
+{"seq": 9, "at": "2026-03-10T08:14:11Z", "type": "bundle_set", "data": {"sku": "SET-OFFICE", "name": "Office Starter", "price": 13900, "category": "sets", "contents": {"KET-CU": 1, "MUG-WH": 6, "TEA-GR": 1}}}
+{"seq": 10, "at": "2026-03-10T08:16:11Z", "type": "bundle_set", "data": {"sku": "SET-HOME", "name": "New Home", "price": 12900, "category": "sets", "contents": {"KET-CU": 1, "SET-GIFT": 2}}}
+{"seq": 11, "at": "2026-03-10T08:56:11Z", "type": "stock_received", "data": {"sku": "KET-CU", "quantity": 14, "reference": "PO-311"}}
+{"seq": 12, "at": "2026-03-10T08:58:11Z", "type": "stock_received", "data": {"sku": "KET-ST", "quantity": 10, "reference": "PO-311"}}
+{"seq": 13, "at": "2026-03-10T09:00:11Z", "type": "stock_received", "data": {"sku": "MUG-WH", "quantity": 60, "reference": "PO-311"}}
+{"seq": 14, "at": "2026-03-10T09:02:11Z", "type": "stock_received", "data": {"sku": "MUG-BL", "quantity": 48, "reference": "PO-311"}}
+{"seq": 15, "at": "2026-03-10T09:04:11Z", "type": "stock_received", "data": {"sku": "TEA-EG", "quantity": 40, "reference": "PO-311"}}
+{"seq": 16, "at": "2026-03-10T09:06:11Z", "type": "stock_received", "data": {"sku": "TEA-GR", "quantity": 30, "reference": "PO-311"}}
+{"seq": 17, "at": "2026-03-10T09:08:11Z", "type": "stock_received", "data": {"sku": "INF-01", "quantity": 40, "reference": "PO-311"}}
+{"seq": 18, "at": "2026-03-10T11:23:11Z", "type": "order_placed", "data": {"order": "1001", "customer": "Ida Holm", "mail": "ida@example.com", "lines": [{"sku": "KET-CU", "quantity": 1, "price": 8900}, {"sku": "TEA-EG", "quantity": 2, "price": 650}]}}
+{"seq": 19, "at": "2026-03-10T13:36:11Z", "type": "order_placed", "data": {"order": "1002", "customer": "Petra Voss", "mail": "petra@example.com", "lines": [{"sku": "SET-GIFT", "quantity": 3, "price": 2150}]}}
+{"seq": 20, "at": "2026-03-10T14:36:11Z", "type": "order_shipped", "data": {"order": "1001", "lines": {"KET-CU": 1, "TEA-EG": 2}}}
+{"seq": 21, "at": "2026-03-10T16:49:11Z", "type": "order_placed", "data": {"order": "1003", "customer": "Lindqvist & Co", "mail": "office@lindqvist.example", "lines": [{"sku": "SET-OFFICE", "quantity": 1, "price": 13900}, {"sku": "INF-01", "quantity": 2, "price": 550}]}}
+{"seq": 22, "at": "2026-03-10T19:02:11Z", "type": "order_placed", "data": {"order": "1004", "customer": "Tom Achebe", "mail": "tom@example.com", "lines": [{"sku": "SET-HOME", "quantity": 1, "price": 12900}]}}
+{"seq": 23, "at": "2026-03-11T09:02:11Z", "type": "order_shipped", "data": {"order": "1002", "lines": {"SET-GIFT": 3}}}
+{"seq": 24, "at": "2026-03-11T09:11:11Z", "type": "order_shipped", "data": {"order": "1004", "lines": {"SET-HOME": 1}}}
+{"seq": 25, "at": "2026-03-11T10:11:11Z", "type": "price_changed", "data": {"sku": "KET-CU", "price": 9400}}
+{"seq": 26, "at": "2026-03-11T12:24:11Z", "type": "order_placed", "data": {"order": "1005", "customer": "Mara Ruiz", "mail": "mara@example.com", "lines": [{"sku": "KET-CU", "quantity": 2, "price": 9400}, {"sku": "KET-ST", "quantity": 1, "price": 4900}]}}
+{"seq": 27, "at": "2026-03-11T14:37:11Z", "type": "order_placed", "data": {"order": "1006", "customer": "Café Blume", "mail": "blume@example.com", "lines": [{"sku": "KET-CU", "quantity": 3, "price": 9400}, {"sku": "MUG-WH", "quantity": 12, "price": 900}]}}
+{"seq": 28, "at": "2026-03-11T17:37:11Z", "type": "order_shipped", "data": {"order": "1006", "lines": {"MUG-WH": 12}}}
+{"seq": 29, "at": "2026-03-12T05:37:11Z", "type": "bundle_set", "data": {"sku": "SET-OFFICE", "name": "Office Starter", "price": 32900, "category": "sets", "contents": {"KET-CU": 3, "MUG-WH": 18, "TEA-GR": 2}}}
+{"seq": 30, "at": "2026-03-12T07:50:11Z", "type": "order_placed", "data": {"order": "1007", "customer": "Jonas Beck", "mail": "jonas@example.com", "lines": [{"sku": "KET-ST", "quantity": 2, "price": 4900}]}}
+{"seq": 31, "at": "2026-03-12T08:40:11Z", "type": "order_cancelled", "data": {"order": "1007", "lines": {"KET-ST": 2}}}
+{"seq": 32, "at": "2026-03-12T09:11:11Z", "type": "items_returned", "data": {"order": "1002", "lines": {"SET-GIFT": 1}, "damaged": false}}
+{"seq": 33, "at": "2026-03-12T11:24:11Z", "type": "order_placed", "data": {"order": "1008", "customer": "Ana Prieto", "mail": "ana@example.com", "lines": [{"sku": "KET-CU", "quantity": 2, "price": 9400}, {"sku": "TEA-GR", "quantity": 1, "price": 700}]}}
+{"seq": 34, "at": "2026-03-12T21:24:11Z", "type": "order_shipped", "data": {"order": "1005", "lines": {"KET-CU": 2}}}
+{"seq": 35, "at": "2026-03-12T21:49:11Z", "type": "stock_counted", "data": {"sku": "MUG-WH", "quantity": 47}}
+{"seq": 36, "at": "2026-03-12T21:55:11Z", "type": "order_shipped", "data": {"order": "1008", "lines": {"KET-CU": 2, "TEA-GR": 1}}}
+{"seq": 37, "at": "2026-03-13T00:08:11Z", "type": "order_placed", "data": {"order": "1009", "customer": "Studio Nord", "mail": "nord@example.com", "lines": [{"sku": "KET-CU", "quantity": 2, "price": 9400}]}}
+{"seq": 38, "at": "2026-03-13T00:56:11Z", "type": "items_returned", "data": {"order": "1001", "lines": {"KET-CU": 1}, "damaged": true}}
+{"seq": 39, "at": "2026-03-13T03:09:11Z", "type": "order_placed", "data": {"order": "1010", "customer": "Lea Brandt", "mail": "lea@example.com", "lines": [{"sku": "KET-CU", "quantity": 1, "price": 9400}, {"sku": "SET-GIFT", "quantity": 1, "price": 2150}]}}
+{"seq": 40, "at": "2026-03-13T06:22:11Z", "type": "order_placed", "data": {"order": "1011", "customer": "Omar Said", "mail": "omar@example.com", "lines": [{"sku": "KET-CU", "quantity": 1, "price": 9400}]}}
+{"seq": 41, "at": "2026-03-13T06:44:11Z", "type": "order_cancelled", "data": {"order": "1003", "lines": {"SET-OFFICE": 1, "INF-01": 2}}}

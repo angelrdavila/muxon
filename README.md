@@ -269,7 +269,8 @@ What each model scores with muxon. Every `muxdev evals` run updates these tables
 
 | Model | Provider | All | edit | search | planning | verify | Cost per trial | Last run | muxon |
 |---|---|---|---|---|---|---|---|---|---|
-| claude-haiku-5-5 | anthropic | 100% (10/10) | 100% (4/4) | 100% (3/3) | 100% (4/4) | 100% (4/4) | $0.0097 | 2027-01-01 | 06607e3+edits |
+| claude-haiku-5-5 | anthropic | 100% (16/16) | 100% (4/4) | 100% (6/6) | 100% (7/7) | 100% (7/7) | $0.0127 | 2027-01-01 | e1ebce7+edits |
+| claude-sonnet-5-6 | anthropic | 100% (16/16) | 100% (4/4) | 100% (6/6) | 100% (7/7) | 100% (7/7) | $0.14 | 2027-01-01 | e1ebce7+edits |
 
 **Public benchmarks**
 

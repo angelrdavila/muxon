@@ -1,0 +1,336 @@
+{
+ "version": 3,
+ "seq": 40,
+ "state": {
+  "catalog": [
+   {
+    "sku": "INF-01",
+    "name": "Tea Infuser",
+    "price": 550,
+    "grams": 45,
+    "category": "tools",
+    "reorder_level": 0,
+    "contents": {}
+   },
+   {
+    "sku": "KET-CU",
+    "name": "Copper Kettle",
+    "price": 9400,
+    "grams": 1150,
+    "category": "kettles",
+    "reorder_level": 3,
+    "contents": {}
+   },
+   {
+    "sku": "KET-ST",
+    "name": "Steel Kettle",
+    "price": 4900,
+    "grams": 980,
+    "category": "kettles",
+    "reorder_level": 3,
+    "contents": {}
+   },
+   {
+    "sku": "MUG-BL",
+    "name": "Blue Mug",
+    "price": 950,
+    "grams": 340,
+    "category": "mugs",
+    "reorder_level": 12,
+    "contents": {}
+   },
+   {
+    "sku": "MUG-WH",
+    "name": "White Mug",
+    "price": 900,
+    "grams": 340,
+    "category": "mugs",
+    "reorder_level": 12,
+    "contents": {}
+   },
+   {
+    "sku": "SET-GIFT",
+    "name": "Gift Box",
+    "price": 2150,
+    "grams": 0,
+    "category": "sets",
+    "reorder_level": 0,
+    "contents": {
+     "MUG-BL": 1,
+     "TEA-EG": 1,
+     "INF-01": 1
+    }
+   },
+   {
+    "sku": "SET-HOME",
+    "name": "New Home",
+    "price": 12900,
+    "grams": 0,
+    "category": "sets",
+    "reorder_level": 0,
+    "contents": {
+     "KET-CU": 1,
+     "SET-GIFT": 2
+    }
+   },
+   {
+    "sku": "SET-OFFICE",
+    "name": "Office Starter",
+    "price": 32900,
+    "grams": 0,
+    "category": "sets",
+    "reorder_level": 0,
+    "contents": {
+     "KET-CU": 3,
+     "MUG-WH": 18,
+     "TEA-GR": 2
+    }
+   },
+   {
+    "sku": "TEA-EG",
+    "name": "Earl Grey, 100 g",
+    "price": 650,
+    "grams": 120,
+    "category": "tea",
+    "reorder_level": 5,
+    "contents": {}
+   },
+   {
+    "sku": "TEA-GR",
+    "name": "Green Tea, 100 g",
+    "price": 700,
+    "grams": 120,
+    "category": "tea",
+    "reorder_level": 5,
+    "contents": {}
+   }
+  ],
+  "ledger": {
+   "KET-CU": 8,
+   "KET-ST": 10,
+   "MUG-WH": 47,
+   "MUG-BL": 44,
+   "TEA-EG": 34,
+   "TEA-GR": 29,
+   "INF-01": 36
+  },
+  "reservations": {
+   "KET-CU": 8,
+   "TEA-EG": 1,
+   "MUG-BL": 1,
+   "INF-01": 3,
+   "MUG-WH": 6,
+   "TEA-GR": 1,
+   "KET-ST": 1
+  },
+  "orders": [
+   {
+    "number": "1001",
+    "customer": "Ida Holm",
+    "mail": "ida@example.com",
+    "lines": [
+     {
+      "sku": "KET-CU",
+      "quantity": 1,
+      "price": 8900,
+      "shipped": 1,
+      "returned": 1
+     },
+     {
+      "sku": "TEA-EG",
+      "quantity": 2,
+      "price": 650,
+      "shipped": 2,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1002",
+    "customer": "Petra Voss",
+    "mail": "petra@example.com",
+    "lines": [
+     {
+      "sku": "SET-GIFT",
+      "quantity": 3,
+      "price": 2150,
+      "shipped": 3,
+      "returned": 1
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1003",
+    "customer": "Lindqvist & Co",
+    "mail": "office@lindqvist.example",
+    "lines": [
+     {
+      "sku": "SET-OFFICE",
+      "quantity": 1,
+      "price": 13900,
+      "shipped": 0,
+      "returned": 0
+     },
+     {
+      "sku": "INF-01",
+      "quantity": 2,
+      "price": 550,
+      "shipped": 0,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1004",
+    "customer": "Tom Achebe",
+    "mail": "tom@example.com",
+    "lines": [
+     {
+      "sku": "SET-HOME",
+      "quantity": 1,
+      "price": 12900,
+      "shipped": 1,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1005",
+    "customer": "Mara Ruiz",
+    "mail": "mara@example.com",
+    "lines": [
+     {
+      "sku": "KET-CU",
+      "quantity": 2,
+      "price": 9400,
+      "shipped": 2,
+      "returned": 0
+     },
+     {
+      "sku": "KET-ST",
+      "quantity": 1,
+      "price": 4900,
+      "shipped": 0,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1006",
+    "customer": "Café Blume",
+    "mail": "blume@example.com",
+    "lines": [
+     {
+      "sku": "KET-CU",
+      "quantity": 3,
+      "price": 9400,
+      "shipped": 0,
+      "returned": 0
+     },
+     {
+      "sku": "MUG-WH",
+      "quantity": 12,
+      "price": 900,
+      "shipped": 12,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1007",
+    "customer": "Jonas Beck",
+    "mail": "jonas@example.com",
+    "lines": [
+     {
+      "sku": "KET-ST",
+      "quantity": 2,
+      "price": 4900,
+      "shipped": 0,
+      "returned": 0
+     }
+    ],
+    "cancelled": true
+   },
+   {
+    "number": "1008",
+    "customer": "Ana Prieto",
+    "mail": "ana@example.com",
+    "lines": [
+     {
+      "sku": "KET-CU",
+      "quantity": 2,
+      "price": 9400,
+      "shipped": 2,
+      "returned": 0
+     },
+     {
+      "sku": "TEA-GR",
+      "quantity": 1,
+      "price": 700,
+      "shipped": 1,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1009",
+    "customer": "Studio Nord",
+    "mail": "nord@example.com",
+    "lines": [
+     {
+      "sku": "KET-CU",
+      "quantity": 2,
+      "price": 9400,
+      "shipped": 0,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1010",
+    "customer": "Lea Brandt",
+    "mail": "lea@example.com",
+    "lines": [
+     {
+      "sku": "KET-CU",
+      "quantity": 1,
+      "price": 9400,
+      "shipped": 0,
+      "returned": 0
+     },
+     {
+      "sku": "SET-GIFT",
+      "quantity": 1,
+      "price": 2150,
+      "shipped": 0,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   },
+   {
+    "number": "1011",
+    "customer": "Omar Said",
+    "mail": "omar@example.com",
+    "lines": [
+     {
+      "sku": "KET-CU",
+      "quantity": 1,
+      "price": 9400,
+      "shipped": 0,
+      "returned": 0
+     }
+    ],
+    "cancelled": false
+   }
+  ]
+ }
+}

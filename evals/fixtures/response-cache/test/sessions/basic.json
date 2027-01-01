@@ -1,0 +1,17 @@
+{
+ "start": "2026-02-03T08:00:00Z",
+ "steps": [
+  ["get",{"url":"https://api.example.com/users","params":{"page":1}},null],
+  ["put",[{"url":"https://api.example.com/users","params":{"page":1}},{"body":"users 1"}]],
+  ["get",{"url":"https://api.example.com/users","params":{"page":"1"}},"users 1"],
+  ["get",{"url":"https://api.example.com/users?page=1"},"users 1"],
+  ["get",{"url":"https://API.example.com:443/users#top","method":"get","params":{"page":1,"sort":null}},"users 1"],
+  ["get",{"url":"https://api.example.com/users","params":{"page":2}},null],
+  ["get",{"url":"https://api.example.com/users","method":"HEAD","params":{"page":1}},null],
+  ["put",[{"url":"https://api.example.com/items","params":{"sold":false,"tag":["tea"],"skip":[]}},{"body":"tea"}]],
+  ["get",{"url":"https://api.example.com/items","params":{"tag":"tea","sold":"false"}},"tea"],
+  ["get",{"url":"https://api.example.com/items","params":{"tag":"tea","sold":"false","q":""}},null],
+  ["wait",301],
+  ["get",{"url":"https://api.example.com/users","params":{"page":1}},null]
+ ]
+}

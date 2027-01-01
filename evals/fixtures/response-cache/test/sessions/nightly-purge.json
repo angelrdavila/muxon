@@ -1,0 +1,91 @@
+{
+ "start": "2026-02-06T02:00:00Z",
+ "file": {
+  "version": 1,
+  "entries": {
+   "GET https://api.example.com/items/7": {
+    "request": {
+     "method": "GET",
+     "params": {},
+     "url": "https://api.example.com/items/7"
+    },
+    "status": 200,
+    "body": "seven",
+    "maxAge": 1000000,
+    "storedAt": 1770105601000,
+    "usedAt": 1770105601000
+   },
+   "GET https://api.example.com/items?tag=tea,mug": {
+    "request": {
+     "method": "GET",
+     "params": {
+      "tag": [
+       "tea",
+       "mug"
+      ]
+     },
+     "url": "https://api.example.com/items"
+    },
+    "status": 200,
+    "body": "tea and mug",
+    "maxAge": 1000000,
+    "storedAt": 1770105602000,
+    "usedAt": 1770105602000
+   },
+   "GET https://api.example.com/items?tag=mug": {
+    "request": {
+     "method": "GET",
+     "params": {
+      "tag": "mug"
+     },
+     "url": "https://api.example.com/items"
+    },
+    "status": 200,
+    "body": "mug",
+    "maxAge": 1000000,
+    "storedAt": 1770105603000,
+    "usedAt": 1770105603000
+   },
+   "GET https://api.example.com/items?shop=12&tag=jug": {
+    "request": {
+     "method": "GET",
+     "params": {
+      "tag": "jug",
+      "shop": 12
+     },
+     "url": "https://api.example.com/items"
+    },
+    "status": 200,
+    "body": "jug",
+    "maxAge": 1000000,
+    "storedAt": 1770105604000,
+    "usedAt": 1770105604000
+   },
+   "GET https://api.example.com/users?shop=12": {
+    "request": {
+     "method": "GET",
+     "params": {
+      "shop": "12"
+     },
+     "url": "https://api.example.com/users"
+    },
+    "status": 200,
+    "body": "users",
+    "maxAge": 1000000,
+    "storedAt": 1770105605000,
+    "usedAt": 1770105605000
+   }
+  }
+ },
+ "steps": [
+  ["put",[{"url":"https://api.example.com/items","params":{"tag":"green tea"}},{"body":"green"}]],
+  ["purge",{"param":"tag","value":"tea"},1],
+  ["get",{"url":"https://api.example.com/items","params":{"tag":["tea","mug"]}},null],
+  ["purge",{"param":"tag","value":"green tea"},1],
+  ["purge",{"url":"https://api.example.com/users","param":"shop","value":12},1],
+  ["purge",{"param":"shop"},1],
+  ["get",{"url":"https://api.example.com/items","params":{"tag":"mug"}},"mug"],
+  ["purge",{"url":"https://api.example.com/items"},2],
+  ["list",null,[]]
+ ]
+}

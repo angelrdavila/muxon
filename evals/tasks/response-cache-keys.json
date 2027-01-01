@@ -1,0 +1,24 @@
+{
+  "id": "response-cache-keys-001",
+  "prompt": "Different requests sometimes get the same cached answer. For example, after a search with the two tags `tea` and `mug`, a search for the one tag `tea,mug` returns the answer of the first.\n\nMake sure that two requests share an entry only if they are the same, as docs/cache.md describes. That goes for every kind of value, not just tags. Nothing else may change for our users, and the cache files that they have must keep working.",
+  "fixture": "response-cache",
+  "verify_cmd": ["node", "--test"],
+  "check": {
+    "cmd": ["node", "--test"],
+    "files": "checks/response-cache-keys-001"
+  },
+  "timeout_s": 1200,
+  "tags": ["javascript", "bug", "compatibility"],
+  "areas": ["verify"],
+  "repository": "synthetic/response-cache",
+  "cluster": "response-cache",
+  "stratum": "recovery",
+  "control": {
+    "kind": "change_required",
+    "base": "fail",
+    "no_op": "fail",
+    "reference": "pass",
+    "wrong": "fail"
+  },
+  "solution": "../solutions/response-cache-keys-001.patch"
+}
