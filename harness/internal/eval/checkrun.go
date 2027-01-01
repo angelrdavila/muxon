@@ -199,5 +199,6 @@ func checkManifest(m *config.Manifest, modelID string, window int) (*config.Mani
 		return nil, err
 	}
 	model.Capabilities.ContextWindow = min(window, model.Capabilities.ContextWindow)
+	model.Capabilities.WindowAssumed = false
 	return &cp, nil
 }

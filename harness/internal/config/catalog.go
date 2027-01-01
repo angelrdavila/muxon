@@ -196,7 +196,7 @@ func RememberProvider(id, baseURL, keyEnv string) error {
 
 func mergeCaps(base, over Capabilities) Capabilities {
 	if over.ContextWindow != 0 {
-		base.ContextWindow = over.ContextWindow
+		base.ContextWindow, base.WindowAssumed = over.ContextWindow, false
 	}
 	if over.ToolProtocol != "" {
 		base.ToolProtocol, base.ProtocolAssumed = over.ToolProtocol, false

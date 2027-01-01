@@ -175,3 +175,21 @@ func TestSeesPictures(t *testing.T) {
 		}
 	}
 }
+
+func TestContextWindowFromAnthropic(t *testing.T) {
+	for _, reply := range []struct {
+		status int
+		body   string
+		want   int
+	}{{200, `{"id":"zorp-1","max_input_tokens":200000}`, 200000}, {200, `{"id":"zorp-1","max_input_tokens":null}`, 0}, {404, `{}`, 0}} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(reply.status)
+			_, _ = io.WriteString(w, reply.body)
+		}))
+		got, err := anthropic.NewClient(server.URL, "k").ContextWindow(t.Context(), "zorp-1")
+		server.Close()
+		if got != (provider.Window{Usable: reply.want}) || (reply.status != 200) != (err != nil) {
+			t.Errorf("ContextWindow() = %+v, %v for %s", got, err, reply.body)
+		}
+	}
+}

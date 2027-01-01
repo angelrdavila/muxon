@@ -230,7 +230,8 @@ func WorkerProvider(manifest *config.Manifest) string {
 // Capabilities are copied from the current worker on the same provider so the
 // new model keeps that endpoint's tool protocol, unless that is a fallback for models
 // without native tools. Then the new model may still have them. Whether the model sees
-// pictures has nothing to do with the endpoint, so that is left open.
+// pictures has nothing to do with the endpoint, so that is left open. The context window
+// is the best guess until the server says more.
 func installWorkerModel(manifest *config.Manifest, providerID, modelName string) {
 	if _, ok := manifest.Providers[providerID]; !ok {
 		manifest.Providers[providerID] = config.ProviderDef{API: "openai_chat"}
@@ -239,6 +240,7 @@ func installWorkerModel(manifest *config.Manifest, providerID, modelName string)
 	if cur, err := manifest.ResolveRole("worker"); err == nil && cur.Provider == providerID {
 		caps = cur.Capabilities
 		caps.Vision = nil
+		caps.WindowAssumed = true
 		caps.ProtocolAssumed = caps.ToolProtocol != "native"
 	}
 	config.ApplyDefaults(&caps)

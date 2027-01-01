@@ -82,6 +82,7 @@ type Session struct {
 	processes *process.Set
 	browser   *browser.Browser
 	vision    *director.Vision
+	windows   *director.Windows
 	protocols *director.Protocols
 
 	// changes lets one comparison run at a time, because they share a git index.
@@ -145,6 +146,7 @@ func NewSession(opt SessionOptions) *Session {
 		processes:   process.NewSet(),
 		browser:     browser.New(browser.Options{}),
 		vision:      director.NewVision(),
+		windows:     director.NewWindows(),
 		protocols:   director.NewProtocols(),
 		conn:        opt.Connection,
 		claim:       opt.Claim,
@@ -324,6 +326,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		Processes:         s.processes,
 		Browser:           s.browser,
 		Vision:            s.vision,
+		Windows:           s.windows,
 		Protocols:         s.protocols,
 		Interactive:       true,
 		RegisterAllTools:  true,

@@ -37,9 +37,21 @@ Each model entry carries capability fields (schema in [providers.md](./providers
 | `prompt_cache` | `auto` · `key` · `explicit` · `none` | Whether `prompt_cache_key` / cache markers are sent |
 | `action_space` | `tools` · `bash` | Tool surface (see below) |
 
-Unknown models get conservative defaults: `two_step`, `structured_output: none`, `text_tool_dialect: auto`, `search_replace`, `prompt_variant: compact`, `reasoning_history: strip`, no parallel calls, no pictures unless the provider says so, 32k context, temperature 0.2. Conservative means a small model works out of the box; a strong model on defaults works too, just with more model calls than it needs.
+Unknown models get conservative defaults: `two_step`, `structured_output: none`, `text_tool_dialect: auto`, `search_replace`, `prompt_variant: compact`, `reasoning_history: strip`, no parallel calls, no pictures unless the provider says so, 32k context unless the server states it ([Context window](#context-window)), temperature 0.2. Conservative means a small model works out of the box; a strong model on defaults works too, just with more model calls than it needs.
 
 **Native tools without a profile.** When no profile sets `tool_protocol`, `two_step` is only the fallback. Before the first goal, muxon offers the model one harmless tool and asks for a call (role `tool_trial` in the trace). A model that calls it with valid arguments gets its tools natively. One that answers with text, or a server that refuses the tool, means `two_step`. The result holds for the session and is written to no file. If the trial fails for another reason, or the reply is cut off, the goal uses `two_step` and the next goal tries again. There is no trial in evals, or when the budget has no room or the model no price for a cost cap. To skip it, set `tool_protocol` in `catalog.json`.
+
+### Context window
+
+muxon goes by the first of these that says something:
+
+1. `context_window` in the profile, from the user's `catalog.json` or the shipped manifest.
+2. What the server states, in its list of models or, at Anthropic, on the page of the model. There is no standard name for this, so muxon reads the ones that servers document: `context_length`, `context_window`, `max_model_len`, `loaded_context_length`, `limit.context`, `meta.n_ctx`, `metadata.context_length` and `top_provider.context_length`. If an entry has several, the smallest counts. muxon takes at most 131072 tokens this way, because every call sends the conversation again. A profile can set more.
+3. 32768 tokens, or the window of the previous model when the user switches to another model of the same provider.
+
+`max_context_length` and `meta.n_ctx_train` are the most that a model can have. The server may have loaded it with less, so they can lower the third one but never raise it.
+
+The server is asked at the start of a goal, for at most 5 seconds, and not again in the session once it has stated a window. If it fails or uses a name that is not in the list, the goal goes on with the third one. A request that turns out to be too long still lowers the window for the rest of the goal ([Error handling](./providers.md#error-handling)).
 
 ### Vision
 

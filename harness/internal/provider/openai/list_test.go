@@ -2,10 +2,13 @@ package openai
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
 func TestListModels(t *testing.T) {
@@ -87,5 +90,37 @@ func TestListModels(t *testing.T) {
 				t.Errorf("Authorization = %q, want Bearer sk-test", gotAuth)
 			}
 		})
+	}
+}
+
+func TestWindowInModelList(t *testing.T) {
+	t.Parallel()
+	for entry, want := range map[string]provider.Window{
+		`"max_model_len":40960`:   {Usable: 40960},
+		`"context_window":8192`:   {Usable: 8192},
+		`"context_length":131072`: {Usable: 131072},
+		`"context_length":1000000,"top_provider":{"context_length":262144}`: {Usable: 262144},
+		`"metadata":{"context_length":1000000,"tags":["chat"]}`:             {Usable: 1000000},
+		`"limit":{"context":1000000,"output":384000}`:                       {Usable: 1000000},
+		`"meta":{"n_ctx":8192,"n_ctx_train":131072}`:                        {Usable: 8192, Max: 131072},
+		`"meta":{"n_ctx_train":131072}`:                                     {Max: 131072},
+		`"max_context_length":262144,"loaded_context_length":4096`:          {Usable: 4096, Max: 262144},
+		`"max_context_length":32768`:                                        {Max: 32768},
+		`"zorp_tokens":5000`:                                                {},
+		`"context_length":null,"max_model_len":0,"context_window":-1`:       {},
+		`"context_length":"long","limit":7,"meta":[1],"top_provider":null`:  {},
+		`"context_length":"8192","max_model_len":4096`:                      {Usable: 4096},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, `{"data":[{"id":"other","context_length":1},{"id":"zorp-1",`+entry+`}]}`)
+		}))
+		got, err := NewClient(server.URL, "k").ContextWindow(t.Context(), "zorp-1")
+		if err != nil || got != want {
+			t.Errorf("ContextWindow() = %+v, %v for %s, want %+v", got, err, entry, want)
+		}
+		if got, err := NewClient(server.URL, "k").ContextWindow(t.Context(), "unlisted"); err != nil || got != (provider.Window{}) {
+			t.Errorf("ContextWindow() = %+v, %v for a model that is not listed", got, err)
+		}
+		server.Close()
 	}
 }

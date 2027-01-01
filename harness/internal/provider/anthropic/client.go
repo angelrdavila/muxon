@@ -148,36 +148,51 @@ func (c *Client) authorize(req *http.Request) {
 	req.Header.Set("Anthropic-Version", apiVersion)
 }
 
+type modelInfo struct {
+	MaxInputTokens int `json:"max_input_tokens"`
+	Capabilities   struct {
+		ImageInput struct {
+			Supported bool `json:"supported"`
+		} `json:"image_input"`
+	} `json:"capabilities"`
+}
+
 // SeesPictures implements [provider.VisionReporter].
 func (c *Client) SeesPictures(ctx context.Context, model string) (bool, error) {
+	info, err := c.model(ctx, model)
+	return info.Capabilities.ImageInput.Supported, err
+}
+
+// ContextWindow implements [provider.WindowReporter].
+func (c *Client) ContextWindow(ctx context.Context, model string) (provider.Window, error) {
+	info, err := c.model(ctx, model)
+	return provider.Window{Usable: max(0, info.MaxInputTokens)}, err
+}
+
+// model asks the server what it says about a model.
+func (c *Client) model(ctx context.Context, model string) (modelInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/v1/models/"+url.PathEscape(model), nil)
 	if err != nil {
-		return false, err
+		return modelInfo{}, err
 	}
 	c.authorize(req)
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return false, fmt.Errorf("anthropic models: %w", err)
+		return modelInfo{}, fmt.Errorf("anthropic models: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	if err != nil {
-		return false, fmt.Errorf("anthropic models: %w", err)
+		return modelInfo{}, fmt.Errorf("anthropic models: %w", err)
 	}
 	if resp.StatusCode >= http.StatusBadRequest {
-		return false, httpError(resp.StatusCode, data)
+		return modelInfo{}, httpError(resp.StatusCode, data)
 	}
-	var info struct {
-		Capabilities struct {
-			ImageInput struct {
-				Supported bool `json:"supported"`
-			} `json:"image_input"`
-		} `json:"capabilities"`
-	}
+	var info modelInfo
 	if err := json.Unmarshal(data, &info); err != nil {
-		return false, fmt.Errorf("decode anthropic model: %w", err)
+		return modelInfo{}, fmt.Errorf("decode anthropic model: %w", err)
 	}
-	return info.Capabilities.ImageInput.Supported, nil
+	return info, nil
 }
 
 func httpError(code int, data []byte) error {

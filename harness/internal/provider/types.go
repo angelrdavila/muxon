@@ -19,6 +19,22 @@ type VisionReporter interface {
 	SeesPictures(ctx context.Context, model string) (bool, error)
 }
 
+// WindowReporter is a [Provider] that can ask its server for the context window of a model.
+type WindowReporter interface {
+	// ContextWindow returns what the server says about the window of a model. The
+	// [Window] is zero when the server says nothing.
+	ContextWindow(ctx context.Context, model string) (Window, error)
+}
+
+// Window is what a server says about the context window of a model, in tokens. Zero means
+// that it does not say.
+type Window struct {
+	// Usable is what one request can have.
+	Usable int
+	// Max is the most that the model can have. The server may have loaded it with less.
+	Max int
+}
+
 // ResponseFormatKind selects structured output mode.
 type ResponseFormatKind string
 

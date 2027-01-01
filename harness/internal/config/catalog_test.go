@@ -75,3 +75,28 @@ func TestCatalogSaysWhoSeesPictures(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogGivesTheContextWindow(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	cat := `{"models": [
+  {"id": "set", "provider": "zorp", "model": "a", "capabilities": {"context_window": 32768}},
+  {"id": "unset", "provider": "zorp", "model": "b"}
+]}`
+	if err := os.WriteFile(filepath.Join(home, "catalog.json"), []byte(cat), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadMergedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, assumed := range map[string]bool{"set": false, "unset": true, "qwen4-35b": false} {
+		model, err := m.ResolveModel(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := model.Capabilities.WindowAssumed; got != assumed {
+			t.Errorf("WindowAssumed of %s = %t", id, got)
+		}
+	}
+}

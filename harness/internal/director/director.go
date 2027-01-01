@@ -143,6 +143,9 @@ type Config struct {
 	// Vision carries which models see pictures from one goal to the next. Nil means that
 	// nothing is known yet.
 	Vision *Vision
+	// Windows carries the context windows that servers stated from one goal to the next.
+	// Nil means that nothing is known yet.
+	Windows *Windows
 	// Protocols carries which models take tools natively from one goal to the next. Nil means
 	// that nothing is known yet.
 	Protocols *Protocols
@@ -504,6 +507,11 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	// turned out to accept. Zero means no adjustment, and a negative outputFloor that
 	// the server refused a higher limit.
 	servedWindow, outputFloor := 0, 0
+	windows := cfg.Windows
+	if windows == nil {
+		windows = NewWindows()
+	}
+	model = windows.apply(ctx, model, activeProv)
 	contextWindow := func() int {
 		window := model.Capabilities.ContextWindow
 		if servedWindow > 0 && (window <= 0 || servedWindow < window) {
@@ -645,8 +653,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		emit(observability.EscalateEvent(from, escalatedModel.Model, dec.Reason, session.EscalationsUsed+1))
 		emit(observability.StateTransitionEvent(state, StateEscalating, dec.Reason))
 		session.EscalationsUsed++
-		model, reachable = escalatedModel, escalatedProv
-		activeProv = newProvider(escalatedProv, escalatedModel, "escalated", contextWindow)
+		model, reachable = windows.apply(ctx, escalatedModel, escalatedProv), escalatedProv
+		activeProv = newProvider(escalatedProv, model, "escalated", contextWindow)
 		servedWindow, outputFloor, overflowRetries = 0, 0, 0
 		protocol = ""
 		emit(observability.StateTransitionEvent(StateEscalating, StateActing, "model_swapped"))

@@ -28,6 +28,7 @@ func TestApplyDefaults(t *testing.T) {
 	ApplyDefaults(&c)
 	want := Capabilities{
 		ContextWindow:   32768,
+		WindowAssumed:   true,
 		ToolProtocol:    "two_step",
 		ProtocolAssumed: true,
 		EditFormat:      "search_replace",
