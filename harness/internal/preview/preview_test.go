@@ -538,7 +538,8 @@ func TestPageThatIsNotShownSaysWhy(t *testing.T) {
 		"R&D.html/x.html":  {0, "/page.js"},
 	} {
 		got := get(t, address+path)
-		if strings.Contains(got.body, filepath.Base(root)) {
+		// The name of the folder itself is a short number, which a port can have too.
+		if strings.Contains(got.body, filepath.Base(filepath.Dir(root))) {
 			t.Errorf("%q tells the page where the workspace is: %s", path, got.body)
 		}
 		if want.status == 0 {

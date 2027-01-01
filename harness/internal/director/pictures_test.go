@@ -526,6 +526,7 @@ func TestModelLooksAtItsOwnMockup(t *testing.T) {
 	testutil.NeedBrowser(t, browser.Find)
 	for name, refuses := range map[string]bool{"sees": false, "refused": true} {
 		t.Run(name, func(t *testing.T) {
+			t.Setenv("MUXON_HOME", t.TempDir())
 			var logged bytes.Buffer
 			old := slog.Default()
 			slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -31,7 +30,9 @@ func TestNeverQuiet(t *testing.T) {
 			s := newSite(t, map[string]string{"/": `<button onclick="this.textContent = 'Pressed'">Press</button><p id="clock"></p><script>` + script + `</script>`})
 			s.mux.HandleFunc("/slow", func(http.ResponseWriter, *http.Request) { time.Sleep(200 * time.Millisecond) })
 			s.mux.HandleFunc("/forever", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+			calm := newSite(t, map[string]string{"/": `<h1>Calm</h1>`})
 			u := newUser(t)
+			u.open(calm.URL) // The time that the browser takes to start does not count.
 			start := time.Now()
 			u.open(s.URL)
 			if took := time.Since(start); took > settleLimit+5*time.Second {
@@ -118,13 +119,15 @@ func TestBusyPage(t *testing.T) {
 	}
 }
 
+// TestPageCrash kills the process of a page. page.Crash would do the same, but where the system
+// collects crash reports, the page is stuck until the report is written.
 func TestPageCrash(t *testing.T) {
 	t.Parallel()
 	s := newSite(t, map[string]string{"/": `<h1>Home</h1>`})
 	u := newUser(t)
 	u.open(s.URL)
+	kill(t, u.b.engine, "renderer")
 	tab, _ := u.b.engine.current()
-	send(u.b.engine.conn, tab.session, page.Crash, cdp.Empty{})
 	for deadline := time.Now().Add(20 * time.Second); !tab.crashed && time.Now().Before(deadline); {
 		time.Sleep(20 * time.Millisecond)
 		tab, _ = u.b.engine.current()
@@ -168,22 +171,33 @@ func TestBrowserCrash(t *testing.T) {
 
 func killBrowser(t *testing.T, e *engine) {
 	t.Helper()
+	kill(t, e, "browser")
+}
+
+// kill ends the processes of the browser that are of a type.
+func kill(t *testing.T, e *engine, kind string) {
+	t.Helper()
 	found, err := call(context.Background(), e.conn, "", systeminfo.GetProcessInfo, cdp.Empty{})
 	if err != nil {
 		t.Error(err)
 		return
 	}
-	i := slices.IndexFunc(found.ProcessInfo, func(p *systeminfo.ProcessInfo) bool { return p.Type == "browser" })
-	if i < 0 {
-		t.Error("the browser does not name its process")
-		return
+	killed := false
+	for _, info := range found.ProcessInfo {
+		if info.Type != kind {
+			continue
+		}
+		killed = true
+		p, err := os.FindProcess(int(info.ID))
+		if err == nil {
+			err = p.Kill()
+		}
+		if err != nil {
+			t.Error(err)
+		}
 	}
-	p, err := os.FindProcess(int(found.ProcessInfo[i].ID))
-	if err == nil {
-		err = p.Kill()
-	}
-	if err != nil {
-		t.Error(err)
+	if !killed {
+		t.Errorf("the browser names no process of the type %s", kind)
 	}
 }
 

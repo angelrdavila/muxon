@@ -283,6 +283,7 @@ func TestPageAfterTheServerWasPaused(t *testing.T) {
 // secret part, which only the conversation may have.
 func TestModelUsesItsOwnMockup(t *testing.T) {
 	testutil.NeedBrowser(t, browser.Find)
+	t.Setenv("MUXON_HOME", t.TempDir())
 	var logged bytes.Buffer
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
