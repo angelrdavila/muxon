@@ -3,21 +3,20 @@
 package subproc
 
 import (
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func script(t *testing.T, body string) []string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "run.sh")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o755); err != nil { //nolint:gosec // G306: it is run
-		t.Fatal(err)
-	}
+	testutil.Script(t, path, body)
 	return []string{path}
 }
 

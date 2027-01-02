@@ -464,9 +464,7 @@ func TestBrowserDoesNotGetProviderKeys(t *testing.T) {
 	}
 	dir := t.TempDir()
 	program, seen := filepath.Join(dir, "browser"), filepath.Join(dir, "seen")
-	if err := os.WriteFile(program, []byte("#!/bin/sh\nenv > '"+seen+"'\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testutil.Script(t, program, "env > '"+seen+"'\n")
 	t.Setenv("ZORP_LOGIN", "secret")
 	t.Setenv("ZORP_COLOR", "red")
 	u := &webUser{T: t, browser: browser.New(browser.Options{}), options: browser.Options{Path: program}, answer: tools.Answer{Decision: tools.AllowOnce}}

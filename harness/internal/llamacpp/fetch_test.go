@@ -139,7 +139,10 @@ func TestStopAndGoOn(t *testing.T) {
 		if p.Total != int64(len(model)) || p.Name != "zorp" {
 			t.Errorf("progress = %+v", p)
 		}
-		stop()
+		// The first news can be about a few bytes only.
+		if p.Done > int64(len(model))/3 {
+			stop()
+		}
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("a stopped download returns %v", err)
