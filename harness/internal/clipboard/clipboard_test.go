@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // fakeData names the folder with what a fake clipboard program prints.
@@ -63,9 +65,7 @@ func fake(t *testing.T, programs []string, content map[string]string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(bin, name), whole, 0o700); err != nil {
-			t.Fatal(err)
-		}
+		testutil.WriteExecutable(t, filepath.Join(bin, name), string(whole))
 	}
 	for kind, text := range content {
 		if err := os.WriteFile(filepath.Join(data, strings.ReplaceAll(kind, "/", "_")), []byte(text), 0o600); err != nil {

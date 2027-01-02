@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func TestDenyBashC(t *testing.T) {
@@ -24,9 +26,7 @@ func TestTimeoutKillsGroup(t *testing.T) {
 	}
 	script := filepath.Join(t.TempDir(), "slow.sh")
 	body := "#!/bin/sh\nsleep 30 &\nwait\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testutil.WriteExecutable(t, script, body)
 	start := time.Now()
 	_, _, err := RunWithTimeout(t.TempDir(), []string{script}, nil, 200*time.Millisecond)
 	if err == nil {

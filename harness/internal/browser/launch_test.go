@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func TestFind(t *testing.T) {
@@ -131,9 +133,7 @@ func script(t *testing.T, content string) string {
 		t.Skip("the browser of this test is a shell script")
 	}
 	path := filepath.Join(t.TempDir(), "a browser 'é'")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+content), 0o700); err != nil { //nolint:gosec // It has to be a program.
-		t.Fatal(err)
-	}
+	testutil.WriteExecutable(t, path, "#!/bin/sh\n"+content)
 	return path
 }
 

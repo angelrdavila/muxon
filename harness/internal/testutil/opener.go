@@ -19,9 +19,7 @@ func FakeOpener(t *testing.T, script string) func() string {
 	dir := t.TempDir()
 	last := filepath.Join(dir, "last")
 	for _, name := range []string{"open", "xdg-open", "gio", "x-www-browser", "wslview"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nfor file; do :; done\nprintf %s \"$file\" > '"+last+"'\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // G306: a program has to be executable
-			t.Fatal(err)
-		}
+		WriteExecutable(t, filepath.Join(dir, name), "#!/bin/sh\nfor file; do :; done\nprintf %s \"$file\" > '"+last+"'\n"+script+"\n")
 	}
 	t.Setenv("DISPLAY", ":0")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
