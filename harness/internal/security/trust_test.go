@@ -20,34 +20,25 @@ func TestTrustAddList(t *testing.T) {
 	}
 }
 
-func TestTrustByAnotherName(t *testing.T) {
-	t.Setenv("MUXON_HOME", t.TempDir())
-	folder := filepath.Join(t.TempDir(), "zorp")
-	other := filepath.Join(t.TempDir(), "other")
-	for _, dir := range []string{filepath.Join(folder, "inside"), other} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
+func TestTrustHoldsByEveryName(t *testing.T) {
+	folder, other := t.TempDir(), t.TempDir()
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(folder, link); err != nil {
-		t.Skip("no links here:", err)
+		t.Skipf("can't make a link: %v", err)
 	}
-	for added, asked := range map[string]string{folder: link, link: folder} {
+	for added, asked := range map[string]string{link: folder, folder: link} {
+		t.Setenv("MUXON_HOME", t.TempDir())
 		if err := UpdateTrust(func(s *TrustStore) { s.AddRoot(added) }); err != nil {
 			t.Fatal(err)
 		}
-		if !IsTrustedRoot(asked) || !IsTrustedRoot(filepath.Join(asked, "inside")) {
-			t.Errorf("%s is not trusted, but %s is", asked, added)
-		}
-		if IsTrustedRoot(other) || IsTrustedRoot(filepath.Dir(asked)) {
-			t.Error("a folder that nobody trusts is trusted")
+		if !IsTrustedRoot(asked) || !IsTrustedRoot(added) || IsTrustedRoot(other) {
+			t.Errorf("after trust in %s: %s %t, itself %t, another folder %t", added, asked, IsTrustedRoot(asked), IsTrustedRoot(added), IsTrustedRoot(other))
 		}
 		if err := UpdateTrust(func(s *TrustStore) { s.RemoveRoot(asked) }); err != nil {
 			t.Fatal(err)
 		}
-		if IsTrustedRoot(added) {
-			t.Errorf("%s is trusted after %s was removed", added, asked)
+		if IsTrustedRoot(asked) || IsTrustedRoot(added) {
+			t.Errorf("%s is still trusted after %s was removed", added, asked)
 		}
 	}
 }

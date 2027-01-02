@@ -136,19 +136,30 @@ func HashMuxonToml(workspaceRoot string) string {
 
 // RemoveRoot removes a workspace root, by whatever name it was added.
 func (s *TrustStore) RemoveRoot(root string) {
-	root = filepath.Clean(root)
-	resolved := resolve(root)
+	root = resolve(root)
 	var out []string
 	for _, r := range s.Roots {
-		if filepath.Clean(r) != root && resolve(r) != resolved {
+		if resolve(r) != root {
 			out = append(out, r)
 		}
 	}
 	s.Roots = out
 }
 
-// IsTrustedRoot reports whether the workspace is trusted for verify. A folder is trusted by
-// each of its names, such as through a link or with a short name of Windows.
+// resolve returns the path without links, or only cleaned if the folder can't be read.
+func resolve(folder string) string {
+	if resolved, err := filepath.EvalSymlinks(folder); err == nil {
+		return resolved
+	}
+	return filepath.Clean(folder)
+}
+
+func within(folder, root string) bool {
+	return folder == root || strings.HasPrefix(folder, root+string(os.PathSeparator))
+}
+
+// IsTrustedRoot reports whether the workspace is trusted for verify. Trust in a folder holds
+// by whatever name it is reached, such as through a link.
 func IsTrustedRoot(workspaceRoot string) bool {
 	if os.Getenv("MUXON_TRUST") == "1" {
 		return true
@@ -157,31 +168,13 @@ func IsTrustedRoot(workspaceRoot string) bool {
 	if err != nil {
 		return false
 	}
-	ws := filepath.Clean(workspaceRoot)
+	ws, resolved := filepath.Clean(workspaceRoot), resolve(workspaceRoot)
 	for _, r := range s.Roots {
-		if within(ws, filepath.Clean(r)) {
-			return true
-		}
-	}
-	resolved := resolve(ws)
-	for _, r := range s.Roots {
-		if within(resolved, resolve(r)) {
+		if within(ws, filepath.Clean(r)) || within(resolved, resolve(r)) {
 			return true
 		}
 	}
 	return false
-}
-
-func within(path, root string) bool {
-	return path == root || strings.HasPrefix(path, root+string(os.PathSeparator))
-}
-
-// resolve returns the path without links, or as it is when it can't be resolved.
-func resolve(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return filepath.Clean(path)
 }
 
 // WorkspaceTrusted combines CLI flag and trust store.
