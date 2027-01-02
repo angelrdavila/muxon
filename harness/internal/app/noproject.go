@@ -14,6 +14,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/db"
 	"github.com/angelrdavila/muxon/harness/internal/incognito"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 	"github.com/angelrdavila/muxon/harness/internal/session"
 )
 
@@ -51,9 +52,15 @@ func NoProjectFolder() (string, error) { return chatdir.Root() }
 
 // IsNoProject reports whether folder is [NoProjectFolder], the folder of a chat in it or a part of
 // an incognito chat.
-func IsNoProject(folder string) bool {
+func IsNoProject(folder string) bool { return noProjectAt(resolved(folder)) }
+
+// KnownNoProject is [IsNoProject] with what muxon remembers of the folder. It does not touch it, so
+// it is for where the user waits. Nothing may be deleted because of its answer.
+func KnownNoProject(folder string) bool { return noProjectAt(reach.Resolved(folder)) }
+
+// noProjectAt is [IsNoProject] for a path without links.
+func noProjectAt(at string) bool {
 	root, err := chatdir.Root()
-	at := resolved(folder)
 	return incognito.Of(at) != "" || err == nil && (at == root || filepath.Dir(at) == root)
 }
 
@@ -370,11 +377,12 @@ func (s *Session) Documents(ctx context.Context) (DocumentList, error) {
 }
 
 // ProjectName is what the user calls a project: the name of its folder, [NoProject] or [Incognito].
+// It does not touch the folder.
 func ProjectName(folder string) string {
-	if incognito.Of(resolved(folder)) != "" {
+	if incognito.Of(reach.Resolved(folder)) != "" {
 		return Incognito
 	}
-	if IsNoProject(folder) {
+	if KnownNoProject(folder) {
 		return NoProject
 	}
 	return filepath.Base(folder)
@@ -384,7 +392,7 @@ func ProjectName(folder string) string {
 func chatTitles(ctx context.Context, database *db.DB, folders map[string]bool) (map[string]string, error) {
 	titles := map[string]string{}
 	for folder := range folders {
-		if !IsNoProject(folder) {
+		if !KnownNoProject(folder) {
 			continue
 		}
 		saved, err := database.Sessions(ctx, db.SessionQuery{Workspace: folder, Limit: 1})

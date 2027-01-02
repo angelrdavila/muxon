@@ -70,6 +70,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
 | Archive or delete a saved session, with the folder of a chat [without a project](./cli.md#without-a-project) | No | Menu of the session | Not planned yet |
 | A [file about a window that stopped responding](./observability.md#when-the-window-stops-responding) | No, it has no window | Yes | On purpose |
+| Say that a goal waits for a [folder that doesn't answer](#folders-that-dont-answer), and cancel that | No, the terminal waits | Yes | Not planned yet |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
 ---
@@ -144,6 +145,27 @@ func (s *Session) Close() error
 
 Events are plain data: text added, tool started and finished (with a call ID), request opened and closed, tasks, usage, verification, state and run finished. Plain data keeps the option of moving the engine into its own process later.
 
+### Folders that don't answer
+
+A project can be on a network drive that is slow or gone. Then each call of the system about its folder takes up to a minute, and a window that makes one on its thread is frozen for as long. So **nothing on the UI thread touches the folder of a project**, not even to ask if it exists.
+
+- `harness/internal/reach` remembers what is known of a folder: whether it answers, its path without links, which folder it is, and whether git has a repository there. `Last`, `Same` and `Resolved` answer from memory. `Look` asks the system, in the background. Looks at one folder at the same time share one check, and no folder waits for another.
+- The window draws with what is known, and again when an answer changes that. It looks when it opens, when the user comes back to it or shows a session, and when a goal starts or ends. It looks again every 10 seconds at folders that did not answer.
+- A project that does not answer within 2 seconds stays in the list with its sessions and the note "Can't be reached now". The sessions are stored under the path without links, so `desktop.json` keeps that path for a project that is listed by another name.
+- What needs the folder runs in the background: sending a goal, opening a project, trust. After 0.4 seconds, the window says what waits and has a button to cancel it. A second click does not start it twice.
+- Before a goal starts, `internal/app` reads the project without the lock of the session, and `internal/claims` compares folders without its locks. So a folder that does not answer holds up neither other sessions nor other muxon programs.
+- When the window closes, it waits up to about 6 seconds for work in such a folder.
+
+The home folder of muxon is not part of this rule. If that is on a slow drive, the window is slow.
+
+The tests check the rule. With the build tag `uithread`, each test of `desktop/internal/ui` fails if the window touches a file outside muxon's home folder on its thread, whichever code does it. Those in `drives_test.go` also let folders hang while they use the window. The tag needs a flag of the linker, because the tests replace a hook that Go keeps for itself:
+
+```bash
+go test -tags uithread -ldflags=-checklinkname=0 ./internal/ui
+```
+
+CI runs the tests of the app this way. A plain `go test ./...` runs those in `drives_test.go` with it.
+
 ---
 
 ## Decisions
@@ -152,7 +174,7 @@ Events are plain data: text added, tool started and finished (with a call ID), r
 |---|---|---|
 | DD1 | Module path `github.com/angelrdavila/muxon/harness/desktop`, in `harness/desktop/` | Go only lets code under the harness path import its `internal/` packages. Tested: any other path fails to build. |
 | DD2 | The desktop module has its own `go.work` and a `replace` to `../`. It is **not** added to the root `go.work`. | Wails needs newer versions of libraries the CLI also uses, and a shared `go.work` would change the CLI's versions. Tested with the engine and Wails: it builds this way, and `./harness/...` skips it. |
-| DD3 | Wails is pinned to v3.2.0, from [a fork](https://github.com/angelrdavila/wails/tree/v3.2.0-embedded-webview-fix) with two fixes until Wails has them: [web pages on Windows](https://github.com/wailsapp/wails/pull/6951) and [the mouse wheel](https://github.com/wailsapp/wails/pull/6952). An upgrade is its own PR that repeats the Part 0 checks, and drops the `replace` once the release has both fixes. | FluidUI's API may change in any release. Without the fixes, web pages in the app stay empty on Windows, and scrolling stops when earlier messages load. |
+| DD3 | Wails is pinned to v3.2.0, from [a fork](https://github.com/angelrdavila/wails/tree/v3.2.0-embedded-webview-fix) with three fixes until Wails has them: [web pages on Windows](https://github.com/wailsapp/wails/pull/6951), [the mouse wheel](https://github.com/wailsapp/wails/pull/6952) and [long code blocks](https://github.com/angelrdavila/wails/pull/1). An upgrade is its own PR that repeats the Part 0 checks, and drops the `replace` once the release has all three. | FluidUI's API may change in any release. Without the fixes, web pages in the app stay empty on Windows, scrolling stops when earlier messages load, and a reply with a long code block freezes the window. |
 | DD4 | The engine runs inside the app, not as a child process | Simpler. Four sessions ran at once this way in a test. The cost is that a crash in the engine closes the app, so step 4.1 contains panics and restores sessions. |
 | DD5 | One running session per folder. More sessions in one project use git worktrees. | Two agents editing the same files overwrite each other, and today they share one temporary git index. |
 | DD6 | Worktrees live in `~/.muxon/worktrees/<project>/<session>` | Inside the project, tools that search parent folders would find the main copy's settings. |

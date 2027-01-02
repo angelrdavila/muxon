@@ -123,10 +123,13 @@ type Session struct {
 	claim *claims.Held
 	// pasted is the number of the last picture from the clipboard.
 	pasted int
-	// reserved keeps goals from starting while undo or clear runs.
+	// reserved keeps goals from starting while undo or clear runs, and while one waits for the
+	// folder.
 	reserved bool
-	cancel   context.CancelFunc
-	finished chan struct{}
+	// preparing is closed when the last goal that was sent needs the folder no more to start.
+	preparing chan struct{}
+	cancel    context.CancelFunc
+	finished  chan struct{}
 	// webContent is set once content from the web has entered the running goal.
 	webContent bool
 	requests   int
@@ -229,34 +232,41 @@ func (s *Session) Send(text string) error { return s.SendWith(text) }
 // of the last goal if that one did not get to its end. It starts nothing if there is no skill
 // with one of the names, or if there are more than [skills.MaxLoaded].
 func (s *Session) SendWith(text string, skills ...string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(skills) == 0 {
-		skills = s.unfinishedSkills()
-	}
-	return s.sendLocked(text, skills, nil)
+	return s.start(context.Background(), nil, func(trusted bool, last director.Outcome) (string, []string, error) {
+		if len(skills) == 0 {
+			skills = s.unfinishedSkills(trusted, last)
+		}
+		return text, skills, nil
+	})
 }
 
 // SendPictures is Send for a goal with pictures. Every way to send a goal also adds the
 // pictures whose whole path is in text. [GoalPictures] says which ones the goal has.
 func (s *Session) SendPictures(text string, pictures []Attachment) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.sendLocked(text, s.unfinishedSkills(), pictures)
+	return s.SendPicturesContext(context.Background(), text, pictures)
 }
 
-// unfinishedSkills returns the skills of a goal that did not get to its end, because what the
-// user writes next is most likely about the same work. Those that are gone are left out.
-func (s *Session) unfinishedSkills() []string {
-	if s.outcome.State == director.StateDone {
+// SendPicturesContext is SendPictures for a caller that may give up before the goal starts, which
+// takes long when the folder is on a drive that does not answer. If ctx ends first, no goal starts.
+// It has no effect on a goal that runs.
+func (s *Session) SendPicturesContext(ctx context.Context, text string, pictures []Attachment) error {
+	return s.start(ctx, pictures, func(trusted bool, last director.Outcome) (string, []string, error) {
+		return text, s.unfinishedSkills(trusted, last), nil
+	})
+}
+
+// unfinishedSkills returns the skills of the last goal if it did not get to its end, because what
+// the user writes next is most likely about the same work. Those that are gone are left out.
+func (s *Session) unfinishedSkills(trusted bool, last director.Outcome) []string {
+	if last.State == director.StateDone {
 		return nil
 	}
 	var names []string
-	for _, name := range s.outcome.Skills {
+	for _, name := range last.Skills {
 		if slices.Contains(names, name) {
 			continue
 		}
-		if more := append(slices.Clip(names), name); skills.Check(s.opt.Workspace, s.projectTrustedLocked(), more) == nil {
+		if more := append(slices.Clip(names), name); skills.Check(s.opt.Workspace, trusted, more) == nil {
 			names = more
 		}
 	}
@@ -290,36 +300,12 @@ func (s *Session) readyLocked() error {
 // without a project they never do, because only the model can have written them.
 func (s *Session) projectTrustedLocked() bool { return s.trusted && s.opt.NoProject == nil }
 
-func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment) error {
-	if err := s.readyLocked(); err != nil {
-		return err
-	}
-	if err := s.opt.NoProject.check(); err != nil {
-		return err
-	}
-	if err := skills.Check(s.opt.Workspace, s.projectTrustedLocked(), loaded); err != nil {
-		return err
-	}
-	name := cmp.Or(s.titleLocked(), title(text))
+// launchLocked starts a goal for which everything is there.
+func (s *Session) launchLocked(goal prepared, pictures []Attachment) {
 	if s.claim == nil {
-		claim, err := claims.Open(s.opt.Workspace, s.opt.ID)
-		if err != nil {
-			return err
-		}
-		s.claim = claim
+		s.claim = goal.claim
 	}
-	if err := s.opt.Goals.start(); err != nil {
-		return err
-	}
-	folder, shared, err := s.work(name, s.opt.ShareFolder)
-	if err != nil {
-		s.opt.Goals.end()
-		instead := "wait for it to end, or stop it"
-		if CanHaveWorktree(s.opt.Workspace) {
-			instead += ", or start a new session in a worktree"
-		}
-		return fmt.Errorf("%w. Two goals in one folder would overwrite each other's changes, so %s", err, instead)
-	}
+	text, loaded, folder, shared := goal.text, goal.skills, goal.folder, goal.shared
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.finished = make(chan struct{})
@@ -372,7 +358,6 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		s.emitLocked(*shared)
 	}
 	go s.run(ctx, cfg, slices.Clone(pictures), folder, s.finished)
-	return nil
 }
 
 // onEvent passes on the events of the engine. Every goal reads the skills, the design file and
@@ -413,8 +398,9 @@ func (s *Session) runGoal(ctx context.Context, cfg director.Config, pictures []A
 	s.syncMockups(ctx)
 	defer s.syncMockups(context.WithoutCancel(ctx))
 	s.mu.Lock()
-	cfg.Mockup = s.pages.currentMockup()
+	shown := pages{server: s.pages.server, mockup: s.pages.mockup}
 	s.mu.Unlock()
+	cfg.Mockup = shown.currentMockup()
 	return director.Run(ctx, cfg)
 }
 

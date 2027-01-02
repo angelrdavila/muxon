@@ -95,6 +95,12 @@ func (w *testWindow) listed() string {
 	return strings.Join(out, " ")
 }
 
+// settled waits until nobody looks at the folders or reads the sessions for the list.
+func (w *testWindow) settled() {
+	w.t.Helper()
+	w.wait("end of the work on the list", func() bool { return !w.projects.reading && len(w.projects.looking) == 0 })
+}
+
 func (w *testWindow) lists(want string) {
 	w.t.Helper()
 	w.wait(fmt.Sprintf("list %q instead of %q", want, w.listed()), func() bool { return w.listed() == want })
@@ -241,6 +247,7 @@ func TestSessionsThatCannotBeRead(t *testing.T) {
 	saveSession(t, folder, "1", "One")
 	w.openProject(folder)
 	w.lists("0: *" + state.Untitled + " One")
+	w.settled()
 	home, err := config.MuxonHome()
 	if err != nil {
 		t.Fatal(err)

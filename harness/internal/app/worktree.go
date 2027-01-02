@@ -20,6 +20,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/db"
 	"github.com/angelrdavila/muxon/harness/internal/git"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/session"
 	"github.com/angelrdavila/muxon/harness/internal/skills"
@@ -110,6 +111,13 @@ func NewWorktree(ctx context.Context, opt WorktreeOptions) (*Worktree, error) {
 // A chat without a project is in none, also if muxon's home folder is.
 func CanHaveWorktree(project string) bool {
 	return !chatdir.Contains(project) && git.InRepository(project)
+}
+
+// CouldHaveWorktree is [CanHaveWorktree] when somebody last looked at the project with
+// [reach.Look]. It does not touch the project, so it is for where the user waits.
+func CouldHaveWorktree(project string) bool {
+	folder, _ := reach.Last(project)
+	return folder.Repository
 }
 
 // StartsInWorktree reports whether a new chat of the project gets a worktree if the user does not

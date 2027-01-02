@@ -19,6 +19,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/export"
 	"github.com/angelrdavila/muxon/harness/internal/mockup"
 	"github.com/angelrdavila/muxon/harness/internal/preview"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
@@ -63,6 +64,8 @@ type Document struct {
 	// root is the folder that Path is relative to, and workspace the one of the session that
 	// showed the document last.
 	root, workspace string
+	// away is set if a folder where the file can be does not answer.
+	away bool
 }
 
 // Name is what the user calls the document.
@@ -82,12 +85,16 @@ func (d Document) Name() string {
 }
 
 // ShownAs reports whether page shows the document. The page of a session can show the copy in
-// its own workspace, so in one project the path is enough.
+// its own workspace, so in one project the path is enough. It does not touch the project.
 func (d Document) ShownAs(page PreviewOpened, project string) bool {
-	return page.File != "" && (d.File == page.File || project != "" && d.Path == page.Path && d.Project == db.ProjectPath(project))
+	return page.File != "" && (d.File == page.File || project != "" && d.Path == page.Path && d.Project == reach.Resolved(project))
 }
 
-// Missing reports whether the file is gone.
+// Away reports whether muxon can't tell if the file is gone, because a folder where it can be
+// does not answer.
+func (d Document) Away() bool { return d.away && d.File == "" }
+
+// Missing reports whether the file is gone, or can't be reached.
 func (d Document) Missing() bool { return d.File == "" }
 
 // IsMockup reports whether the document is a page of a mock-up. muxon keeps the files of
@@ -97,6 +104,8 @@ func (d Document) IsMockup() bool { return mockup.Named(d.Path) }
 // What says in a word what the document is.
 func (d Document) What() string {
 	switch {
+	case d.Away():
+		return "Can't be reached now"
 	case d.Missing():
 		return "Missing"
 	case d.IsMockup():
@@ -255,6 +264,7 @@ func Documents(ctx context.Context, project string) (DocumentList, error) {
 		if projects, err = database.NotImported(ctx); err != nil {
 			return DocumentList{}, err
 		}
+		projects = slices.DeleteFunc(projects, outOfReach(ctx, projects))
 	}
 	for _, project := range projects {
 		if err := importDocuments(ctx, database, project); err != nil {
@@ -270,9 +280,14 @@ func Documents(ctx context.Context, project string) (DocumentList, error) {
 	if project != "" {
 		in[db.ProjectPath(project)] = true
 	}
+	var folders []string
+	for _, doc := range saved {
+		folders = append(folders, doc.Project, doc.Workspace)
+	}
+	away := outOfReach(ctx, folders)
 	for _, doc := range saved {
 		in[doc.Project] = true
-		list.Documents = append(list.Documents, documentOf(doc))
+		list.Documents = append(list.Documents, documentOf(doc, away))
 	}
 	if list.Chats, err = chatTitles(ctx, database, in); err != nil {
 		return DocumentList{}, err
@@ -290,7 +305,7 @@ func FindDocument(ctx context.Context, d Document) (Document, error) {
 	var found Document
 	err := withDocuments(d.Project, func(database *db.DB) error {
 		saved, err := database.Document(ctx, d.ID)
-		found = documentOf(saved)
+		found = documentOf(saved, nowhere)
 		return err
 	})
 	return found, err
@@ -306,25 +321,40 @@ func withDocuments(project string, fn func(*db.DB) error) error {
 	return fn(database)
 }
 
-func documentOf(saved db.Document) Document {
+// outOfReach reports which of folders don't answer.
+func outOfReach(ctx context.Context, folders []string) func(string) bool {
+	away := reach.Away(ctx, folders)
+	return func(folder string) bool { return slices.Contains(away, folder) }
+}
+
+// nowhere is for [documentOf] when the caller waits for every folder.
+func nowhere(string) bool { return false }
+
+// documentOf finds the file of a document. away says which folders don't answer.
+func documentOf(saved db.Document, away func(string) bool) Document {
 	d := Document{
 		ID: saved.ID, Project: saved.Project, Path: saved.Path, Title: saved.Title, Folder: saved.Folder, Shown: saved.Updated, workspace: saved.Workspace,
 	}
-	d.locate()
+	d.locate(away)
 	return d
 }
 
 // locate finds the file. A mock-up is in the library. Any other file can be in the project and
 // in the worktree that showed it, and then the newer one counts.
-func (d *Document) locate() {
+func (d *Document) locate(away func(string) bool) {
 	if d.IsMockup() {
 		l, err := libraryOf(d.Project)
 		if err == nil && d.takeIfNewer(l.root) {
 			return
 		}
 	}
-	d.takeIfNewer(d.workspace)
-	d.takeIfNewer(d.Project)
+	for _, folder := range []string{d.workspace, d.Project} {
+		if away(folder) {
+			d.away = true
+			continue
+		}
+		d.takeIfNewer(folder)
+	}
 }
 
 // takeIfNewer lets the document be the one in root if there is one, and if that is newer than
@@ -451,7 +481,7 @@ func AddDocument(ctx context.Context, project, file string) (Document, error) {
 			return err
 		}
 		saved, err := database.Document(ctx, id)
-		added = documentOf(saved)
+		added = documentOf(saved, nowhere)
 		return err
 	})
 	return added, err
@@ -656,6 +686,10 @@ func (v *DocumentViewer) OpenNear(page PreviewOpened, name string) (PreviewOpene
 }
 
 func (v *DocumentViewer) openIn(root, name string) (PreviewOpened, error) {
+	return openPage(v.serverOf(root), name)
+}
+
+func (v *DocumentViewer) serverOf(root string) *preview.Server {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.servers == nil {
@@ -666,7 +700,7 @@ func (v *DocumentViewer) openIn(root, name string) (PreviewOpened, error) {
 		server = preview.New(root, nil)
 		v.servers[root] = server
 	}
-	return openPage(server, name)
+	return server
 }
 
 // Close ends the addresses of the documents.

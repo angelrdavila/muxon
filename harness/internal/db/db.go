@@ -26,6 +26,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/incognito"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
@@ -398,11 +399,14 @@ func (d *DB) AppendToSession(workspace, sessionID string, msgs []Message) error 
 
 // canonicalPath resolves links, so that one folder reached by two paths is one
 // workspace. Of a folder that is gone, it resolves the part that still exists, so that
-// its sessions are still found.
+// its sessions are still found. Of one that can't be reached, it takes what muxon remembers.
 func canonicalPath(path string) string {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err == nil {
 		return resolved
+	}
+	if remembered := reach.Resolved(path); remembered != path && remembered != filepath.Clean(path) {
+		return remembered
 	}
 	if parent := filepath.Dir(path); parent != path && errors.Is(err, fs.ErrNotExist) {
 		return filepath.Join(canonicalPath(parent), filepath.Base(path))
@@ -513,6 +517,17 @@ type SessionQuery struct {
 	// others are newer. They take the place of those. It does not bring back one that
 	// [SessionQuery.Archived] leaves out.
 	Include []string
+	// Remembered takes the path of Workspace without links from [reach.Resolved], and does not ask
+	// the system again.
+	Remembered bool
+}
+
+// project returns the folder as the database names it.
+func (q SessionQuery) project() string {
+	if q.Remembered {
+		return reach.Resolved(q.Workspace)
+	}
+	return canonicalPath(q.Workspace)
 }
 
 // SavedSession describes a stored session without its transcript.
@@ -545,7 +560,7 @@ const ofProject = `(workspace = ? OR workspace IN (SELECT folder FROM worktrees 
 // Sessions returns the stored sessions of a workspace and its worktrees, the last used one
 // first.
 func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, error) {
-	project := canonicalPath(q.Workspace)
+	project := q.project()
 	return d.sessions(ctx, q, ofProject, project, project, project)
 }
 
@@ -633,10 +648,11 @@ func (d *DB) sessions(ctx context.Context, q SessionQuery, condition string, val
 	return out, nil
 }
 
-// CountArchived returns how many sessions of a workspace and its worktrees are archived.
-func (d *DB) CountArchived(ctx context.Context, workspace string) (int, error) {
+// CountArchived returns how many sessions of a workspace and its worktrees are archived. It only
+// uses what q says about the workspace.
+func (d *DB) CountArchived(ctx context.Context, q SessionQuery) (int, error) {
 	var count int
-	project := canonicalPath(workspace)
+	project := q.project()
 	err := d.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM chats WHERE `+ofProject+` AND archived_at IS NOT NULL`,
 		project, project, project).Scan(&count)
 	if err != nil {

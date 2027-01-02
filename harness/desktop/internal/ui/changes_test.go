@@ -163,6 +163,7 @@ func TestPartOfARepository(t *testing.T) {
 		t.Errorf("without trust the panel shows:\n%s", text)
 	}
 	w.click("changes-trust")
+	w.sent()
 	w.click("ask-1")
 	w.wait("changes", w.shows("a.txt, +1 −1"))
 	text := w.text()

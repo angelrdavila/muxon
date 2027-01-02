@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/atomicfile"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/filelock"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 )
 
 // TrustStore lists trusted workspace roots.
@@ -153,10 +155,31 @@ func IsTrustedRoot(workspaceRoot string) bool {
 	if err != nil {
 		return false
 	}
-	ws, resolved := filepath.Clean(workspaceRoot), resolve(workspaceRoot)
-	for _, r := range s.Roots {
-		if within(ws, filepath.Clean(r)) || within(resolved, resolve(r)) {
-			return true
+	ws := filepath.Clean(workspaceRoot)
+	if slices.ContainsFunc(s.Roots, func(r string) bool { return within(ws, filepath.Clean(r)) }) {
+		return true
+	}
+	resolved := resolve(workspaceRoot)
+	return anyResolved(s.Roots, resolve, func(r string) bool { return within(resolved, r) })
+}
+
+// anyResolved reports whether match is true for one of the folders without links. It resolves all
+// at once and gives up on those that do not answer in time, so that a folder on a drive that is
+// gone does not keep the user from working in the others.
+func anyResolved(folders []string, resolve func(string) string, match func(string) bool) bool {
+	answers := make(chan string, len(folders))
+	for _, folder := range folders {
+		go func() { answers <- resolve(folder) }()
+	}
+	late := time.After(reach.Patience)
+	for range folders {
+		select {
+		case folder := <-answers:
+			if match(folder) {
+				return true
+			}
+		case <-late:
+			return false
 		}
 	}
 	return false

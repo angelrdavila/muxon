@@ -85,11 +85,16 @@ var here = struct {
 
 // Open claims a session, so that nobody else opens it. It returns [ErrOpen] if someone has.
 func Open(folder, session string) (*Held, error) {
-	return take(Claim{Folder: folder, Session: session}, func(other Claim, _ bool) error {
-		if !other.Works && other.Session == session && sameFolder(other.Folder, folder) {
+	same := newComparison(folder, sameFolder)
+	return take(Claim{Folder: folder, Session: session}, same, func(other Claim, _ bool) error {
+		if other.Works || other.Session != session {
+			return nil
+		}
+		open, err := same.with(other.Folder)
+		if open {
 			return ErrOpen
 		}
-		return nil
+		return err
 	})
 }
 
@@ -103,9 +108,13 @@ func Work(claim Claim, share bool) (*Held, error) {
 		claim.Title = ""
 	}
 	var busy error
-	held, err := take(claim, func(other Claim, elsewhere bool) error {
-		if !other.Works || !Overlap(other.Folder, claim.Folder) {
+	overlap := newComparison(claim.Folder, Overlap)
+	held, err := take(claim, overlap, func(other Claim, elsewhere bool) error {
+		if !other.Works {
 			return nil
+		}
+		if overlaps, err := overlap.with(other.Folder); err != nil || !overlaps {
+			return err
 		}
 		busy = &BusyError{By: other, Elsewhere: elsewhere}
 		if share {
@@ -122,10 +131,12 @@ func Work(claim Claim, share bool) (*Held, error) {
 // Clear claims a folder that is about to be deleted. It returns a [BusyError] if a session
 // changes files there, and [ErrInUse] if one is only open.
 func Clear(folder string) (*Held, error) {
-	return take(Claim{Folder: folder, Works: true}, func(other Claim, elsewhere bool) error {
+	overlap := newComparison(folder, Overlap)
+	return take(Claim{Folder: folder, Works: true}, overlap, func(other Claim, elsewhere bool) error {
+		overlaps, err := overlap.with(other.Folder)
 		switch {
-		case !Overlap(other.Folder, folder):
-			return nil
+		case err != nil || !overlaps:
+			return err
 		case other.Works:
 			return &BusyError{By: other, Elsewhere: elsewhere}
 		default:
@@ -135,8 +146,18 @@ func Clear(folder string) (*Held, error) {
 }
 
 // take makes a claim unless refuse returns an error for one that exists. When the claims of
-// other programs can't be used, it says so in the log and only looks at those of this one.
-func take(claim Claim, refuse func(other Claim, elsewhere bool) error) (*Held, error) {
+// other programs can't be used, it says so in the log and only looks at those of this one. refuse
+// asks folders how it relates to the other, and is called again once that is known.
+func take(claim Claim, folders *comparison, refuse func(other Claim, elsewhere bool) error) (*Held, error) {
+	for {
+		held, err := tryTake(claim, refuse)
+		if !folders.learn(err) {
+			return held, err
+		}
+	}
+}
+
+func tryTake(claim Claim, refuse func(other Claim, elsewhere bool) error) (*Held, error) {
 	here.Lock()
 	defer here.Unlock()
 	names := map[string]bool{}
