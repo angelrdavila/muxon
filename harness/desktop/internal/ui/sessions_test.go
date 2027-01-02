@@ -278,14 +278,14 @@ func TestSessionsThatCannotBeRead(t *testing.T) {
 }
 
 // runForever makes the open session work until it is stopped.
-func (w *testWindow) runForever() *app.Session {
+func (w *testWindow) runForever(says ...string) *app.Session {
 	w.t.Helper()
 	manifest, err := config.LoadEmbeddedManifest()
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	session := w.chat.session
-	model := begun{endless{scripted.New(nil)}, make(chan struct{}), new(sync.Once)}
+	model := begun{endless{scripted.New(nil)}, strings.Join(says, " "), make(chan struct{}), new(sync.Once)}
 	session.SetConnection(app.Connection{Provider: model, Manifest: manifest})
 	w.submit("Think forever")
 	w.wait("call of the model", func() bool {
