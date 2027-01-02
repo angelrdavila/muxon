@@ -57,7 +57,8 @@ func (m ModelInUse) Status() string {
 	}
 }
 
-// Label is the text of the model picker: the model that the next goal uses.
+// Label is the text of the model picker: the model that works now, and the one of the next
+// goal if that is another one.
 func (m ModelInUse) Label() string {
 	switch {
 	case m.Connecting != "":
@@ -65,7 +66,7 @@ func (m ModelInUse) Label() string {
 	case m.Name == "":
 		return "Choose a model"
 	case m.Next != "":
-		return "Next goal: " + m.Next
+		return m.Name + " · then " + m.Next
 	default:
 		return m.Name
 	}

@@ -2,6 +2,7 @@ package security
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -16,6 +17,29 @@ func TestTrustAddList(t *testing.T) {
 	}
 	if !IsTrustedRoot(dir) {
 		t.Fatal("expected trusted")
+	}
+}
+
+func TestTrustHoldsByEveryName(t *testing.T) {
+	folder, other := t.TempDir(), t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(folder, link); err != nil {
+		t.Skipf("can't make a link: %v", err)
+	}
+	for added, asked := range map[string]string{link: folder, folder: link} {
+		t.Setenv("MUXON_HOME", t.TempDir())
+		if err := UpdateTrust(func(s *TrustStore) { s.AddRoot(added) }); err != nil {
+			t.Fatal(err)
+		}
+		if !IsTrustedRoot(asked) || !IsTrustedRoot(added) || IsTrustedRoot(other) {
+			t.Errorf("after trust in %s: %s %t, itself %t, another folder %t", added, asked, IsTrustedRoot(asked), IsTrustedRoot(added), IsTrustedRoot(other))
+		}
+		if err := UpdateTrust(func(s *TrustStore) { s.RemoveRoot(asked) }); err != nil {
+			t.Fatal(err)
+		}
+		if IsTrustedRoot(asked) || IsTrustedRoot(added) {
+			t.Errorf("%s is still trusted after %s was removed", added, asked)
+		}
 	}
 }
 

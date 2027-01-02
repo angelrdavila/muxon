@@ -3,6 +3,7 @@ package claims
 import (
 	"bufio"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +20,8 @@ const (
 
 func TestMain(m *testing.M) { testutil.RunWithTempHome(m) }
 
-// TestClaimingProgram is another muxon program: it opens session "far" and works in it.
+// TestClaimingProgram is another muxon program: it opens session "far" and works in it until
+// its input ends or it is killed.
 func TestClaimingProgram(t *testing.T) {
 	folder := os.Getenv(folderKey)
 	if folder == "" {
@@ -35,7 +37,7 @@ func TestClaimingProgram(t *testing.T) {
 	if _, err := os.Stdout.WriteString("held\n"); err != nil {
 		t.Fatal(err)
 	}
-	select {}
+	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
 // home gives the test claims of its own.
@@ -119,6 +121,9 @@ func TestClaimsOfAnotherProgram(t *testing.T) {
 	folder := t.TempDir()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestClaimingProgram$")
 	cmd.Env = append(os.Environ(), folderKey+"="+folder, holdKey+"="+os.Getenv("MUXON_HOME"))
+	if _, err := cmd.StdinPipe(); err != nil {
+		t.Fatal(err)
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

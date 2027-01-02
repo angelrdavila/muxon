@@ -134,36 +134,32 @@ func HashMuxonToml(workspaceRoot string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RemoveRoot removes a workspace root, also when it was added by another path that leads to
-// the same folder.
+// RemoveRoot removes a workspace root, by whatever name it was added.
 func (s *TrustStore) RemoveRoot(root string) {
-	root = filepath.Clean(root)
-	resolved := resolvePath(root)
+	root = resolve(root)
 	var out []string
 	for _, r := range s.Roots {
-		if filepath.Clean(r) != root && resolvePath(r) != resolved {
+		if resolve(r) != root {
 			out = append(out, r)
 		}
 	}
 	s.Roots = out
 }
 
-// resolvePath returns the path without links and, on Windows, without short names. One that
-// does not exist stays as it is.
-func resolvePath(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+// resolve returns the path without links, or only cleaned if the folder can't be read.
+func resolve(folder string) string {
+	if resolved, err := filepath.EvalSymlinks(folder); err == nil {
 		return resolved
 	}
-	return filepath.Clean(path)
+	return filepath.Clean(folder)
 }
 
-// isWithin reports whether path is root or below it.
-func isWithin(path, root string) bool {
-	return path == root || strings.HasPrefix(path, strings.TrimSuffix(root, string(os.PathSeparator))+string(os.PathSeparator))
+func within(folder, root string) bool {
+	return folder == root || strings.HasPrefix(folder, root+string(os.PathSeparator))
 }
 
-// IsTrustedRoot reports whether the workspace is trusted for verify. It does not matter which
-// of the paths that lead to a folder the user trusted.
+// IsTrustedRoot reports whether the workspace is trusted for verify. Trust in a folder holds
+// by whatever name it is reached, such as through a link.
 func IsTrustedRoot(workspaceRoot string) bool {
 	if os.Getenv("MUXON_TRUST") == "1" {
 		return true
@@ -172,9 +168,9 @@ func IsTrustedRoot(workspaceRoot string) bool {
 	if err != nil {
 		return false
 	}
-	ws, resolved := filepath.Clean(workspaceRoot), resolvePath(workspaceRoot)
+	ws, resolved := filepath.Clean(workspaceRoot), resolve(workspaceRoot)
 	for _, r := range s.Roots {
-		if isWithin(ws, filepath.Clean(r)) || isWithin(resolved, resolvePath(r)) {
+		if within(ws, filepath.Clean(r)) || within(resolved, resolve(r)) {
 			return true
 		}
 	}

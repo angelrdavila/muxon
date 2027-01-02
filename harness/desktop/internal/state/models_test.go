@@ -32,9 +32,9 @@ func TestInUse(t *testing.T) {
 		{"idle", nil, on("zorp", "org/one"), "", "org/one | org/one | free"},
 		{"no name", nil, on("zorp", ""), "", "Default model | Default model | unknown"},
 		{"running", started, on("zorp", "org/one"), "", "org/one | org/one | free"},
-		{"another model while it runs", started, on("zorp", "org/two"), "", "org/one | Next goal: org/two | free"},
-		{"the same name at another provider while it runs", started, on("lan", "org/one"), "", "org/one | Next goal: org/one of lan | free"},
-		{"a stronger model while it runs", stronger, on("zorp", "org/one"), "", "org/big | Next goal: org/one | unknown"},
+		{"another model while it runs", started, on("zorp", "org/two"), "", "org/one | org/one · then org/two | free"},
+		{"the same name at another provider while it runs", started, on("lan", "org/one"), "", "org/one | org/one · then org/one of lan | free"},
+		{"a stronger model while it runs", stronger, on("zorp", "org/one"), "", "org/big | org/big · then org/one | unknown"},
 		{"after the goal", append(started, done), on("zorp", "org/two"), "", "org/two | org/two | unknown"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestInUse(t *testing.T) {
 			if got := fmt.Sprintf("%s | %s | %s", use.Status(), use.Label(), use.Price); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
-			if next := strings.HasPrefix(use.Label(), "Next goal"); strings.Contains(use.Sentence(), "next goal") != next {
+			if next := strings.Contains(use.Label(), " · then "); strings.Contains(use.Sentence(), "next goal") != next {
 				t.Errorf("the settings say %q, and the picker %q", use.Sentence(), use.Label())
 			}
 		})
