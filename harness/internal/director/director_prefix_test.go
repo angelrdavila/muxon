@@ -50,7 +50,7 @@ func TestEditKeepsSystemPrompt(t *testing.T) {
 		t.Fatalf("the edit did not happen in %d requests: %s", len(reqs), edited)
 	}
 	first := reqs[0].Messages[0].Content
-	if !strings.Contains(first, "sum.go:Sum:") {
+	if !strings.Contains(first, "sum.go: Sum:") {
 		t.Fatalf("system prompt has no symbols: %s", first)
 	}
 	for i, req := range reqs {
@@ -60,7 +60,7 @@ func TestEditKeepsSystemPrompt(t *testing.T) {
 	}
 
 	next := run([]provider.Response{{Text: "Done."}})
-	if system := next[0].Messages[0].Content; !strings.Contains(system, "sum.go:Added:") {
+	if system := next[0].Messages[0].Content; !strings.Contains(system, " Added:") {
 		t.Errorf("the next goal did not refresh the symbols: %s", system)
 	}
 }

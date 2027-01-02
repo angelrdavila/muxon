@@ -48,7 +48,7 @@ func ProtectedTestPath(rel string) bool {
 	rel = cleanGamingPath(rel)
 	dir, base := path.Split(rel)
 	for _, part := range strings.Split(strings.Trim(dir, "/"), "/") {
-		if words := nameWords(part); isTestName(words) || len(words) == 1 && isSpecWord(words[0]) {
+		if words := NameWords(part); isTestName(words) || len(words) == 1 && isSpecWord(words[0]) {
 			return true
 		}
 	}
@@ -56,7 +56,7 @@ func ProtectedTestPath(rel string) bool {
 	if ext == ".go" {
 		return strings.HasSuffix(base, "_test.go")
 	}
-	words := nameWords(strings.TrimSuffix(base, ext))
+	words := NameWords(strings.TrimSuffix(base, ext))
 	return isTestName(words) || base == "conftest.py"
 }
 
@@ -72,9 +72,9 @@ func isTestWord(w string) bool { return w == "test" || w == "tests" }
 
 func isSpecWord(w string) bool { return w == "spec" || w == "specs" }
 
-// nameWords splits a file name into lower-case words at punctuation and at the
+// NameWords splits the name of a file or a symbol into lower-case words at punctuation and at the
 // capital letters of camel case.
-func nameWords(name string) []string {
+func NameWords(name string) []string {
 	var words []string
 	var cur []rune
 	flush := func() {

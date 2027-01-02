@@ -98,8 +98,13 @@ func TestSessionsLimit(t *testing.T) {
 		want    string
 		more    bool
 	}{
-		{0, "", "3 2 1", false}, {3, "", "3 2 1", false}, {2, "", "3 2", true}, {2, oldest, "3 1", true},
-		{1, oldest, "1", true}, {3, oldest, "3 2 1", false}, {2, "not saved", "3 2", true},
+		{0, "", "3 2 1", false},
+		{3, "", "3 2 1", false},
+		{2, "", "3 2", true},
+		{2, oldest, "3 1", true},
+		{1, oldest, "1", true},
+		{3, oldest, "3 2 1", false},
+		{2, "not saved", "3 2", true},
 	} {
 		list := sessionsOf(t, SessionFilter{Workspace: folder, Limit: tt.limit, Include: []string{tt.include}})
 		if got := strings.Join(titles(list), " "); got != tt.want || list.More != tt.more {
@@ -149,10 +154,18 @@ func TestArchive(t *testing.T) {
 		want     string
 		more     bool
 	}{
-		{false, 0, "", "5 3 1", false}, {false, 3, "", "5 3 1", false}, {false, 2, "", "5 3", true},
-		{false, 2, "1", "5 1", true}, {false, 3, "2", "5 3 1", false}, {false, 2, "2", "5 3", true},
-		{true, 0, "", "4 2", false}, {true, 2, "", "4 2", false}, {true, 1, "", "4", true},
-		{true, 1, "2", "2", true}, {true, 1, "5", "4", true}, {true, 2, "5", "4 2", false},
+		{false, 0, "", "5 3 1", false},
+		{false, 3, "", "5 3 1", false},
+		{false, 2, "", "5 3", true},
+		{false, 2, "1", "5 1", true},
+		{false, 3, "2", "5 3 1", false},
+		{false, 2, "2", "5 3", true},
+		{true, 0, "", "4 2", false},
+		{true, 2, "", "4 2", false},
+		{true, 1, "", "4", true},
+		{true, 1, "2", "2", true},
+		{true, 1, "5", "4", true},
+		{true, 2, "5", "4 2", false},
 	} {
 		list := sessionsOf(t, SessionFilter{Workspace: folder, Archived: tt.archived, Limit: tt.limit, Include: []string{ids[tt.include]}})
 		if got := strings.Join(titles(list), " "); got != tt.want || list.More != tt.more || list.Archived != 2 {

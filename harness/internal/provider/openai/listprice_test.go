@@ -34,10 +34,14 @@ func TestPriceInModelList(t *testing.T) {
 		{"for a million tokens with a cache and a limit", `{"id":"m","cost":{"text":{
 			"input":{"price":2,"cache":{"read":0.2,"write":{"5m":2.5,"1h":4}},"overrides":[{"when":{"context":{"gt":200000}},"price":4}]},
 			"output":{"price":10}}}}`, &provider.Price{Input: 2, Output: 10, CacheRead: 0.2, CacheWrite: 2.5, UpTo: 200000}},
-		{"for one token", `{"id":"m","pricing":{"prompt":"0.00000002","completion":"0.00000015","input_cache_read":"0.00000001"}}`,
-			&provider.Price{Input: 0.02, Output: 0.15, CacheRead: 0.01}},
-		{"in the metadata", `{"id":"m","metadata":{"pricing":{"input_tokens":0.06,"output_tokens":0.36,"cache_read_tokens":0.01}}}`,
-			&provider.Price{Input: 0.06, Output: 0.36, CacheRead: 0.01}},
+		{
+			"for one token", `{"id":"m","pricing":{"prompt":"0.00000002","completion":"0.00000015","input_cache_read":"0.00000001"}}`,
+			&provider.Price{Input: 0.02, Output: 0.15, CacheRead: 0.01},
+		},
+		{
+			"in the metadata", `{"id":"m","metadata":{"pricing":{"input_tokens":0.06,"output_tokens":0.36,"cache_read_tokens":0.01}}}`,
+			&provider.Price{Input: 0.06, Output: 0.36, CacheRead: 0.01},
+		},
 		{"free", `{"id":"m","pricing":{"prompt":"0","completion":"0"}}`, &provider.Price{}},
 		{"varies", `{"id":"m","pricing":{"prompt":"-1","completion":"-1"}}`, nil},
 		{"half of it", `{"id":"m","pricing":{"prompt":"0.1"}}`, nil},

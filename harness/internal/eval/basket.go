@@ -188,10 +188,7 @@ func RunBasket(ctx context.Context, tasks []PreparedTask, models []ModelSpec, op
 	if opt.BlockID == "" {
 		opt.BlockID = opt.RunID
 	}
-	jobs, err := basketJobs(opt.BlockID, models, tasks, opt.Trials)
-	if err != nil {
-		return RunHeader{}, nil, err
-	}
+	jobs := basketJobs(opt.BlockID, models, tasks, opt.Trials)
 	header := newRunHeader(opt, manifest, models, tasks)
 	header.ExpectedCells = len(jobs)
 	runDir := filepath.Join(opt.OutputDir, "runs", opt.RunID)
@@ -393,7 +390,7 @@ func newRunHeader(opt BasketOptions, manifest *config.Manifest, models []ModelSp
 	return header
 }
 
-func basketJobs(blockID string, models []ModelSpec, tasks []PreparedTask, trials int) ([]basketJob, error) {
+func basketJobs(blockID string, models []ModelSpec, tasks []PreparedTask, trials int) []basketJob {
 	var jobs []basketJob
 	for _, task := range tasks {
 		for trial := 1; trial <= trials; trial++ {
@@ -408,7 +405,7 @@ func basketJobs(blockID string, models []ModelSpec, tasks []PreparedTask, trials
 			}
 		}
 	}
-	return jobs, nil
+	return jobs
 }
 
 func writePlannedCells(path string, jobs []basketJob) error {

@@ -90,14 +90,14 @@ func (a *action) shoot() (*Picture, error) {
 	defer cancel()
 	size, err := call(ctx, a.e.conn, t.session, page.GetLayoutMetrics, cdp.Empty{})
 	if err != nil || size.CSSVisualViewport == nil || size.CSSContentSize == nil {
-		return nil, a.noPicture(err)
+		return nil, a.noPicture()
 	}
 	seen, whole := size.CSSVisualViewport, size.CSSContentSize
 	clip := page.Viewport{X: seen.PageX, Y: seen.PageY, Width: seen.ClientWidth, Height: seen.ClientHeight, Scale: 1}
 	var shot *Picture
 	for range maxShots {
 		if shot, err = a.capture(ctx, t, clip); err != nil {
-			return nil, a.noPicture(err)
+			return nil, a.noPicture()
 		}
 		fits := shrink(shot)
 		if fits == 1 {
@@ -142,7 +142,7 @@ func shrink(shot *Picture) float64 {
 	return scale
 }
 
-func (a *action) noPicture(err error) error {
+func (a *action) noPicture() error {
 	switch {
 	case a.ctx.Err() != nil:
 		return context.Cause(a.ctx)

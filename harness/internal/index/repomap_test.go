@@ -1,6 +1,7 @@
 package index
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,25 +20,12 @@ func TestRepoMapRanksTestSymbol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	syms, err := Build(dir, "fix TestSum failing", ign, pol)
+	m, err := Build(dir, "fix TestSum failing", ign, pol)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(syms) == 0 {
-		t.Fatal("no symbols")
-	}
-	top := syms[0]
-	if !strings.Contains(top.Path, "test") && top.Name != "TestSum" {
-		found := false
-		for _, s := range syms[:3] {
-			if s.Name == "TestSum" {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Fatalf("TestSum not in top symbols: %+v", syms[:5])
-		}
+	if first := lines(m)[0]; !strings.Contains(first, ":TestSum:") {
+		t.Errorf("first symbol = %q, want TestSum", first)
 	}
 }
 
@@ -52,16 +40,13 @@ func TestRepoMapSkipsMuxonState(t *testing.T) {
 	}
 	check := func(when string) {
 		t.Helper()
-		syms, err := LoadOrBuild(dir, "", nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(syms) == 0 {
+		found := mapOf(t, dir, nil, nil)
+		if len(found) == 0 {
 			t.Fatalf("%s: no symbols", when)
 		}
-		for _, s := range syms {
-			if strings.HasPrefix(s.Path, ".muxon/") {
-				t.Errorf("%s: map lists %s", when, s.Path)
+		for _, line := range found {
+			if strings.HasPrefix(line, ".muxon/") {
+				t.Errorf("%s: map lists %s", when, line)
 			}
 		}
 	}
@@ -105,14 +90,29 @@ func modified(t *testing.T, path string) time.Time {
 	return info.ModTime()
 }
 
-// mapOf returns what LoadOrBuild gives the model, with a line for each symbol.
+// lines returns path:name:line for each symbol of m, or only the path of a file without any,
+// in the order of the map.
+func lines(m *Map) []string {
+	var out []string
+	for _, f := range m.files {
+		if len(f.symbols) == 0 {
+			out = append(out, f.path)
+		}
+		for _, s := range f.symbols {
+			out = append(out, fmt.Sprintf("%s:%s:%d", f.path, s.Name, s.Line))
+		}
+	}
+	return out
+}
+
+// mapOf returns the lines of what LoadOrBuild finds, sorted.
 func mapOf(t *testing.T, dir string, ign *security.IgnoreRules, pol *security.Policy) []string {
 	t.Helper()
-	syms, err := LoadOrBuild(dir, "", ign, pol)
+	m, err := LoadOrBuild(dir, "", ign, pol)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Fields(FormatSymbols(syms, 0))
+	return slices.Sorted(slices.Values(lines(m)))
 }
 
 func TestCacheReadsOnlyWhatChanged(t *testing.T) {
@@ -192,11 +192,12 @@ func TestCacheIsWrittenOnlyAfterAChange(t *testing.T) {
 func TestUnusableCacheIsRebuilt(t *testing.T) {
 	t.Parallel()
 	for name, content := range map[string]string{
-		"first version":    `{"generated_at":"2026-01-01T00:00:00Z","symbols":[]}`,
-		"previous version": `{"version":2,"generated_at":"2026-01-01T00:00:00Z","symbols":[{"path":"a.py","name":"gone","line":1}]}`,
-		"half a file":      `{"version":3,"files":{"a.py":{"modi`,
-		"not JSON":         "\x00\x01",
-		"empty":            "",
+		"first version":      `{"generated_at":"2026-01-01T00:00:00Z","symbols":[]}`,
+		"previous version":   `{"version":2,"generated_at":"2026-01-01T00:00:00Z","symbols":[{"path":"a.py","name":"gone","line":1}]}`,
+		"without names used": `{"version":3,"generated_at":"2026-01-01T00:00:00Z","files":{"a.py":{"modified":1,"size":1,"symbols":[{"name":"gone","line":1}]}}}`,
+		"half a file":        `{"version":4,"files":{"a.py":{"modi`,
+		"not JSON":           "\x00\x01",
+		"empty":              "",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -239,12 +240,12 @@ func TestHiddenFilesDoNotComeBackFromTheCache(t *testing.T) {
 func TestFailedReadIsNotCached(t *testing.T) {
 	t.Parallel()
 	missing := sourceFile{abs: filepath.Join(t.TempDir(), "a.py"), rel: "a.py", modified: 2, size: 1}
-	syms, entries, changed := extractAll([]sourceFile{missing}, nil)
-	if len(syms) != 0 || len(entries) != 0 || changed {
-		t.Errorf("without a cache: symbols %v, entries %v, changed %v, want none", syms, entries, changed)
+	entries, changed := readFiles([]sourceFile{missing}, nil)
+	if len(entries) != 0 || changed {
+		t.Errorf("without a cache: entries %v, changed %v, want none", entries, changed)
 	}
 	before := map[string]cachedFile{"a.py": {Modified: 1, Size: 1, Symbols: []Symbol{{Path: "a.py", Name: "one", Line: 1}}}}
-	if _, entries, changed = extractAll([]sourceFile{missing}, before); len(entries) != 0 || !changed {
+	if entries, changed = readFiles([]sourceFile{missing}, before); len(entries) != 0 || !changed {
 		t.Errorf("with an older entry: entries %v, changed %v, want the entry dropped", entries, changed)
 	}
 }

@@ -5,19 +5,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
-	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/atomicfile"
 	"github.com/angelrdavila/muxon/harness/internal/security"
-	"github.com/angelrdavila/muxon/harness/internal/verifier"
 )
 
 const (
@@ -25,7 +21,7 @@ const (
 
 	// mapVersion changes when the same files would give a different map, or the cache
 	// has another format.
-	mapVersion = 3
+	mapVersion = 4
 
 	maxFileBytes = 1 << 20
 	sniffBytes   = 8000
@@ -47,13 +43,15 @@ type RepoMap struct {
 	Files       map[string]cachedFile `json:"files"`
 }
 
-// cachedFile has the symbols of a file and how it looked just before it was read. A binary
-// file has no symbols.
+// cachedFile has what was found in a file and how it looked just before it was read. A
+// binary file has no symbols.
 type cachedFile struct {
 	// Modified is in nanoseconds since 1970.
 	Modified int64    `json:"modified"`
 	Size     int64    `json:"size"`
 	Symbols  []Symbol `json:"symbols,omitempty"`
+	// References are the names that the file uses.
+	References references `json:"references,omitempty"`
 }
 
 // CachePath returns the workspace cache file path.
@@ -63,29 +61,27 @@ func CachePath(workspaceRoot string) string {
 
 // LoadOrBuild is [Build], but reads only files that are new or changed since the cache was
 // written. It works without a usable cache, and when the cache can't be written.
-func LoadOrBuild(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) ([]Symbol, error) {
+func LoadOrBuild(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) (*Map, error) {
 	cache := CachePath(workspaceRoot)
 	files, err := listFiles(workspaceRoot, ign, pol)
 	if err != nil {
 		return nil, err
 	}
-	syms, entries, changed := extractAll(files, loadCache(cache))
+	entries, changed := readFiles(files, loadCache(cache))
 	if changed {
 		_ = saveCache(cache, entries) // Without a cache the next call is only slower.
 	}
-	rankSymbols(syms, goal)
-	return syms, nil
+	return newMap(files, entries, goal), nil
 }
 
-// Build returns the symbols of every text file in the workspace, ranked for goal.
-func Build(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) ([]Symbol, error) {
+// Build returns the map of every text file in the workspace, ranked for goal.
+func Build(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) (*Map, error) {
 	files, err := listFiles(workspaceRoot, ign, pol)
 	if err != nil {
 		return nil, err
 	}
-	syms, _, _ := extractAll(files, nil)
-	rankSymbols(syms, goal)
-	return syms, nil
+	entries, _ := readFiles(files, nil)
+	return newMap(files, entries, goal), nil
 }
 
 type sourceFile struct {
@@ -127,62 +123,67 @@ func listFiles(root string, ign *security.IgnoreRules, pol *security.Policy) ([]
 	return files, err
 }
 
-// extractAll returns the symbols of files in their order, and the entries for the next
-// cache. It takes unchanged files from cached and reads the others on every processor.
-// changed is set when entries differ from cached.
-func extractAll(files []sourceFile, cached map[string]cachedFile) (syms []Symbol, entries map[string]cachedFile, changed bool) {
-	perFile := make([][]Symbol, len(files))
+// readFiles returns the entries for the next cache, without files that can't be read. It
+// takes unchanged files from cached and reads the others on every processor. changed is set
+// when entries differ from cached.
+func readFiles(files []sourceFile, cached map[string]cachedFile) (entries map[string]cachedFile, changed bool) {
 	entries = make(map[string]cachedFile, len(files))
-	var stale []int
-	for i, f := range files {
+	var stale []sourceFile
+	for _, f := range files {
 		entry, ok := cached[f.rel]
 		if !ok || entry.Modified != f.modified || entry.Size != f.size {
-			stale = append(stale, i)
+			stale = append(stale, f)
 			continue
 		}
-		perFile[i], entries[f.rel] = entry.Symbols, entry
+		entries[f.rel] = entry
 	}
 	changed = len(entries) != len(cached)
 
-	failed := make([]bool, len(files))
-	next := make(chan int)
-	var wg sync.WaitGroup
-	for range min(runtime.GOMAXPROCS(0), len(stale)) {
-		wg.Go(func() {
-			for i := range next {
-				found, err := extractFile(files[i])
-				perFile[i], failed[i] = found, err != nil
-			}
-		})
-	}
-	for _, i := range stale {
-		next <- i
-	}
-	close(next)
-	wg.Wait()
-
-	for _, i := range stale {
+	read := make([]cachedFile, len(stale))
+	failed := make([]bool, len(stale))
+	onEveryProcessor(len(stale), func(i int) {
+		entry, err := readFile(stale[i])
+		read[i], failed[i] = entry, err != nil
+	})
+	for i, f := range stale {
 		if !failed[i] {
-			f := files[i]
-			entries[f.rel] = cachedFile{Modified: f.modified, Size: f.size, Symbols: perFile[i]}
+			entries[f.rel] = read[i]
 			changed = true
 		}
 	}
-	return slices.Concat(perFile...), entries, changed
+	return entries, changed
 }
 
-func extractFile(f sourceFile) ([]Symbol, error) {
+// onEveryProcessor calls work with every number below n, several at a time.
+func onEveryProcessor(n int, work func(i int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), n) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				work(i)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func readFile(f sourceFile) (cachedFile, error) {
+	entry := cachedFile{Modified: f.modified, Size: f.size}
 	b, err := os.ReadFile(f.abs)
 	if err != nil {
-		return nil, err
+		return entry, err
 	}
 	if bytes.IndexByte(b[:min(len(b), sniffBytes)], 0) >= 0 {
-		return nil, nil
+		return entry, nil
 	}
-	if found := extractSymbols(f.rel, string(b)); len(found) > 0 {
-		return found, nil
+	content := string(b)
+	entry.Symbols = extractSymbols(f.rel, content)
+	if len(entry.Symbols) == 0 {
+		entry.Symbols = []Symbol{{Path: f.rel}}
 	}
-	return []Symbol{{Path: f.rel}}, nil
+	entry.References = extractReferences(f.rel, content)
+	return entry, nil
 }
 
 // loadCache returns the files of the cache, or none if it is missing, damaged or from
@@ -213,63 +214,4 @@ func saveCache(cache string, entries map[string]cachedFile) error {
 		return err
 	}
 	return atomicfile.Write(cache, b, 0o644)
-}
-
-// rankSymbols puts names that match the goal first and files without names last.
-func rankSymbols(syms []Symbol, goal string) {
-	words := goalWords(goal)
-	scores := make(map[Symbol]int, len(syms))
-	for _, s := range syms {
-		scores[s] = scoreSymbol(s, words)
-	}
-	sort.SliceStable(syms, func(i, j int) bool {
-		if a, b := scores[syms[i]], scores[syms[j]]; a != b {
-			return a > b
-		}
-		return syms[i].Name != "" && syms[j].Name == ""
-	})
-}
-
-func goalWords(goal string) []string {
-	var words []string
-	for _, w := range strings.Fields(strings.ToLower(goal)) {
-		if len(w) >= 3 {
-			words = append(words, w)
-		}
-	}
-	return words
-}
-
-func scoreSymbol(s Symbol, goal []string) int {
-	score := 0
-	low := strings.ToLower(s.Path + " " + s.Name)
-	aboutTests := false
-	for _, w := range goal {
-		if strings.Contains(low, w) {
-			score += 10
-		}
-		aboutTests = aboutTests || strings.Contains(w, "test")
-	}
-	if aboutTests && verifier.ProtectedTestPath(s.Path) {
-		score += 5
-	}
-	return score
-}
-
-// FormatSymbols renders one path:name:line per symbol, and only the path of a
-// file without symbols.
-func FormatSymbols(syms []Symbol, maxBytes int) string {
-	var b strings.Builder
-	for _, s := range syms {
-		line := path.Clean(s.Path)
-		if s.Name != "" {
-			line += ":" + s.Name + ":" + strconv.Itoa(s.Line)
-		}
-		line += "\n"
-		if maxBytes > 0 && b.Len()+len(line) > maxBytes {
-			break
-		}
-		b.WriteString(line)
-	}
-	return b.String()
 }

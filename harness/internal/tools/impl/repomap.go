@@ -8,6 +8,9 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
+// repoMapBytes is the most that one call returns.
+const repoMapBytes = 16000
+
 type repoMapTool struct{}
 
 func NewRepoMap() tools.Tool { return &repoMapTool{} }
@@ -17,7 +20,7 @@ func (repoMapTool) Name() string { return "repo-map" }
 func (repoMapTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:        "repo-map",
-		Description: "Functions and types in the repo, found by pattern in any language, as path:name:line",
+		Description: "Functions and types in the repo, found by pattern in any language, as path: name:line. The most used files come first",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}
 }
@@ -32,24 +35,12 @@ func (repoMapTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "repo-map", "invalid args"), nil
 	}
-	root := env.Workspace.Root()
-	syms, err := index.LoadOrBuild(root, "", env.Ignore, env.Policy)
+	m, err := index.LoadOrBuild(env.Workspace.Root(), "", env.Ignore, env.Policy)
 	if err != nil {
 		return tools.Fail(env, "repo-map", err.Error()), nil
 	}
-	if a.Path != "" {
-		var filtered []index.Symbol
-		for _, s := range syms {
-			if s.Path == a.Path || hasPrefixPath(s.Path, a.Path) {
-				filtered = append(filtered, s)
-			}
-		}
-		syms = filtered
+	if m = m.Under(a.Path); m.Empty() {
+		return tools.OK(env, "repo-map", "No text files here that the map may show.", 0, 0), nil
 	}
-	body := index.FormatSymbols(syms, 16000)
-	return tools.OK(env, "repo-map", body, 16000, 0), nil
-}
-
-func hasPrefixPath(path, prefix string) bool {
-	return len(prefix) > 0 && (path == prefix || len(path) > len(prefix) && path[:len(prefix)+1] == prefix+"/")
+	return tools.OK(env, "repo-map", m.Render(repoMapBytes), 0, 0), nil
 }

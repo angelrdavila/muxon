@@ -287,14 +287,20 @@ func TestPickedTestsAreChecked(t *testing.T) {
 		exit     int
 		wantText string
 	}{
-		{name: "changed test left out", script: []provider.Response{change, none, pick("Other"), pick("Other", "zorp_test.zz")}, want: []string{"slow", "one Other", "one zorp_test.zz"},
-			reason: ReasonPickedPassed, exit: 3, wantText: "leave out test files that you changed: zorp_test.zz"},
-		{name: "flag", script: []provider.Response{change, none, pick("--Blip"), pick("Blip")}, want: []string{"slow", "one Blip"},
-			reason: ReasonPickedPassed, exit: 3, wantText: "must not start with a dash"},
+		{
+			name: "changed test left out", script: []provider.Response{change, none, pick("Other"), pick("Other", "zorp_test.zz")}, want: []string{"slow", "one Other", "one zorp_test.zz"},
+			reason: ReasonPickedPassed, exit: 3, wantText: "leave out test files that you changed: zorp_test.zz",
+		},
+		{
+			name: "flag", script: []provider.Response{change, none, pick("--Blip"), pick("Blip")}, want: []string{"slow", "one Blip"},
+			reason: ReasonPickedPassed, exit: 3, wantText: "must not start with a dash",
+		},
 		{name: "no test", script: []provider.Response{change, none, none}, want: []string{"slow"}, reason: "unverified", exit: 3},
 		{name: "wrong every time", script: []provider.Response{change, none, pick("Other"), pick("Other"), pick("Other")}, want: []string{"slow"}, reason: "unverified", exit: 3},
-		{name: "one fails", script: []provider.Response{change, none, pick("Blip", "bad"), finishWith(t, map[string]any{"preexisting_failures": true})}, want: []string{"slow", "one Blip", "one bad", "one Blip", "one bad"},
-			reason: ReasonPreexistingFailures, exit: 3, wantText: "the tests that you picked"},
+		{
+			name: "one fails", script: []provider.Response{change, none, pick("Blip", "bad"), finishWith(t, map[string]any{"preexisting_failures": true})}, want: []string{"slow", "one Blip", "one bad", "one Blip", "one bad"},
+			reason: ReasonPreexistingFailures, exit: 3, wantText: "the tests that you picked",
+		},
 		{name: "hang that the model fixes", script: []provider.Response{change, none, writeCall(t, "2", "a.zz", "a\n"), none, none}, want: []string{"slow", "slow"}, reason: "unverified", exit: 3},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

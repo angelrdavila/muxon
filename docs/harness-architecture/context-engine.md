@@ -113,7 +113,7 @@ The harness **does not** put source trees, LSP exports, or full file bodies into
 | **Orient in the prefix** | Repo map = paths + symbol names + lines (budget-capped), not file contents. |
 | **Find with tools** | The model runs `search` / `list` / `repo-map` / `lsp`, then `read` with a line range. |
 | **Inject only what tools returned** | Snippets enter section 8 of the prompt layout after a tool call, capped by [tool-runtime](./tool-runtime.md#results). |
-| **No silent prefetch** | The engine does not read files on the model’s behalf except manifest hints (e.g. root `package.json` one-liner in map build). Optional **goal seed** (v1): router `tags` (e.g. `test-fix`) boost repo-map ranking toward test files and paths mentioned in the user goal — still symbols only, not bodies. |
+| **No silent prefetch** | The engine does not read files on the model’s behalf except manifest hints (e.g. root `package.json` one-liner in map build). The goal decides which files the repo map shows — still symbols only, not bodies. |
 | **Embeddings** | Optional later phase; v1 relies on index + grep + ranking. |
 
 Compaction and elision apply to **tool trace**, not a growing paste of the repo.
@@ -125,7 +125,12 @@ Compaction and elision apply to **tool trace**, not a growing paste of the repo.
 3. **read** — bounded line ranges into snippets (max lines/tokens per read).
 4. **Symbol index** — built today from line patterns that describe how languages in general introduce a name (`internal/index/symbols.go`), so it needs no parser per language. A text file in which nothing is found is listed by path. It is a guide to where to look, not an exact index. Planned: local **SQLite** at `.muxon/index/<workspace-id>.db`, with LSP or tree-sitter adding detail where available.
 
-**Ranking (v1):** score symbols for the repo-map slice using (a) token overlap between the current goal text and symbol/path strings, (b) router `tags`, (c) recency of paths the model already read this goal, (d) deprioritize generated/vendor paths already ignored by search. Drop lowest scores until the map fits its budget share ([small windows](#small-windows)).
+**Ranking.** The map needs no model, network or parser ([details](./tools/repo-map.md#ranking)):
+
+1. **Use.** Files that use a name point to the files that define it, and a PageRank over this graph finds the files that the others depend on. Names that many files define or use count less, by frequency and not by a list of words.
+2. **The goal.** The ranks start from the files whose path or symbols have words of the goal, and spread from there to the files they use. Names are split into words, so "pagination" finds `PaginateResults`. A goal that mentions tests starts from test files too. A goal that matches nothing leaves the ranking by use.
+
+The result goes into the map's [budget share](#small-windows): an outline of the folders, then the best symbols of the best files. The same files and the same goal give the same text, which the prompt cache needs.
 
 Ignore rules (`.gitignore`, `.muxonignore`, secret deny list) apply to retrieval and to the repo map. See [security-and-policy.md](./security-and-policy.md#ignore-rules-and-secret-paths).
 
@@ -212,7 +217,7 @@ Fixed-size prefix sections work at 128k and crowd out the task at 32k. Each stab
 | **Whole stable prefix** | **≤ 25%** | | |
 | Recent raw tool rounds (K) | K = 2 under 32k, 4 under 64k, 8 above | | |
 
-When the prefix would exceed its share, the repo map is cut first (lower-ranked files dropped), then `AGENTS.md` is trimmed. The model is told in one line that both are available through `read` and `repo-map`. Skill descriptions get shorter before a skill is left out of the catalog. Shares are computed once per model binding, so the prefix stays stable for caching.
+When the prefix would exceed its share, the repo map gets less room first, then `AGENTS.md` is trimmed. The map is written for the room it gets, not cut afterwards, so it always has whole lines and shows lower-ranked files less. In a window so small that `AGENTS.md` takes the whole share there is no map. A trimmed `AGENTS.md` comes with one line that points to `read`, and a map that is not complete ends with one that points to `repo-map`, `list` and `search`. Skill descriptions get shorter before a skill is left out of the catalog. Shares are computed once per model binding, so the prefix stays stable for caching.
 
 Behind the prefix, the bodies of loaded skills may take 25% of the turn budget together, or 8 KiB if that is more. The history gets what they leave.
 

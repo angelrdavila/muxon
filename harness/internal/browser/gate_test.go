@@ -244,10 +244,12 @@ func TestLinkLocalAddressesAreRefused(t *testing.T) {
 
 func TestOutside(t *testing.T) {
 	t.Parallel()
-	home := newSite(t, map[string]string{"/": `<h1>Home</h1>`, "/late": `<h1>Late</h1><script>
+	home := newSite(t, map[string]string{
+		"/": `<h1>Home</h1>`, "/late": `<h1>Late</h1><script>
 setTimeout(() => fetch('http://elsewhere.test:' + location.port + '/data', { mode: 'no-cors' }), 100)</script>`,
 		"/framed": `<h1>Framed</h1><iframe srcdoc="<img src='http://elsewhere.test:PORT/a.png'>"></iframe>`,
-		"/socket": `<h1>Socket</h1><script>new WebSocket('ws://elsewhere.test:' + location.port)</script>`})
+		"/socket": `<h1>Socket</h1><script>new WebSocket('ws://elsewhere.test:' + location.port)</script>`,
+	})
 	port := home.URL[strings.LastIndex(home.URL, ":")+1:]
 	u := newUser(t, "--host-resolver-rules=MAP elsewhere.test 127.0.0.1")
 	check := func(want ...string) {

@@ -290,28 +290,28 @@ func (v *settingsView) input(id, value string) *fluidui.Property[string] {
 // forget drops what the user typed on a page, once it is saved or not wanted.
 func (v *settingsView) forget(at page) { delete(v.typed, at) }
 
-func (v *settingsView) providerStatus(p app.ProviderInfo) (string, state.Tone) {
-	key, tone := state.KeyShort(p)
+func (v *settingsView) providerStatus(p app.ProviderInfo) string {
+	key, _ := state.KeyShort(p)
 	switch {
 	case v.connected(p):
-		return "In use", state.Good
+		return "In use"
 	case p.ID == v.found.Next:
-		return key + " · new chats use it", tone
+		return key + " · new chats use it"
 	default:
-		return key, tone
+		return key
 	}
 }
 
 func (v *settingsView) describeProvider(index int) string {
 	p := v.found.Providers[index]
-	status, _ := v.providerStatus(p)
+	status := v.providerStatus(p)
 	return p.Title + ", " + status
 }
 
 func (v *settingsView) paintProvider(r *fluidui.Renderer, index int, b fluidui.Rect, row fluidui.VirtualRowState) {
 	p := v.found.Providers[index]
 	paintListRow(r, b, row)
-	status, _ := v.providerStatus(p)
+	status := v.providerStatus(p)
 	v.logos[p.ID].paint(r, fluidui.Rect{X: b.X + 10, Y: b.Y + (b.H-20)/2, W: 20, H: 20})
 	r.Text(fluidui.Rect{X: b.X + 40, Y: b.Y + 4, W: b.W - 50, H: 18}, p.Title, 13, 500, r.Theme.Foreground, false)
 	r.Text(fluidui.Rect{X: b.X + 40, Y: b.Y + 23, W: b.W - 50, H: 16}, status, 11, 400, r.Theme.MutedForeground, false)

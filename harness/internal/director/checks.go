@@ -313,7 +313,7 @@ func (p *checkPlan) missingTests(ctx context.Context, names []string) []string {
 // failed notes a check that did not pass, and returns what the model has to know about it
 // beyond the output. giveUp reports that running it again makes no sense, and nothing else
 // can take its place.
-func (p *checkPlan) failed(ctx context.Context, step checkStep, hung bool, session *tools.SessionState) (note string, giveUp bool) {
+func (p *checkPlan) failed(step checkStep, hung bool, session *tools.SessionState) (note string, giveUp bool) {
 	if step.scope == scopePicked {
 		if !hung {
 			p.pickTimeouts = 0

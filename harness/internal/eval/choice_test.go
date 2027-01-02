@@ -89,8 +89,13 @@ func TestEveryProviderHasPricedModels(t *testing.T) {
 func TestCountBroken(t *testing.T) {
 	t.Parallel()
 	rows := []ResultRow{
-		{Outcome: OutcomeSolved}, {Outcome: OutcomeUnsolved}, {Outcome: OutcomeAgentLimit}, {Outcome: OutcomeTimeout},
-		{Outcome: OutcomeProviderError}, {Outcome: OutcomeRuntimeError}, {Outcome: OutcomeGraderInvalid},
+		{Outcome: OutcomeSolved},
+		{Outcome: OutcomeUnsolved},
+		{Outcome: OutcomeAgentLimit},
+		{Outcome: OutcomeTimeout},
+		{Outcome: OutcomeProviderError},
+		{Outcome: OutcomeRuntimeError},
+		{Outcome: OutcomeGraderInvalid},
 	}
 	if got := CountBroken(rows); got != 3 {
 		t.Fatalf("CountBroken = %d, want 3", got)

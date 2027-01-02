@@ -41,10 +41,22 @@ func TestProjects(t *testing.T) {
 		{"one of a project that is not listed", []LiveSession{{Folder: "c", ID: "3", Title: "three", Open: true}}, "", []Session{two, one}, nil, collapsed},
 		{"with the archived ones", []LiveSession{{Folder: "a", ID: "1", Title: "one", Open: true}}, "a", []Session{two, opened(one, "one")}, nil, all},
 		{"the archived ones of another project", nil, "b", []Session{two, one}, nil, collapsed},
-		{"an archived one", []LiveSession{{Folder: "a", ID: "4", Title: "", Open: true}}, "a", []Session{two, one}, nil,
-			Archive{Count: 3, Expanded: true, More: true, Sessions: []Session{five, opened(four, Untitled)}}},
-		{"an archived one while they are hidden", []LiveSession{{Folder: "a", ID: "5", Title: "five", Open: true}}, "", []Session{two, one}, nil,
-			Archive{Count: 3, Sessions: []Session{opened(five, "five")}}},
+		{
+			"an archived one",
+			[]LiveSession{{Folder: "a", ID: "4", Title: "", Open: true}},
+			"a",
+			[]Session{two, one},
+			nil,
+			Archive{Count: 3, Expanded: true, More: true, Sessions: []Session{five, opened(four, Untitled)}},
+		},
+		{
+			"an archived one while they are hidden",
+			[]LiveSession{{Folder: "a", ID: "5", Title: "five", Open: true}},
+			"",
+			[]Session{two, one},
+			nil,
+			Archive{Count: 3, Sessions: []Session{opened(five, "five")}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

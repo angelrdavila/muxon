@@ -122,7 +122,7 @@ func findDir(name string, bases []string) (string, error) {
 	return "", fmt.Errorf("directory %q not found", name)
 }
 
-func fixtureCandidates(name string, extra []string) []string {
+func fixtureCandidates(extra []string) []string {
 	var bases []string
 	bases = append(bases, extra...)
 	wd, _ := os.Getwd()
