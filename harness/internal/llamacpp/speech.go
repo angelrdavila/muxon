@@ -54,7 +54,7 @@ func readSpeechModel() (speechModel, error) {
 	if err != nil {
 		return speechModel{}, err
 	}
-	data, err := os.ReadFile(filepath.Join(root, speechFile))
+	data, err := os.ReadFile(filepath.Join(root, speechFile)) //nolint:gosec // G304: a file of muxon
 	if errors.Is(err, os.ErrNotExist) {
 		return speechModel{}, nil
 	}
@@ -211,7 +211,7 @@ func (s *Speech) Text(ctx context.Context, wav []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxTranscript))
 	if err != nil {
 		return "", err

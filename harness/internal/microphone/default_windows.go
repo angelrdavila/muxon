@@ -64,7 +64,7 @@ func openDefault() (source, error) {
 	if remote(os.Getenv) {
 		return nil, errRemote
 	}
-	code, _, _ := waveOpen.Call(0, anyDevice, uintptr(unsafe.Pointer(&speechFormat)), 0, 0, onlyAsk)
+	code, _, _ := waveOpen.Call(0, anyDevice, uintptr(unsafe.Pointer(&speechFormat)), 0, 0, onlyAsk) //nolint:gosec // G103: Windows takes a pointer
 	if err := waveError(code); err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func waveError(code uintptr) error {
 		return errNoMicrophone
 	}
 	var text [maxErrorChars]uint16
-	_, _, _ = waveErrorText.Call(code, uintptr(unsafe.Pointer(&text[0])), maxErrorChars)
+	_, _, _ = waveErrorText.Call(code, uintptr(unsafe.Pointer(&text[0])), maxErrorChars) //nolint:gosec // G103: Windows takes a pointer
 	return fmt.Errorf("the microphone can't be used (Windows error %d): %s", code, windows.UTF16ToString(text[:]))
 }
 
@@ -92,7 +92,7 @@ func recordWave(ctx context.Context, add func([]byte)) (err error) {
 	}
 	defer func() { _ = windows.CloseHandle(filled) }()
 	var device uintptr
-	code, _, _ := waveOpen.Call(uintptr(unsafe.Pointer(&device)), anyDevice, uintptr(unsafe.Pointer(&speechFormat)), uintptr(filled), 0, signalEvent)
+	code, _, _ := waveOpen.Call(uintptr(unsafe.Pointer(&device)), anyDevice, uintptr(unsafe.Pointer(&speechFormat)), uintptr(filled), 0, signalEvent) //nolint:gosec // G103: Windows takes a pointer
 	if err := waveError(code); err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func recordWave(ctx context.Context, add func([]byte)) (err error) {
 		buffers [pieces][]byte
 	)
 	on := func(call *windows.LazyProc, header *waveHeader) error {
-		code, _, _ := call.Call(device, uintptr(unsafe.Pointer(header)), unsafe.Sizeof(*header))
+		code, _, _ := call.Call(device, uintptr(unsafe.Pointer(header)), unsafe.Sizeof(*header)) //nolint:gosec // G103: Windows takes a pointer
 		return waveError(code)
 	}
 	defer func() {
@@ -121,7 +121,7 @@ func recordWave(ctx context.Context, add func([]byte)) (err error) {
 		header := &waveHeader{length: pieceBytes}
 		pinned.Pin(&buffers[i][0])
 		pinned.Pin(header)
-		header.data = uintptr(unsafe.Pointer(&buffers[i][0]))
+		header.data = uintptr(unsafe.Pointer(&buffers[i][0])) //nolint:gosec // G103: Windows takes a pointer
 		if err := on(wavePrepare, header); err != nil {
 			return err
 		}

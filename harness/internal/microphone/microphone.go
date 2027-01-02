@@ -110,7 +110,8 @@ func (r *Recording) Stop() ([]byte, error) {
 
 func isSilent(pcm []byte) bool {
 	for i := 0; i < len(pcm); i += sampleBytes {
-		if sample := int(int16(binary.LittleEndian.Uint16(pcm[i:]))); sample > silence || sample < -silence {
+		sample := int16(binary.LittleEndian.Uint16(pcm[i:])) //nolint:gosec // G115: the bits are a signed number
+		if sample > silence || sample < -silence {
 			return false
 		}
 	}
@@ -121,9 +122,10 @@ func isSilent(pcm []byte) bool {
 func wav(pcm []byte) []byte {
 	const headerBytes = 44
 	number := binary.LittleEndian
+	size := uint32(len(pcm)) //nolint:gosec // G115: a recording has at most maxBytes
 	out := make([]byte, 0, headerBytes+len(pcm))
 	out = append(out, "RIFF"...)
-	out = number.AppendUint32(out, uint32(headerBytes-8+len(pcm)))
+	out = number.AppendUint32(out, headerBytes-8+size)
 	out = append(out, "WAVEfmt "...)
 	out = number.AppendUint32(out, 16)
 	out = number.AppendUint16(out, 1)
@@ -133,6 +135,6 @@ func wav(pcm []byte) []byte {
 	out = number.AppendUint16(out, sampleBytes)
 	out = number.AppendUint16(out, 8*sampleBytes)
 	out = append(out, "data"...)
-	out = number.AppendUint32(out, uint32(len(pcm)))
+	out = number.AppendUint32(out, size)
 	return append(out, pcm...)
 }
