@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/angelrdavila/muxon/harness/internal/atomicfile"
 )
 
 const (
@@ -112,7 +114,7 @@ func (s *Store) Start(ctx context.Context) error {
 	if marshalErr != nil {
 		return errors.Join(err, marshalErr)
 	}
-	return errors.Join(err, writeAtomic(path, b, 0o600))
+	return errors.Join(err, atomicfile.Write(path, b, 0o600))
 }
 
 // startRef keeps git from pruning the snapshot while the session exists.

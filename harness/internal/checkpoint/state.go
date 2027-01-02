@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/angelrdavila/muxon/harness/internal/atomicfile"
 )
 
 const (
@@ -74,7 +76,7 @@ func (s state) restore(abs, blobDir string) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(abs, content, s.Mode)
+	return atomicfile.Write(abs, content, s.Mode)
 }
 
 func hashFile(path string) (string, error) {
@@ -105,23 +107,4 @@ func copyFile(src, dest string) error {
 		return err
 	}
 	return out.Close()
-}
-
-func writeAtomic(path string, content []byte, mode os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".muxon-write-*")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.Write(content)
-	err = errors.Join(err, tmp.Close())
-	if err == nil {
-		err = os.Chmod(tmp.Name(), mode)
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return err
 }
