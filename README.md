@@ -85,6 +85,7 @@ What each model scores with muxon, as the share of trials that passed. These are
 
 | Model | Provider | Benchmark | Passed | Tasks run | Cost per trial | Last run | muxon |
 |---|---|---|---|---|---|---|---|
+| opencode-go-deepseek-flash | opencode-go | swebench_multilingual@1.0 | 90% (9/10) | 10 of 300 | $0.0159 | 2027-01-02 | da45854 |
 | qwen4-35b | deepinfra | swebench_multilingual@1.0 | 70% (7/10) | 10 of 300 | $0.0276 | 2026-12-29 | 67ff6a1 |
 
 <!-- eval-results:end -->
