@@ -16,8 +16,11 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
-func TestNoProjectCommands(t *testing.T) {
-	home := t.TempDir()
+// noProjectCLI sets a muxon home and an empty current directory, where new chats would get a
+// worktree, and a model that writes a poem. run is what the muxon command does with args.
+func noProjectCLI(t *testing.T) (home string, run func(args ...string) (string, error)) {
+	t.Helper()
+	home = t.TempDir()
 	t.Setenv("MUXON_HOME", home)
 	t.Setenv("MUXON_TRUST", "")
 	t.Chdir(t.TempDir())
@@ -41,7 +44,7 @@ func TestNoProjectCommands(t *testing.T) {
 	}
 	t.Setenv("MUXON_SCRIPTED_PROVIDER_FILE", script)
 	t.Cleanup(func() { rootCmd.SetArgs(nil) })
-	run := func(args ...string) (string, error) {
+	return home, func(args ...string) (string, error) {
 		t.Helper()
 		var out bytes.Buffer
 		rootCmd.SetOut(&out)
@@ -60,10 +63,11 @@ func TestNoProjectCommands(t *testing.T) {
 		}
 		return out.String(), err
 	}
+}
 
-	if out, err := run("resume", "--no-project", "--list"); err != nil || !strings.Contains(out, "No sessions") {
-		t.Errorf("before the first chat: %v\n%s", err, out)
-	}
+// poemChat runs a goal without a project that writes poem.md, and returns the folder of the chat.
+func poemChat(t *testing.T, home string, run func(args ...string) (string, error)) (folder string) {
+	t.Helper()
 	if out, err := run("run", "--no-project", "-p", "Write a poem"); err != nil {
 		t.Fatalf("run --no-project: %v\n%s", err, out)
 	}
@@ -71,7 +75,16 @@ func TestNoProjectCommands(t *testing.T) {
 	if err != nil || len(folders) != 1 {
 		t.Fatalf("the chats are in %q, %v", folders, err)
 	}
-	if data, err := os.ReadFile(filepath.Join(folders[0], "poem.md")); err != nil || string(data) != "Roses" {
+	return folders[0]
+}
+
+func TestNoProjectCommands(t *testing.T) {
+	home, run := noProjectCLI(t)
+	if out, err := run("resume", "--no-project", "--list"); err != nil || !strings.Contains(out, "No sessions") {
+		t.Errorf("before the first chat: %v\n%s", err, out)
+	}
+	folder := poemChat(t, home, run)
+	if data, err := os.ReadFile(filepath.Join(folder, "poem.md")); err != nil || string(data) != "Roses" {
 		t.Errorf("the poem is %q, %v", data, err)
 	}
 	if here, err := os.ReadDir("."); err != nil || len(here) > 0 {
@@ -79,19 +92,28 @@ func TestNoProjectCommands(t *testing.T) {
 	}
 	out, err := run("resume", "--no-project", "--list", "--json")
 	var line savedLine
-	if err != nil || json.Unmarshal([]byte(out), &line) != nil || line.Title != "Write a poem" || line.ID != filepath.Base(folders[0]) {
+	if err != nil || json.Unmarshal([]byte(out), &line) != nil || line.Title != "Write a poem" || line.ID != filepath.Base(folder) {
 		t.Errorf("resume --no-project --list = %v\n%s", err, out)
 	}
 	if out, err := run("resume", "--list"); err != nil || strings.Contains(out, "poem") {
 		t.Errorf("the chat is listed in a project: %v\n%s", err, out)
 	}
-	if err := app.KeepShown(t.Context(), folders[0], folders[0], filepath.Base(folders[0]), filepath.Join(folders[0], "poem.md")); err != nil {
+}
+
+func TestNoProjectDocuments(t *testing.T) {
+	home, run := noProjectCLI(t)
+	folder := poemChat(t, home, run)
+	if err := app.KeepShown(t.Context(), folder, folder, filepath.Base(folder), filepath.Join(folder, "poem.md")); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := run("docs", "--all"); err != nil || !strings.Contains(out, "No project · Write a poem\n") {
 		t.Errorf("docs --all = %v\n%s", err, out)
 	}
+}
 
+func TestNoProjectRefusals(t *testing.T) {
+	home, run := noProjectCLI(t)
+	folder := poemChat(t, home, run)
 	for want, args := range map[string][]string{
 		"does not go with a path":        {"chat", "--no-project", "."},
 		"does not go with --worktree":    {"--no-project", "--worktree"},
@@ -101,7 +123,7 @@ func TestNoProjectCommands(t *testing.T) {
 		"--incognito does not go with -": {"chat", "--incognito", "--worktree"},
 		"there is none to resume":        {"resume", "--incognito", "--no-project"},
 		"has nobody to ask":              {"run", "--incognito", "-p", "x"},
-		"Use --no-project for such a ch": {"run", "-C", folders[0], "-p", "x"},
+		"Use --no-project for such a ch": {"run", "-C", folder, "-p", "x"},
 	} {
 		_, err := run(args...)
 		if exit, ok := errors.AsType[exitError](err); !ok || exit.code != 3 || !strings.Contains(exit.msg, want) {

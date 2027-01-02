@@ -15,7 +15,8 @@ import (
 func FilesWith(t *testing.T, root string, words ...string) []string {
 	t.Helper()
 	var found []string
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	files := os.DirFS(root)
+	err := fs.WalkDir(files, ".", func(path string, entry fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
@@ -24,7 +25,7 @@ func FilesWith(t *testing.T, root string, words ...string) []string {
 		}
 		text := path
 		if !entry.IsDir() {
-			content, err := os.ReadFile(path)
+			content, err := fs.ReadFile(files, path)
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil
 			}
@@ -34,7 +35,7 @@ func FilesWith(t *testing.T, root string, words ...string) []string {
 			text += "\n" + string(content)
 		}
 		if slices.ContainsFunc(words, func(word string) bool { return strings.Contains(text, word) }) {
-			found = append(found, path)
+			found = append(found, filepath.Join(root, filepath.FromSlash(path)))
 		}
 		return nil
 	})

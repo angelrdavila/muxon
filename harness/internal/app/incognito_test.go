@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -51,12 +52,10 @@ func incognitoChat(t *testing.T) *Session {
 	return openIn(t, OpenOptions{Incognito: true, Version: "test"})
 }
 
-// TestIncognitoKeepsNothing does all kinds of work in a chat and then looks at every byte in
-// muxon's home folder.
-func TestIncognitoKeepsNothing(t *testing.T) {
-	testsession.WithSnapshots(t)
-	home := quietHome(t)
-	picture := pngOf(t, 31, 17)
+// busyChat does all kinds of work with the marker and a picture in an incognito chat, and leaves it
+// open.
+func busyChat(t *testing.T, picture []byte) *Session {
+	t.Helper()
 	read, _ := copied(clipboard.Content{Image: picture}, nil)
 	made, err := NewIncognitoFolder()
 	if err != nil {
@@ -72,6 +71,17 @@ func TestIncognitoKeepsNothing(t *testing.T) {
 	if err := s.SetAuto(true); err != nil {
 		t.Fatal(err)
 	}
+	workWithPicture(t, s)
+	slog.Error("something failed", "err", marker)
+	keepDocuments(t, s)
+	undoneGoal(t, s)
+	return s
+}
+
+// workWithPicture runs a goal with a pasted picture that writes, reads, runs a command and makes a
+// mock-up.
+func workWithPicture(t *testing.T, s *Session) {
+	t.Helper()
 	_, pasted, err := s.Paste(t.Context(), "")
 	if err != nil || len(pasted) != 1 {
 		t.Fatalf("Paste() = %v, %v", pasted, err)
@@ -82,7 +92,10 @@ func TestIncognitoKeepsNothing(t *testing.T) {
 		toolCall(t, "read", map[string]any{"path": marker + ".md", "start_line": 1, "end_line": 1}),
 		toolCall(t, "shell", map[string]any{"argv": []string{"git", "hash-object", marker + ".md"}}),
 		page,
-		{Text: "I did " + marker}, {Text: "No browser here"}, {Text: "No browser here"}, {Text: "No browser here"},
+		{Text: "I did " + marker},
+		{Text: "No browser here"},
+		{Text: "No browser here"},
+		{Text: "No browser here"},
 	})
 	connect(t, s, model)
 	events := watch(t, s)
@@ -92,13 +105,21 @@ func TestIncognitoKeepsNothing(t *testing.T) {
 	if done := finished(t, events); done.Outcome.State != director.StateDone || done.Error != "" {
 		t.Fatalf("the goal ends with %+v, %s", done.Outcome, done.Error)
 	}
-	slog.Error("something failed", "err", marker)
+}
+
+func keepDocuments(t *testing.T, s *Session) {
+	t.Helper()
 	if _, err := AddDocument(t.Context(), s.DocumentsFolder(), marker+".md"); err != nil {
 		t.Fatal(err)
 	}
 	if docs, err := s.Documents(t.Context()); err != nil || len(docs.Documents) != 2 {
 		t.Errorf("Documents() = %+v, %v", docs, err)
 	}
+}
+
+// undoneGoal runs a goal and takes it back.
+func undoneGoal(t *testing.T, s *Session) {
+	t.Helper()
 	connect(t, s, scripted.New([]provider.Response{writes(t, "more.txt", marker), {Text: "Done."}}))
 	again := watch(t, s)
 	if err := s.Send("More " + marker); err != nil {
@@ -110,7 +131,15 @@ func TestIncognitoKeepsNothing(t *testing.T) {
 	if undone, err := s.Undo(); err != nil || exists(t, filepath.Join(s.Workspace(), "more.txt")) {
 		t.Errorf("Undo() = %+v, %v", undone, err)
 	}
+}
 
+// TestIncognitoKeepsNothing looks at every byte in muxon's home folder while a chat is open in which
+// all kinds of work was done, and after its end.
+func TestIncognitoKeepsNothing(t *testing.T) {
+	testsession.WithSnapshots(t)
+	home := quietHome(t)
+	picture := pngOf(t, 31, 17)
+	s := busyChat(t, picture)
 	secrets := []string{marker, string(picture)}
 	if found := testutil.FilesWith(t, home, secrets...); len(found) > 0 {
 		t.Errorf("while the chat is open, muxon's home has it in %q", found)
@@ -269,50 +298,47 @@ var databaseUsers = map[string]string{
 	"internal/app/worktrees.go": "worktrees",
 }
 
+// sourceFiles returns the code of muxon by its path, without tests and what only they use.
+func sourceFiles(t *testing.T) map[string][]byte {
+	t.Helper()
+	files := os.DirFS(filepath.Join("..", ".."))
+	source := map[string][]byte{}
+	err := fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || path.Ext(name) != ".go" {
+			return err
+		}
+		if strings.HasSuffix(name, "_test.go") || strings.HasPrefix(name, "internal/testutil/") || name == "internal/config/paths.go" {
+			return nil
+		}
+		source[name], err = fs.ReadFile(files, name)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return source
+}
+
 // TestIncognitoWriters fails when code that is new keeps something in muxon's home folder without
 // asking where it belongs. Use [incognito.Home] or [db.OpenFor] there, or say in the lists why it
 // has nothing of a session.
 func TestIncognitoWriters(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", "..")
-	checks := []struct {
+	source := sourceFiles(t)
+	for _, check := range []struct {
 		call  *regexp.Regexp
 		known map[string]string
 	}{
 		{regexp.MustCompile(`\bMuxonHome\(\)`), homeUsers},
 		{regexp.MustCompile(`\bdb\.Open\(\)`), databaseUsers},
-	}
-	used := map[string]bool{}
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
-			return err
-		}
-		name, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		name = filepath.ToSlash(name)
-		text, err := os.ReadFile(path)
-		if err != nil || strings.HasPrefix(name, "internal/testutil/") || name == "internal/config/paths.go" {
-			return err
-		}
-		for _, check := range checks {
-			if !check.call.Match(text) {
-				continue
-			}
-			used[name] = true
-			if check.known[name] == "" {
+	} {
+		for name, text := range source {
+			if check.call.Match(text) && check.known[name] == "" {
 				t.Errorf("%s uses %s: an incognito chat must not leave anything there", name, check.call)
 			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, check := range checks {
 		for name := range check.known {
-			if !used[name] {
+			if !check.call.Match(source[name]) {
 				t.Errorf("%s is listed here, but does not use %s", name, check.call)
 			}
 		}

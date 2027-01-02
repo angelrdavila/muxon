@@ -83,8 +83,9 @@ func linkTo(t *testing.T, target, path string) {
 }
 
 func TestHomeOfAChat(t *testing.T) {
-	home, temp := places(t)
+	_, temp := places(t)
 	f := newFolder(t)
+	defer func() { _ = f.Delete() }()
 	if filepath.Dir(filepath.Dir(f.Files())) != temp || f.Check() != nil {
 		t.Errorf("the files are in %s, %v", f.Files(), f.Check())
 	}
@@ -97,6 +98,12 @@ func TestHomeOfAChat(t *testing.T) {
 			t.Errorf("Temp(%s) = %q, %v", in, got, err)
 		}
 	}
+}
+
+func TestHomeOfOtherFolders(t *testing.T) {
+	home, temp := places(t)
+	f := newFolder(t)
+	defer func() { _ = f.Delete() }()
 	for _, in := range []string{"", temp, filepath.Join(temp, prefix+"project"), filepath.Join(temp, "x"+filepath.Base(filepath.Dir(f.Files())))} {
 		if got, err := Home(in); got != home || err != nil || Of(in) != "" {
 			t.Errorf("Home(%q) = %q, %v", in, got, err)
@@ -105,6 +112,11 @@ func TestHomeOfAChat(t *testing.T) {
 			t.Errorf("Temp(%q) = %q, %v", in, got, err)
 		}
 	}
+}
+
+func TestHomeAfterTheEnd(t *testing.T) {
+	places(t)
+	f := newFolder(t)
 	if err := f.Delete(); err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +126,10 @@ func TestHomeOfAChat(t *testing.T) {
 	if exists(filepath.Dir(f.Files())) || exists(f.record.Name()) {
 		t.Error("something is left")
 	}
+}
+
+func TestNewRefusesOtherNames(t *testing.T) {
+	places(t)
 	if _, err := New("../x"); err == nil {
 		t.Error("a chat with any name is made")
 	}
@@ -269,7 +285,7 @@ func TestChattingProgram(t *testing.T) {
 
 func TestSweepLeavesAnotherProgramAlone(t *testing.T) {
 	_, temp := places(t)
-	cmd := exec.Command(os.Args[0], "-test.run=^TestChattingProgram$")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestChattingProgram$") //nolint:gosec // G702: this test program itself
 	cmd.Env = append(os.Environ(), "MUXON_TEST_CHATTING=1")
 	out, err := cmd.StdoutPipe()
 	if err != nil {

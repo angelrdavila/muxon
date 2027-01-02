@@ -96,16 +96,12 @@ func chatsListed(t *testing.T, archived bool) []string {
 	return out
 }
 
-func TestNoProjectKeepsOutWhatIsAround(t *testing.T) {
+func TestNoProjectTellsTheModelNothingAround(t *testing.T) {
 	around, home := homeInRepository(t)
 	put(t, home, "AGENTS.md", "Always say USER.")
-	put(t, home, "config.toml", "[worktree]\nalways = true\n")
 	put(t, home, "skills/own/SKILL.md", "---\nname: own\ndescription: A skill of the user\n---\nDo it.\n")
 
 	s := chat(t)
-	if !s.Trusted() || !s.NoProject() || s.Worktree() != nil || s.Project() != noProjectFolder(t) || filepath.Dir(s.Workspace()) != s.Project() {
-		t.Fatalf("the chat works in %s for %s, trusted %t, worktree %v", s.Workspace(), s.Project(), s.Trusted(), s.Worktree())
-	}
 	model := scripted.New([]provider.Response{{Text: "Hello."}})
 	if done := run(t, s, "Say hello", model); done.Outcome.State != director.StateDone || done.Outcome.Reason != "answered" || done.Error != "" {
 		t.Errorf("a question ends with %+v, %s", done.Outcome, done.Error)
@@ -129,7 +125,15 @@ func TestNoProjectKeepsOutWhatIsAround(t *testing.T) {
 	if !slices.Contains(names, "write") || !slices.Contains(names, "shell") || slices.Contains(names, "git") || slices.Contains(names, "repo_map") || slices.Contains(names, "test") {
 		t.Errorf("the model has the tools %v", names)
 	}
+}
 
+func TestNoProjectKeepsOutWhatIsAround(t *testing.T) {
+	_, home := homeInRepository(t)
+	put(t, home, "config.toml", "[worktree]\nalways = true\n")
+	s := chat(t)
+	if !s.Trusted() || !s.NoProject() || s.Worktree() != nil || s.Project() != noProjectFolder(t) || filepath.Dir(s.Workspace()) != s.Project() {
+		t.Fatalf("the chat works in %s for %s, trusted %t, worktree %v", s.Workspace(), s.Project(), s.Trusted(), s.Worktree())
+	}
 	if CanHaveWorktree(s.Workspace()) || CanHaveWorktree(s.Project()) {
 		t.Error("a chat without a project can have a worktree")
 	}
@@ -145,6 +149,11 @@ func TestNoProjectKeepsOutWhatIsAround(t *testing.T) {
 	if err := LoadDotEnv(t.Context(), s.Workspace()); err != nil || os.Getenv("ZORP_AROUND") != "" {
 		t.Errorf("LoadDotEnv() = %v, and ZORP_AROUND = %q", err, os.Getenv("ZORP_AROUND"))
 	}
+}
+
+func TestNoProjectSharesNoFolderWithWhatIsAround(t *testing.T) {
+	around, _ := homeInRepository(t)
+	s := chat(t)
 	if claims.Overlap(s.Workspace(), around) || claims.Overlap(around, s.Workspace()) {
 		t.Error("the chat shares its folder with the project around it")
 	}
@@ -193,9 +202,8 @@ func TestNoProjectWritesAndUndoes(t *testing.T) {
 	}
 }
 
-func TestNoProjectChatsAreListed(t *testing.T) {
+func TestNoProjectChatsAtTheSameTime(t *testing.T) {
 	t.Setenv("MUXON_HOME", t.TempDir())
-	root := noProjectFolder(t)
 	first, second := chat(t), chat(t)
 	if first.Workspace() == second.Workspace() || claims.Overlap(first.Workspace(), second.Workspace()) {
 		t.Fatalf("two chats share %s", first.Workspace())
@@ -216,6 +224,14 @@ func TestNoProjectChatsAreListed(t *testing.T) {
 	if got := chatsListed(t, false); !slices.Equal(got, []string{"First", "Second"}) {
 		t.Errorf("the chats are %q", got)
 	}
+}
+
+func TestNoProjectChatsAreListed(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	root := noProjectFolder(t)
+	first, second := chat(t), chat(t)
+	run(t, first, "First", answer("Done."))
+	run(t, second, "Second", scripted.New([]provider.Response{writes(t, "same.txt", "2"), {Text: "Done."}}))
 	id, folder := second.ID(), second.Workspace()
 	second.Close()
 
@@ -282,10 +298,7 @@ func TestNoProjectIsOnlyWhatMuxonMade(t *testing.T) {
 	root := noProjectFolder(t)
 	s := chat(t)
 	run(t, s, "Hello", answer("Hi."))
-	id, folder := s.ID(), s.Workspace()
-	s.Close()
-	elsewhere := t.TempDir()
-	put(t, elsewhere, "precious.txt", "x")
+	folder, elsewhere := s.Workspace(), t.TempDir()
 
 	database, err := db.Open()
 	if err != nil {
@@ -304,12 +317,30 @@ func TestNoProjectIsOnlyWhatMuxonMade(t *testing.T) {
 	if err := (&ChatFolder{Folder: foreign, id: filepath.Base(foreign)}).remove(t.Context(), database); err == nil || !exists(t, foreign) {
 		t.Errorf("remove() of a folder that muxon did not make = %v", err)
 	}
+}
 
-	open := openIn(t, OpenOptions{Workspace: root, ID: id})
+// linkedChat returns a saved chat whose folder became a link to elsewhere, which has a file. open
+// is the chat, opened before that.
+func linkedChat(t *testing.T) (open *Session, elsewhere string) {
+	t.Helper()
+	t.Setenv("MUXON_HOME", t.TempDir())
+	s := chat(t)
+	run(t, s, "Hello", answer("Hi."))
+	id, folder := s.ID(), s.Workspace()
+	s.Close()
+	elsewhere = t.TempDir()
+	put(t, elsewhere, "precious.txt", "x")
+	open = openIn(t, OpenOptions{Workspace: noProjectFolder(t), ID: id})
 	if err := os.RemoveAll(folder); err != nil {
 		t.Fatal(err)
 	}
 	link(t, elsewhere, folder)
+	return open, elsewhere
+}
+
+func TestNoProjectDoesNotRunInALink(t *testing.T) {
+	open, _ := linkedChat(t)
+	root, id, folder := noProjectFolder(t), open.ID(), open.Workspace()
 	if err := send(t, open, "Go", answer("Done.")); !errors.Is(err, ErrUntrusted) {
 		t.Errorf("Send() in a folder that became a link = %v", err)
 	}
@@ -325,7 +356,13 @@ func TestNoProjectIsOnlyWhatMuxonMade(t *testing.T) {
 	} else if !errors.Is(err, ErrChatFolder) {
 		t.Errorf("Open() of the link as a project = %v", err)
 	}
-	err = Delete(t.Context(), root, id)
+}
+
+func TestNoProjectDeletesNoLinkedFolder(t *testing.T) {
+	open, elsewhere := linkedChat(t)
+	root, id := noProjectFolder(t), open.ID()
+	open.Close()
+	err := Delete(t.Context(), root, id)
 	if _, ok := errors.AsType[*LeftError](err); !ok {
 		t.Errorf("Delete() of a chat whose folder is a link = %v, want a LeftError", err)
 	}
@@ -385,6 +422,10 @@ func TestNoProjectDelete(t *testing.T) {
 	if docs, err := Documents(t.Context(), ""); err != nil || len(docs.Documents) != 0 {
 		t.Errorf("the documents are %+v, %v", docs, err)
 	}
+}
+
+func TestChatFilesOfAProject(t *testing.T) {
+	t.Parallel()
 	if what, err := ChatFiles(t.Context(), t.TempDir(), "x"); what != "" || err != nil {
 		t.Errorf("ChatFiles() of a project = %q, %v", what, err)
 	}

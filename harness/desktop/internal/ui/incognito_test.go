@@ -57,19 +57,37 @@ func TestIncognitoChat(t *testing.T) {
 	if text := w.text(); !strings.Contains(text, "deletes this chat") {
 		t.Errorf("the chat is not marked any more:\n%s", text)
 	}
+	w.noProblems()
+}
 
-	second := w.startIncognito()
+// twoIncognito opens an incognito chat with a file and then an empty one.
+func (w *testWindow) twoIncognito() (first, second *app.Session) {
+	w.t.Helper()
+	first = w.startIncognito()
+	w.writesPoem()
+	second = w.startIncognito()
+	w.wait("the chat in the background", w.shows("Show the incognito chat: Write a poem"))
+	return first, second
+}
+
+func TestTwoIncognitoChats(t *testing.T) {
+	w := openProjects(t, Options{})
+	first, second := w.twoIncognito()
 	if second == first || first.Workspace() == second.Workspace() {
 		t.Fatal("no fresh chat was opened")
 	}
-	w.wait("the chat in the background", w.shows("Show the incognito chat: Write a poem"))
 	if w.chats() != "" || w.listed() != "" {
 		t.Errorf("the lists of saved sessions have %q and %q", w.chats(), w.listed())
 	}
 	if projects, err := recent.Projects(); err != nil || len(projects) > 0 {
 		t.Errorf("the chats are in the list of projects: %q, %v", projects, err)
 	}
+	w.noProblems()
+}
 
+func TestCloseIncognitoChats(t *testing.T) {
+	w := openProjects(t, Options{})
+	first, second := w.twoIncognito()
 	w.click("incognito-close-" + first.ID())
 	w.wait("question", w.shows("1 file"))
 	if !strings.Contains(w.text(), "Close this incognito chat?") {

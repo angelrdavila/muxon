@@ -6,11 +6,14 @@ import (
 	"testing"
 )
 
-func TestChatFolders(t *testing.T) {
+// chatFolders returns a database with a folder that a chat used, one that none did, and one that
+// muxon did not make but that has a session. All are in parent.
+func chatFolders(t *testing.T) (database *DB, parent, used, unused, unknown string) {
+	t.Helper()
 	t.Setenv("MUXON_HOME", t.TempDir())
-	database := openTest(t)
-	parent := canonicalPath(t.TempDir())
-	used, unused, unknown := filepath.Join(parent, "used"), filepath.Join(parent, "unused"), filepath.Join(parent, "unknown")
+	database = openTest(t)
+	parent = canonicalPath(t.TempDir())
+	used, unused, unknown = filepath.Join(parent, "used"), filepath.Join(parent, "unused"), filepath.Join(parent, "unknown")
 	for _, folder := range []string{used, unused} {
 		if err := database.AddChatFolder(t.Context(), folder, parent); err != nil {
 			t.Fatal(err)
@@ -18,7 +21,11 @@ func TestChatFolders(t *testing.T) {
 	}
 	say(t, database, used, "a", goal("without a project"))
 	say(t, database, unknown, "b", goal("not from muxon"))
+	return database, parent, used, unused, unknown
+}
 
+func TestSessionsOfChatFolders(t *testing.T) {
+	database, parent, used, _, _ := chatFolders(t)
 	query := SessionQuery{Workspace: parent}
 	if got := listed(t, database, query); !slices.Equal(got, []string{"a=without a project"}) {
 		t.Errorf("sessions = %q", got)
@@ -33,6 +40,10 @@ func TestChatFolders(t *testing.T) {
 	if in, err := database.SessionsIn(t.Context(), []string{parent}); err != nil || len(in[parent]) != 1 || in[parent][0].SessionID != "b" {
 		t.Errorf("SessionsIn() = %+v, %v, want only the one that muxon made no folder for", in, err)
 	}
+}
+
+func TestChatFolders(t *testing.T) {
+	database, parent, used, unused, unknown := chatFolders(t)
 	if got, err := database.UnusedChatFolders(t.Context(), parent); !slices.Equal(got, []string{unused}) || err != nil {
 		t.Errorf("UnusedChatFolders() = %q, %v", got, err)
 	}
@@ -41,7 +52,10 @@ func TestChatFolders(t *testing.T) {
 			t.Errorf("IsChatFolder(%s) = %v, %v", folder, got, err)
 		}
 	}
+}
 
+func TestRemoveChatFolder(t *testing.T) {
+	database, _, used, _, unknown := chatFolders(t)
 	for _, project := range []string{used, unknown} {
 		if _, err := database.KeepDocument(t.Context(), Document{Project: project, Workspace: project, Path: "zorp.md"}); err != nil {
 			t.Fatal(err)

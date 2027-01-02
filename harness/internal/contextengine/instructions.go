@@ -27,7 +27,7 @@ func userInstructions() string {
 	if err != nil {
 		return ""
 	}
-	text, _ := os.ReadFile(filepath.Join(home, "AGENTS.md"))
+	text, _ := os.ReadFile(filepath.Join(home, "AGENTS.md")) //nolint:gosec // G304: the user's own file in muxon's home folder
 	return string(text)
 }
 
