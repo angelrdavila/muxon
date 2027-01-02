@@ -51,7 +51,7 @@ func newModelPicker(c *chatView) *modelPicker {
 
 func (p *modelPicker) element() fluidui.Element {
 	button := fluidui.Button("").BindText(p.label).ID("model").Variant(fluidui.Ghost).Small().
-		MaxWidth(fluidui.Px(280)).Trigger("model-picker").BindEnabled(p.idle)
+		MaxWidth(fluidui.Px(440)).Trigger("model-picker").BindEnabled(p.idle)
 	button.Widget.Flex.Shrink = 1
 	button.Widget.Icons = fluidui.IconSlots{Trailing: lucide.ChevronsUpDown}
 	button.Widget.Accessibility = &fluidui.AccessibilityOptions{Label: &p.name}
@@ -89,7 +89,7 @@ func matchModel(name, query string, provider []string) float64 {
 	return float64(app.MatchModelName(name, strings.Join(provider, " "), query))
 }
 
-// draw shows the model that the next goal uses.
+// draw shows the model that works now, and the one of the next goal if that is another one.
 func (p *modelPicker) draw(use state.ModelInUse) {
 	p.label.Set(use.Label())
 	p.name = "Model: " + use.Label()
