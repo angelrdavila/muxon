@@ -31,6 +31,8 @@ const (
 	rowGap, menuWidth, dotWidth = 2.0, 36.0, 8.0
 	// hintWidth is where a long hint wraps.
 	hintWidth = 360.0
+	// projectDragType marks a project that is dragged to another place in the list.
+	projectDragType = "project"
 )
 
 // besideRow puts the hint of a button to the right of its row, so that it covers no other
@@ -173,9 +175,11 @@ func (v *projectsView) collapseButton(i int, project state.Project) fluidui.Elem
 }
 
 // projectRow is the line of a project: a button that opens it, and what else the user
-// can do with it. The button is marked while it hides the open session.
+// can do with it. The button is marked while it hides the open session. The row takes
+// another project dropped on it, which moves that project to its place.
 func (v *projectsView) projectRow(i int, name string, project state.Project) fluidui.Element {
 	folder := project.Folder
+	rowID := fmt.Sprintf("project-row-%d", i)
 	action, variant := "Open "+folder, fluidui.Ghost
 	if project.HidesOpen {
 		action, variant = action+", which has the open session", fluidui.Secondary
@@ -183,10 +187,11 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 	open := fluidui.Button(name).ID(fmt.Sprintf("project-%d", i)).AccessibleName(action).
 		Variant(variant).Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.w.openProject(folder) })
 	open.Widget.LabelStart = true
-	parts := []fluidui.Element{v.collapseButton(i, project), open}
+	parts := []fluidui.Element{v.dragHandle(i, folder, rowID), v.collapseButton(i, project), open}
 	if look, ok := activityLooks[project.Hidden]; ok {
 		open = open.AccessibleName(action + ", where a session " + look.says)
-		parts = append(parts[:1], open, look.dot(fmt.Sprintf("activity-%d", i)))
+		parts[2] = open
+		parts = append(parts, look.dot(fmt.Sprintf("activity-%d", i)))
 	}
 	var actions []sessionAction
 	if slices.Contains(v.shown.repositories, folder) {
@@ -199,12 +204,63 @@ func (v *projectsView) projectRow(i int, name string, project state.Project) flu
 		fluidui.SelectOption{Value: "forget", Label: "Remove from this list", Icons: fluidui.IconSlots{Leading: lucide.X}},
 		func(on target) { v.w.forget(on.folder) },
 	})
-	return fluidui.FlexRow(append(parts,
+	row := fluidui.FlexRow(append(parts,
 		fluidui.Button("").Icon("plus").ID(fmt.Sprintf("new-session-%d", i)).AccessibleName("New session in "+folder).
 			WithTooltip("New session").WithTooltipOptions(besideRow(menuWidth)).Variant(fluidui.Ghost).Small().OnClick(func() { v.w.newSession(folder) }),
 		v.keepOpen(fmt.Sprintf("project-menu-%d", i), fluidui.NewDropdownMenu("", menuOf(actions, target{folder: folder}))).AccessibleName("Actions for the project "+folder).
 			WithTooltip("Actions").WithTooltipOptions(besideRow()).Icon("ellipsis").Variant(fluidui.Ghost).Width(fluidui.Px(menuWidth)).NoShrink(),
-	)...).Align(fluidui.AlignCenter).Gap(rowGap).NoShrink()
+	)...).ID(rowID).Align(fluidui.AlignCenter).Gap(rowGap).NoShrink()
+	row.Widget.DropTypes = []string{projectDragType}
+	row.Widget.CanDrop = func(d fluidui.DragEvent) bool {
+		_, other := draggedProject(d, folder)
+		return other
+	}
+	row.Widget.OnEvent = func(e fluidui.Event) {
+		if from, ok := droppedProject(e, folder); ok {
+			v.moveProject(from, i)
+		}
+	}
+	return row
+}
+
+// draggedProject is the folder of the project in a drag of the list, when it is not
+// the project in folder itself.
+func draggedProject(d fluidui.DragEvent, folder string) (string, bool) {
+	from, ok := d.Data.(string)
+	if !ok || d.DataType != projectDragType || recent.Same(from, folder) {
+		return "", false
+	}
+	return from, true
+}
+
+// droppedProject is the project that a drop event left on the row of the project in
+// folder.
+func droppedProject(e fluidui.Event, folder string) (string, bool) {
+	d, ok := e.Value.(fluidui.DragEvent)
+	if e.Type != fluidui.Drop || !ok {
+		return "", false
+	}
+	return draggedProject(d, folder)
+}
+
+// dragHandle is the grip that moves the project of a row up or down the list.
+func (v *projectsView) dragHandle(i int, folder, rowID string) fluidui.Element {
+	handle := fluidui.Button("").ID(fmt.Sprintf("project-handle-%d", i)).AccessibleName("Move " + folder).
+		WithTooltip("Drag to reorder").Variant(fluidui.Ghost).Small().Width(fluidui.Px(24)).NoShrink()
+	handle.Widget.Icons = fluidui.IconSlots{Leading: lucide.GripVertical}
+	handle.Widget.Draggable = true
+	handle.Widget.DragType = projectDragType
+	handle.Widget.DragData = folder
+	handle.Widget.DragPicture = rowID
+	handle.Widget.DragWithin = "projects"
+	return handle
+}
+
+// moveProject puts the project in folder where the project at index to is, and shows
+// the list in the new order.
+func (v *projectsView) moveProject(folder string, to int) {
+	v.w.report("Move the project", recent.Move(folder, to))
+	v.w.ui.Post(v.refresh)
 }
 
 // sessionRow is the line of a session, under its project: a button that opens it, and

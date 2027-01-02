@@ -106,7 +106,7 @@ func TestSessionsOfEachProject(t *testing.T) {
 	saveSession(t, first, "1", "One")
 	saveSession(t, second, "1", "Elsewhere")
 	saveSession(t, first, "2", "Two")
-	for _, folder := range []string{second, first} {
+	for _, folder := range []string{first, second} {
 		if err := recent.Add(folder); err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +139,7 @@ func TestSessionsOfEachProject(t *testing.T) {
 	}
 
 	w.click(sessionRowID(1, "1"))
-	w.lists("0: *Elsewhere 1: One Two")
+	w.lists("0: One Two 1: *Elsewhere")
 	if got := w.chat.session.Workspace(); got != second || len(w.problems()) > 0 {
 		t.Errorf("opened %s, errors %v", got, w.problems())
 	}
