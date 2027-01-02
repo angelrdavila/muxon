@@ -36,18 +36,30 @@ func TestFinishWithPreexistingFailures(t *testing.T) {
 		wantExit   int
 		wantText   string
 	}{
-		{name: "a claim before the first check needs a second one", script: []provider.Response{unrelated, finishCall(true), finishCall(true)},
-			wantState: StateDone, wantReason: ReasonPreexistingFailures, wantExit: 3, wantText: "did not run this check before your change"},
-		{name: "model is told and then claims", script: []provider.Response{unrelated, finishCall(false), finishCall(true)},
-			wantState: StateDone, wantReason: ReasonPreexistingFailures, wantExit: 3, wantText: "did not run this check before your change"},
-		{name: "no claim, no end", script: []provider.Response{unrelated, finishCall(false), finishCall(false), finishCall(false)},
-			wantState: StateFailed, wantReason: "tool_rounds_exhausted", wantExit: 1},
-		{name: "claim with a failure that the last check did not have", script: []provider.Response{unrelated, finishCall(false), breaks, finishCall(true)},
-			wantState: StateFailed, wantReason: "tool_rounds_exhausted", wantExit: 1, wantText: "did not accept preexisting_failures:\n--- FAIL: TestNew"},
-		{name: "own failure fixed, old one left", script: []provider.Response{breaks, finishCall(false), mends, finishCall(true)},
-			wantState: StateDone, wantReason: ReasonPreexistingFailures, wantExit: 3, wantText: "TestNew"},
-		{name: "old failure fixed", script: []provider.Response{repairs, finishCall(false)},
-			wantState: StateDone, wantReason: "verified"},
+		{
+			name: "a claim before the first check needs a second one", script: []provider.Response{unrelated, finishCall(true), finishCall(true)},
+			wantState: StateDone, wantReason: ReasonPreexistingFailures, wantExit: 3, wantText: "did not run this check before your change",
+		},
+		{
+			name: "model is told and then claims", script: []provider.Response{unrelated, finishCall(false), finishCall(true)},
+			wantState: StateDone, wantReason: ReasonPreexistingFailures, wantExit: 3, wantText: "did not run this check before your change",
+		},
+		{
+			name: "no claim, no end", script: []provider.Response{unrelated, finishCall(false), finishCall(false), finishCall(false)},
+			wantState: StateFailed, wantReason: "tool_rounds_exhausted", wantExit: 1,
+		},
+		{
+			name: "claim with a failure that the last check did not have", script: []provider.Response{unrelated, finishCall(false), breaks, finishCall(true)},
+			wantState: StateFailed, wantReason: "tool_rounds_exhausted", wantExit: 1, wantText: "did not accept preexisting_failures:\n--- FAIL: TestNew",
+		},
+		{
+			name: "own failure fixed, old one left", script: []provider.Response{breaks, finishCall(false), mends, finishCall(true)},
+			wantState: StateDone, wantReason: ReasonPreexistingFailures, wantExit: 3, wantText: "TestNew",
+		},
+		{
+			name: "old failure fixed", script: []provider.Response{repairs, finishCall(false)},
+			wantState: StateDone, wantReason: "verified",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

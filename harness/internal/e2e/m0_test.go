@@ -2,13 +2,14 @@ package e2e
 
 import (
 	"encoding/json"
-	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 
 	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )

@@ -36,8 +36,10 @@ func TestDescribeApprovals(t *testing.T) {
 		},
 		"command after web content": {
 			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp"}, Dir: "a b", WebContent: true}},
-			Approval{ID: "1", Question: "Run this command?", Detail: "zorp", Place: `in "a b"`, Choices: command,
-				Warnings: []string{"The model has read content from the web, so check this command carefully."}},
+			Approval{
+				ID: "1", Question: "Run this command?", Detail: "zorp", Place: `in "a b"`, Choices: command,
+				Warnings: []string{"The model has read content from the web, so check this command carefully."},
+			},
 		},
 		"site": {
 			site("http://localhost:3000/a?b=\"c", tools.SiteRequest{MayAllowAll: true}),
@@ -45,11 +47,13 @@ func TestDescribeApprovals(t *testing.T) {
 		},
 		"site that looks like another one, after web content": {
 			site("https://p\u0430ypal.example/login", tools.SiteRequest{WebContent: true}),
-			Approval{ID: "1", Site: true, Question: "Open this site?", Detail: "https://xn--pypal-4ve.example/login", Place: "site: https://xn--pypal-4ve.example", Choices: open,
+			Approval{
+				ID: "1", Site: true, Question: "Open this site?", Detail: "https://xn--pypal-4ve.example/login", Place: "site: https://xn--pypal-4ve.example", Choices: open,
 				Warnings: []string{
 					`The name of this site has special letters and may look like another one: p\u0430ypal.example`,
 					"The model has read content from the web, so check this address carefully.",
-				}},
+				},
+			},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

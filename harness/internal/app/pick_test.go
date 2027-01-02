@@ -68,7 +68,9 @@ func TestModelGroups(t *testing.T) {
 		want   string
 	}{
 		{
-			"no connection", Connection{}, nil,
+			"no connection",
+			Connection{},
+			nil,
 			"Made Up: org/one (free)\nZorp: org/one (" + price + "), org/three (price unknown)\n" + others + "Here: Looking for its models…" + locked,
 		},
 		{
@@ -77,11 +79,15 @@ func TestModelGroups(t *testing.T) {
 			"Zorp: org/two (price unknown)*, org/one (" + price + "), org/new (price unknown)\nMade Up: org/one (free)\n" + others + "Here: tiny (free)" + locked,
 		},
 		{
-			"the local server does not answer", Connection{}, Offers{"here": {Err: errors.New("refused")}},
+			"the local server does not answer",
+			Connection{},
+			Offers{"here": {Err: errors.New("refused")}},
 			"Made Up: org/one (free)\nZorp: org/one (" + price + "), org/three (price unknown)\n" + others + "Here: Not running at http://here" + locked,
 		},
 		{
-			"the local server has nothing", Connection{}, Offers{"here": {}},
+			"the local server has nothing",
+			Connection{},
+			Offers{"here": {}},
 			"Made Up: org/one (free)\nZorp: org/one (" + price + "), org/three (price unknown)\n" + others + "Here: It has no models yet" + locked,
 		},
 	} {

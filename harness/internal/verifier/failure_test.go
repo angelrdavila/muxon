@@ -20,7 +20,7 @@ func TestFailureShowsEarlyProblemsOfAnyTool(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			output := line + "\n" + strings.Repeat("ok: a step went well, 0 failed\n", 200)
-			excerpt, cut := excerptOutput(output, excerptLines)
+			excerpt, cut := excerptOutput(output)
 			got := FormatVerifyFailure(Result{Command: []string{"check"}, Excerpt: excerpt, Highlights: highlights(cut)})
 			if !strings.Contains(got, strings.TrimSpace(line)) {
 				t.Errorf("the model is not shown %q", line)
@@ -33,7 +33,7 @@ func TestFailureShowsEarlyProblemsOfAnyTool(t *testing.T) {
 }
 
 func TestShortFailureIsShownOnce(t *testing.T) {
-	excerpt, cut := excerptOutput("error: broken\n", excerptLines)
+	excerpt, cut := excerptOutput("error: broken\n")
 	got := FormatVerifyFailure(Result{Command: []string{"check"}, Excerpt: excerpt, Highlights: highlights(cut)})
 	if want := "verify failed: check\noutput:\nerror: broken"; got != want {
 		t.Errorf("failure = %q, want %q", got, want)
@@ -41,10 +41,10 @@ func TestShortFailureIsShownOnce(t *testing.T) {
 }
 
 func TestExcerptKeepsWholeLinesAndOneHugeLine(t *testing.T) {
-	if got, cut := excerptOutput("a\n"+strings.Repeat("x", excerptBytes-5)+"\nend", excerptLines); !strings.HasSuffix(got, "\nend") || len(cut) != 1 {
+	if got, cut := excerptOutput("a\n" + strings.Repeat("x", excerptBytes-5) + "\nend"); !strings.HasSuffix(got, "\nend") || len(cut) != 1 {
 		t.Errorf("excerpt of %d bytes, %d lines cut, want one line cut", len(got), len(cut))
 	}
-	if got, _ := excerptOutput(strings.Repeat("y", 3*excerptBytes), excerptLines); len(got) != excerptBytes {
+	if got, _ := excerptOutput(strings.Repeat("y", 3*excerptBytes)); len(got) != excerptBytes {
 		t.Errorf("huge line gives %d bytes, want %d", len(got), excerptBytes)
 	}
 }

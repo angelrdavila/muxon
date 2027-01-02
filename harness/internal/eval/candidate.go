@@ -115,7 +115,7 @@ func hashEvalFiles(root string, base map[string]evalFile) (map[string]evalFile, 
 			return nil
 		}
 		if info.IsDir() {
-			if skipEvalDir(rel, info.Name()) || base != nil && security.IsBulkDir(info.Name()) && !hasFileUnder(base, rel) {
+			if skipEvalDir(info.Name()) || base != nil && security.IsBulkDir(info.Name()) && !hasFileUnder(base, rel) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -133,7 +133,7 @@ func hashEvalFiles(root string, base map[string]evalFile) (map[string]evalFile, 
 	return files, err
 }
 
-func skipEvalDir(rel, base string) bool {
+func skipEvalDir(base string) bool {
 	if base == ".git" || base == ".muxon" {
 		return true
 	}

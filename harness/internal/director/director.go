@@ -1309,7 +1309,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				for _, res := range failed {
 					lastFailed[tools.FormatCommand(res.Command)] = res
 				}
-				note, giveUp := plan.failed(ctx, step, hung, session)
+				note, giveUp := plan.failed(step, hung, session)
 				failure += note
 				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", failed[0].ExitCode, failure))
 				if !cfg.DisableVerificationFeedback {

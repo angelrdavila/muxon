@@ -8,8 +8,10 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
-const maxAttempts = 3
-const initialBackoff = time.Second
+const (
+	maxAttempts    = 3
+	initialBackoff = time.Second
+)
 
 func withRetry(ctx context.Context, backoff time.Duration, fn func() error) error {
 	if backoff <= 0 {

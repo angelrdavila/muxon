@@ -47,8 +47,11 @@ func TestBundles(t *testing.T) {
 		{"one", []string{"zorp-Q4_K_M.gguf"}, []string{"zorp-Q4_K_M (1)"}},
 		{"parts", []string{"big-00002-of-00003.gguf", "big-00001-of-00003.gguf", "big-00003-of-00003.gguf"}, []string{"big (3)"}},
 		{"the same parts in two folders", []string{"a/big-00001-of-00001.gguf", "b/big-00001-of-00001.gguf"}, []string{"big (1)", "big (1)"}},
-		{"a file for pictures", []string{"zorp-Q9_X.gguf", "zorp-IQ1_S.gguf", "mmproj-F16.gguf", "mmproj-BF16.gguf"},
-			[]string{"zorp-IQ1_S (1) mmproj-F16.gguf", "zorp-Q9_X (1) mmproj-F16.gguf"}},
+		{
+			"a file for pictures",
+			[]string{"zorp-Q9_X.gguf", "zorp-IQ1_S.gguf", "mmproj-F16.gguf", "mmproj-BF16.gguf"},
+			[]string{"zorp-IQ1_S (1) mmproj-F16.gguf", "zorp-Q9_X (1) mmproj-F16.gguf"},
+		},
 		{"pictures for one of two", []string{"zorp-Q4.gguf", "blip-Q4.gguf", "zorp-mmproj-f16.gguf"}, []string{"blip-Q4 (1)", "zorp-Q4 (1) zorp-mmproj-f16.gguf"}},
 		{"pictures for nobody knows whom", []string{"zorp-Q4.gguf", "blip-Q4.gguf", "mmproj.gguf"}, []string{"blip-Q4 (1)", "zorp-Q4 (1)"}},
 		{"helpers", []string{"zorp.gguf", "mtp-zorp.gguf", "imatrix_zorp.gguf"}, []string{"zorp (1)"}},

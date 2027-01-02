@@ -73,7 +73,7 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 		thinks   = fluidui.NewProperty(row.Thinking != "")
 		finished = fluidui.NewProperty(!row.Live)
 	)
-	var when = fluidui.NewProperty(app.Ago(row.At, time.Now()))
+	when := fluidui.NewProperty(app.Ago(row.At, time.Now()))
 	thinkingID := row.ID + "-thinking"
 	actions := []fluidui.Element{iconButton(row.ID+"-copy", "Copy the reply", "copy", func() { c.w.copy(text) })}
 	if row.ID == c.undo.at {
