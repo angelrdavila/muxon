@@ -502,3 +502,67 @@ func TestPickAModelThatNeedsAKey(t *testing.T) {
 		t.Errorf("the chat uses %q, want the picked model", got)
 	}
 }
+
+func TestSortTheModels(t *testing.T) {
+	s := serveAll(t)
+	w := openChat(t, s, nil)
+	w.openPicker()
+	s.requests()
+	usual := w.offered()
+	order := func(keys ...fluidui.Key) {
+		t.Helper()
+		if err := w.ui.Focus("model-order"); err != nil {
+			t.Fatal(err)
+		}
+		w.keys(append([]fluidui.Key{fluidui.KeyEnter}, keys...)...)
+		w.layout()
+		if at := w.ui.Focused(); !w.chat.picker.open || at != "model-list::input" {
+			t.Fatalf("after sorting the picker is open: %t, and the focus is on %q", w.chat.picker.open, at)
+		}
+	}
+	shows := func(what string, want ...string) {
+		t.Helper()
+		if got := w.offered(); !slices.Equal(got, want) {
+			t.Errorf("%s: the list has %q, want %q", what, got, want)
+		}
+	}
+
+	search := func(words string) {
+		t.Helper()
+		if err := w.ui.SetCommandQuery("model-list", words); err != nil {
+			t.Fatal(err)
+		}
+		w.layout()
+	}
+
+	order(fluidui.KeyDown, fluidui.KeyEnter)
+	shows("by name", "broken/org/bad", "zorp/org/one", "lan/org/one", "zorp/org/two", "ollama/tiny:1b", "keyless/org/locked")
+	order(fluidui.KeyDown, fluidui.KeyEnter)
+	shows("by cost", "lan/org/one", "ollama/tiny:1b", "zorp/org/one", "broken/org/bad", "zorp/org/two", "keyless/org/locked")
+	list := w.widget("model-list").Command
+	if state, err := w.ui.CommandState("model-list"); err != nil || list.Selected != state.VisibleIDs[0] {
+		t.Errorf("the list is at %q, want its first model (%v)", list.Selected, err)
+	}
+	if text := w.text(); !strings.Contains(text, "org/one · Office LAN") || !strings.Contains(text, "org/one · Zorp") {
+		t.Errorf("models with the same name can't be told apart:\n%s", text)
+	}
+
+	search("org")
+	shows("by cost with a search", "lan/org/one", "zorp/org/one", "broken/org/bad", "zorp/org/two", "keyless/org/locked")
+	search("org/two")
+	shows("an exact name", "zorp/org/two")
+	search("")
+	w.clickProvider(1)
+	shows("one provider", "zorp/org/one", "zorp/org/two")
+	w.clickProvider(0)
+
+	w.chat.picker.close()
+	w.layout()
+	w.openPicker()
+	shows("opened again", "lan/org/one", "ollama/tiny:1b", "zorp/org/one", "broken/org/bad", "zorp/org/two", "keyless/org/locked")
+	order(fluidui.KeyUp, fluidui.KeyUp, fluidui.KeyEnter)
+	shows("usual", usual...)
+	if asked := s.requests(); slices.ContainsFunc(asked, func(call string) bool { return strings.Contains(call, "chat/completions") }) {
+		t.Errorf("sorting sent %q", asked)
+	}
+}

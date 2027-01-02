@@ -34,6 +34,8 @@ type ModelOption struct {
 	InUse                             bool
 	// NeedsKey is set when the user has to connect the provider first.
 	NeedsKey bool
+	// cost is the amount in Price.
+	cost modelCost
 }
 
 // ID tells the option apart from a model with the same name at another provider.
@@ -151,14 +153,15 @@ func askLocal(ctx context.Context, choices []ProviderChoice) Offers {
 }
 
 // FilterOptions returns the models that contain every word of query, alone or together with
-// the names of their provider, best first.
-func FilterOptions(options []ModelOption, query string) []ModelOption {
+// the names of their provider, best first. Equally good ones are in that order.
+func FilterOptions(options []ModelOption, query string, order ModelOrder) []ModelOption {
+	options = SortOptions(options, order)
 	if strings.TrimSpace(query) == "" {
 		return options
 	}
 	found := map[ModelMatch][]ModelOption{}
 	for _, option := range options {
-		match := MatchModelName(option.Name, option.Provider+" "+option.ProviderID, query)
+		match := RankModelName(option.Name, option.Provider+" "+option.ProviderID, query, order)
 		found[match] = append(found[match], option)
 	}
 	return slices.Concat(found[ExactMatch], found[NameMatch], found[ProviderMatch])
@@ -205,11 +208,11 @@ func ModelsInUse(conn Connection, offers Offers) []ModelOption {
 
 // Options describes models of the provider by their names.
 func (c Connection) Options(names []string) []ModelOption {
-	var prices map[string]string
+	var prices map[string]modelPrice
 	if c.Manifest != nil {
 		prices = pricesOf(c.Manifest.Models, c.ProviderID)
 	}
-	models := modelOptions(c.ProviderID, names, func(name string) string { return cmp.Or(prices[name], unknownPrice) })
+	models := modelOptions(c.ProviderID, names, prices, modelPrice{text: unknownPrice})
 	for i := range models {
 		models[i].InUse = models[i].Name == c.Model
 	}
@@ -224,15 +227,11 @@ func readyGroup(p ProviderInfo, known []config.ModelDef, offers Offers) ModelGro
 	}
 	prices := pricesOf(known, p.ID)
 	group := ModelGroup{ProviderID: p.ID, Title: p.Title}
-	group.Models = modelOptions(p.ID, names, func(name string) string {
-		if price := prices[name]; price != "" {
-			return price
-		}
-		if p.Local {
-			return "free"
-		}
-		return unknownPrice
-	})
+	unlisted := modelPrice{text: unknownPrice}
+	if p.Local {
+		unlisted = modelPrice{text: "free", cost: modelCost{known: true}}
+	}
+	group.Models = modelOptions(p.ID, names, prices, unlisted)
 	switch {
 	case len(group.Models) > 0:
 	case !p.Local:
@@ -252,7 +251,7 @@ func readyGroup(p ProviderInfo, known []config.ModelDef, offers Offers) ModelGro
 func lockedGroup(p ProviderInfo, known []config.ModelDef) ModelGroup {
 	prices := pricesOf(known, p.ID)
 	group := ModelGroup{ProviderID: p.ID, Title: p.Title, NeedsKey: true}
-	group.Models = modelOptions(p.ID, pickable(known, p.ID), func(name string) string { return cmp.Or(prices[name], unknownPrice) })
+	group.Models = modelOptions(p.ID, pickable(known, p.ID), prices, modelPrice{text: unknownPrice})
 	for i := range group.Models {
 		group.Models[i].NeedsKey = true
 	}
@@ -270,23 +269,39 @@ func pickable(known []config.ModelDef, providerID string) []string {
 	return names
 }
 
-func pricesOf(known []config.ModelDef, providerID string) map[string]string {
-	prices := map[string]string{}
+// modelPrice is a price in words and as an amount.
+type modelPrice struct {
+	text string
+	cost modelCost
+}
+
+// pricesOf returns the known prices of a provider's models, by name.
+func pricesOf(known []config.ModelDef, providerID string) map[string]modelPrice {
+	prices := map[string]modelPrice{}
 	for i := range known {
-		if md := &known[i]; md.Provider == providerID && prices[md.Model] == "" {
-			prices[md.Model] = priceOf(md)
+		md := &known[i]
+		if _, found := prices[md.Model]; found || md.Provider != providerID {
+			continue
+		}
+		if text := priceOf(md); text != "" {
+			prices[md.Model] = modelPrice{text: text, cost: costOf(md)}
 		}
 	}
 	return prices
 }
 
-func modelOptions(providerID string, names []string, price func(string) string) []ModelOption {
+// modelOptions describes models by their names. One that is not in prices costs unlisted.
+func modelOptions(providerID string, names []string, prices map[string]modelPrice, unlisted modelPrice) []ModelOption {
 	var options []ModelOption
 	seen := map[string]bool{"": true}
 	for _, name := range names {
 		if !seen[name] {
 			seen[name] = true
-			options = append(options, ModelOption{ProviderID: providerID, Name: name, Price: price(name)})
+			price, found := prices[name]
+			if !found {
+				price = unlisted
+			}
+			options = append(options, ModelOption{ProviderID: providerID, Name: name, Price: price.text, cost: price.cost})
 		}
 	}
 	return options

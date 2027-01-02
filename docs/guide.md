@@ -12,7 +12,7 @@ Commands, settings and features of muxon. To install it and start your first ses
 | `muxon doctor` | Check keys, providers and `rg`. Never prints secrets |
 | `muxon cost` | Tokens and dollars of the latest session |
 | `muxon auth login <provider>` | Sign in in the browser if the provider offers it (OpenAI with a ChatGPT plan, OpenRouter), or save a key in the keyring. `muxon auth logout <provider>` undoes both |
-| `muxon models list --all [text]` | The models of all providers and what they cost |
+| `muxon models list --all [text]` | The models of all providers and what they cost. `--sort name` or `--sort cost` sorts them |
 | `muxon models list\|show\|probe` | The models that muxon uses. `probe` tests one and writes a catalog snippet |
 | `muxon models add <source>` | Run a model on your machine ([local models](#local-models)) |
 | `muxon models local\|remove` | List the models that you added, or take one back |

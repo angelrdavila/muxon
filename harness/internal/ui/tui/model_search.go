@@ -48,13 +48,20 @@ func (m Model) modelOptions() []app.ModelOption {
 
 // filterOptions returns the models of all providers that match query, best first.
 func (m Model) filterOptions(query string) []app.ModelOption {
-	return app.FilterOptions(m.modelOptions(), query)
+	return app.FilterOptions(m.modelOptions(), query, app.UsualOrder)
 }
 
-// pickedOption returns the model that the picker is at, and whether the user moved there.
+// pickerOptions returns the models that the picker shows, in the order that the user chose.
+func (m Model) pickerOptions() []app.ModelOption {
+	return app.FilterOptions(m.modelOptions(), m.modelSearch.Value(), m.modelOrder)
+}
+
+// pickedOption returns the model that the picker is at, and whether to stay there when the list
+// changes. In the usual order the first one is the model in use or the best match.
 func (m Model) pickedOption() (app.ModelOption, bool) {
-	options := m.filterOptions(m.modelSearch.Value())
-	if !m.modelPicker || m.modelPickerIndex <= 0 || m.modelPickerIndex >= len(options) {
+	options := m.pickerOptions()
+	first := m.modelPickerIndex <= 0 && !m.modelOrder.Sorts()
+	if !m.modelPicker || first || m.modelPickerIndex >= len(options) {
 		return app.ModelOption{}, false
 	}
 	return options[m.modelPickerIndex], true
@@ -62,7 +69,7 @@ func (m Model) pickedOption() (app.ModelOption, bool) {
 
 // restoreOption goes back to a model after the list changed.
 func (m *Model) restoreOption(at app.ModelOption) {
-	options := m.filterOptions(m.modelSearch.Value())
+	options := m.pickerOptions()
 	m.modelPickerIndex = max(0, slices.IndexFunc(options, func(o app.ModelOption) bool { return o.ID() == at.ID() }))
 }
 
@@ -121,16 +128,11 @@ func (m *Model) resetModelIndex() {
 	if strings.TrimSpace(m.modelSearch.Value()) != "" {
 		return
 	}
-	for i, name := range m.modelChoices {
-		if name == m.conn().Model {
-			m.modelPickerIndex = i
-			return
-		}
-	}
+	m.modelPickerIndex = max(0, slices.IndexFunc(m.pickerOptions(), func(o app.ModelOption) bool { return o.InUse }))
 }
 
 func (m Model) updateModelPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	options := m.filterOptions(m.modelSearch.Value())
+	options := m.pickerOptions()
 	switch msg.String() {
 	case "ctrl+c":
 		m.modelPicker = false
@@ -152,6 +154,9 @@ func (m Model) updateModelPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(options) > 0 {
 			m.modelPickerIndex = (m.modelPickerIndex + 1) % len(options)
 		}
+		return m, nil
+	case "ctrl+s":
+		m.modelOrder, m.modelPickerIndex = m.modelOrder.Next(), 0
 		return m, nil
 	case "enter":
 		if m.modelPickerIndex >= len(options) {
@@ -175,9 +180,9 @@ func (m Model) updateModelPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) modelPickerHint() string {
 	if m.modelSearch.Value() != "" {
-		return "↑↓ select · enter switch · esc clear search"
+		return "↑↓ select · enter switch · ctrl+s sort · esc clear search"
 	}
-	return "↑↓ select · enter switch · esc close"
+	return "↑↓ select · enter switch · ctrl+s sort · esc close"
 }
 
 // modelPickerWidth is the text width inside the picker. It follows the whole list, not the matches,
@@ -194,6 +199,9 @@ func (m Model) modelPickerWidth() int {
 
 func (m Model) modelCount(matches int) string {
 	parts := []string{fmt.Sprintf("%d of %d", matches, len(m.modelChoices)+len(m.otherModels))}
+	if m.modelOrder.Sorts() {
+		parts = append(parts, strings.ToLower(m.modelOrder.Label()))
+	}
 	if n := len(m.modelsNonChat); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d non-chat hidden", n))
 	}
@@ -222,7 +230,7 @@ func (m Model) modelPickerView() string {
 	limit = max(min(limit, len(m.modelChoices)+len(m.otherModels)), 1)
 
 	list := m.modelListView(width, limit)
-	count := mutedStyle.Render(truncateRight(m.modelCount(len(m.filterOptions(m.modelSearch.Value()))), width))
+	count := mutedStyle.Render(truncateRight(m.modelCount(len(m.pickerOptions())), width))
 	if compact {
 		return strings.Join([]string{padRight(m.modelSearch.View(), width), list, padRight(count, width)}, "\n")
 	}
@@ -242,7 +250,7 @@ func (m Model) modelPickerView() string {
 // modelListView draws exactly limit lines, with the selected match among them.
 func (m Model) modelListView(width, limit int) string {
 	lines := make([]string, 0, limit)
-	options := m.filterOptions(m.modelSearch.Value())
+	options := m.pickerOptions()
 	all := m.modelOptions()
 	switch {
 	case (m.modelsLoading || m.othersLoading) && len(all) == 0:
