@@ -194,6 +194,8 @@ func TestOnlyPassedChecksLookGood(t *testing.T) {
 		{director.StateDone, "verified", "Verified", Good},
 		{director.StateDone, "unverified", "Not verified", Warning},
 		{director.StateDone, director.ReasonPreexistingFailures, "Not verified", Warning},
+		{director.StateDone, director.ReasonAffectedPassed, "Affected tests passed", Good},
+		{director.StateDone, director.ReasonPickedPassed, "Picked tests passed", Warning},
 		{director.StateDone, "answered", "Answered", Plain},
 		{director.StateDone, "zorp_done", "Zorp done", Plain},
 		{director.StateDone, "", "Done", Plain},

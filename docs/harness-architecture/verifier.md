@@ -77,6 +77,7 @@ command = "pytest -q"
 lint = "ruff check ."
 on = "finish"            # finish | patch
 filter_command = "pytest -q {filter}"   # enables the `test` tool
+affected_command = "nx affected -t test --base={base}"   # runs instead of command
 test_edits = "flag"      # allow | flag | approve | deny
 test_files = ["qa/", "!src/test_mode.py"]   # adds to, or with "!" takes away from, what counts as a test
 timeout = "10m"          # stop a check that hangs
@@ -86,6 +87,38 @@ timeout = "10m"          # stop a check that hangs
 - `on = "patch"`: full verify after each patch batch. Only sensible for fast suites.
 - `lint`, when set, runs after every patch batch regardless. It is fast feedback, not the gate (except in `lint-only` mode).
 - The model can run a **targeted subset** with the [`test`](./tools/test.md) tool between edits. Targeted runs never set the verified flag; only a full run does.
+
+## Affected tests and slow suites
+
+A full suite can be too slow to run for every change. Which tests a change affects is known only to the project's own tools, so muxon does not work it out. It uses the first of these that it can:
+
+1. **The project's command for affected tests.** `[verify] affected_command`, or one that the model found in the project's docs, CI config or build files and passed to `finish` as `affected_command`. The user approves the model's command once per session. A goal that passes ends as `affected_tests_passed` with exit 0.
+2. **The full check.** It ends as `verified`.
+3. **Tests that the model picks**, once the check above hit its `timeout`. A goal that passes ends as `picked_tests_passed` with **exit 3**, and the user is told which tests ran and why.
+
+`--verify-cmd` and `MUXON_VERIFY_CMD` replace `affected_command` too.
+
+### Placeholders
+
+| In `affected_command` | Stands for |
+|-----------------------|------------|
+| `{base}` | The commit that was checked out when the goal started. The files that differ from it include changes that are not committed. |
+| `{files}` | The files that differ from that commit, also new ones, as paths from the workspace. The argument is repeated for each file: `--file={files}` becomes `--file=a --file=b`. Without git, the files that the goal changed. |
+
+Neither is required. The full check runs instead when a placeholder could hide a change: there is no commit, a command changed files outside a repository, a file was deleted (`{files}` can't name it), or there are too many files for one command line.
+
+### When the check is too slow
+
+muxon can't tell a slow suite from a change that hangs. After the first timeout, the model can fix what hangs, and the same check runs once more. Or it picks tests: with `filter_command`, `finish` takes `tests`, one filter each, and the command runs once for each. Without it, `finish` takes `tests_command`, which needs the same approval as a [shell](./tools/shell.md) command, so a headless run can't use it and ends as `unverified`.
+
+- All picked tests together have one `timeout`. If they hit it twice in a row, the goal ends as `failed` (`verify_timeout`).
+- A changed file whose name marks it as a test has to be among the picks, by its path, its folder, or the name of a test in it. If it is not, they don't run and the model is told why. After three choices that can't run, the goal ends as `unverified`.
+- No picked test also means `unverified`.
+- muxon can't tell whether the picks cover the change, or whether a filter matched anything: some runners pass when nothing matches. So this is never `verified`, and CI should run the full check.
+
+When other tests pass after a timeout, muxon remembers in `~/.muxon/slow-checks.json` that the check is too slow, for all worktrees of the project. The next goals ask for tests at once. It tries the full check again after a week, with a longer `timeout`, or when the command changes.
+
+Evals set a check that nothing replaces. Only full checks are sent to a muxon-server as test records.
 
 ## Running the program
 
@@ -181,7 +214,7 @@ The failure signature (failing test ids, or the first error line when there are 
 
 | Mode | What `done` requires |
 |------|----------------------|
-| **strict** (default) | Full verify command exit 0. Or only failures that [the model says it did not cause](#failures-that-the-change-did-not-cause), which ends as `preexisting_failures`, not `verified` |
+| **strict** (default) | Full verify command exit 0. Or a [narrower check](#affected-tests-and-slow-suites), which has its own reason. Or only failures that [the model says it did not cause](#failures-that-the-change-did-not-cause), which ends as `preexisting_failures`, not `verified` |
 | **lint-only** | Lint command exit 0 |
 | **manual** | User types `/verify` or approves the diff |
 | **off** | Nothing. `session.end.verified = false`. Dangerous; CI-only use |

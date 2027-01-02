@@ -47,6 +47,12 @@ type Outcome struct {
 	CandidateTestFiles    []string
 	// VerifyCommand is the command the user supplied when none was detected.
 	VerifyCommand string
+	// AffectedCommand is the command for affected tests that the user approved, and
+	// AffectedDeclined reports that the user does not want one.
+	AffectedCommand  string
+	AffectedDeclined bool
+	// Unchecked says what the check of the goal left out.
+	Unchecked string
 	// ChatID is where the conversation is stored. See [Config.ChatID].
 	ChatID string
 	// Skills are the names of the skills that were loaded at the end.
@@ -61,8 +67,13 @@ type Outcome struct {
 // Caveat tells the user what the reason of an outcome leaves out: what a goal that ended
 // as done did not prove, or which budget ran out.
 func (o Outcome) Caveat() string {
-	if o.Reason == ReasonPreexistingFailures {
+	switch {
+	case o.Unchecked != "":
+		return o.Unchecked
+	case o.Reason == ReasonPreexistingFailures:
 		return PreexistingFailuresDetail
+	case o.Reason == ReasonAffectedPassed:
+		return AffectedPassedDetail
 	}
 	return o.Limit
 }
@@ -82,11 +93,16 @@ type Config struct {
 	TracePath    string
 	// DatabasePath keeps this session's history in its own file instead of the
 	// machine's database.
-	DatabasePath        string
-	SessionID           string
-	Caps                SessionCaps
-	VerifyCmd           string
-	VerifyArgv          []string
+	DatabasePath string
+	SessionID    string
+	Caps         SessionCaps
+	VerifyCmd    string
+	// VerifyArgv is a check that nothing else may replace. Evals set it.
+	VerifyArgv []string
+	// AffectedCommand and AffectedDeclined carry the user's answer from one goal to the
+	// next. See [Outcome.AffectedCommand].
+	AffectedCommand     string
+	AffectedDeclined    bool
 	RegisterAllTools    bool
 	WorkerModelOverride string
 	EvalCellID          string
@@ -323,6 +339,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	var lastTurnID int64
 	var userVerifyCommand string
+	userAffected, affectedDeclined := cfg.AffectedCommand, cfg.AffectedDeclined
 	appendMsg := func(msg provider.Message) {
 		stored := storedMessage(msg)
 		if msg.Role == "user" {
@@ -363,6 +380,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		}
 		o.History, o.Shortened = append([]provider.Message(nil), history...), shortened
 		o.VerifyCommand = userVerifyCommand
+		o.AffectedCommand, o.AffectedDeclined = userAffected, affectedDeclined
 		o.ChatID = chatID
 		o.Changed = ws.Changed()
 		for _, skill := range goalSkills.Loaded() {
@@ -587,6 +605,22 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 	records := newTestRecorder(workerBind, ws.Root(), sid, cfg.MuxonVersion, emit)
 
+	plan := checkPlan{
+		ws: ws, env: toolEnv, root: ws.Root(), testPaths: toolEnv.TestPaths,
+		limit: cmp.Or(eff.VerifyTimeout, verifier.DefaultTimeout), strict: len(cfg.VerifyArgv) > 0,
+		full: verifyArgv, affected: cfg.AffectedCommand,
+		mayApprove: cfg.Interactive && cfg.AskCommand != nil,
+	}
+	if plan.affected == "" && (cfg.Interactive || cfg.VerifyCmd == "") && config.VerifyCommandFromEnv() == "" {
+		plan.affected = eff.AffectedCommand
+	}
+	if strings.Contains(eff.FilterCommand, verifier.FilterPlaceholder) {
+		plan.filter = eff.FilterCommand
+	}
+	plan.mayPropose = cfg.AskUser != nil && plan.affected == "" && !affectedDeclined && config.VerifyCommandFromEnv() == ""
+	plan.start(ctx)
+	reg.Register(plan.finishTool(ctx))
+
 	askedForProposal := false
 	// missingReview keeps a goal from ending before the model looked at its mock-ups. That
 	// takes rounds, so it does not start when hardly any are left.
@@ -597,9 +631,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		return toolEnv.MissingReview()
 	}
 	failedRevision, failedCommands := -1, 0
-	var lastFailed *verifier.Result
+	var lastFailed map[string]verifier.Result
 	openingNote := runningNote(background.Live())
-	verifyTimeouts := 0
 
 	overflowRetries := 0
 	maxOutputTokens := func() int { return max(outputCap(caps, model), outputFloor) }
@@ -1116,13 +1149,27 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 
 		case StateVerifying:
-			if !verifyOK {
-				verifyArgv, verifyOK = verifier.Resolve(ws.Root(), verifyOpt)
+			if proposal := session.AffectedProposal; proposal != "" && plan.mayPropose {
+				session.AffectedProposal = ""
+				command, err := plan.answerProposal(ctx, cfg.AskUser, proposal)
+				if err != nil {
+					if ctx.Err() != nil {
+						return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
+					}
+					return finish(Outcome{State: StateFailed, Reason: "no_verify_command", ExitCode: 3}, err.Error()), err
+				}
+				userAffected, affectedDeclined = command, command == "" && !plan.mayPropose
+				reg.Register(plan.finishTool(ctx))
 			}
 			if !verifyOK {
+				verifyArgv, verifyOK = verifier.Resolve(ws.Root(), verifyOpt)
+				plan.full = verifyArgv
+			}
+			step := plan.next(ctx, session)
+			if step.scope == scopeFull && !verifyOK {
 				if cfg.AskUser == nil {
 					emit(observability.StateTransitionEvent(state, StateDone, "unverified"))
-					return finish(Outcome{State: StateDone, Reason: "unverified", ExitCode: exitNotVerified}, NoVerifyCommandDetail), nil
+					return finish(Outcome{State: StateDone, Reason: "unverified", ExitCode: exitNotVerified, Unchecked: NoVerifyCommandDetail}, NoVerifyCommandDetail), nil
 				}
 				if session.VerifyProposal == "" && !askedForProposal && round+1 < caps.MaxToolRounds {
 					askedForProposal = true
@@ -1146,43 +1193,93 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				}
 				userVerifyCommand = command
 				verifyArgv, verifyOK = verifier.Resolve(ws.Root(), verifier.ResolveOptions{CLIOverride: command})
+				plan.full = verifyArgv
+				step = plan.next(ctx, session)
+			}
+			if step.ask != "" && round+1 >= caps.MaxToolRounds {
+				step = checkStep{unverified: "the change was not checked: the full check is too slow, and no rounds were left to pick tests"}
+			}
+			if ctx.Err() != nil {
+				continue
+			}
+			if step.unverified != "" {
+				emit(observability.StateTransitionEvent(state, StateDone, "unverified"))
+				return finish(Outcome{State: StateDone, Reason: "unverified", ExitCode: exitNotVerified, Unchecked: step.unverified}, step.unverified), nil
+			}
+			if step.ask != "" {
+				msg := provider.Message{Role: "user", Content: step.ask}
+				history = append(history, msg)
+				appendMsg(msg)
+				reg.Register(plan.finishTool(ctx))
+				emit(observability.StateTransitionEvent(state, StateActing, "pick_tests"))
+				state = StateActing
+				continue
 			}
 			session.VerifyAttempts++
 			if session.VerifyAttempts > caps.MaxVerifyAttempts {
 				return finish(Outcome{State: StateFailed, Reason: "verify_exhausted", ExitCode: 1}, fmt.Sprintf("attempts %d max %d", session.VerifyAttempts, caps.MaxVerifyAttempts)), nil
 			}
-			release, err := cfg.TakeTurn.Wait(ctx, verifyArgv, cmp.Or(eff.VerifyTimeout, verifier.DefaultTimeout))
-			if err != nil {
-				return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
+			var failed []verifier.Result
+			hung := false
+			left := plan.limit
+			for _, argv := range step.argvs {
+				release, err := cfg.TakeTurn.Wait(ctx, argv, left)
+				if err != nil {
+					return finish(Outcome{State: StateCancelled, Reason: "user_cancel", ExitCode: 130}, err.Error()), nil
+				}
+				if cfg.OnCheckStart != nil {
+					cfg.OnCheckStart(slices.Clone(argv))
+				}
+				var tested workspace.Identity
+				if step.scope == scopeFull {
+					tested = records.identify(ctx)
+				}
+				started := time.Now()
+				processes.Pause()
+				vres, err := verifier.Run(ctx, ws.Root(), argv, left)
+				release()
+				if err != nil {
+					if cfg.Processes != nil {
+						processes.Resume()
+					}
+					return finish(Outcome{State: StateFailed, Reason: "verify_error", ExitCode: 1}, err.Error()), err
+				}
+				if vres.TimedOut {
+					vres.Timeout = plan.limit
+				}
+				verifyEvent := observability.VerifyRunEvent(vres.Command, vres.ExitCode, vres.Passed, vres.DurationMS)
+				if cfg.TraceToolDetails {
+					verifyEvent.Output = traceText(vres.Excerpt)
+				}
+				emit(verifyEvent)
+				if cfg.OnCheck != nil {
+					cfg.OnCheck(vres)
+				}
+				if step.scope == scopeFull {
+					records.send(ctx, tested, started, vres)
+				}
+				if !vres.Passed {
+					failed = append(failed, vres)
+				}
+				left = max(left-time.Since(started), time.Second)
+				if vres.TimedOut {
+					hung = true
+					break
+				}
 			}
-			if cfg.OnCheckStart != nil {
-				cfg.OnCheckStart(slices.Clone(verifyArgv))
-			}
-			tested, started := records.identify(ctx), time.Now()
-			processes.Pause()
-			vres, err := verifier.Run(ctx, ws.Root(), verifyArgv, eff.VerifyTimeout)
-			release()
-			if cfg.Processes != nil || err == nil && !vres.Passed {
+			if cfg.Processes != nil || len(failed) > 0 {
 				processes.Resume()
 			}
-			if err != nil {
-				return finish(Outcome{State: StateFailed, Reason: "verify_error", ExitCode: 1}, err.Error()), err
-			}
-			verifyEvent := observability.VerifyRunEvent(vres.Command, vres.ExitCode, vres.Passed, vres.DurationMS)
-			if cfg.TraceToolDetails {
-				verifyEvent.Output = traceText(vres.Excerpt)
-			}
-			emit(verifyEvent)
-			if cfg.OnCheck != nil {
-				cfg.OnCheck(vres)
-			}
-			records.send(ctx, tested, started, vres)
-			if vres.TimedOut {
-				verifyTimeouts++
-			} else {
-				verifyTimeouts = 0
-			}
-			if vres.Passed {
+			if len(failed) == 0 {
+				plan.passed(ctx, step)
+				switch step.scope {
+				case scopeAffected:
+					emit(observability.StateTransitionEvent(state, StateDone, ReasonAffectedPassed))
+					return finish(Outcome{State: StateDone, Reason: ReasonAffectedPassed}, ""), nil
+				case scopePicked:
+					emit(observability.StateTransitionEvent(state, StateDone, ReasonPickedPassed))
+					return finish(Outcome{State: StateDone, Reason: ReasonPickedPassed, ExitCode: exitNotVerified, Unchecked: pickedDetail(session.Picked)}, ""), nil
+				}
 				session.PendingVerify = false
 				session.ConsecutiveVerifyFails = 0
 				session.EverVerifyPassed = true
@@ -1191,28 +1288,42 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			} else {
 				session.ConsecutiveVerifyFails++
 				failedRevision, failedCommands = ws.Revision(), session.CommandsRun
-				failure := verifier.FormatVerifyFailure(vres)
+				failure := failedRuns(failed)
 				claimed := session.PreexistingFailures
 				session.PreexistingFailures = false
 				if claimed && lastFailed != nil {
-					compared := verifier.Compare(*lastFailed, vres)
+					compared := compareRuns(lastFailed, failed)
 					if compared.Same {
 						emit(observability.StateTransitionEvent(state, StateDone, ReasonPreexistingFailures))
 						return finish(Outcome{State: StateDone, Reason: ReasonPreexistingFailures, ExitCode: exitNotVerified}, failure), nil
 					}
 					failure += newFailuresText(compared.New)
 				}
-				if !vres.TimedOut {
+				if !hung {
 					failure += olderFailures
 				}
-				lastFailed = &vres
-				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", vres.ExitCode, failure))
+				lastFailed = map[string]verifier.Result{}
+				for _, res := range failed {
+					lastFailed[tools.FormatCommand(res.Command)] = res
+				}
+				note, giveUp := plan.failed(ctx, step, hung, session)
+				failure += note
+				recordChatLog(database, chatID, "warn", "verify failed", "verify", fmt.Sprintf("exit %d\n%s", failed[0].ExitCode, failure))
 				if !cfg.DisableVerificationFeedback {
 					history = appendVerifyFailure(history, failure)
 					appendMsg(history[len(history)-1])
 				}
-				if verifyTimeouts > 1 {
+				if giveUp && !plan.strict && step.scope != scopePicked {
+					detail := plan.cannotPick(step.command)
+					emit(observability.StateTransitionEvent(state, StateDone, "unverified"))
+					return finish(Outcome{State: StateDone, Reason: "unverified", ExitCode: exitNotVerified, Unchecked: detail}, failure), nil
+				}
+				if giveUp {
 					return finish(Outcome{State: StateFailed, Reason: "verify_timeout", ExitCode: 1}, failure), nil
+				}
+				if hung && !plan.strict {
+					failedRevision = -1
+					reg.Register(plan.finishTool(ctx))
 				}
 				if tryEscalate(router.EscalationInput{ConsecutiveVerifyFails: session.ConsecutiveVerifyFails}) {
 					state = StateActing

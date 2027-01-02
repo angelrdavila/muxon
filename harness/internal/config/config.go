@@ -16,6 +16,8 @@ type EffectiveConfig struct {
 	Permission    string
 	VerifyCommand string
 	FilterCommand string
+	// AffectedCommand runs only the tests that a change affects.
+	AffectedCommand string
 	// TestFiles are patterns that add to or, with a leading "!", take away from the
 	// files muxon treats as tests.
 	TestFiles   []string
@@ -65,10 +67,11 @@ type fileConfig struct {
 		MaxPermission string `toml:"max_permission"`
 	} `toml:"security"`
 	Verify struct {
-		Command       string   `toml:"command"`
-		FilterCommand string   `toml:"filter_command"`
-		TestFiles     []string `toml:"test_files"`
-		Timeout       string   `toml:"timeout"`
+		Command         string   `toml:"command"`
+		FilterCommand   string   `toml:"filter_command"`
+		AffectedCommand string   `toml:"affected_command"`
+		TestFiles       []string `toml:"test_files"`
+		Timeout         string   `toml:"timeout"`
 	} `toml:"verify"`
 	Git struct {
 		AllowCommit bool `toml:"allow_commit"`
@@ -105,6 +108,9 @@ func mergeFile(out *EffectiveConfig, path string, project bool) {
 	}
 	if fc.Verify.FilterCommand != "" {
 		out.FilterCommand = fc.Verify.FilterCommand
+	}
+	if v := strings.TrimSpace(fc.Verify.AffectedCommand); v != "" {
+		out.AffectedCommand = v
 	}
 	out.TestFiles = append(out.TestFiles, fc.Verify.TestFiles...)
 	mergeTimeout(&out.VerifyTimeout, fc.Verify.Timeout, "verify", path)

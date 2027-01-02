@@ -100,11 +100,13 @@ type Session struct {
 	// shortened is what compaction took out of history.
 	shortened contextengine.Shortened
 	// chat is where history is stored, or empty.
-	chat          string
-	outcome       director.Outcome
-	verifyCommand string
-	escalate      string
-	stayOnModel   bool
+	chat             string
+	outcome          director.Outcome
+	verifyCommand    string
+	affectedCommand  string
+	affectedDeclined bool
+	escalate         string
+	stayOnModel      bool
 	// skipped are the problems with skills and the design file that the user knows about.
 	skipped map[string]bool
 	pages   pages
@@ -321,6 +323,8 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		ForceEscalate:     force,
 		DisableEscalation: s.stayOnModel && !force,
 		VerifyCmd:         s.verifyCommand,
+		AffectedCommand:   s.affectedCommand,
+		AffectedDeclined:  s.affectedDeclined,
 		Permission:        s.Permission(),
 		Approvals:         s.approvals,
 		Processes:         s.processes,
@@ -426,6 +430,10 @@ func (s *Session) run(ctx context.Context, cfg director.Config, pictures []Attac
 	if out.VerifyCommand != "" {
 		s.verifyCommand = out.VerifyCommand
 	}
+	if out.AffectedCommand != "" {
+		s.affectedCommand = out.AffectedCommand
+	}
+	s.affectedDeclined = s.affectedDeclined || out.AffectedDeclined
 	s.emitLocked(done)
 }
 

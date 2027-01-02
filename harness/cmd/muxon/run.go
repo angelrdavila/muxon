@@ -143,15 +143,16 @@ var runCmd = &cobra.Command{
 			_ = appendEvalRow(dir, evalPath, workerModelID, out, start)
 		}
 
+		msg := fmt.Sprintf("%s: %s", out.State, out.Reason)
+		caveat := out.Caveat()
+		if caveat != "" {
+			msg += " (" + caveat + ")"
+		}
 		if out.ExitCode != 0 {
-			msg := fmt.Sprintf("%s: %s", out.State, out.Reason)
-			switch out.Reason {
-			case "unverified":
-				msg += " (" + director.NoVerifyCommandDetail + ")"
-			case director.ReasonPreexistingFailures:
-				msg += " (" + director.PreexistingFailuresDetail + ")"
-			}
 			return exitError{code: mapExitCode(out), msg: msg}
+		}
+		if caveat != "" {
+			fmt.Fprintln(os.Stderr, msg)
 		}
 		return nil
 	},

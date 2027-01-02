@@ -70,6 +70,20 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 
 **Exit codes:** `0` done · `1` failed (verify/budget/caps) · `2` approval required · `3` setup, or done but not verified · `130` cancelled (SIGINT).
 
+## Checking the work
+
+After a change, muxon runs the project's tests. It finds the command for common projects, and asks when it finds none. To set it, and to run only the tests that a change affects, write in `muxon.toml`:
+
+```toml
+[verify]
+command = "npm test"
+affected_command = "npx jest --findRelatedTests {files}"   # or a command with {base}, the commit to compare with
+filter_command = "npx jest {filter}"   # lets the model run single tests
+timeout = "10m"
+```
+
+If the tests take longer than `timeout`, the model picks those that cover the change. The result then says so, and does not count as verified. See [how it works](harness-architecture/verifier.md#affected-tests-and-slow-suites).
+
 ## Models
 
 ### Keys

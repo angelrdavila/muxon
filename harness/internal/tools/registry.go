@@ -156,12 +156,29 @@ func (e *Env) ProjectCommandTimeout() time.Duration {
 	return verifier.DefaultTimeout
 }
 
+// PickedTests is the model's choice of tests that cover its change.
+type PickedTests struct {
+	// Tests are filters for the filter command of the project. Without one, Command runs
+	// the tests.
+	Tests   []string
+	Command string
+	// Reason says why the model chose these.
+	Reason string
+}
+
+// Empty reports whether nothing was picked.
+func (p PickedTests) Empty() bool { return len(p.Tests) == 0 && p.Command == "" }
+
 // SessionState holds cross-tool session flags.
 type SessionState struct {
-	PendingVerify          bool
-	FinishSummary          string
-	VerifyProposal         string
-	PreexistingFailures    bool
+	PendingVerify       bool
+	FinishSummary       string
+	VerifyProposal      string
+	PreexistingFailures bool
+	// AffectedProposal is the command for affected tests that the model found.
+	AffectedProposal string
+	// Picked are the tests that the model chose, for a check that is too slow.
+	Picked                 PickedTests
 	OpenTodos              []string
 	AskUserUsed            int
 	ProtectedTestEdit      bool
