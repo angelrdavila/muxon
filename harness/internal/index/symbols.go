@@ -53,8 +53,12 @@ var statementWords = []string{
 // proseExtensions are documents. Code samples in them define nothing.
 var proseExtensions = []string{".md", ".mdx", ".markdown", ".rst", ".adoc", ".txt", ".org"}
 
+func isProse(rel string) bool {
+	return slices.Contains(proseExtensions, strings.ToLower(path.Ext(rel)))
+}
+
 func extractSymbols(rel, content string) []Symbol {
-	if slices.Contains(proseExtensions, strings.ToLower(path.Ext(rel))) {
+	if isProse(rel) {
 		return nil
 	}
 	var out []Symbol

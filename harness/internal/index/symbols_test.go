@@ -44,11 +44,11 @@ func TestExtractSymbolsInUnlikeLanguages(t *testing.T) {
 
 func TestFilesWithoutSymbolsAreListedLast(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"a.unknown": "hello\n", "b.py": "def run():\n", "c.bin": "\x00\x01"})
-	syms, err := Build(dir, "", nil, nil)
+	m, err := Build(dir, "", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := FormatSymbols(syms, 0), "b.py:run:1\na.unknown\n"; got != want {
+	if got, want := m.Render(1000), "b.py: run:1\na.unknown\n"; got != want {
 		t.Errorf("map = %q, want %q", got, want)
 	}
 }

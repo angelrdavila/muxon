@@ -15,8 +15,9 @@ const (
 	repoCeilBytes    = 16384
 )
 
-// Apply trims repo map before AGENTS.md when over budget.
-func (b PrefixBudget) Apply(agents, repoMap string) (string, string, string) {
+// Apply trims AGENTS.md and returns how many bytes it leaves for the repo map, which gives way
+// first. The note tells the model where the rest of AGENTS.md is.
+func (b PrefixBudget) Apply(agents string) (trimmed string, repoMapBytes int, note string) {
 	if b.TurnInputBudget <= 0 {
 		b.TurnInputBudget = 32768
 	}
@@ -24,21 +25,11 @@ func (b PrefixBudget) Apply(agents, repoMap string) (string, string, string) {
 	repoMax := clampInt(int(float64(b.TurnInputBudget)*repoMapSharePct*3.5), repoFloorBytes, repoCeilBytes)
 	prefixMax := int(float64(b.TurnInputBudget) * prefixMaxShare)
 
-	repoMap = truncateBytes(repoMap, repoMax)
-	agents = truncateBytes(agents, agentsMax)
-
-	note := ""
-	for len(agents)+len(repoMap) > prefixMax && len(repoMap) > 0 {
-		repoMap = truncateBytes(repoMap, len(repoMap)*3/4)
-		note = "Full AGENTS.md and repo-map available via read and repo-map.\n"
+	trimmed = truncateBytes(agents, min(agentsMax, prefixMax))
+	if trimmed != agents {
+		note = "Full AGENTS.md available via read.\n"
 	}
-	if len(agents)+len(repoMap) > prefixMax {
-		agents = truncateBytes(agents, prefixMax-len(repoMap))
-		if note == "" {
-			note = "Full AGENTS.md and repo-map available via read and repo-map.\n"
-		}
-	}
-	return agents, repoMap, note
+	return trimmed, max(min(repoMax, prefixMax-len(trimmed)), 0), note
 }
 
 func truncateBytes(s string, max int) string {
