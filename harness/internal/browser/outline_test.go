@@ -24,8 +24,10 @@ type node struct {
 // of the page.
 func tree(t *testing.T, loader string, nodes ...node) *document {
 	t.Helper()
-	d := &document{loader: cdp.LoaderID(loader), frames: map[cdp.BackendNodeID]*document{},
-		listening: map[cdp.BackendNodeID]bool{}, pointed: map[cdp.BackendNodeID]bool{}}
+	d := &document{
+		loader: cdp.LoaderID(loader), frames: map[cdp.BackendNodeID]*document{},
+		listening: map[cdp.BackendNodeID]bool{}, pointed: map[cdp.BackendNodeID]bool{},
+	}
 	var add func(n node, parent string) string
 	add = func(n node, parent string) string {
 		id := fmt.Sprint(len(d.nodes) + 1)
@@ -76,13 +78,17 @@ func TestOutline(t *testing.T) {
 			in("paragraph", words("Hello "), in("strong", words("big")), words(" world, see "),
 				node{role: "link", name: "the docs", more: "focusable", kids: []node{words("the docs")}}, words(".")),
 			in("generic", words("One")), in("generic", words("Two")),
-			node{role: "textbox", name: "Email", value: "ada@example.com", more: "focusable editable=plaintext required invalid=true",
-				kids: []node{{role: "generic", more: "editable=plaintext", kids: []node{words("ada@example.com")}}}},
+			node{
+				role: "textbox", name: "Email", value: "ada@example.com", more: "focusable editable=plaintext required invalid=true",
+				kids: []node{{role: "generic", more: "editable=plaintext", kids: []node{words("ada@example.com")}}},
+			},
 			node{role: "textbox", name: "Empty", more: "focusable editable=plaintext"},
 			node{role: "button", name: "Continue", more: "disabled", kids: []node{words("Continue")}},
 			node{role: "checkbox", name: "Remember", more: "focusable checked=mixed"},
-			node{role: "combobox", name: "Size", value: "Small", more: "focusable expanded=false",
-				kids: []node{in("MenuListPopup", node{role: "option", name: "Small"}, node{role: "option", name: "Large"})}},
+			node{
+				role: "combobox", name: "Size", value: "Small", more: "focusable expanded=false",
+				kids: []node{in("MenuListPopup", node{role: "option", name: "Small"}, node{role: "option", name: "Large"})},
+			},
 			in("list", in("listitem", node{role: "ListMarker", name: "• "}, words("First")),
 				in("listitem", node{role: "link", name: "Second", more: "focusable"})),
 			in("table", node{role: "none", ignored: true, kids: []node{

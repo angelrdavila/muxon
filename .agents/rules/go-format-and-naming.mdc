@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Format and naming
 
-Run **gofmt** and **goimports** on all Go. Group imports: stdlib, blank line, third party, blank line, module.
+Run **gofumpt** and **goimports** on all Go (`golangci-lint fmt` in `harness` does both). Group imports: stdlib, blank line, third party, blank line, module.
 
 ## Packages and files
 

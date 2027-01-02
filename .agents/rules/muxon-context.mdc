@@ -17,7 +17,7 @@ Monorepo: harness code lives under **`harness/`** (Go module). The paid muxon-se
 - `harness/internal/app/` — sessions, providers, trust and approvals for both interfaces. No terminal or window code.
 - `harness/desktop/` — the desktop app, a separate module with its own `go.work`. Only `desktop/internal/ui` imports FluidUI, and nothing under `harness/internal` or `harness/cmd` imports Wails.
 - `harness/testdata/` — fixtures, trace replay, `httptest` recordings.
-- Go **1.26+**, `gofmt`/`goimports`, `golangci-lint` in CI.
+- Go **1.26+**, `gofumpt`/`goimports`, `golangci-lint` in CI.
 
 ## Dependencies
 

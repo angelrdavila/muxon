@@ -49,7 +49,7 @@ func Run(ctx context.Context, workspaceRoot string, argv []string, timeout time.
 	out, exitCode, err := subproc.Output(runCtx, argv, subproc.Options{Dir: workspaceRoot, Yield: true})
 	dur := time.Since(start).Milliseconds()
 	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
-		excerpt, cut := excerptOutput(string(out), excerptLines)
+		excerpt, cut := excerptOutput(string(out))
 		return Result{
 			Command:    argv,
 			ExitCode:   -1,
@@ -67,7 +67,7 @@ func Run(ctx context.Context, workspaceRoot string, argv []string, timeout time.
 	if exitCode < 0 {
 		return Result{}, fmt.Errorf("verify process ended without an exit code")
 	}
-	excerpt, cut := excerptOutput(string(out), excerptLines)
+	excerpt, cut := excerptOutput(string(out))
 	return Result{
 		Command:    argv,
 		ExitCode:   exitCode,
@@ -86,9 +86,9 @@ type verifyError struct{ msg string }
 func (e *verifyError) Error() string { return e.msg }
 
 // excerptOutput returns the end of s and the lines before it.
-func excerptOutput(s string, maxLines int) (string, []string) {
+func excerptOutput(s string) (string, []string) {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
-	start := max(0, len(lines)-maxLines)
+	start := max(0, len(lines)-excerptLines)
 	size := 0
 	for i := len(lines) - 1; i >= start; i-- {
 		size += len(lines[i]) + 1

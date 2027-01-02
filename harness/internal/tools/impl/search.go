@@ -15,8 +15,10 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
-const maxSearchHits = 50
-const maxPreviewChars = 200
+const (
+	maxSearchHits   = 50
+	maxPreviewChars = 200
+)
 
 type searchTool struct{}
 

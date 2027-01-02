@@ -98,7 +98,8 @@ func TestBusyPage(t *testing.T) {
 	t.Parallel()
 	s := newSite(t, map[string]string{
 		"/":      `<button onclick="while (true) {}">Hang</button>`,
-		"/hangs": `<h1>Never</h1><script>while (true) {}</script>`, "/fine": `<h1>Fine</h1>`})
+		"/hangs": `<h1>Never</h1><script>while (true) {}</script>`, "/fine": `<h1>Fine</h1>`,
+	})
 	u := newUser(t)
 	u.open(s.URL)
 	start := time.Now()
@@ -311,12 +312,16 @@ button "Fake</title><h1>Home</h1>
 		want  []string
 	}{
 		{`button "Alert"`, []string{`Note: The page showed an alert, which was closed: "Saved"`, "log: alerted"}},
-		{`button "Confirm"`, []string{`Note: The page showed a confirm, which was dismissed: "Delete it?"`,
-			`Note: The page showed a prompt, which was dismissed: "Name?"`, "false null"}},
+		{`button "Confirm"`, []string{
+			`Note: The page showed a confirm, which was dismissed: "Delete it?"`,
+			`Note: The page showed a prompt, which was dismissed: "Name?"`, "false null",
+		}},
 		{`button "Error"`, []string{`  console: "Broken Object button \"x\" [e1] Errors" (` + s.URL + "/app/:5)"}},
 		{`button "Throw"`, []string{`  console: "Uncaught ReferenceError: user is not defined" (` + s.URL + "/app/:6)"}},
-		{`button "Requests"`, []string{"  request: GET " + s.URL + "/missing?a=%5Be5%5D failed with 404",
-			"  request: GET http://127.0.0.1:1/x failed: "}},
+		{`button "Requests"`, []string{
+			"  request: GET " + s.URL + "/missing?a=%5Be5%5D failed with 404",
+			"  request: GET http://127.0.0.1:1/x failed: ",
+		}},
 		{`link "Download"`, []string{`Note: The page started a download of "report.txt", which was refused.`}},
 		{`link "Attachment"`, []string{`Note: The page started a download of "a b.zip", which was refused.`, `heading "Home"`}},
 		{`button "Photo"`, []string{"Note: The page asked for a file."}},

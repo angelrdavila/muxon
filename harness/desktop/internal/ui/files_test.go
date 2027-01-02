@@ -607,8 +607,12 @@ func TestTreeRows(t *testing.T) {
 	v.opened["bad\xff"] = true
 	v.listed = map[string]files.Folder{
 		".": {Path: ".", Left: 12, Entries: []files.Entry{
-			{Name: "bad\xff", Path: "bad\xff", Folder: true}, {Name: `bad\xff`, Path: `bad\xff`}, {Name: "Same", Path: "Same"}, {Name: "same", Path: "same"},
-			{Name: "up", Path: "up", Link: "../x\n", Blocked: files.ErrOutside}, {Name: "off", Path: "off", Link: "zorp", Blocked: files.ErrBroken},
+			{Name: "bad\xff", Path: "bad\xff", Folder: true},
+			{Name: `bad\xff`, Path: `bad\xff`},
+			{Name: "Same", Path: "Same"},
+			{Name: "same", Path: "same"},
+			{Name: "up", Path: "up", Link: "../x\n", Blocked: files.ErrOutside},
+			{Name: "off", Path: "off", Link: "zorp", Blocked: files.ErrBroken},
 		}},
 		"bad\xff": {Path: "bad\xff", Err: os.ErrPermission},
 	}

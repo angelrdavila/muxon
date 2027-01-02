@@ -337,8 +337,10 @@ func TestHangingCheckEndsTheRun(t *testing.T) {
 	}
 	finish := func(id string) step { return step{resp: call(t, id, "finish", map[string]any{"summary": "done"})} }
 	prov := &stepProvider{steps: []step{
-		{resp: call(t, "1", "write", map[string]any{"path": "a.txt", "content": "1"})}, finish("2"),
-		{resp: call(t, "3", "write", map[string]any{"path": "a.txt", "content": "2"})}, finish("4"),
+		{resp: call(t, "1", "write", map[string]any{"path": "a.txt", "content": "1"})},
+		finish("2"),
+		{resp: call(t, "3", "write", map[string]any{"path": "a.txt", "content": "2"})},
+		finish("4"),
 	}}
 	cfg := sessionConfig(t, dir, prov)
 	cfg.Interactive = false

@@ -547,7 +547,7 @@ func taskSource(task Task, opt TrialOptions) (string, error) {
 	if task.Fixture == "" {
 		return "", fmt.Errorf("task %s needs fixture or directory", task.ID)
 	}
-	bases := fixtureCandidates(task.Fixture, opt.FixtureRoots)
+	bases := fixtureCandidates(opt.FixtureRoots)
 	if opt.TaskDir != "" {
 		bases = append([]string{
 			filepath.Join(opt.TaskDir, "..", "fixtures"),

@@ -141,8 +141,10 @@ func TestLiveReplyRecovers(t *testing.T) {
 			}
 			fmt.Fprint(w, plainReply)
 		}, "plain", "", "live plain", "plain"},
-		{"wish for a stream ignored", func(_ int, _ bool, w http.ResponseWriter) { fmt.Fprint(w, "\n", plainReply) },
-			"plain", "plain", "live", "live"},
+		{
+			"wish for a stream ignored", func(_ int, _ bool, w http.ResponseWriter) { _, _ = fmt.Fprint(w, "\n", plainReply) },
+			"plain", "plain", "live", "live",
+		},
 		{"no token counts in streams", func(_ int, live bool, w http.ResponseWriter) {
 			if live {
 				fmt.Fprint(w, livePiece("whole"), "data: [DONE]\n\n")
