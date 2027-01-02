@@ -62,6 +62,17 @@ func (u Usage) ContextSummary() string {
 	return fmt.Sprintf("%s of %s tokens (%s)", FormatTokens(u.ContextTokens), FormatTokens(u.ContextWindow), FormatShare(u.ContextShare()))
 }
 
+// ShowContext takes over what a model call tells about the context, without counting the
+// call. It ignores events that tell nothing.
+func (u *Usage) ShowContext(ev observability.Event) {
+	used := ev.ContextTokens()
+	if used == 0 {
+		return
+	}
+	u.Model, u.ContextTokens, u.ContextWindow = ev.ModelID, used, ev.ContextWindow
+	u.ContextSent, u.ContextReply = ev.ContextParts, ev.OutputTokens
+}
+
 // ForgetContext is for when the conversation starts over.
 func (u *Usage) ForgetContext() {
 	u.Model, u.ContextTokens, u.ContextWindow = "", 0, 0

@@ -171,6 +171,8 @@ func (c *Chat) Apply(ev app.Event) {
 		if text, failed := describe(ev.Event); text != "" {
 			c.Note(text, failed)
 		}
+	case app.ContextRestored:
+		c.status.Usage.ShowContext(ev.Event)
 	case app.CheckStarted:
 		c.endCheck()
 		c.check = c.add(Row{Kind: Check, Text: tools.FormatCommand(ev.Command), Live: true, Started: ev.At})

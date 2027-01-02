@@ -25,6 +25,8 @@ func (m *Model) resume() {
 			m.transcript = append(m.transcript, entry{line: "[assistant] " + ev.Text})
 		case app.ToolActivity:
 			m.applyTool(ev.ToolActivity)
+		case app.ContextRestored:
+			m.usage.ShowContext(ev.Event)
 		}
 	}
 	m.lastOutcome = m.session.LastOutcome()

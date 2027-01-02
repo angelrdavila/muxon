@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/angelrdavila/muxon/harness/desktop/internal/state"
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
@@ -44,5 +45,27 @@ func TestContextPopover(t *testing.T) {
 	}
 	if !w.widget("context-part-2").Hidden {
 		t.Error("pictures are listed, but there are none")
+	}
+}
+
+func TestContextAfterComingBack(t *testing.T) {
+	w := openProjects(t, Options{})
+	w.openWith("One")
+	w.lists("0: *" + state.Untitled + " One")
+	first := w.use(scripted.New([]provider.Response{{Text: "Hello.", Usage: provider.Usage{InputTokens: 4000, OutputTokens: 100}}}))
+	w.submit("Hey")
+	w.wait("end of the goal", func() bool { return !first.Running() && !w.chat.prompt.Busy() })
+	want := w.chat.chat.Status().Usage
+	w.click(sessionRowID(0, "One"))
+	w.wait("other session", func() bool { return w.chat.session.ID() == "One" })
+	if got := w.widget("context-summary").Text; got != app.ContextUnknown {
+		t.Errorf("the other session shows the context %q", got)
+	}
+	w.wait("end of the first session", func() bool { return first.Send("x") == app.ErrClosed })
+	w.click(sessionRowID(0, first.ID()))
+	w.wait("first session", func() bool { return w.chat.session.ID() == first.ID() })
+	w.layout()
+	if got := w.widget("context-summary").Text; got != want.ContextSummary() || !strings.HasPrefix(got, "4.1k of ") || w.chat.context.share == 0 {
+		t.Errorf("after coming back the popover shows %q, want %q", got, want.ContextSummary())
 	}
 }

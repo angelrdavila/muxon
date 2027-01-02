@@ -39,13 +39,7 @@ func (u *Usage) Add(ev observability.Event) {
 	if !ev.CostKnown && (used > 0 || ev.Outcome == string(provider.CallOutcomeSuccess)) {
 		u.Unpriced++
 	}
-	if ev.InputTokens == 0 && ev.Outcome == string(provider.CallOutcomeSuccess) {
-		used += ev.ContextParts.Total()
-	}
-	if ev.ContextWindow > 0 && used > 0 {
-		u.Model, u.ContextTokens, u.ContextWindow = ev.ModelID, used, ev.ContextWindow
-		u.ContextSent, u.ContextReply = ev.ContextParts, ev.OutputTokens
-	}
+	u.ShowContext(ev)
 }
 
 // Cost says what the calls cost. It never shows an unknown price as zero.

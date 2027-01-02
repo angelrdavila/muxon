@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/observability"
 )
 
@@ -26,5 +27,20 @@ func TestContextText(t *testing.T) {
 	}
 	if strings.Contains(got, "Pictures") {
 		t.Errorf("a part without tokens is listed:\n%s", got)
+	}
+}
+
+func TestContextOfAResumedSession(t *testing.T) {
+	t.Parallel()
+	manifest, err := config.LoadEmbeddedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewModel(savedSession(t, t.TempDir(), manifest))
+	if got := contextText(m.usage); !strings.HasPrefix(got, "context ") {
+		t.Errorf("after the resume: %q", got)
+	}
+	if m.usage.InputTokens != 0 || m.usage.Unpriced != 0 {
+		t.Errorf("the earlier call is counted again: %+v", m.usage)
 	}
 }
