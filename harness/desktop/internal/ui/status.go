@@ -61,5 +61,6 @@ func (l *statusLine) draw() {
 	l.some.Set(live > 0)
 	use := state.InUse(l.c.chat.Status(), l.c.session.Connection(), l.c.connecting)
 	l.c.picker.draw(use)
+	l.c.context.draw(l.c.chat.Status().Usage)
 	l.c.w.models.using.Set(use.Sentence())
 }

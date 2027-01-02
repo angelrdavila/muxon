@@ -16,9 +16,14 @@ type Usage struct {
 	Unpriced int
 
 	// Model did the last call that carried the conversation. ContextTokens is how much
-	// of its ContextWindow the conversation took.
+	// of its ContextWindow the conversation took. It is an estimate if the provider did
+	// not report it.
 	Model                        string
 	ContextTokens, ContextWindow int
+	// ContextSent is what filled the context before the reply of that call, which took
+	// ContextReply tokens.
+	ContextSent  observability.ContextParts
+	ContextReply int
 }
 
 // Add counts a model call. It ignores the other events.
@@ -34,8 +39,12 @@ func (u *Usage) Add(ev observability.Event) {
 	if !ev.CostKnown && (used > 0 || ev.Outcome == string(provider.CallOutcomeSuccess)) {
 		u.Unpriced++
 	}
+	if ev.InputTokens == 0 && ev.Outcome == string(provider.CallOutcomeSuccess) {
+		used += ev.ContextParts.Total()
+	}
 	if ev.ContextWindow > 0 && used > 0 {
 		u.Model, u.ContextTokens, u.ContextWindow = ev.ModelID, used, ev.ContextWindow
+		u.ContextSent, u.ContextReply = ev.ContextParts, ev.OutputTokens
 	}
 }
 

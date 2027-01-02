@@ -59,6 +59,7 @@ var commandDocs = []commandDoc{
 	{"/picture", "open the last screenshot; add a name for another one"},
 	{"/paste", "show the model a copied picture (alt+v); drop to take it back"},
 	{"/cost", "session cost and tokens"},
+	{"/context", "how full the context of the model is, and with what"},
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},
 	{"/continue", "go on with a goal that paused or failed"},

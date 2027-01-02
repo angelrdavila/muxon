@@ -19,6 +19,8 @@ type callAccounting struct {
 	// window is the context window of the model that does the work. It is nil for
 	// calls that do not carry the conversation.
 	window func() int
+	// parts is what fills the context of the present call. It is used only with window.
+	parts  func() observability.ContextParts
 	write  func(observability.Event) error
 	notify func(observability.Event)
 }
@@ -39,7 +41,7 @@ func (a *callAccounting) record(record provider.CallRecord) error {
 	}
 	event.CostKnown = enforcementKnown && (rates.Free || record.Usage.Present)
 	if a.window != nil {
-		event.ContextWindow = a.window()
+		event.ContextWindow, event.ContextParts = a.window(), a.parts()
 	}
 	if err := a.write(event); err != nil {
 		return err

@@ -51,6 +51,15 @@ func TestUsageOfAGoal(t *testing.T) {
 		}
 	}
 	want := Usage{InputTokens: 6000, OutputTokens: 30, CostUSD: usage.CostUSD, Model: model.Model, ContextTokens: 3010, ContextWindow: 50_000}
+	parts := usage.ContextParts()
+	sum := 0
+	for _, part := range parts {
+		sum += part.Tokens
+	}
+	if sum != 3010 || parts[len(parts)-1].Tokens != 10 || parts[0].Tokens <= 0 || parts[1].Tokens <= 0 {
+		t.Errorf("the context has %+v, want parts that add up to 3010", parts)
+	}
+	want.ContextSent, want.ContextReply = usage.ContextSent, 10
 	if usage != want || usage.Cost() != "$0.06" {
 		t.Errorf("usage = %+v, cost %s\nwant    %+v, cost $0.06", usage, usage.Cost(), want)
 	}
