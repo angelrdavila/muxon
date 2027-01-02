@@ -17,6 +17,7 @@ import (
 const (
 	noPage      = ""
 	generalPage = "general"
+	secretsPage = "secrets"
 	addPage     = "add a provider"
 	serverPage  = "connect a server"
 	rolesPage   = "models for all providers"
@@ -24,12 +25,12 @@ const (
 
 // pageButtons are the IDs of the buttons that open these pages.
 var pageButtons = map[string]string{
-	generalPage: "settings-general", addPage: "settings-add", serverPage: "settings-server", rolesPage: "settings-roles",
+	generalPage: "settings-general", secretsPage: "settings-secrets", addPage: "settings-add", serverPage: "settings-server", rolesPage: "settings-roles",
 }
 
 // page is what the settings show beside the list: a provider, or one of the pages
-// above.
-type page struct{ provider, name string }
+// above, of which secretsPage can show a single secret.
+type page struct{ provider, name, secret string }
 
 // settingsView shows the general settings and every provider, and changes what the user set.
 // Its fields belong to the UI thread.
@@ -42,6 +43,8 @@ type settingsView struct {
 	at    page
 	// typed holds what the user filled in on each page and did not save.
 	typed map[page]map[string]*fluidui.Property[string]
+	// switches are the same for the switch of a page.
+	switches map[page]*fluidui.Property[bool]
 
 	signIn *signIn
 	adding *addingModels
@@ -58,7 +61,7 @@ func newSettingsView(m *models) *settingsView {
 		models: m, signIn: newSignIn(), adding: newAddingModels(), worktree: fluidui.NewProperty(false),
 		open: fluidui.NewProperty(false), ready: fluidui.NewProperty(true),
 		said: fluidui.NewProperty(""), hasSaid: fluidui.NewProperty(false),
-		typed: map[page]map[string]*fluidui.Property[string]{},
+		typed: map[page]map[string]*fluidui.Property[string]{}, switches: map[page]*fluidui.Property[bool]{},
 	}
 }
 
@@ -77,6 +80,7 @@ func (v *settingsView) element() fluidui.Element {
 		fluidui.FlexRow(
 			fluidui.FlexColumn(
 				other(generalPage, "General", "settings"),
+				other(secretsPage, "Secrets", "key-round"),
 				fluidui.Text("Providers").FontSize(12).Weight(600).Muted().NoShrink().Padding(12, 0, 4, 10),
 				fluidui.NewVirtualList(fluidui.VirtualListOptions{
 					Flex: fill, RowHeight: 44, Paint: v.paintProvider, AccessibleLabel: v.describeProvider, OnSelect: v.selectProvider,
@@ -113,6 +117,7 @@ func (v *settingsView) hide() {
 	v.open.Set(false)
 	v.w.cover()
 	clear(v.typed)
+	clear(v.switches)
 	v.wanted = app.ModelOption{}
 }
 
@@ -196,8 +201,11 @@ func (v *settingsView) refresh() {
 	v.draw(false)
 	if v.w.asking == 0 && v.open.Get() {
 		focus := "settings-providers"
-		if v.at.name == generalPage {
+		switch v.at.name {
+		case generalPage:
 			focus = "settings-worktree"
+		case secretsPage:
+			focus = pageButtons[secretsPage]
 		}
 		v.w.report("Focus", v.w.ui.Focus(focus))
 	}
@@ -288,7 +296,10 @@ func (v *settingsView) input(id, value string) *fluidui.Property[string] {
 }
 
 // forget drops what the user typed on a page, once it is saved or not wanted.
-func (v *settingsView) forget(at page) { delete(v.typed, at) }
+func (v *settingsView) forget(at page) {
+	delete(v.typed, at)
+	delete(v.switches, at)
+}
 
 func (v *settingsView) providerStatus(p app.ProviderInfo) string {
 	key, _ := state.KeyShort(p)

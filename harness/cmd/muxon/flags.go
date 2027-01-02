@@ -1,10 +1,13 @@
 package main
 
 import (
+	"log"
 	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 )
 
 var (
@@ -21,9 +24,12 @@ func bindGlobalFlags(cmd *cobra.Command) {
 	cmd.PersistentFlags().StringVarP(&flagDirectory, "directory", "C", "", "Workspace root")
 }
 
+// setupLogging sends the log to stderr, without the values of the user's secrets.
 func setupLogging() {
+	stderr := mask.Log{To: os.Stderr}
+	log.SetOutput(stderr)
 	if flagVerbose {
-		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})))
+		slog.SetDefault(slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	}
 }
 

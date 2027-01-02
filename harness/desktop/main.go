@@ -16,6 +16,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/desktop/internal/platform"
 	"github.com/angelrdavila/muxon/harness/desktop/internal/ui"
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
@@ -59,7 +60,7 @@ func openLog() error {
 	if err != nil {
 		return err
 	}
-	slog.SetDefault(slog.New(slog.NewTextHandler(file, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(mask.Log{To: file}, nil)))
 	return debug.SetCrashOutput(file, debug.CrashOptions{})
 }
 

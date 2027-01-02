@@ -41,6 +41,16 @@ func TestDescribeApprovals(t *testing.T) {
 				Warnings: []string{"The model has read content from the web, so check this command carefully."},
 			},
 		},
+		"command with secrets": {
+			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp"}, Dir: ".", Secrets: []string{"A", "B"}}},
+			Approval{
+				ID: "1", Question: "Run this command with your secrets A, B?", Detail: "zorp", Place: "in the project folder",
+				Choices: []ApprovalChoice{
+					{"Allow once", tools.AllowOnce}, {"Allow this command with A, B for the session", tools.AllowSession}, {"Don't run it", tools.Deny},
+				},
+				Warnings: []string{"The command gets the real value and can send it anywhere. If it runs a script of the project, the model may have written that."},
+			},
+		},
 		"site": {
 			site("http://localhost:3000/a?b=\"c", tools.SiteRequest{MayAllowAll: true}),
 			Approval{ID: "1", Site: true, Question: "Open this site?", Detail: "http://localhost:3000/a?b=%22c", Place: "site: http://localhost:3000", Choices: append(open[:3:3], all)},

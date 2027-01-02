@@ -23,6 +23,7 @@ const programMark = "muxon-test-program"
 //	say=TEXT     print TEXT and a line end
 //	raw=TEXT     print TEXT, in which Go escapes such as \x1b work
 //	env=NAME     print an environment variable
+//	halves=NAME  print the value of an environment variable in two parts, with a pause
 //	priority     print whether it has a lower priority than normal, as "low=true"
 //	flood        print lines without end
 //	file=PATH    write a file
@@ -72,6 +73,11 @@ func runProgram(steps []string) error {
 			fmt.Print(text)
 		case "env":
 			fmt.Printf("%s=%q\n", value, os.Getenv(value))
+		case "halves":
+			text := os.Getenv(value)
+			fmt.Print(text[:len(text)/2])
+			time.Sleep(50 * time.Millisecond)
+			fmt.Println(text[len(text)/2:])
 		case "priority":
 			low, err := LowPriority()
 			if err != nil {

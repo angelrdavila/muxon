@@ -4,7 +4,7 @@ Run one command in the workspace and wait for it to exit: install packages, buil
 
 | | |
 |--|--|
-| **Args** | argv, optional cwd, timeout_seconds |
+| **Args** | argv, optional cwd, timeout_seconds, and secrets if the user has some |
 | **Limit** | 2 minutes by default, at most 10. The model sees the exit code and the last 100 lines or 8 KiB of combined output. |
 | **Permission** | `edit`: the user approves each command. `full` (auto mode): runs without asking. Headless: only with `--yolo`. Never in `read-only` or in evals. |
 
@@ -15,6 +15,8 @@ The argv is exec'd directly, not through a shell. `sh -c "..."` and similar are 
 **Approval.** The user sees the exact argv, with unusual characters escaped, and picks *Allow once*, *Allow this command for the session*, *Don't run it*, or *Run commands and open sites without asking*. The session choice covers the same argv in the same directory only. Any other answer declines the command and is passed to the model.
 
 **Auto mode.** *Run commands and open sites without asking*, `/auto` or Shift+Tab switches the session to the `full` tier, also for [sites](../security-and-policy.md#site-approval). It works while a goal runs, and also approves the command or site that waits for an answer at that moment. Trust, the refused commands and taint gating still apply. When web content makes a goal ask in auto mode, muxon says that auto mode is paused until the goal ends. It is not offered when `max_permission` is below `full`, and it ends with the session; `permission = "full"` in `~/.muxon/config.toml` starts every session in it.
+
+**Secrets.** `secrets` names [secrets of the user](../secret-store.md) that the program gets as environment variables. Each use needs the user's approval, also in auto mode, and a headless run has none.
 
 **Changed files.** The harness compares the workspace before and after the command. If files changed, the goal needs a verify pass like any edit, and changed test or config files are listed as protected edits. Ignored files and installed packages don't count. `/undo` puts back what a command changed, with the limits in [checkpoint](./checkpoint.md#storage).
 

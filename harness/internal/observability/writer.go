@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 )
 
@@ -37,7 +38,7 @@ func NewWriterIO(w io.Writer) *Writer {
 	return &Writer{out: w}
 }
 
-// Append writes one event as a JSON line.
+// Append writes one event as a JSON line, without the values of the user's secrets.
 func (w *Writer) Append(ev Event) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -45,7 +46,7 @@ func (w *Writer) Append(ev Event) error {
 	if err != nil {
 		return err
 	}
-	if _, err := w.out.Write(b); err != nil {
+	if _, err := w.out.Write(mask.JSON(b)); err != nil {
 		return err
 	}
 	if _, err := w.out.Write([]byte{'\n'}); err != nil {

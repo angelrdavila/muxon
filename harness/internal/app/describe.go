@@ -54,6 +54,7 @@ type toolArgs struct {
 	Start     int      `json:"start"`
 	Ref       string   `json:"ref"`
 	Key       string   `json:"key"`
+	Secrets   []string `json:"secrets"`
 }
 
 // DescribeTool puts a tool call in plain words. It returns false for the calls that
@@ -110,7 +111,7 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 	case "export":
 		return words("Export", a.Path, "to", a.To)
 	case "shell":
-		return "Run " + tools.FormatCommand(a.Argv)
+		return "Run " + tools.FormatCommand(a.Argv) + withSecrets(a.Secrets)
 	case "fetch":
 		if a.Start > 0 {
 			return "Read on in " + webAddress(a.URL)
@@ -118,7 +119,7 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 		return "Read " + webAddress(a.URL)
 	case "process":
 		if a.Action == "start" {
-			return "Start " + tools.FormatCommand(a.Argv)
+			return "Start " + tools.FormatCommand(a.Argv) + withSecrets(a.Secrets)
 		}
 		return words(toolName(act.Name), a.Action, a.Name)
 	case "browser":
@@ -132,6 +133,13 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 	default:
 		return words(toolName(act.Name), cmp.Or(firstLine(a.Path), firstArgument(act.Args)))
 	}
+}
+
+func withSecrets(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return " with " + tools.FormatCommand(names)
 }
 
 func browserTitle(a toolArgs) string {

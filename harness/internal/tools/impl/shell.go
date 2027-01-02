@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/url"
@@ -16,7 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/mockup"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
@@ -31,20 +33,21 @@ const (
 	shellModelLines     = 100
 )
 
-type shellTool struct{}
+type shellTool struct{ secrets []secret.Secret }
 
-// NewShell creates the tool that runs one command in the workspace.
-func NewShell() tools.Tool { return &shellTool{} }
+// NewShell creates the tool that runs one command in the workspace. The model learns the names
+// of secrets that commands can get.
+func NewShell(secrets ...secret.Secret) tools.Tool { return &shellTool{secrets} }
 
 func (shellTool) Name() string { return "shell" }
 
-func (shellTool) Spec() tools.Spec {
+func (t shellTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name: "shell",
 		Description: "Run one program and wait for it to exit, for example to install packages or build. " +
 			`argv is a list with one word per item, like ["npm","install"]. No pipes, && or cd; use cwd for a subdirectory. ` +
-			"Not for servers or for editing files. The user may have to approve it",
-		Parameters: json.RawMessage(`{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string"},"timeout_seconds":{"type":"integer","minimum":1,"maximum":600}},"required":["argv"]}`),
+			"Not for servers or for editing files. The user may have to approve it" + aboutSecrets(t.secrets),
+		Parameters: withSecrets(`{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string"},"timeout_seconds":{"type":"integer","minimum":1,"maximum":600}},"required":["argv"]}`, t.secrets),
 	}
 }
 
@@ -52,6 +55,7 @@ type shellArgs struct {
 	Argv           []string `json:"argv"`
 	Cwd            string   `json:"cwd"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
+	Secrets        []string `json:"secrets"`
 }
 
 func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
@@ -59,7 +63,7 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "shell", `invalid shell args: argv is a list of words, like ["npm","install"]`), nil
 	}
-	dir, err := prepareCommand(ctx, env, a.Cwd, a.Argv)
+	opt, err := prepareCommand(ctx, env, a.Cwd, a.Argv, a.Secrets)
 	if err != nil {
 		return tools.Fail(env, "shell", err.Error()), nil
 	}
@@ -80,7 +84,8 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	output := subproc.NewTail(shellCaptureBytes)
-	code, err := subproc.RunTo(runCtx, a.Argv, commandOptions(env, dir, output))
+	opt.Output = output
+	code, err := subproc.RunTo(runCtx, a.Argv, opt)
 	if err != nil && code == 0 {
 		return tools.Fail(env, "shell", startError(a.Argv, err)), nil
 	}
@@ -101,33 +106,49 @@ func (shellTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) 
 	return tools.OK(env, "shell", "exit code 0\n"+text, 0, 0), nil
 }
 
-// prepareCommand checks a model command and gets it approved. It returns the
-// absolute directory to run in.
-func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv []string) (string, error) {
+// prepareCommand checks a model command and gets it approved, with the secrets that it names.
+// It returns how to run it. A command with secrets runs without what the .env of the project
+// set, which could load code into the program or send its requests elsewhere.
+func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv, names []string) (subproc.Options, error) {
+	var none subproc.Options
 	if !env.Trusted {
-		return "", errors.New("workspace is not trusted")
+		return none, errors.New("workspace is not trusted")
 	}
 	if env.BenchmarkPolicy.Enabled() {
-		return "", errors.New("commands are disabled in benchmark mode")
+		return none, errors.New("commands are disabled in benchmark mode")
 	}
 	if err := security.CheckCommand(argv); err != nil {
-		return "", err
+		return none, err
+	}
+	secrets, err := commandSecrets(env, names)
+	if err != nil {
+		return none, err
 	}
 	if cwd == "" {
 		cwd = "."
 	}
 	dir, err := tools.ResolveWorkspacePath(env.Workspace, cwd)
 	if err != nil {
-		return "", err
+		return none, err
 	}
-	if err := env.ApproveCommand(ctx, filepath.ToSlash(filepath.Clean(cwd)), argv); err != nil {
-		return "", err
+	if err := env.ApproveCommand(ctx, filepath.ToSlash(filepath.Clean(cwd)), argv, secretNames(secrets)...); err != nil {
+		return none, err
+	}
+	values, err := secretVariables(secrets)
+	if err != nil {
+		return none, err
 	}
 	if env.Session != nil {
 		env.Session.CommandsRun++
 	}
 	noteWeb(env, argv)
-	return dir, nil
+	scrub := env.ScrubKeys
+	if len(secrets) > 0 {
+		scrub = slices.Concat(scrub, config.FromDotEnv())
+	}
+	return subproc.Options{
+		Dir: dir, ScrubKeys: scrub, Env: append([]string{"TERM=dumb", "NO_COLOR=1"}, values...), Yield: true,
+	}, nil
 }
 
 // noteWeb taints the goal when argv can load content from the web.
@@ -157,10 +178,6 @@ func fetchesWeb(argv []string) bool {
 	return false
 }
 
-func commandOptions(env *tools.Env, dir string, output io.Writer) subproc.Options {
-	return subproc.Options{Dir: dir, ScrubKeys: env.ScrubKeys, Env: []string{"TERM=dumb", "NO_COLOR=1"}, Output: output, Yield: true}
-}
-
 func startError(argv []string, err error) string {
 	if len(argv) == 1 && strings.ContainsAny(argv[0], " \t") {
 		return fmt.Sprintf(`could not start %q: give each word its own argv item, like ["npm","install"]`, argv[0])
@@ -170,7 +187,7 @@ func startError(argv []string, err error) string {
 
 // commandOutput returns the end of a command's output, where errors usually are.
 func commandOutput(text string) string {
-	text = strings.TrimSpace(subproc.PlainText(text))
+	text = mask.Text(strings.TrimSpace(subproc.PlainText(text)))
 	lines := strings.Split(text, "\n")
 	cut := len(lines) > shellModelLines
 	if cut {

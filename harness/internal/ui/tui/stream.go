@@ -34,6 +34,8 @@ func FormatEvent(ev observability.Event) (string, bool) {
 		return "[error] skill left out: " + ev.Error, true
 	case "design.skipped":
 		return "[error] design file left out: " + ev.Error, true
+	case "secrets.skipped":
+		return "[error] " + app.SecretsUnread + ev.Error, true
 	case "loop.detected":
 		return "[harness] loop detected", true
 	default:

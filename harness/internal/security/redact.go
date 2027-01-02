@@ -1,8 +1,11 @@
 package security
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 )
 
 var (
@@ -10,8 +13,15 @@ var (
 	apiKeyAssign = regexp.MustCompile(`(?i)([A-Z0-9_]*API_KEY)\s*=\s*[^\s]+`)
 )
 
-// RedactSecrets replaces likely secrets in text.
-func RedactSecrets(s string) string {
+// RedactSecrets replaces the values of the user's secrets and what looks like another secret.
+func RedactSecrets(s string) string { return redactLikely(mask.Text(s)) }
+
+// RedactJSON is [RedactSecrets] for JSON.
+func RedactJSON(raw json.RawMessage) json.RawMessage {
+	return json.RawMessage(redactLikely(string(mask.JSON(raw))))
+}
+
+func redactLikely(s string) string {
 	s = skPattern.ReplaceAllString(s, "sk-[REDACTED]")
 	s = apiKeyAssign.ReplaceAllString(s, "$1=[REDACTED]")
 	return s

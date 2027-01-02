@@ -3,8 +3,11 @@ package observability
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 )
 
 func TestWriterRoundTrip(t *testing.T) {
@@ -32,5 +35,19 @@ func TestWriterRoundTrip(t *testing.T) {
 	}
 	if ev.Outcome != "done" {
 		t.Fatalf("second event: %+v", ev)
+	}
+}
+
+func TestWriterMasksSecrets(t *testing.T) {
+	t.Cleanup(mask.Forget)
+	const value = `trace-"value-zq61`
+	mask.Add("TRACE", value)
+	var buf bytes.Buffer
+	if err := NewWriterIO(&buf).Append(SecretsSkippedEvent(errors.New("it was " + value))); err != nil {
+		t.Fatal(err)
+	}
+	var ev Event
+	if err := json.Unmarshal(buf.Bytes(), &ev); err != nil || ev.Error != "it was [secret:TRACE]" {
+		t.Errorf("the trace is not masked, or no JSON: %v", err)
 	}
 }

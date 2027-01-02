@@ -37,7 +37,7 @@ func Start(argv []string, opt Options) (*Process, error) {
 	p := &Process{cmd: cmd, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
-		_ = cmd.Wait() // ProcessState says how it ended.
+		_ = wait(cmd) // ProcessState says how it ended.
 		killLeftBehind(cmd.Process)
 	}()
 	return p, nil

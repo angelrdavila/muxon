@@ -103,6 +103,7 @@ flowchart TB
 | Providers | [providers.md](./providers.md) | BYOK, adapters, streaming, tiers, failover |
 | Observability | [observability.md](./observability.md) | Traces, cost accounting, eval basket |
 | Security & policy | [security-and-policy.md](./security-and-policy.md) | ZDR, permissions, audit |
+| Secrets for the model | [secret-store.md](./secret-store.md) | Storage, approval, masking |
 | **Tech stack** | [tech-stack.md](./tech-stack.md) | **Go**, repo layout, libraries, build/release |
 | OSS comparison | [oss-comparison.md](./oss-comparison.md) | OpenCode, Aider, Ante, Pi, Goose vs each component |
 | ADRs | [adrs.md](./adrs.md) | Decisions and open questions |

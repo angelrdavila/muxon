@@ -1,6 +1,11 @@
 package app
 
-import "github.com/angelrdavila/muxon/harness/internal/tools"
+import (
+	"strings"
+
+	"github.com/angelrdavila/muxon/harness/internal/mask"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
+)
 
 // AllowAllLabel is the answer that turns auto mode on.
 const AllowAllLabel = "Run commands and open sites without asking"
@@ -34,8 +39,11 @@ func (r CommandAsked) Describe() Approval {
 		place = "in " + tools.FormatCommand([]string{r.Dir})
 	}
 	a := Approval{
-		ID: r.ID, Question: "Run this command?", Detail: tools.FormatCommand(r.Argv), Place: place,
+		ID: r.ID, Question: "Run this command?", Detail: mask.Text(tools.FormatCommand(r.Argv)), Place: place,
 		Choices: choices("Allow this command for the session", "Don't run it", r.MayAllowAll),
+	}
+	if len(r.Secrets) > 0 {
+		a.forSecrets(r.Secrets)
 	}
 	if r.WebContent {
 		a.Warnings = append(a.Warnings, "The model has read content from the web, so check this command carefully.")
@@ -43,10 +51,21 @@ func (r CommandAsked) Describe() Approval {
 	return a
 }
 
+// forSecrets makes a the question whether a command may have secrets.
+func (a *Approval) forSecrets(names []string) {
+	what := "your secret " + names[0]
+	if len(names) > 1 {
+		what = "your secrets " + strings.Join(names, ", ")
+	}
+	a.Question = "Run this command with " + what + "?"
+	a.Choices = choices("Allow this command with "+strings.Join(names, ", ")+" for the session", "Don't run it", false)
+	a.Warnings = append(a.Warnings, "The command gets the real value and can send it anywhere. If it runs a script of the project, the model may have written that.")
+}
+
 // Describe puts the request in words.
 func (r SiteAsked) Describe() Approval {
 	a := Approval{
-		ID: r.ID, Site: true, Question: "Open this site?", Detail: r.Address.String(), Place: "site: " + r.Address.Site(),
+		ID: r.ID, Site: true, Question: "Open this site?", Detail: mask.Text(r.Address.String()), Place: "site: " + r.Address.Site(),
 		Choices: choices("Allow this site for the session", "Don't open it", r.MayAllowAll),
 	}
 	if name := r.Address.SpecialName(); name != "" {

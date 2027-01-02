@@ -19,8 +19,8 @@ type Decision int
 const (
 	Deny Decision = iota
 	AllowOnce
-	// AllowSession also allows the same argv in the same directory, or the same site,
-	// for the rest of the session.
+	// AllowSession also allows the same argv in the same directory with the same secrets, or
+	// the same site, for the rest of the session.
 	AllowSession
 	// AllowAll turns auto mode on. It denies the request unless its MayAllowAll is
 	// set.
@@ -32,6 +32,8 @@ type CommandRequest struct {
 	Argv []string
 	// Dir is a slash-separated path from the workspace root, "." for the root.
 	Dir string
+	// Secrets are the names of the user's secrets that the command would get.
+	Secrets []string
 	// WebContent is set when content from the web has entered the goal, because it
 	// may have steered the model.
 	WebContent bool
@@ -57,7 +59,7 @@ type Answer struct {
 }
 
 // Approvals remembers what the user allowed for the session: single commands, matched
-// by the same arguments in the same directory, single sites, or everything (auto
+// by the same arguments in the same directory with the same secrets, single sites, or everything (auto
 // mode). It is safe for concurrent use, so the user can switch auto mode while a goal
 // runs. The zero value asks each time and does not offer auto mode.
 type Approvals struct {
@@ -67,8 +69,8 @@ type Approvals struct {
 	autoMode bool
 }
 
-// approvalKey is a command in a directory, or a site.
-type approvalKey struct{ dir, command, site string }
+// approvalKey is a command in a directory with the secrets that it gets, or a site.
+type approvalKey struct{ dir, command, secrets, site string }
 
 // NewApprovals returns approvals that can be switched to auto mode if
 // mayAuto is set.
@@ -133,18 +135,22 @@ func (c *Approvals) has(key approvalKey) bool {
 // from the workspace root. It asks the user unless commands are auto-approved,
 // auto mode is on or this one was allowed for the session. Once web content has
 // entered the goal it always asks, because that content may have steered the model.
-func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string) error {
+//
+// A command that gets secrets, which are their sorted names, needs the user's decision about
+// exactly that, so neither auto-approval nor auto mode covers it.
+func (e *Env) ApproveCommand(ctx context.Context, dir string, argv []string, secrets ...string) error {
 	tainted := e.Session != nil && e.Session.Tainted
-	key := approvalKey{dir: dir, command: FormatCommand(argv)}
-	if !tainted && (e.AutoApprove || e.Approvals.Auto() || e.Approvals.has(key)) {
+	key := approvalKey{dir: dir, command: FormatCommand(argv), secrets: strings.Join(secrets, " ")}
+	anything := len(secrets) == 0 && (e.AutoApprove || e.Approvals.Auto())
+	if !tainted && (anything || e.Approvals.has(key)) {
 		return nil
 	}
 	if e.AskCommand == nil {
 		return errors.New("this command needs the user's approval, and no user is present")
 	}
 	req := CommandRequest{
-		Argv: append([]string(nil), argv...), Dir: dir,
-		WebContent: tainted, MayAllowAll: !tainted && e.Approvals.MayAuto(),
+		Argv: append([]string(nil), argv...), Dir: dir, Secrets: secrets,
+		WebContent: tainted, MayAllowAll: !tainted && len(secrets) == 0 && e.Approvals.MayAuto(),
 	}
 	answer, err := e.AskCommand(ctx, req)
 	if err != nil {

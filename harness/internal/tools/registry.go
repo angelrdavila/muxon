@@ -83,6 +83,9 @@ type Env struct {
 	AutoApprove bool
 	// Approvals remembers the commands and sites the user allowed for the session.
 	Approvals *Approvals
+	// UseSecrets lets commands get the user's secrets, each after the user allowed it. It is
+	// false when no user is present.
+	UseSecrets bool
 	// ScrubKeys names environment variables that hold provider keys.
 	ScrubKeys []string
 	// Checkpoints makes changes undoable. Nil when the caller doesn't need that.

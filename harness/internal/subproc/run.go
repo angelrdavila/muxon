@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 )
 
 // Options configures one subprocess.
@@ -27,7 +29,8 @@ type Options struct {
 	// the program has to be told.
 	Files []*os.File
 	// Yield is for the commands of agents. The program and all that it starts get the CPU
-	// only after muxon and what the user works with, and have [YieldsEnv] set.
+	// only after muxon and what the user works with, and have [YieldsEnv] set. Output gets
+	// what they print without the values of the user's secrets.
 	Yield bool
 }
 
@@ -60,7 +63,7 @@ func RunTo(ctx context.Context, argv []string, opt Options) (int, error) {
 	}
 	runErr := start(cmd, opt)
 	if runErr == nil {
-		runErr = cmd.Wait()
+		runErr = wait(cmd)
 	}
 	if ctx.Err() != nil {
 		return -1, ctx.Err()
@@ -95,9 +98,21 @@ func groupCommand(ctx context.Context, argv []string, opt Options) (*exec.Cmd, e
 	passFiles(cmd, opt.Files)
 	cmd.Cancel = func() error { return killProcessTree(cmd.Process) }
 	cmd.WaitDelay = waitDelay
+	if opt.Yield && opt.Output != nil {
+		opt.Output = mask.NewWriter(opt.Output)
+	}
 	cmd.Stdout = opt.Output
 	cmd.Stderr = opt.Output
 	return cmd, nil
+}
+
+// wait waits for what [start] started, until all of its output is written.
+func wait(cmd *exec.Cmd) error {
+	err := cmd.Wait()
+	if masked, ok := cmd.Stdout.(*mask.Writer); ok {
+		err = errors.Join(err, masked.End())
+	}
+	return err
 }
 
 // start starts what [groupCommand] prepared.

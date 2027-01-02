@@ -292,6 +292,12 @@ func SkillSkippedEvent(problem error) Event {
 	return Event{Type: "skill.skipped", Error: problem.Error()}
 }
 
+// SecretsSkippedEvent records secrets of the user that could not be read, so that commands can't
+// get them and muxon can't hide their values, and why.
+func SecretsSkippedEvent(problem error) Event {
+	return Event{Type: "secrets.skipped", Error: problem.Error()}
+}
+
 // DesignSkippedEvent records why the design file that the settings name is not used.
 func DesignSkippedEvent(problem error) Event {
 	return Event{Type: "design.skipped", Error: problem.Error()}

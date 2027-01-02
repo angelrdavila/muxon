@@ -12,6 +12,7 @@ Commands, settings and features of muxon. To install it and start your first ses
 | `muxon doctor` | Check keys, providers and `rg`. Never prints secrets |
 | `muxon cost` | Tokens and dollars of the latest session |
 | `muxon auth login <provider>` | Sign in in the browser if the provider offers it (OpenAI with a ChatGPT plan, OpenRouter), or save a key in the keyring. `muxon auth logout <provider>` undoes both |
+| `muxon secrets` | List, add, replace, edit and remove the [secrets](#secrets) that the model can use without seeing them |
 | `muxon models list --all [text]` | The models of all providers and what they cost. `--sort name` or `--sort cost` sorts them |
 | `muxon models list\|show\|probe` | The models that muxon uses. `probe` tests one and writes a catalog snippet |
 | `muxon models add <source>` | Run a model on your machine ([local models](#local-models)) |
@@ -117,6 +118,23 @@ When the worker is stuck, muxon switches once per goal to a stronger model, whic
 ### Limits
 
 One goal may use 2 million tokens, not counting input that the provider had cached. Set `token_budget` under `[session]` in `~/.muxon/config.toml` to change that, and `cost_budget_usd` to limit the cost as well. At a limit a chat pauses, and `/continue` or a new message goes on with a fresh budget. `muxon run` fails.
+
+## Secrets
+
+Save a password or token once, and the model can use it by its name without seeing the value:
+
+```bash
+muxon secrets add GH_TOKEN --description "GitHub, only reads"
+```
+
+muxon asks for the value without showing it, and keeps it in the keychain of your system. The desktop app has the same under **Settings > Secrets**. When the model runs a command that needs the secret, only that command gets it, as the environment variable `GH_TOKEN`.
+
+- muxon asks you before a command gets a secret, and names both. This also holds in auto mode. You can allow the same command for the rest of the session. `muxon run` can't use secrets.
+- Allow only commands that you trust. A command that gets a secret can send it anywhere.
+- muxon replaces the value with `[secret:GH_TOKEN]` in what programs print, in what goes to the provider and in what it stores. It can't do that if a program changes the value before printing it.
+- Without a keychain, as on many servers and in WSL, muxon can't save secrets. It tells you so and never writes them to a file.
+
+See [how it works and what it can't do](harness-architecture/secret-store.md).
 
 ## Browser
 

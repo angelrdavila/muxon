@@ -30,6 +30,8 @@ func (v *settingsView) page() fluidui.Element {
 	switch v.at.name {
 	case generalPage:
 		parts = v.general()
+	case secretsPage:
+		parts = v.secrets()
 	case addPage:
 		parts = v.addProvider()
 	case serverPage:
@@ -103,9 +105,13 @@ func (v *settingsView) textField(id string, field state.Field) fluidui.Element {
 // keyField takes a key, and calls enter for the Enter key. It shows dots, and never the
 // key that is saved.
 func (v *settingsView) keyField(enter func()) fluidui.Element {
+	return v.hiddenField("Key", "Paste a key", enter)
+}
+
+func (v *settingsView) hiddenField(label, placeholder string, enter func()) fluidui.Element {
 	key := v.input("key", "")
 	key.MarkSecret()
-	input := fluidui.Input().ID("settings-key").Placeholder("Paste a key").AccessibleName("Key").Fluid().BindValue(key).BindEnabled(v.ready).
+	input := fluidui.Input().ID("settings-key").Placeholder(placeholder).AccessibleName(label).Fluid().BindValue(key).BindEnabled(v.ready).
 		OnCommit(func(string) { enter() })
 	input.Widget.Password = true
 	return input

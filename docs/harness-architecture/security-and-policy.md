@@ -58,6 +58,8 @@ Full list and per-tool notes: [tool-runtime.md](./tool-runtime.md#permissions).
 
 In the `edit` tier, an interactive session asks before each `shell` command and `process` start. The user can allow the same command for the rest of the session, or turn on auto mode, which is the `full` tier for this session ([shell](./tools/shell.md)). Only the user can turn it on, never the model or the project.
 
+A command that gets one of the [user's secrets](./secret-store.md#who-decides) always needs the user's own approval, also in the `full` tier and in auto mode.
+
 The approval of a `process` start also covers the restart after each check of the work, with the same command and folder. The process can run after the goal, until the user stops it or the session ends. The agent can't see or use the user's own terminals in the desktop app.
 
 ## Site approval
@@ -119,7 +121,7 @@ Auto mode does not lift this. While it is on and the session is tainted, the CLI
 - Blocklist: `rm -rf /`, `curl | sh`, fork bombs, writing outside workspace root. The blocklist is a backstop, not a boundary; the sandbox is the boundary.
 - Allowlist optional in `muxon.toml` for CI.
 - Provider keys and secret env vars scrubbed from every subprocess.
-- Secret redaction in trace: patterns for API keys, `.env` paths.
+- Secret redaction in trace: the values of the [user's secrets](./secret-store.md#hiding-the-values), patterns for API keys, `.env` paths.
 
 ## Sandboxing
 
