@@ -50,6 +50,14 @@ jobs:
       - name: Keep Chrome from updating itself
         if: runner.os == 'macOS'
         run: sudo chown -R root:wheel "/Applications/Google Chrome.app"
+      # Writes to the system disk of the Windows machines stall for up to a second at times, which
+      # makes browsers with their profile there miss the time limits. The workspace is on another disk.
+      - name: Keep temporary files off the system disk
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tests" "$RUNNER_TEMP/go-build"
+          for name in TEMP TMP; do echo "$name=$RUNNER_TEMP\\tests" >> "$GITHUB_ENV"; done
+          echo "GOCACHE=$RUNNER_TEMP\\go-build" >> "$GITHUB_ENV"
       # One package at a time, because each starts browsers, and more of them than the machine
       # has processors for make pages miss the time limits that the tests check.
       - run: go test -p 1 -parallel 2 -timeout 20m ./...
