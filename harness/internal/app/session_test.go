@@ -84,6 +84,9 @@ func until(t *testing.T, events <-chan Event, match func(Event) bool) []Event {
 		select {
 		case ev := <-events:
 			seen = append(seen, ev)
+			if done, ok := ev.(GoalFinished); ok && done.Error != "" {
+				t.Logf("a goal ended as %s, %s: %s", done.Outcome.State, done.Outcome.Reason, done.Error)
+			}
 			if match(ev) {
 				return seen
 			}

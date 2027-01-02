@@ -8,10 +8,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // FilesWith returns the files below root that have one of the words in them or in their path. A file that
-// is deleted meanwhile has none.
+// is deleted meanwhile has none. It waits for one that is locked, as SQLite does on Windows while it
+// uses a database.
 func FilesWith(t *testing.T, root string, words ...string) []string {
 	t.Helper()
 	var found []string
@@ -26,6 +28,10 @@ func FilesWith(t *testing.T, root string, words ...string) []string {
 		text := path
 		if !entry.IsDir() {
 			content, err := fs.ReadFile(files, path)
+			for end := time.Now().Add(10 * time.Second); err != nil && !errors.Is(err, fs.ErrNotExist) && time.Now().Before(end); {
+				time.Sleep(10 * time.Millisecond)
+				content, err = fs.ReadFile(files, path)
+			}
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil
 			}
