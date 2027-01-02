@@ -571,7 +571,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `internal/git/checkouts.go`, `internal/worktree/measure.go`, `internal/db/`, `internal/app/worktrees.go`, `desktop/internal/ui/worktreelist.go`, `cmd/muxon/worktrees.go`
 
-**Build:** A Worktrees tab in the panel of 3.12, and `muxon worktrees` in the CLI. Both list every worktree of the repository, whichever program made it, and mark the one of the open session. They change nothing.
+**Build:** A Worktrees tab in the panel of 3.12, and `muxon worktrees` in the CLI. Both list every worktree of the repository, whichever program made it, and mark the one of the open session.
 
 - **Uncommitted files** are counted as in the Changes tab, but for the whole worktree.
 - **Commits not in the main branch** are compared with the default branch of each remote as of the last fetch, and with the local branch of that name. Without a remote, the branch of the repository's own folder counts. A branch that was squashed or rebased counts as merged when merging it would change nothing. Git before 2.38 can't tell that, and then its commits count as not merged.
@@ -580,9 +580,13 @@ An older database goes through one upgrade for each version, in order. An upgrad
 - The list appears first. Status and size follow for each worktree, four at a time, and stop when the tab is hidden. The tab reads again after a goal, when it is shown, and with Refresh.
 - Like Changes, it needs a trusted folder.
 
-**Still open:** Deleting worktrees that are no longer needed ([Step 4.3](#step-43--worktrees-finish)).
+- **Delete:** In the app, a button in the row under the pointer, one below the list and the Delete key delete a worktree. "Delete worktrees…" deletes all, or only the merged ones: nothing is uncommitted, and the main branch has every commit. In the CLI, this is `muxon worktrees delete`.
+  - A question says first what is lost. Branches and conversations stay, but sessions that worked there can't go on.
+  - The repository's own folder, the worktree of the open session and locked ones can't be deleted. One in which any muxon program has a session open stays, and so does one with another worktree inside it that stays.
+  - Merged ones are checked again right before they are deleted.
+  - The folder is renamed first. If a program keeps that from happening, as on Windows, all of it stays.
 
-**Tests:** Real repositories: linked, locked, missing and nested worktrees, no commits, a detached commit, submodules, a bare repository, several remotes, and merged, squashed, picked and reverted branches.
+**Tests:** Real repositories: deleting with submodules, work that is new since the list, and sessions that are open. Also linked, locked, missing and nested worktrees, no commits, a detached commit, submodules, a bare repository, several remotes, and merged, squashed, picked and reverted branches.
 
 ---
 

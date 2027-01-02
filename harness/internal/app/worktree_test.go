@@ -240,8 +240,12 @@ func TestUnusedWorktreeIsRemoved(t *testing.T) {
 	t.Setenv("MUXON_MODELS_FILE", filepath.Join(project, "a.zz"))
 	put(t, os.Getenv("MUXON_HOME"), "models.yaml", ": not yaml [")
 	w := newWorktree(t, WorktreeOptions{Project: project})
-	if _, _, err := Open(OpenOptions{Workspace: project, Worktree: w}); err != nil && exists(t, w.Folder) {
+	chat, _, err := Open(OpenOptions{Workspace: project, Worktree: w})
+	if err != nil && exists(t, w.Folder) {
 		t.Errorf("after %v, the worktree is left", err)
+	}
+	if err == nil {
+		chat.Close()
 	}
 }
 

@@ -3,6 +3,7 @@ package claims
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -222,4 +223,35 @@ func TestOverlap(t *testing.T) {
 	if !Overlap(app, link) {
 		t.Error("a link into the folder does not overlap with it")
 	}
+}
+
+func TestClear(t *testing.T) {
+	home(t)
+	folder, other := t.TempDir(), t.TempDir()
+	opened, err := Open(folder, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Clear(folder); !errors.Is(err, ErrInUse) {
+		t.Errorf("while a session is open: %v", err)
+	}
+	held := work(t, folder, "Zorp")
+	opened.Release()
+	if _, err := Clear(folder); !strings.Contains(fmt.Sprint(err), "Zorp") {
+		t.Errorf("while a session works: %v", err)
+	}
+	cleared, err := Clear(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleared.Release()
+	if _, err := Work(Claim{Folder: other, Session: "2"}, false); err == nil {
+		t.Error("a session works in a folder that is being deleted")
+	}
+	held.Release()
+	again, err := Clear(folder)
+	if err != nil {
+		t.Errorf("after the sessions: %v", err)
+	}
+	again.Release()
 }

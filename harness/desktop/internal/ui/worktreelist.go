@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,11 +16,15 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
-// worktreeRow is the height of a worktree in the list.
-const worktreeRow = 66
+const (
+	// worktreeRow is the height of a worktree in the list.
+	worktreeRow = 66
+	// worktreeDelete is the size of the button in a row.
+	worktreeDelete = 28
+)
 
 // worktreesTab lists the git worktrees of the project, with what is only there and how large
-// they are. It changes none of them.
+// they are, and deletes those that the user does not need any more.
 type worktreesTab struct {
 	w *Window
 	// c is the open session, or nil. unfollow ends the events from it.
@@ -35,12 +40,14 @@ type worktreesTab struct {
 	// at is the folder of the selected one, or empty.
 	at      string
 	reading latest
+	// deleting is set while worktrees are being deleted.
+	deleting bool
 
 	rows *fluidui.VirtualList
 
 	about, summary, base, folder                     *fluidui.Property[string]
 	hasAbout, needsTrust, hasProject, hasList, hasAt *fluidui.Property[bool]
-	hasSession, isThere                              *fluidui.Property[bool]
+	hasSession, isThere, canDelete, canDeleteAny     *fluidui.Property[bool]
 }
 
 func newWorktreesTab(w *Window) *worktreesTab {
@@ -50,6 +57,7 @@ func newWorktreesTab(w *Window) *worktreesTab {
 		about: fluidui.NewProperty("Open a project to see its worktrees."), hasAbout: fluidui.NewProperty(true),
 		summary: text(), base: text(), folder: text(),
 		needsTrust: flag(), hasProject: flag(), hasList: flag(), hasAt: flag(), hasSession: flag(), isThere: flag(),
+		canDelete: flag(), canDeleteAny: flag(),
 	}
 }
 
@@ -70,6 +78,7 @@ func (v *worktreesTab) element() fluidui.Element {
 		).Gap(8).Align(fluidui.AlignCenter).NoShrink().BindVisible(v.hasProject),
 		fluidui.FlexColumn(fluidui.NewVirtualList(fluidui.VirtualListOptions{
 			Flex: fill, RowHeight: worktreeRow, Paint: v.paint, AccessibleLabel: v.describe, OnSelect: v.pick, OnActivate: func(int) { v.open() },
+			OnPress: v.press, OnKey: v.key,
 		}).ID("worktrees-rows").AccessibleName("Worktrees of the project").Into(&v.rows)).
 			ID("worktrees-list").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).BindVisible(v.hasList),
 		fluidui.FlexRow(
@@ -77,8 +86,11 @@ func (v *worktreesTab) element() fluidui.Element {
 			icon("worktrees-open", "Open its last session", "message-square", v.open).BindVisible(v.hasSession),
 			icon("worktrees-copy", "Copy the folder", "copy", func() { v.w.copy(v.at) }),
 			icon("worktrees-reveal", "Show in folder", "folder-open", v.reveal).BindVisible(v.isThere),
+			icon("worktrees-delete", "Delete this worktree", "trash", func() { v.askDelete(v.rows.Selected()) }).BindVisible(v.canDelete),
 		).Gap(4).Align(fluidui.AlignCenter).NoShrink().BindVisible(v.hasAt),
 		fluidui.Text("").BindText(v.base).ID("worktrees-base").FontSize(12).Muted().Fluid().NoShrink().BindVisible(v.hasList),
+		fluidui.Button("Delete worktrees…").Icon("trash").ID("worktrees-delete-all").Variant(fluidui.Outline).Small().AlignSelf(fluidui.AlignStart).NoShrink().
+			OnClick(v.askDeleteAll).BindVisible(v.canDeleteAny),
 	).ID("worktrees").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)).Gap(8)
 }
 
@@ -125,7 +137,7 @@ func (v *worktreesTab) follow(c *chatView) {
 // is something newer. A hidden tab waits until it is shown.
 func (v *worktreesTab) refresh() {
 	c := v.c
-	if c == nil || !v.onScreen {
+	if c == nil || !v.onScreen || v.deleting {
 		return
 	}
 	if len(v.list.Worktrees) == 0 {
@@ -196,7 +208,12 @@ func (v *worktreesTab) sum() {
 	if len(v.list.Worktrees) > 0 {
 		text = v.list.Describe()
 	}
+	if v.deleting {
+		text = "Deleting…"
+	}
 	v.summary.Set(text)
+	v.canDeleteAny.Set(!v.deleting && len(v.list.Deletable(false)) > 0)
+	v.canDelete.Set(v.deletable(v.rows.Selected()))
 }
 
 // selected returns the worktree that the user picked.
@@ -218,6 +235,89 @@ func (v *worktreesTab) pick(int) {
 	v.hasAt.Set(ok)
 	v.isThere.Set(ok && !w.Gone)
 	v.hasSession.Set(ok && !w.Gone && len(w.Sessions) > 0)
+	v.canDelete.Set(v.deletable(v.rows.Selected()))
+}
+
+// deletable reports whether the worktree in a row has a button that deletes it.
+func (v *worktreesTab) deletable(index int) bool {
+	return !v.deleting && index >= 0 && index < len(v.list.Worktrees) && v.list.Keeps(index) == ""
+}
+
+// deleteButton is where the button of a row is.
+func deleteButton(row fluidui.Rect) fluidui.Rect {
+	return fluidui.Rect{X: row.X + row.W - worktreeDelete - 8, Y: row.Y + (row.H-worktreeDelete)/2, W: worktreeDelete, H: worktreeDelete}
+}
+
+// press takes a click on the button of a row.
+func (v *worktreesTab) press(index int, x, y float64) bool {
+	if !v.deletable(index) || !deleteButton(v.rows.RowBounds(index)).Contains(x, y) {
+		return false
+	}
+	v.askDelete(index)
+	return true
+}
+
+func (v *worktreesTab) key(index int, key fluidui.Key, _ fluidui.Modifiers) bool {
+	if key != fluidui.KeyDelete || !v.deletable(index) {
+		return false
+	}
+	v.askDelete(index)
+	return true
+}
+
+// askDelete deletes one worktree when the user agrees.
+func (v *worktreesTab) askDelete(index int) {
+	if !v.deletable(index) {
+		return
+	}
+	list, w, which := v.copied(), v.list.Worktrees[index], []int{index}
+	v.w.ask("Delete this worktree?", shownName(w.Name())+"\n"+shownName(w.Root)+"\n\n"+list.DescribeDelete(which),
+		choice{label: "Keep it"},
+		choice{label: "Delete", variant: fluidui.Destructive, do: func() { v.delete(list, which, list.Finished(w)) }})
+}
+
+// askDeleteAll deletes every worktree, or only those whose work is merged, as the user chooses.
+func (v *worktreesTab) askDeleteAll() {
+	list := v.copied()
+	all, merged := list.Deletable(false), list.Deletable(true)
+	if v.deleting || len(all) == 0 {
+		return
+	}
+	text := list.DescribeDelete(all)
+	choices := []choice{{label: "Cancel"}}
+	if len(merged) > 0 && len(merged) < len(all) {
+		text += fmt.Sprintf("\n\n%d of %d have nothing uncommitted and no commits that are missing in %s.", len(merged), len(all), list.Base.Name)
+		choices = append(choices, choice{label: fmt.Sprintf("Delete merged (%d)", len(merged)), do: func() { v.delete(list, merged, true) }})
+	}
+	choices = append(choices, choice{label: fmt.Sprintf("Delete all (%d)", len(all)), variant: fluidui.Destructive, do: func() { v.delete(list, all, len(merged) == len(all)) }})
+	v.w.ask("Delete worktrees?", text, choices...)
+}
+
+// copied returns the list as the user sees it now.
+func (v *worktreesTab) copied() app.WorktreeList {
+	list := v.list
+	list.Worktrees = slices.Clone(list.Worktrees)
+	return list
+}
+
+// delete deletes worktrees away from the UI thread and reads the list again.
+func (v *worktreesTab) delete(list app.WorktreeList, which []int, merged bool) {
+	if v.deleting {
+		return
+	}
+	v.deleting = true
+	v.reading.stop()
+	v.sum()
+	v.w.closing.Go(func() {
+		_, err := list.Delete(v.w.ctx, which, merged)
+		v.w.ui.Post(func() {
+			v.deleting = false
+			v.w.report("Delete worktrees", err)
+			v.sum()
+			v.refresh()
+			v.w.projects.refresh()
+		})
+	})
 }
 
 // open shows the session that was used last in the selected worktree.
@@ -270,7 +370,13 @@ func (v *worktreesTab) paint(r *fluidui.Renderer, index int, b fluidui.Rect, row
 	if w := v.list.Worktrees[index]; w.StateErr != nil || w.State != nil && w.State.Uncommitted+w.State.Unmerged > 0 {
 		weight, tone = 500, r.Theme.Foreground
 	}
-	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 5, W: b.W - 20, H: 18}, name, 13, 500, r.Theme.Foreground, false)
-	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 25, W: b.W - 20, H: 16}, state, 12, weight, tone, false)
-	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 43, W: b.W - 20, H: 16}, more, 11, 400, r.Theme.MutedForeground, false)
+	width := b.W - 20
+	if row.Hovered && v.deletable(index) {
+		button := deleteButton(b)
+		width = button.X - b.X - 16
+		r.ButtonWithIcons(button, "", fluidui.Outline, fluidui.State{}, fluidui.IconSlots{Leading: lucide.Trash})
+	}
+	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 5, W: width, H: 18}, name, 13, 500, r.Theme.Foreground, false)
+	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 25, W: width, H: 16}, state, 12, weight, tone, false)
+	r.Text(fluidui.Rect{X: b.X + 10, Y: b.Y + 43, W: width, H: 16}, more, 11, 400, r.Theme.MutedForeground, false)
 }
