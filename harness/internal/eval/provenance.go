@@ -135,7 +135,7 @@ func hashTreeForEvidence(root string) string {
 			return nil
 		}
 		if info.IsDir() {
-			if skipEvalDir(rel, info.Name()) {
+			if skipEvalDir(info.Name()) {
 				return filepath.SkipDir
 			}
 			return nil

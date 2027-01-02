@@ -84,8 +84,10 @@ func TestChat(t *testing.T) {
 			app.CommandWaits{Command: []string{"zorp", "check"}}, app.CommandWaits{Command: []string{"zorp", "check"}, Started: true, Waited: 72 * time.Second},
 		}, "note: " + app.CommandWaits{Command: []string{"zorp", "check"}}.Describe() + "\nnote: Started after waiting 1m12s: zorp check"},
 		{"the result of a check replaces the running one", []app.Event{
-			app.CheckStarted{Command: []string{"zz"}}, engine(observability.Event{Type: "loop.detected"}),
-			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, Passed: true, DurationMS: 1234}}, done,
+			app.CheckStarted{Command: []string{"zz"}},
+			engine(observability.Event{Type: "loop.detected"}),
+			app.CheckFinished{Result: verifier.Result{Command: []string{"zz"}, Passed: true, DurationMS: 1234}},
+			done,
 		}, "check: passed · zz · 1.2s\nnote: The model was repeating itself, so muxon told it to try something else\nend: Verified"},
 		{"a goal that is stopped during a check", []app.Event{
 			app.CheckStarted{Command: []string{"zz"}}, app.GoalFinished{Outcome: director.Outcome{State: director.StateCancelled, Reason: "user_cancel"}},
@@ -94,8 +96,14 @@ func TestChat(t *testing.T) {
 		{"a skill that was left out", []app.Event{engine(observability.Event{Type: "skill.skipped", Error: "zorp/SKILL.md: no description"})}, "note: Skill left out: zorp/SKILL.md: no description"},
 		{"a design file that was left out", []app.Event{engine(observability.Event{Type: "design.skipped", Error: "zorp is not a file"})}, "note: Design file left out: zorp is not a file"},
 		{"a page has one line in a goal", []app.Event{
-			app.GoalStarted{Text: "a"}, app.PreviewOpened{Path: "a.html"}, app.PreviewOpened{Path: "b.html"}, app.PreviewOpened{Path: "a.html"}, done,
-			app.GoalStarted{Text: "b"}, app.PreviewOpened{Path: "a.html"}, app.PreviewOpened{Path: "a.html"},
+			app.GoalStarted{Text: "a"},
+			app.PreviewOpened{Path: "a.html"},
+			app.PreviewOpened{Path: "b.html"},
+			app.PreviewOpened{Path: "a.html"},
+			done,
+			app.GoalStarted{Text: "b"},
+			app.PreviewOpened{Path: "a.html"},
+			app.PreviewOpened{Path: "a.html"},
 		}, "goal: a\npage: a.html\npage: b.html\nend: Verified\ngoal: b\npage: a.html"},
 		{"events that say nothing to the user", []app.Event{engine(observability.Event{Type: "zorp"}), app.RequestClosed{ID: "9"}}, ""},
 	}
@@ -248,10 +256,20 @@ func TestTasksFollowTheTodoTool(t *testing.T) {
 // shows the same.
 func TestEventsInAnyOrder(t *testing.T) {
 	all := []app.Event{
-		app.GoalStarted{Text: "a"}, app.GoalStarted{Text: "b"}, piece("x", ""), piece("", "y"), reset, reset, app.AssistantText{Text: "z"},
+		app.GoalStarted{Text: "a"},
+		app.GoalStarted{Text: "b"},
+		piece("x", ""), piece("", "y"), reset, reset,
+		app.AssistantText{Text: "z"},
 		tool("1", "read", `{}`, false, false), tool("1", "read", `{}`, true, true), tool("2", "read", `[]`, true, false), tool("3", "todo", `7`, true, true),
-		ask, app.CommandAsked{ID: "2"}, app.SiteAsked{ID: "3"}, app.RequestClosed{ID: "1"}, app.RequestClosed{ID: "2"}, app.RequestClosed{ID: "3"},
-		app.CheckStarted{Command: []string{"zz"}}, app.CheckFinished{}, engine(observability.Event{Type: "loop.detected"}), done, done,
+		ask,
+		app.CommandAsked{ID: "2"},
+		app.SiteAsked{ID: "3"},
+		app.RequestClosed{ID: "1"},
+		app.RequestClosed{ID: "2"},
+		app.RequestClosed{ID: "3"},
+		app.CheckStarted{Command: []string{"zz"}},
+		app.CheckFinished{},
+		engine(observability.Event{Type: "loop.detected"}), done, done,
 	}
 	random := rand.New(rand.NewPCG(1, 2))
 	for range 2000 {

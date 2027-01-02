@@ -94,7 +94,7 @@ func TestChatWithoutAProject(t *testing.T) {
 	w.use(scripted.New([]provider.Response{file(t, "poem.md", "Roses"), {Text: "Here it is."}}))
 	w.submit("Write a poem")
 	w.wait("answer", w.shows("Here it is."))
-	w.wait("end", func() bool { return !session.Running() })
+	w.wait("end", func() bool { return !session.Running() && !w.chat.chat.Status().Running })
 	w.chatsAre("*Write a poem")
 	if text := w.text(); !strings.Contains(text, "Nothing to check") || strings.Contains(text, "Not verified") {
 		t.Errorf("after the goal the window shows:\n%s", text)

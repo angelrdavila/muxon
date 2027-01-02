@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/angelrdavila/muxon/harness/internal/provider"
-	"strings"
 )
 
 const (

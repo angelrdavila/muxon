@@ -62,6 +62,8 @@ CI also runs [golangci-lint](https://golangci-lint.run), and only complains abou
 golangci-lint run --new-from-merge-base origin/main
 ```
 
+It also checks the format with [gofumpt](https://github.com/mvdan/gofumpt), which is stricter than `gofmt`. `golangci-lint fmt` applies it.
+
 ## Add a changeset
 
 Each pull request needs one. It is a small file that becomes the changelog entry. Create `.changeset/<any-name>.md`:

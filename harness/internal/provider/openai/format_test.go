@@ -124,7 +124,12 @@ func TestFormatIsKeptForOtherFailures(t *testing.T) {
 		body string
 		want int
 	}{
-		{401, "zorp", 1}, {403, "zorp", 1}, {404, "zorp", 1}, {429, "zorp", 3}, {503, "zorp", 3}, {504, "zorp", 3},
+		{401, "zorp", 1},
+		{403, "zorp", 1},
+		{404, "zorp", 1},
+		{429, "zorp", 3},
+		{503, "zorp", 3},
+		{504, "zorp", 3},
 		{400, "maximum context length exceeded by the prompt", 1},
 	} {
 		t.Run(fmt.Sprint(test.code, " ", test.body), func(t *testing.T) {

@@ -3,7 +3,6 @@ package director
 import (
 	"context"
 	"encoding/json"
-	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 
 	"github.com/angelrdavila/muxon/harness/internal/company"
 	"github.com/angelrdavila/muxon/harness/internal/config"

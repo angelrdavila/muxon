@@ -188,10 +188,18 @@ func TestDescribeUndo(t *testing.T) {
 	}{
 		{"nothing", director.UndoResult{}, checkpoint.ErrNone, "nothing to undo", ""},
 		{"failed", director.UndoResult{}, errors.New("zorp"), "", "undo failed: zorp"},
-		{"kept", director.UndoResult{UndoResult: tools.UndoResult{Restored: []string{"a", "b"}, Kept: "old/1"}}, nil,
-			"undid changes to a, b|the undone versions are in old/1", ""},
-		{"partly", director.UndoResult{UndoResult: tools.UndoResult{Restored: []string{"a"}, Unsaved: []string{"c"}}}, nil,
-			"undid changes to a", "not undone, because there is no earlier copy: c"},
+		{
+			"kept",
+			director.UndoResult{UndoResult: tools.UndoResult{Restored: []string{"a", "b"}, Kept: "old/1"}},
+			nil,
+			"undid changes to a, b|the undone versions are in old/1", "",
+		},
+		{
+			"partly",
+			director.UndoResult{UndoResult: tools.UndoResult{Restored: []string{"a"}, Unsaved: []string{"c"}}},
+			nil,
+			"undid changes to a", "not undone, because there is no earlier copy: c",
+		},
 	} {
 		did, problem := DescribeUndo(tt.res, tt.err)
 		if got := strings.Join(did, "|"); got != tt.did || problem != tt.problem {

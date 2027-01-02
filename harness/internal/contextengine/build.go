@@ -29,7 +29,7 @@ type TurnInput struct {
 	WorkspaceRoot string
 	// RepoMap comes from [RepoMap]. Keep it the same for a whole goal: it sits in
 	// the system prompt, so a change makes the provider re-read the conversation.
-	RepoMap string
+	RepoMap *index.Map
 	// Skills are the ones the model can load. Keep them the same for a whole goal, like
 	// RepoMap.
 	Skills []skills.Skill
@@ -63,16 +63,24 @@ type TurnOutput struct {
 	Parts observability.ContextParts
 }
 
-const repoMapHeader = "Symbols when this goal started (path:name:line, or only the path if none were found). Lines move after edits.\n"
+const repoMapHeader = "Map of the code when this goal started. After the path of a file come names it defines, as name:line. Lines move after edits.\n"
 
-// RepoMap renders the workspace symbols for the system prompt, ranked for goal.
-// It is empty when there are none.
-func RepoMap(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) string {
-	syms, err := index.LoadOrBuild(workspaceRoot, goal, ign, pol)
-	if err != nil || len(syms) == 0 {
+// RepoMap returns the map of the workspace for the system prompt, ranked for goal. It is
+// nil if the workspace can't be read.
+func RepoMap(workspaceRoot, goal string, ign *security.IgnoreRules, pol *security.Policy) *index.Map {
+	m, err := index.LoadOrBuild(workspaceRoot, goal, ign, pol)
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
+func renderRepoMap(m *index.Map, maxBytes int) string {
+	text := m.Render(maxBytes - len(repoMapHeader))
+	if text == "" {
 		return ""
 	}
-	return repoMapHeader + index.FormatSymbols(syms, 0)
+	return repoMapHeader + text
 }
 
 // BuildTurn assembles the 12-section layout into provider messages.
@@ -103,14 +111,14 @@ func BuildTurn(in TurnInput) TurnOutput {
 	}
 	budget := TurnInputBudget(in.ContextWindow)
 	pb := PrefixBudget{TurnInputBudget: budget}
-	instructions, repoText, note := pb.Apply(instructions, in.RepoMap)
+	instructions, repoMapBytes, note := pb.Apply(instructions)
 
 	sec3 := skillCatalog(in.Skills, budget)
 	sec4 := about + designNote(in.DesignFile) + mockupNote(in.Mockup, in.Skills) + instructions
 	if note != "" {
 		sec4 = note + sec4
 	}
-	sec5 := repoText
+	sec5 := renderRepoMap(in.RepoMap, repoMapBytes)
 
 	prefixHash := hashPrefixSections(rendered.SystemRules, rendered.ToolCatalog, sec3, sec4, sec5)
 

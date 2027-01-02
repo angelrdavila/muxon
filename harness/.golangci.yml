@@ -7,6 +7,9 @@ linters:
     - staticcheck
     - bodyclose
     - gocyclo
+    - gocognit
+    - dupl
+    - unparam
     - gosec
     - ineffassign
     - misspell
@@ -19,6 +22,9 @@ linters:
   exclusions:
     generated: lax
     rules:
+      # a test that reads from top to bottom may be long and repeat itself, and its helpers may return more than one test needs
+      - path: _test\.go
+        linters: [gocognit, dupl, unparam]
       # tests run git and read files under t.TempDir()
       - path: _test\.go
         linters: [gosec]
@@ -35,6 +41,7 @@ issues:
 formatters:
   enable:
     - goimports
+    - gofumpt
   exclusions:
     generated: lax
     paths:

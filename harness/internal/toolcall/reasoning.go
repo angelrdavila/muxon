@@ -2,8 +2,10 @@ package toolcall
 
 import "strings"
 
-const thinkOpen = "<think>"
-const thinkClose = "</think>"
+const (
+	thinkOpen  = "<think>"
+	thinkClose = "</think>"
+)
 
 // StripReasoning removes thinking tags from model text before parsing.
 func StripReasoning(text string) string {

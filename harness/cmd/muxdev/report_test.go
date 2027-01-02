@@ -2,11 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
 
 	"github.com/angelrdavila/muxon/harness/internal/eval"
 	"github.com/angelrdavila/muxon/harness/internal/provider"

@@ -241,11 +241,14 @@ func TestParsePatch(t *testing.T) {
 		"@@ -40 +41 @@\n--- a dash line\n\\ No newline at end of file\n+++ plus\n\\ No newline at end of file\n")
 	want := []fluidui.DiffLine{
 		{Text: gapText},
-		{Text: "nine\r\n", Before: 9, After: 9}, {Kind: fluidui.DiffDelete, Text: "ten\n", Before: 10},
-		{Kind: fluidui.DiffInsert, Text: "TEN\n", After: 10}, {Kind: fluidui.DiffInsert, Text: "more\n", After: 11},
+		{Text: "nine\r\n", Before: 9, After: 9},
+		{Kind: fluidui.DiffDelete, Text: "ten\n", Before: 10},
+		{Kind: fluidui.DiffInsert, Text: "TEN\n", After: 10},
+		{Kind: fluidui.DiffInsert, Text: "more\n", After: 11},
 		{Text: "eleven\n", Before: 11, After: 12},
 		{Text: gapText},
-		{Kind: fluidui.DiffDelete, Text: "-- a dash line\n", Before: 40}, {Kind: fluidui.DiffInsert, Text: "++ plus\n", After: 41},
+		{Kind: fluidui.DiffDelete, Text: "-- a dash line\n", Before: 40},
+		{Kind: fluidui.DiffInsert, Text: "++ plus\n", After: 41},
 	}
 	if len(got.Lines) != len(want) || got.Insertions != 3 || got.Deletions != 2 {
 		t.Fatalf("%d lines, +%d -%d: %+v", len(got.Lines), got.Insertions, got.Deletions, got.Lines)
