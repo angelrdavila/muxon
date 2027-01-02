@@ -114,6 +114,18 @@ func Same(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
+// SetCollapsedAll hides the sessions of every project in [Projects], or shows them
+// again.
+func SetCollapsedAll(collapsed bool) error {
+	return edit(func(f *file) {
+		if collapsed {
+			f.Collapsed = slices.Clone(f.Projects)
+			return
+		}
+		f.Collapsed = nil
+	})
+}
+
 func without(folders []string, folder string) []string {
 	return slices.DeleteFunc(folders, func(other string) bool { return Same(other, folder) })
 }

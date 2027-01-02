@@ -97,6 +97,9 @@ func (v *projectsView) close() {
 
 func (v *projectsView) element() fluidui.Element {
 	var rows []fluidui.Element
+	if len(v.shown.projects) > 0 {
+		rows = append(rows, v.collapseAllRow())
+	}
 	if v.shown.problem != "" {
 		rows = append(rows, fluidui.Text(v.shown.problem).ID("sessions-problem").FontSize(12).Tone(fluidui.ToneDestructive).Fluid())
 	}
@@ -137,6 +140,26 @@ func (v *projectsView) sessionsNote(project state.Project) string {
 	default:
 		return ""
 	}
+}
+
+// collapseAllRow is the bar above the projects that hides or shows the sessions of
+// every project at once.
+func (v *projectsView) collapseAllRow() fluidui.Element {
+	all := true
+	for _, project := range v.shown.projects {
+		if !project.Collapsed {
+			all = false
+			break
+		}
+	}
+	icon, label, hint := "chevrons-down-up", "Collapse all", "Hide the sessions of every project"
+	if all {
+		icon, label, hint = "chevrons-up-down", "Show all", "Show the sessions of every project"
+	}
+	bar := fluidui.Button(label).Icon(icon).ID("collapse-all").AccessibleName(hint).WithTooltip(hint).
+		Variant(fluidui.Ghost).Small().Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.setCollapsedAll(!all) })
+	bar.Widget.LabelStart = true
+	return fluidui.FlexRow(bar).NoShrink().Gap(rowGap)
 }
 
 // collapseButton is the arrow that hides the sessions of a project, or shows them again.
@@ -397,6 +420,12 @@ func limit(limits map[string]int, folder string) int { return max(fewSessions, l
 // setCollapsed hides the sessions of the project in folder, or shows them again.
 func (v *projectsView) setCollapsed(folder string, collapsed bool) {
 	v.w.report("Remember which projects are collapsed", recent.SetCollapsed(folder, collapsed))
+	v.w.ui.Post(v.refresh)
+}
+
+// setCollapsedAll hides the sessions of every project, or shows them again.
+func (v *projectsView) setCollapsedAll(collapsed bool) {
+	v.w.report("Remember which projects are collapsed", recent.SetCollapsedAll(collapsed))
 	v.w.ui.Post(v.refresh)
 }
 
