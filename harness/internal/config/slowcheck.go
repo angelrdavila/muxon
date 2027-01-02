@@ -39,7 +39,7 @@ func loadSlowChecks() (slowChecks, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: fixed name in the muxon home
 	if errors.Is(err, fs.ErrNotExist) {
 		return slowChecks{}, nil
 	}
@@ -106,7 +106,7 @@ func SetSlowCheck(project, command string, limit time.Duration, slow bool) error
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
 	b, err := json.MarshalIndent(kept, "", "  ")

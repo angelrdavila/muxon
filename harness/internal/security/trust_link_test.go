@@ -12,7 +12,7 @@ func TestTrustHoldsForEveryPathToAFolder(t *testing.T) {
 	base := t.TempDir()
 	folder, link := filepath.Join(base, "zorp"), filepath.Join(base, "link")
 	for _, dir := range []string{filepath.Join(folder, "inside"), filepath.Join(base, "zorp-2")} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}
 	}

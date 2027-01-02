@@ -39,7 +39,7 @@ func TestSlowChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := strings.Replace(string(b), time.Now().Format("2006"), "2001", 1)
-	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil { //nolint:gosec // G703: the file of the test in its temp folder
 		t.Fatal(err)
 	}
 	if slow("p", "blip", time.Minute) {
