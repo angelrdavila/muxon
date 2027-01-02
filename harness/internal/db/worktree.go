@@ -59,7 +59,7 @@ func (d *DB) Worktrees(ctx context.Context, project string) ([]Worktree, error) 
 func (d *DB) worktrees(ctx context.Context, condition, folder string) ([]Worktree, error) {
 	rows, err := d.sql.QueryContext(ctx, `
 		SELECT folder, root, project, branch, commit_id, trusted, setup_at IS NOT NULL
-		FROM worktrees WHERE `+condition+` ORDER BY created_at DESC`, canonicalPath(folder))
+		FROM worktrees WHERE `+condition+` ORDER BY rtrim(created_at, 'Z') DESC`, canonicalPath(folder))
 	if err != nil {
 		return nil, fmt.Errorf("find worktrees: %w", err)
 	}
