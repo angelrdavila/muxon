@@ -1,5 +1,69 @@
 # muxon
 
+## 0.7.0
+
+### Minor Changes
+
+- [#162](https://github.com/angelrdavila/muxon/pull/162) [`1d0f688`](https://github.com/angelrdavila/muxon/commit/1d0f688d6056fc78dc3ec7a4471f6e1ccebd3c12) Thanks [@angelrdavila](https://github.com/angelrdavila)! - muxon can now check a change with only the tests that it affects. Set `affected_command` under `[verify]` in `muxon.toml`, with `{base}` for the commit to compare with or `{files}` for the changed files, or approve the command that the model finds in your project. Such a goal ends as `affected_tests_passed`.
+  
+  A test suite that takes longer than `timeout` no longer ends the goal as failed. The model picks the tests that cover its change, and muxon runs those and tells you which and why. The goal then ends as `picked_tests_passed`, which does not count as verified: `muxon run` exits with 3. muxon remembers for a week that the suite is too slow.
+  
+  **Upgrade:** When a check times out twice and no tests can be picked, `muxon run` now ends as `unverified` with exit code 3, not as `verify_timeout` with exit code 1.
+
+- [#158](https://github.com/angelrdavila/muxon/pull/158) [`238fab4`](https://github.com/angelrdavila/muxon/commit/238fab406a5bd451068ff22572c78e6f9d2e8355) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The model picker in the CLI and the desktop app now shows the models of all providers and what they cost, also for providers that have no key yet. Picking a model of another provider connects it, or asks for its key first. `muxon models list --all` prints the same list, and `muxon run --model provider/model` uses any model in it. Before, you saw the models of the provider in use, and a price only for the few models that muxon ships.
+  
+  muxon reads models and prices from the providers themselves. What they do not say comes from models.dev, a public catalog that muxon downloads at most once a day. Set `catalog = "off"` under `[models]` in `~/.muxon/config.toml` to turn that off.
+
+- [#165](https://github.com/angelrdavila/muxon/pull/165) [`6018964`](https://github.com/angelrdavila/muxon/commit/601896404d10f36196cd8210c416f31c2d3fa40e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - See how full the context of the model is, and with what: your conversation, tool results, pictures, project instructions, skills, tool descriptions and more. In the desktop app, click the ring at the bottom right of the chat. In the CLI, type `/context`.
+
+- [#144](https://github.com/angelrdavila/muxon/pull/144) [`ccaadc6`](https://github.com/angelrdavila/muxon/commit/ccaadc69a99e8219cd79e194720b38d5f4db549a) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In the desktop app, the list of models now has the providers beside it. Click one to see and search only its models. Providers show their logos there and in the settings. For your own provider, set `logo` in its settings or in `catalog.json` to a picture or to the name of a logo that muxon ships. Without one it shows the first letter of its name.
+
+- [#156](https://github.com/angelrdavila/muxon/pull/156) [`47acb82`](https://github.com/angelrdavila/muxon/commit/47acb82bf1ce04be8bc757c1bb144f66a6084ba3) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Models without a profile, such as those of a local server, now get native tool calls when they can make them. muxon tries that once per session with one small request, and falls back to asking in two steps. Set `tool_protocol` in `catalog.json` to skip the trial.
+  
+  When a server fails a call because the reply is not the JSON it asked for, muxon now retries with a looser format instead of sending the same request again. Such a failure no longer turns off pictures for a model that already got some.
+
+- [#158](https://github.com/angelrdavila/muxon/pull/158) [`238fab4`](https://github.com/angelrdavila/muxon/commit/238fab406a5bd451068ff22572c78e6f9d2e8355) Thanks [@angelrdavila](https://github.com/angelrdavila)! - OpenAI with an API key now uses the Responses API, as the ChatGPT sign-in already did, because some models can't call tools without it. New connections start with GPT-6.2 Sol, and GPT-6.3 Astra takes over when it is stuck. An `openai` provider with your own `base_url` still uses Chat Completions.
+  
+  **Upgrade:** muxon no longer ships `gpt-5`. If your `catalog.json` names it under `worker` or `escalated`, choose another model.
+
+- [#158](https://github.com/angelrdavila/muxon/pull/158) [`238fab4`](https://github.com/angelrdavila/muxon/commit/238fab406a5bd451068ff22572c78e6f9d2e8355) Thanks [@angelrdavila](https://github.com/angelrdavila)! - OpenCode Zen is now a provider of its own beside OpenCode Go. It uses the same key and is paid from your OpenCode balance. Models of OpenCode that need the Anthropic or the Responses API now get it.
+  
+  **Upgrade:** `opencode` now means OpenCode Zen. Use `opencode-go` for the subscription, for example in `/providers opencode-go`. OpenCode no longer offers Kimi K2.7 Code, so OpenCode Go starts with GPT-6 Luna and uses GLM-5.4 when a model is stuck. If your `catalog.json` names `opencode-go-kimi`, choose another model.
+
+- [#149](https://github.com/angelrdavila/muxon/pull/149) [`e48fbd8`](https://github.com/angelrdavila/muxon/commit/e48fbd88fe16c2c6cfcc6dfed2a38b11491601ab) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Escalate to the stronger model when a provider call fails on the server side (5xx, such as a gateway's `structured_output_failed`), instead of ending the goal with a model error. Refusals and client errors still fail at once, and escalation stays bounded by the usual limits.
+
+- [#157](https://github.com/angelrdavila/muxon/pull/157) [`45046c1`](https://github.com/angelrdavila/muxon/commit/45046c17c97b5e670bebf956e3ec8ce032f047ff) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Models without a profile, such as those of a local server, now get the context window that their server states in its list of models, up to 131,072 tokens. Before, muxon assumed 32,768 for all of them. Long sessions with such a model can now use more tokens per call. Set `context_window` in `catalog.json` to choose the size yourself.
+
+### Patch Changes
+
+- [#146](https://github.com/angelrdavila/muxon/pull/146) [`87c7a16`](https://github.com/angelrdavila/muxon/commit/87c7a1631c3aa5f71aad0f73726a161fbbbfc52d) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Record the claude-haiku-5-5 eval run (10 of 10 tasks passed) in the README benchmark tables and evals/results.jsonl.
+
+- [#164](https://github.com/angelrdavila/muxon/pull/164) [`cf59ae6`](https://github.com/angelrdavila/muxon/commit/cf59ae61339e244d84b375afb2f3b3c25b748794) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The desktop app has a bar above the project list that collapses or expands every project at once, and remembers how the user left it.
+
+- [#151](https://github.com/angelrdavila/muxon/pull/151) [`2b6c31d`](https://github.com/angelrdavila/muxon/commit/2b6c31d321ca58558a25655bfd85a1c8a53cea2a) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The desktop chat composer now puts picture attachments and the design-file action in a plus menu, with the model picker and Auto mode below the prompt.
+
+- [#163](https://github.com/angelrdavila/muxon/pull/163) [`864c373`](https://github.com/angelrdavila/muxon/commit/864c373aebc1bac278daa8e3211fb5bd3f5236d9) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Record the first benchmark run of DeepSeek V4.1 Flash on OpenCode Go (9 of 10 SWE-bench Multilingual tasks passed) in the README and evals/results.jsonl.
+
+- [#142](https://github.com/angelrdavila/muxon/pull/142) [`2b84e32`](https://github.com/angelrdavila/muxon/commit/2b84e32de747ea945b2e0ca6cf082771c7dc4095) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The desktop app now shows the muxon mark beside the wordmark at the top of the sidebar, and uses it as its window and taskbar icon, in place of the generic app icon.
+
+- [#158](https://github.com/angelrdavila/muxon/pull/158) [`238fab4`](https://github.com/angelrdavila/muxon/commit/238fab406a5bd451068ff22572c78e6f9d2e8355) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Long replies are no longer cut off after two minutes and paid for again. This affected GPT-6 Luna, Claude and Ollama models.
+  
+  Models that think now get their earlier thinking back after a tool call. DeepSeek and Kimi refuse a request without it, and others lost their train of thought.
+  
+  Tool results no longer carry a field that Gemini models refuse.
+
+- [#158](https://github.com/angelrdavila/muxon/pull/158) [`238fab4`](https://github.com/angelrdavila/muxon/commit/238fab406a5bd451068ff22572c78e6f9d2e8355) Thanks [@angelrdavila](https://github.com/angelrdavila)! - `muxon models probe` now asks the provider for the model by the provider's own name. Before, it sent muxon's id for the model, which most providers do not know, and saved that as the name.
+
+- [#161](https://github.com/angelrdavila/muxon/pull/161) [`193b95c`](https://github.com/angelrdavila/muxon/commit/193b95c3604bb54a42bfaa525827cc67dcd6bcf9) Thanks [@angelrdavila](https://github.com/angelrdavila)! - While a goal runs with another model than the one you chose, the model picker of the desktop app now shows both, such as `big-model · then your-model`. This happens when a stuck goal switches to the stronger model, or when you pick another model during a goal. Before, it showed only `Next goal: your-model`, and not which model was working.
+
+- [#161](https://github.com/angelrdavila/muxon/pull/161) [`bf16c53`](https://github.com/angelrdavila/muxon/commit/bf16c531699355e8b97335eedc03f20a7d7ccbd0) Thanks [@angelrdavila](https://github.com/angelrdavila)! - On macOS, muxon now recognizes a failure that was there before the goal when its output has the path of a temporary file. Before, the path looked like a new failure on each run.
+
+- [#153](https://github.com/angelrdavila/muxon/pull/153) [`355d241`](https://github.com/angelrdavila/muxon/commit/355d24103842b8fc843113bc1854beb2c48a34f7) Thanks [@angelrdavila](https://github.com/angelrdavila)! - On Windows, a terminal of the desktop app now ends when its shell does. It waited for more output forever.
+
+- [#161](https://github.com/angelrdavila/muxon/pull/161) [`bf16c53`](https://github.com/angelrdavila/muxon/commit/bf16c531699355e8b97335eedc03f20a7d7ccbd0) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Trust in a project now holds by whatever name its folder is reached, such as through a link or a short Windows name. Before, muxon could say that a worktree of a trusted project is not trusted. `muxon trust rm` also works with each name.
+
+- [#155](https://github.com/angelrdavila/muxon/pull/155) [`93ab625`](https://github.com/angelrdavila/muxon/commit/93ab625e440f6f1d182eac32e354639b5cc169a7) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Trusting two projects at the same moment no longer loses one of them or damages the list of trusted projects.
+
 ## 0.6.0
 
 ### Minor Changes
