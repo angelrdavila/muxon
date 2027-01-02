@@ -152,3 +152,21 @@ func TestHarborJobRefusesWorthlessScores(t *testing.T) {
 		})
 	}
 }
+
+func TestHarborTrialModel(t *testing.T) {
+	for _, tc := range []struct{ name, provider, wantProvider, wantID string }{
+		{"some-model", "some-host", "some-host", "some-model"},
+		{"org/some-model", "some-host", "some-host", "org/some-model"},
+		{"unheard-of/some-model", "", "unheard-of", "some-model"},
+		{"unheard-of/org/some-model", "", "unheard-of", "org/some-model"},
+		{"some-model", "", "", "some-model"},
+	} {
+		var trial harborTrial
+		trial.AgentInfo.ModelInfo.Name = tc.name
+		trial.AgentInfo.ModelInfo.Provider = tc.provider
+		provider, id := trial.model()
+		if provider != tc.wantProvider || id != tc.wantID {
+			t.Errorf("model %q of %q = %q, %q; want %q, %q", tc.name, tc.provider, provider, id, tc.wantProvider, tc.wantID)
+		}
+	}
+}

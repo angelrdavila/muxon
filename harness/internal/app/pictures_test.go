@@ -16,7 +16,6 @@ import (
 )
 
 func TestPicturesOfAConversation(t *testing.T) {
-	t.Parallel()
 	testutil.NeedBrowser(t, browser.Find)
 	opened := testutil.FakeOpener(t, "")
 	page := testutil.NewLivePage(t, "<h1>Hello</h1>")

@@ -160,10 +160,23 @@ func (t harborTrial) leaveOut() string {
 	return ""
 }
 
+// model splits the model of the trial into provider and id. Harbor leaves the
+// name as <provider>/<id> when it does not know the provider.
+func (t harborTrial) model() (provider, id string) {
+	info := t.AgentInfo.ModelInfo
+	if info.Provider == "" {
+		if provider, id, ok := strings.Cut(info.Name, "/"); ok {
+			return provider, id
+		}
+	}
+	return info.Provider, info.Name
+}
+
 func (t harborTrial) entry(runID string, config harborJobConfig) ScoreEntry {
+	provider, model := t.model()
 	entry := ScoreEntry{
 		RunID: runID, StartedAt: t.StartedAt, Benchmark: t.Source,
-		Provider: t.AgentInfo.ModelInfo.Provider, ModelID: t.AgentInfo.ModelInfo.Name,
+		Provider: provider, ModelID: model,
 		Muxon: harnessVersion(RunHeader{HarnessSHA: t.AgentInfo.Version}),
 	}
 	for _, dataset := range config.Datasets {
