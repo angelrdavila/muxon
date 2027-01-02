@@ -281,10 +281,7 @@ func TestTerminalWaitsForTrust(t *testing.T) {
 	}
 	for _, button := range []string{"terminal-add", "terminal-trust"} {
 		w.click(button)
-		w.layout()
-		if w.asking == 0 {
-			t.Errorf("%s does not ask for trust", button)
-		}
+		w.wait("question about trust after "+button, func() bool { return w.asking != 0 })
 		w.click("ask-0")
 		w.layout()
 	}

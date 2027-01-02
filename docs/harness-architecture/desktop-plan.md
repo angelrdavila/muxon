@@ -151,7 +151,7 @@ A project can be on a network drive that is slow or gone. Then each call of the 
 
 - `harness/internal/reach` remembers what is known of a folder: whether it answers, its path without links, which folder it is, and whether git has a repository there. `Last`, `Same` and `Resolved` answer from memory. `Look` asks the system, in the background. Looks at one folder at the same time share one check, and no folder waits for another.
 - The window draws with what is known, and again when an answer changes that. It looks when it opens, when the user comes back to it or shows a session, and when a goal starts or ends. It looks again every 10 seconds at folders that did not answer.
-- A project that does not answer within 2 seconds stays in the list with its sessions and the note "Can't be reached now".
+- A project that does not answer within 2 seconds stays in the list with its sessions and the note "Can't be reached now". The sessions are stored under the path without links, so `desktop.json` keeps that path for a project that is listed by another name.
 - What needs the folder runs in the background: sending a goal, opening a project, trust. After 0.4 seconds, the window says what waits and has a button to cancel it. A second click does not start it twice.
 - Before a goal starts, `internal/app` reads the project without the lock of the session, and `internal/claims` compares folders without its locks. So a folder that does not answer holds up neither other sessions nor other muxon programs.
 - When the window closes, it waits up to about 6 seconds for work in such a folder.

@@ -198,6 +198,36 @@ func TestResolvedBeforeTheDriveAnswers(t *testing.T) {
 	d.answer <- errAway
 }
 
+func TestRememberedPath(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	folder, before := filepath.Join(root, "project"), filepath.Join(root, "before")
+	d := &drive{root: root, answer: make(chan error, 1)}
+	m := newMemory(d.stat)
+	m.remember(folder, before)
+	if _, known := m.last(folder); known {
+		t.Error("nobody looked at the folder, but it is known")
+	}
+	d.answer <- errAway
+	look(t, m, folder)
+	if got := m.resolved(folder); got != before {
+		t.Errorf("while it is away: %s, want %s", got, before)
+	}
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.answer <- nil
+	look(t, m, folder)
+	m.remember(folder, before)
+	if got := m.resolved(folder); got != want {
+		t.Errorf("once it answers: %s, want %s", got, want)
+	}
+}
+
 func TestInRepository(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

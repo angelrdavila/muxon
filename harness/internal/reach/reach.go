@@ -93,6 +93,10 @@ func Same(a, b string) bool { return shared.same(a, b) }
 // system. Otherwise it returns the same name, cleaned up.
 func Resolved(folder string) string { return shared.resolved(folder) }
 
+// Remember says where the path of a folder led without links when the program last ran. That counts
+// until the folder answers, so muxon knows it by its other names while it can't be reached.
+func Remember(folder, resolved string) { shared.remember(folder, resolved) }
+
 // key is the name under which a folder is remembered. A name with .. stays as it is, because
 // what that means depends on links.
 func key(folder string) string {
@@ -269,6 +273,14 @@ func (m *memory) same(a, b string) bool {
 		return os.SameFile(one.info, other.info)
 	}
 	return one.resolved != "" && one.resolved == other.resolved
+}
+
+func (m *memory) remember(folder, resolved string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.at(folder); e.resolved == "" {
+		e.resolved, e.guessed = resolved, true
+	}
 }
 
 func (m *memory) resolved(folder string) string {

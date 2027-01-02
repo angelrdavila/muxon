@@ -95,6 +95,7 @@ func TestPasteInThePrompt(t *testing.T) {
 		*content = clipboard.Content{Files: slices.Repeat([]string{savePNG(t, "zorp.png")}, app.MaxPictures)}
 		w.paste(control)
 		w.wait("files", count(app.MaxPictures))
+		w.wait("problem", func() bool { return len(w.problems()) > 0 })
 		if problems := w.problems(); len(problems) != 1 || !strings.Contains(problems[0], "at most 8 pictures") || w.chat.prompt.Value() != "make it\nbluezorp.png" {
 			t.Errorf("the window says %q, and the prompt has %q", problems, w.chat.prompt.Value())
 		}

@@ -3,11 +3,13 @@ package ui
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
+	"github.com/angelrdavila/muxon/harness/desktop/internal/recent"
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/reach"
 )
@@ -86,7 +88,11 @@ func (v *projectsView) look(folders ...string) {
 		v.work.Go(func() {
 			late := time.AfterFunc(reach.Patience+50*time.Millisecond, func() { v.w.ui.Post(v.learn) })
 			defer late.Stop()
-			_, _ = reach.Look(v.ctx, folder)
+			if found, _ := reach.Look(v.ctx, folder); found.Usable() {
+				if err := recent.Learn(); err != nil {
+					slog.Error("remember the paths of the projects", "err", err)
+				}
+			}
 			v.w.ui.Post(func() {
 				delete(v.looking, folder)
 				v.learn()

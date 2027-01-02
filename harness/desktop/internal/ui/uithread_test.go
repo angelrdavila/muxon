@@ -75,6 +75,9 @@ func (f *fileWatch) touched(file string) {
 		return
 	}
 	if where := onUIThread(); where != "" {
+		if inResolvedHome(file) {
+			return
+		}
 		f.mu.Lock()
 		f.wrong = append(f.wrong, fmt.Sprintf("%s is touched on the UI thread:\n%s", file, where))
 		f.mu.Unlock()
@@ -83,7 +86,7 @@ func (f *fileWatch) touched(file string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for d := range f.drives {
-		if answer := d.answer; answer != nil && within(file, d.root) {
+		if answer := d.answer; answer != nil && (within(file, d.root) || within(file, d.other)) {
 			f.held[d]++
 			f.mu.Unlock()
 			<-answer
@@ -102,6 +105,35 @@ func within(file, folder string) bool {
 func inHome(file string) bool {
 	home, err := config.MuxonHome()
 	return err == nil && (within(file, home) || within(home, file))
+}
+
+// resolvedHomes has the path without links for each home folder of a test.
+var resolvedHomes sync.Map
+
+// inResolvedHome is [inHome] for the path of the home folder without links or short names, by which
+// muxon's own code also calls it. It finds that path on another goroutine, because the calls for it
+// come back to [fileWatch].
+func inResolvedHome(file string) bool {
+	home, err := config.MuxonHome()
+	if err != nil {
+		return false
+	}
+	resolved, known := resolvedHomes.Load(home)
+	if !known {
+		found := make(chan string)
+		go func() {
+			path, err := filepath.EvalSymlinks(home)
+			if err != nil {
+				path = home
+			}
+			found <- path
+		}()
+		if resolved = <-found; resolved != home {
+			resolvedHomes.Store(home, resolved)
+		}
+	}
+	path := resolved.(string)
+	return within(file, path) || within(path, file)
 }
 
 // onUIThread returns which code of the window runs on the UI thread, or "". The end of the window is

@@ -19,6 +19,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/reach"
 	"github.com/angelrdavila/muxon/harness/internal/security"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 const outOfReach = "Can't be reached now"
@@ -27,6 +28,8 @@ const outOfReach = "Can't be reached now"
 type drive struct {
 	t    *testing.T
 	root string
+	// other is another path of root, by which muxon may also call it.
+	other string
 	// answer is closed once the drive answers. It is nil while it answers at once.
 	answer chan struct{}
 }
@@ -37,6 +40,11 @@ func newDrive(t *testing.T) *drive {
 	if err := os.Mkdir(d.root, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	resolved, err := filepath.EvalSymlinks(d.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.other = resolved
 	f := watched()
 	f.mu.Lock()
 	f.drives[d] = true
@@ -135,7 +143,17 @@ func (w *testWindow) noted(want string) {
 // has looked at the folders yet.
 func saveProjects(t *testing.T, folders ...string) {
 	t.Helper()
-	content, err := json.Marshal(map[string][]string{"projects": folders})
+	paths := map[string]string{}
+	for _, folder := range folders {
+		resolved, err := filepath.EvalSymlinks(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resolved != folder {
+			paths[folder] = resolved
+		}
+	}
+	content, err := json.Marshal(map[string]any{"projects": folders, "paths": paths})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +196,28 @@ func TestDriveHangsAtTheStart(t *testing.T) {
 	w.wait("failed check", func() bool { known, ok := reach.Last(w.projects.folders[0]); return ok && known.Err != nil })
 	w.noted(outOfReach + "||")
 	w.lists("0: A 1: Here 2: B")
+}
+
+func TestDriveHangsAtTheStartUnderAnotherName(t *testing.T) {
+	folder := func(name string) string {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	t.Setenv("MUXON_HOME", testutil.OtherName(t, folder("the home folder of muxon")))
+	d := newDrive(t)
+	name := testutil.OtherName(t, d.project("a project with a long name", "A"))
+	d.other = filepath.Dir(name)
+	saveProjects(t, name)
+	d.hang()
+	w := openWindow(t, NewWindow(Options{}))
+	w.noted(outOfReach)
+	w.lists("0: A")
+	d.back()
+	w.noted("")
+	w.lists("0: A")
 }
 
 func TestDriveHangsWhenTheUserComesBack(t *testing.T) {

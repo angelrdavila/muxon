@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,7 +32,11 @@ type file struct {
 	// Collapsed holds those of Projects that are collapsed, [app.NoProjectFolder] if the chats
 	// without a project are, and no other folders.
 	Collapsed []string `json:"collapsed,omitempty"`
-	Panel     Panel    `json:"panel,omitzero"`
+	// Paths has the path without links of each of Projects that is listed by another name, such as
+	// a link, a short name or one in other letters. Its sessions are stored under that path, which
+	// nobody can find out while its drive does not answer.
+	Paths map[string]string `json:"paths,omitempty"`
+	Panel Panel             `json:"panel,omitzero"`
 }
 
 // Panel is how the user left the panel beside the chat.
@@ -92,7 +97,32 @@ func read() (file, error) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return file{}, err
 	}
+	for folder, resolved := range f.Paths {
+		reach.Remember(folder, resolved)
+	}
 	return f, nil
+}
+
+// paths is what [file.Paths] should have, as far as muxon knows.
+func (f *file) paths() map[string]string {
+	paths := map[string]string{}
+	for _, folder := range f.Projects {
+		if resolved := reach.Resolved(folder); resolved != filepath.Clean(folder) {
+			paths[folder] = resolved
+		}
+	}
+	return paths
+}
+
+// Learn keeps for the next start what [reach.Look] found out about the paths of the projects.
+func Learn() error {
+	editing.Lock()
+	f, err := read()
+	editing.Unlock()
+	if err != nil || maps.Equal(f.Paths, f.paths()) {
+		return err
+	}
+	return edit(func(*file) {})
 }
 
 // Add puts folder last in the list if it is not there yet, and shows its sessions.
@@ -193,6 +223,7 @@ func edit(change func(*file)) error {
 	}
 	change(&f)
 	f.Collapsed = slices.DeleteFunc(f.Collapsed, func(folder string) bool { return !slices.Contains(f.Projects, folder) && !app.KnownNoProject(folder) })
+	f.Paths = f.paths()
 	raw, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
