@@ -540,12 +540,12 @@ func (d *DB) sessions(ctx context.Context, q SessionQuery, condition string, val
 	}
 	rows, err := d.sql.QueryContext(ctx, `
 		WITH listed AS (
-			SELECT id, session_id, workspace, outcome IS ? AS deleted, MAX(started_at, COALESCE(ended_at, ''), COALESCE((
-				SELECT created_at FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
+			SELECT id, session_id, workspace, outcome IS ? AS deleted, MAX(rtrim(started_at, 'Z'), rtrim(COALESCE(ended_at, ''), 'Z'), COALESCE((
+				SELECT rtrim(created_at, 'Z') FROM messages WHERE chat_id = chats.id ORDER BY seq DESC LIMIT 1), '')) AS active
 			FROM chats WHERE `+condition+` AND (archived_at IS NOT NULL) = ?
 			ORDER BY session_id IN (SELECT value FROM json_each(?)) DESC, active DESC, session_id DESC LIMIT ?
 		)
-		SELECT session_id, active, deleted, COALESCE((
+		SELECT session_id, active || 'Z', deleted, COALESCE((
 			SELECT substr(content, 1, ?) FROM messages
 			WHERE chat_id = listed.id AND role = 'user' AND name IS NULL
 				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
@@ -815,6 +815,9 @@ func nullRaw(raw json.RawMessage) any {
 	return string(raw)
 }
 
+// now returns the time as the tables have it: in UTC, without zeros at the end of the fraction.
+// So as texts, 13.62Z comes after 13.6234Z. Compare rtrim(time, 'Z') in SQL, which has the right
+// order.
 func now() string {
 	return time.Now().UTC().Format(time.RFC3339Nano)
 }

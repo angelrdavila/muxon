@@ -368,7 +368,7 @@ func TestSettingsRunNothing(t *testing.T) {
 
 	mark := filepath.Join(t.TempDir(), "started")
 	trap := filepath.Join(t.TempDir(), "trap")
-	must(t, os.WriteFile(trap, []byte("#!/bin/sh\necho \"$0 $@\" >> '"+mark+"'\n"), 0o700))
+	testutil.WriteExecutable(t, trap, "#!/bin/sh\necho \"$0 $@\" >> '"+mark+"'\n")
 	for _, repository := range []string{folder, filepath.Join(folder, "sub")} {
 		for _, name := range []string{"core.fsmonitor", "diff.external", "diff.zorp.command", "diff.zorp.textconv", "core.pager"} {
 			do(t, repository, "config", name, trap)

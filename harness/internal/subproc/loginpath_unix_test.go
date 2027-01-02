@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func TestAdoptLoginPath(t *testing.T) {
@@ -25,9 +27,7 @@ func TestAdoptLoginPath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			shell := filepath.Join(t.TempDir(), "shell")
 			script := "#!/bin/sh\n" + tt.profile + "\nwhile [ \"$1\" != -c ]; do shift; done\neval \"$2\"\n"
-			if err := os.WriteFile(shell, []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			testutil.WriteExecutable(t, shell, script)
 			t.Setenv("SHELL", shell)
 			t.Setenv("PATH", "/usr/bin:/bin:/only/here")
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
