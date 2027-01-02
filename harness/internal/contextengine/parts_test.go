@@ -26,7 +26,7 @@ func TestPartsOfATurn(t *testing.T) {
 		{"picture", func(in *TurnInput) {
 			in.History = []provider.Message{{Role: "user", Images: []provider.Image{{Width: 1000, Height: 1000}}}}
 		}, func(p observability.ContextParts) int { return p.Pictures }},
-		{"repo map", func(in *TurnInput) { in.RepoMap = text }, func(p observability.ContextParts) int { return p.RepoMap }},
+		{"repo map", func(in *TurnInput) { in.RepoMap = bigRepoMap(t) }, func(p observability.ContextParts) int { return p.RepoMap }},
 		{"loaded skill", func(in *TurnInput) { in.LoadedSkills = []skills.Skill{{Name: "zorp", Body: text}} }, func(p observability.ContextParts) int { return p.Skills }},
 		{"tool", func(in *TurnInput) {
 			in.ToolSpecs = []tools.Spec{{Name: "zorp", Parameters: json.RawMessage(`"` + text + `"`)}}
