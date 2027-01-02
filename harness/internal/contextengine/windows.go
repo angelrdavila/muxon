@@ -2,6 +2,7 @@ package contextengine
 
 // PrefixBudget caps slow-changing prefix sections for small windows.
 type PrefixBudget struct {
+	// TurnInputBudget is in tokens.
 	TurnInputBudget int
 }
 
@@ -21,9 +22,10 @@ func (b PrefixBudget) Apply(agents string) (trimmed string, repoMapBytes int, no
 	if b.TurnInputBudget <= 0 {
 		b.TurnInputBudget = 32768
 	}
-	agentsMax := clampInt(int(float64(b.TurnInputBudget)*agentsSharePct*3.5), agentsFloorBytes, agentsCeilBytes)
-	repoMax := clampInt(int(float64(b.TurnInputBudget)*repoMapSharePct*3.5), repoFloorBytes, repoCeilBytes)
-	prefixMax := int(float64(b.TurnInputBudget) * prefixMaxShare)
+	room := float64(b.TurnInputBudget) * approxCharsPerToken
+	agentsMax := clampInt(int(room*agentsSharePct), agentsFloorBytes, agentsCeilBytes)
+	repoMax := clampInt(int(room*repoMapSharePct), repoFloorBytes, repoCeilBytes)
+	prefixMax := int(room * prefixMaxShare)
 
 	trimmed = truncateBytes(agents, min(agentsMax, prefixMax))
 	if trimmed != agents {
