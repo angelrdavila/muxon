@@ -185,7 +185,7 @@ func (m *models) connecting(p app.ProviderInfo, key, model string) (work func(co
 	if model == "" && m.wanted.ProviderID == p.ID {
 		model = m.wanted.Name
 	}
-	opt := app.ConnectOptions{Version: m.w.opt.Version, Model: model}
+	opt := app.ConnectOptions{Version: m.w.opt.Version, Model: model, Incognito: m.w.chat != nil && m.w.chat.session.Incognito()}
 	var chat *liveSession
 	if m.w.chat != nil {
 		chat = m.w.chat.liveSession

@@ -108,7 +108,7 @@ func launch(ctx context.Context, opt Options, handler func(*program) handler) (*
 	if err != nil {
 		return nil, err
 	}
-	profile, err := newProfile(opt.Offline)
+	profile, err := newProfile(opt.Temp, opt.Offline)
 	if err != nil {
 		return nil, fmt.Errorf("make a profile for the browser: %w", err)
 	}
@@ -216,12 +216,12 @@ func arguments(profile string, opt Options) []string {
 	return args
 }
 
-func newProfile(offline bool) (string, error) {
+func newProfile(temp string, offline bool) (string, error) {
 	settings := maps.Clone(preferences)
 	if offline {
 		settings["webrtc"] = noCalls
 	}
-	profile, err := os.MkdirTemp("", "muxon-browser-")
+	profile, err := os.MkdirTemp(temp, "muxon-browser-")
 	if err != nil {
 		return "", err
 	}

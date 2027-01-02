@@ -123,8 +123,12 @@ func (c *chatView) post(do func()) {
 }
 
 func (c *chatView) element() fluidui.Element {
+	note := c.archivedNote().BindVisible(c.archived)
+	if c.session.Incognito() {
+		note = c.incognitoNote()
+	}
 	return fluidui.FlexColumn(
-		c.archivedNote().BindVisible(c.archived),
+		note,
 		fluidui.FlexColumn(
 			c.welcome(),
 			c.messages(),
@@ -133,7 +137,7 @@ func (c *chatView) element() fluidui.Element {
 			fluidui.NewTaskList(fluidui.TaskListProps{Tasks: c.plan(), Active: c.chat.Status().Running}).ID("tasks").Into(&c.tasks).BindVisible(c.planned),
 			c.attachments.element(),
 			fluidui.NewPromptInput(fluidui.PromptInputProps{
-				Placeholder: "Ask muxon to change something",
+				Placeholder: c.invitation(),
 				Busy:        c.chat.Status().Running,
 				OnSubmit:    c.send,
 				OnStop:      c.session.Cancel,
@@ -148,8 +152,27 @@ func (c *chatView) element() fluidui.Element {
 func (c *chatView) welcome() fluidui.Element {
 	return fluidui.FlexColumn(
 		fluidui.Text("muxon").ID("chat-empty-title").FontSize(28).Weight(700),
-		fluidui.Text("Ask muxon to change something in this project.").FontSize(13).Muted().TextAlign(fluidui.TextAlignCenter).MaxWidth(fluidui.Px(320)),
+		fluidui.Text(c.describe()).ID("chat-empty-text").FontSize(13).Muted().TextAlign(fluidui.TextAlignCenter).MaxWidth(fluidui.Px(320)),
 	).ID("chat-empty").Fluid().Grow(1).Center().Gap(8).BindVisible(c.empty)
+}
+
+// invitation is what the empty prompt box says.
+func (c *chatView) invitation() string {
+	if c.session.NoProject() {
+		return "Ask muxon anything"
+	}
+	return "Ask muxon to change something"
+}
+
+// describe says what an empty chat is about.
+func (c *chatView) describe() string {
+	if c.session.Incognito() {
+		return "muxon keeps nothing of this chat. Messages still go to the model provider, and changes outside of the folder of this chat stay."
+	}
+	if c.session.NoProject() {
+		return "This chat has no project. Ask anything, or let muxon make something: its files go into a folder of this chat."
+	}
+	return "Ask muxon to change something in this project."
 }
 
 // controls are the settings and actions below the prompt. They take more lines where the

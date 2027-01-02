@@ -123,6 +123,16 @@ type DocumentList struct {
 	Documents []Document
 	// Folders has the names of the folders of each project, also the empty ones.
 	Folders map[string][]string
+	// Chats has the titles of those Documents.Project that are chats without a project.
+	Chats map[string]string
+}
+
+// ChatName names the folder of a chat without a project in a list. It is empty for a project.
+func (l DocumentList) ChatName(folder string) string {
+	if title := l.Chats[folder]; title != "" {
+		return NoProject + " · " + title
+	}
+	return ""
 }
 
 // DocumentGroup is a part of a list that belongs together.
@@ -140,9 +150,9 @@ func (l DocumentList) Search(text string) DocumentList {
 	if len(words) == 0 {
 		return l
 	}
-	found := DocumentList{}
+	found := DocumentList{Chats: l.Chats}
 	for _, d := range l.Documents {
-		in := strings.ToLower(strings.Join([]string{d.Name(), d.Path, d.Folder, filepath.Base(d.Project)}, "\n"))
+		in := strings.ToLower(strings.Join([]string{d.Name(), d.Path, d.Folder, ProjectName(d.Project), l.Chats[d.Project]}, "\n"))
 		if !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(in, word) }) {
 			found.Documents = append(found.Documents, d)
 		}
@@ -189,7 +199,7 @@ type AmbiguousError struct {
 func (e *AmbiguousError) Error() string {
 	var fit []string
 	for _, d := range e.Documents[:min(len(e.Documents), 5)] {
-		fit = append(fit, fmt.Sprintf("%s (%s in %s)", d.Name(), d.Path, filepath.Base(d.Project)))
+		fit = append(fit, fmt.Sprintf("%s (%s in %s)", d.Name(), d.Path, ProjectName(d.Project)))
 	}
 	return fmt.Sprintf("%q can be more than one document, such as %s. Give the path or the id", e.Ref, strings.Join(fit, " and "))
 }
@@ -235,7 +245,7 @@ func (l DocumentList) Groups() []DocumentGroup {
 
 // Documents lists the documents of a project, or of every project if project is empty.
 func Documents(ctx context.Context, project string) (DocumentList, error) {
-	database, err := db.Open()
+	database, err := db.OpenFor(project)
 	if err != nil {
 		return DocumentList{}, err
 	}
@@ -264,6 +274,9 @@ func Documents(ctx context.Context, project string) (DocumentList, error) {
 		in[doc.Project] = true
 		list.Documents = append(list.Documents, documentOf(doc))
 	}
+	if list.Chats, err = chatTitles(ctx, database, in); err != nil {
+		return DocumentList{}, err
+	}
 	for project := range in {
 		if list.Folders[project], err = database.DocumentFolders(ctx, project); err != nil {
 			return DocumentList{}, err
@@ -272,19 +285,20 @@ func Documents(ctx context.Context, project string) (DocumentList, error) {
 	return list, nil
 }
 
-// FindDocument returns the document with that id.
-func FindDocument(ctx context.Context, id string) (Document, error) {
+// FindDocument returns a document as it is now.
+func FindDocument(ctx context.Context, d Document) (Document, error) {
 	var found Document
-	err := withDocuments(func(database *db.DB) error {
-		saved, err := database.Document(ctx, id)
+	err := withDocuments(d.Project, func(database *db.DB) error {
+		saved, err := database.Document(ctx, d.ID)
 		found = documentOf(saved)
 		return err
 	})
 	return found, err
 }
 
-func withDocuments(fn func(*db.DB) error) error {
-	database, err := db.Open()
+// withDocuments opens the database for a project.
+func withDocuments(project string, fn func(*db.DB) error) error {
+	database, err := db.OpenFor(project)
 	if err != nil {
 		return err
 	}
@@ -377,7 +391,7 @@ func importDocuments(ctx context.Context, database *db.DB, project string) error
 // session without a user wants to show. project is the folder of the project, and workspace
 // the one that the session works in.
 func KeepShown(ctx context.Context, project, workspace, sessionID, file string) error {
-	return withDocuments(func(database *db.DB) error {
+	return withDocuments(project, func(database *db.DB) error {
 		if err := importDocuments(ctx, database, project); err != nil {
 			slog.Warn("could not find all earlier documents", "project", project, "err", err)
 		}
@@ -406,7 +420,7 @@ func AddDocument(ctx context.Context, project, file string) (Document, error) {
 		file = filepath.Join(project, file)
 	}
 	var added Document
-	err := withDocuments(func(database *db.DB) error {
+	err := withDocuments(project, func(database *db.DB) error {
 		worktrees, err := database.Worktrees(ctx, project)
 		if err != nil {
 			return err
@@ -456,35 +470,35 @@ func cleanName(name string) (string, error) {
 
 // RenameDocument gives a document a name. An empty one brings back the name of its file, which
 // stays the same in any case.
-func RenameDocument(ctx context.Context, id, title string) error {
+func RenameDocument(ctx context.Context, d Document, title string) error {
 	title, err := cleanName(title)
 	if err != nil {
 		return err
 	}
-	return withDocuments(func(database *db.DB) error { return database.RenameDocument(ctx, id, title) })
+	return withDocuments(d.Project, func(database *db.DB) error { return database.RenameDocument(ctx, d.ID, title) })
 }
 
 // MoveDocument puts a document into a folder of its project, which is made if it is new. An
 // empty name takes it out of its folder. The file stays where it is.
-func MoveDocument(ctx context.Context, id, folder string) error {
+func MoveDocument(ctx context.Context, d Document, folder string) error {
 	folder, err := cleanName(folder)
 	if err != nil {
 		return err
 	}
-	return withDocuments(func(database *db.DB) error { return database.MoveDocument(ctx, id, folder) })
+	return withDocuments(d.Project, func(database *db.DB) error { return database.MoveDocument(ctx, d.ID, folder) })
 }
 
 // RemoveDocument takes a document off the list. Its file stays, except that a mock-up is
 // removed as a whole. muxon keeps a copy of that for 30 days.
-func RemoveDocument(ctx context.Context, id string) error {
-	return withDocuments(func(database *db.DB) error {
-		doc, err := database.Document(ctx, id)
+func RemoveDocument(ctx context.Context, d Document) error {
+	return withDocuments(d.Project, func(database *db.DB) error {
+		doc, err := database.Document(ctx, d.ID)
 		if err != nil {
 			return err
 		}
 		name := mockup.Name(doc.Path)
 		if name == "" {
-			return database.RemoveDocument(ctx, id)
+			return database.RemoveDocument(ctx, d.ID)
 		}
 		l, err := libraryOf(doc.Project)
 		if err != nil {
@@ -516,7 +530,7 @@ func AddDocumentFolder(ctx context.Context, project, name string) error {
 	if name == "" {
 		return errors.New("a folder needs a name")
 	}
-	return withDocuments(func(database *db.DB) error { return database.AddDocumentFolder(ctx, project, name) })
+	return withDocuments(project, func(database *db.DB) error { return database.AddDocumentFolder(ctx, project, name) })
 }
 
 // RenameDocumentFolder renames a folder. If the project has one with the new name, the two
@@ -529,12 +543,12 @@ func RenameDocumentFolder(ctx context.Context, project, from, to string) error {
 	if to == "" {
 		return errors.New("a folder needs a name")
 	}
-	return withDocuments(func(database *db.DB) error { return database.RenameDocumentFolder(ctx, project, from, to) })
+	return withDocuments(project, func(database *db.DB) error { return database.RenameDocumentFolder(ctx, project, from, to) })
 }
 
 // RemoveDocumentFolder removes a folder. Its documents stay in the project.
 func RemoveDocumentFolder(ctx context.Context, project, name string) error {
-	return withDocuments(func(database *db.DB) error { return database.RemoveDocumentFolder(ctx, project, name) })
+	return withDocuments(project, func(database *db.DB) error { return database.RemoveDocumentFolder(ctx, project, name) })
 }
 
 // ExportFormat is a type of file that a document can become.
@@ -558,19 +572,19 @@ func (d Document) ExportName(format ExportFormat) string {
 
 // ExportDocument writes a document into a file of another type, which the extension of the
 // file says. It replaces a file that is there.
-func ExportDocument(ctx context.Context, id, file string) error {
+func ExportDocument(ctx context.Context, d Document, file string) error {
 	format, err := export.FormatOf(file)
 	if err != nil {
 		return err
 	}
-	doc, err := FindDocument(ctx, id)
+	doc, err := FindDocument(ctx, d)
 	if err != nil {
 		return err
 	}
 	if doc.Missing() {
 		return &MissingError{Path: doc.Path}
 	}
-	opt, err := director.BrowserOptions()
+	opt, err := director.BrowserOptions(doc.Project)
 	if err != nil {
 		return err
 	}
@@ -620,8 +634,8 @@ type DocumentViewer struct {
 }
 
 // OpenDocument returns a page that shows the document as it is now.
-func (v *DocumentViewer) OpenDocument(ctx context.Context, id string) (PreviewOpened, error) {
-	doc, err := FindDocument(ctx, id)
+func (v *DocumentViewer) OpenDocument(ctx context.Context, d Document) (PreviewOpened, error) {
+	doc, err := FindDocument(ctx, d)
 	if err != nil {
 		return PreviewOpened{}, err
 	}
@@ -669,8 +683,8 @@ func (v *DocumentViewer) Close() error {
 
 // OpenDocument opens a document of the project in the session. If it is a mock-up, the next
 // goal is about that one. It sends no event.
-func (s *Session) OpenDocument(ctx context.Context, id string) (PreviewOpened, error) {
-	doc, err := FindDocument(ctx, id)
+func (s *Session) OpenDocument(ctx context.Context, d Document) (PreviewOpened, error) {
+	doc, err := FindDocument(ctx, d)
 	if err != nil {
 		return PreviewOpened{}, err
 	}
@@ -733,14 +747,14 @@ func (s *Session) hasCopy(doc Document) bool {
 // syncMockups shares the mock-ups of the session with the others of the project. A goal also
 // runs without them.
 func (s *Session) syncMockups(ctx context.Context) {
-	if err := syncMockups(ctx, s.Project(), s.opt.Workspace); err != nil {
+	if err := syncMockups(ctx, s.DocumentsFolder(), s.opt.Workspace); err != nil {
 		slog.Warn("the mock-ups of the project are not up to date", "workspace", s.opt.Workspace, "err", err)
 	}
 }
 
 // keepShown makes a document of a file that the model shows.
 func (s *Session) keepShown(ctx context.Context, file string) error {
-	return KeepShown(ctx, s.Project(), s.opt.Workspace, s.opt.ID, file)
+	return KeepShown(ctx, s.DocumentsFolder(), s.opt.Workspace, s.opt.ID, file)
 }
 
 // ProjectOf returns the project that a folder belongs to: the folder itself, unless it is a

@@ -36,6 +36,12 @@ func (m Model) sessionText(copyErr error) string {
 	if w := m.session.Worktree(); w != nil {
 		text += "\nbranch " + w.Branch + "\nworktree " + w.Folder
 	}
+	if m.session.Incognito() {
+		return text + "\nincognito · files are in " + m.session.Workspace() + " until you close the chat"
+	}
+	if m.session.NoProject() {
+		text += "\nno project · files are in " + m.session.Workspace()
+	}
 	if !m.hasTrace() {
 		return text + "\nno trace yet · it is written when a goal runs"
 	}
@@ -43,6 +49,9 @@ func (m Model) sessionText(copyErr error) string {
 }
 
 func (m Model) exitText() string {
+	if left := m.session.Left(); left != nil {
+		return "Something of the incognito chat could not be deleted. muxon tries again when it starts the next time: " + left.Error()
+	}
 	var lines []string
 	if m.hasTrace() {
 		lines = append(lines, "Session "+m.opt.SessionID, "Trace   "+m.session.TracePath())
@@ -51,6 +60,9 @@ func (m Model) exitText() string {
 		if _, err := os.Stat(w.Folder); err == nil {
 			lines = append(lines, "Branch  "+w.Branch, "Folder  "+w.Folder)
 		}
+	}
+	if m.session.NoProject() && m.hasTrace() {
+		lines = append(lines, "Folder  "+m.session.Workspace(), "Resume  muxon resume --no-project "+m.opt.SessionID)
 	}
 	return strings.Join(lines, "\n")
 }

@@ -68,6 +68,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Uncommitted changes in a new worktree | `--uncommitted` takes them along | No, it always starts from the last commit | On purpose |
 | Start every new session in a worktree | By editing `config.toml`. The app's switch counts here too | Settings, General | On purpose |
 | A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
+| Archive or delete a saved session, with the folder of a chat [without a project](./cli.md#without-a-project) | No | Menu of the session | Not planned yet |
 | A [file about a window that stopped responding](./observability.md#when-the-window-stops-responding) | No, it has no window | Yes | On purpose |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
@@ -159,6 +160,8 @@ Events are plain data: text added, tool started and finished (with a call ID), r
 | DD8 | The desktop app has the same version number and GitHub release as the CLI | One changelog and one release process. |
 | DD9 | Windows first. macOS and Linux builds come in Part 5. | You use Windows, and FluidUI builds there without a C compiler. |
 | DD10 | No telemetry. Crash logs stay on the machine. | Same promise as the CLI. |
+| DD11 | A chat without a project works in `~/.muxon/chats/<session>`, one folder each | Every session needs a folder. In a shared one, chats would overwrite each other's files and block each other's undo. |
+| DD12 | An incognito chat has a folder and a database of its own, outside `~/.muxon` | One folder can be deleted as a whole. With a condition at each place that saves something, a new one would leak. |
 
 ---
 
@@ -377,6 +380,10 @@ An older database goes through one upgrade for each version, in order. An upgrad
 **Depends on:** 3.1, 1.4
 
 **Build:** Choose or drop a folder, recent projects, and the trust dialog with the same facts as the CLI. A new project joins the list at the bottom. Opening a project or a session keeps the order, and dragging a project by its grip changes it.
+
+**Without a project:** "No project" is always at the top of the list, also before the first project. **+** beside it starts a chat in an empty folder that muxon makes ([CLI](./cli.md#without-a-project)). Its chats are listed below it and can be archived, restored and deleted. It can be collapsed, but not moved or removed. There is no trust question, no worktree and no design file. The Changes tab shows only what the chat changed, and the Worktrees tab says why it is empty. Deleting such a chat deletes its folder, and the question names the files in it. Code: `internal/app/noproject.go`, `internal/chatdir/`, `internal/db/chatfolder.go`.
+
+**Incognito:** the button below "Open a project" starts a chat without a project that is deleted when it is closed ([CLI](./cli.md#incognito), [storage](./security-and-policy.md#incognito-chats)). If the open incognito chats include one without a goal, the button shows that one. A bar above the chat and the line in the sidebar mark it all the time. Switching to another session keeps it open, unlike other sessions in which nothing runs, because nothing could bring it back. **Close** in the bar, or **x** in the sidebar, asks first if there are files in its folder or if something runs. So does closing the window or quitting the app, for files. Code: `internal/app/incognito.go`, `internal/incognito/`, `desktop/internal/ui/incognito.go`.
 
 ### Step 3.5 — Connect a model
 **Depends on:** 3.1, 1.3

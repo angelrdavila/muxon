@@ -55,6 +55,8 @@ A project can't change any of this. There is no lasting permission for a command
 
 The approval of a `process` covers its restarts after each check of the work, as without secrets.
 
+Chats [without a project](./cli.md#without-a-project) use secrets in the same way, and the question says that the command runs in the folder of the chat. So do [incognito chats](./security-and-policy.md#incognito-chats), of which nothing about that is kept. The secrets themselves stay.
+
 ## Hiding the values
 
 At the start of a goal muxon reads all values, also those that the goal doesn't use, and replaces them with `[secret:NAME]` in:

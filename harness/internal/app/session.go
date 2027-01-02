@@ -69,6 +69,9 @@ type SessionOptions struct {
 	// Worktree is set when Workspace is the folder of one, from [NewWorktree],
 	// [FindSession] or [WorktreeOf].
 	Worktree *Worktree
+	// NoProject is set for a chat without a project, when Workspace is its folder, from
+	// [NewChatFolder], [NewIncognitoFolder] or [FindSession].
+	NoProject *ChatFolder
 	// Clipboard reads what [Session.Paste] pastes. Nil means [clipboard.Read].
 	Clipboard func(context.Context) (clipboard.Content, error)
 }
@@ -112,8 +115,10 @@ type Session struct {
 	pages   pages
 
 	goals int
-	// keepWorktree is set by [Session.KeepWorktree].
-	keepWorktree bool
+	// keepFolder is set by [Session.KeepFolder].
+	keepFolder bool
+	// left is why something of an incognito chat could not be deleted.
+	left error
 	// claim keeps other programs from opening this session.
 	claim *claims.Held
 	// pasted is the number of the last picture from the clipboard.
@@ -152,13 +157,14 @@ func NewSession(opt SessionOptions) *Session {
 		protocols:   director.NewProtocols(),
 		conn:        opt.Connection,
 		claim:       opt.Claim,
-		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted) || opt.Worktree.trustedNow(),
+		trusted:     security.WorkspaceTrusted(opt.Workspace, opt.Trusted) || opt.Worktree.trustedNow() || opt.NoProject != nil,
 		subscribers: map[*subscriber]struct{}{},
 		questions:   map[string]request[string]{},
 		decisions:   map[string]request[tools.Answer]{},
 		skipped:     map[string]bool{},
 		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
+	s.conn.incognito = s.Incognito()
 	s.claimWorktree()
 	s.events = s.opening()
 	if opt.Past != nil {
@@ -250,7 +256,7 @@ func (s *Session) unfinishedSkills() []string {
 		if slices.Contains(names, name) {
 			continue
 		}
-		if more := append(slices.Clip(names), name); skills.Check(s.opt.Workspace, s.trusted, more) == nil {
+		if more := append(slices.Clip(names), name); skills.Check(s.opt.Workspace, s.projectTrustedLocked(), more) == nil {
 			names = more
 		}
 	}
@@ -280,11 +286,18 @@ func (s *Session) readyLocked() error {
 	return nil
 }
 
+// projectTrustedLocked reports whether the skills and settings in the workspace count. In a chat
+// without a project they never do, because only the model can have written them.
+func (s *Session) projectTrustedLocked() bool { return s.trusted && s.opt.NoProject == nil }
+
 func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment) error {
 	if err := s.readyLocked(); err != nil {
 		return err
 	}
-	if err := skills.Check(s.opt.Workspace, s.trusted, loaded); err != nil {
+	if err := s.opt.NoProject.check(); err != nil {
+		return err
+	}
+	if err := skills.Check(s.opt.Workspace, s.projectTrustedLocked(), loaded); err != nil {
 		return err
 	}
 	name := cmp.Or(s.titleLocked(), title(text))
@@ -317,6 +330,7 @@ func (s *Session) sendLocked(text string, loaded []string, pictures []Attachment
 		Goal:              text,
 		Workspace:         s.opt.Workspace,
 		Trusted:           true,
+		NoProject:         s.opt.NoProject != nil,
 		MuxonVersion:      s.opt.Version,
 		Provider:          s.conn.Provider,
 		Manifest:          s.conn.Manifest,
@@ -449,7 +463,8 @@ func (s *Session) Cancel() {
 }
 
 // Close cancels the running goal, waits for it to end, stops the processes and the browser
-// and ends every subscription after its last event. The addresses of its pages end too.
+// and ends every subscription after its last event. The addresses of its pages end too. An
+// incognito chat is deleted with its files: [Session.Closing] says whether to ask first.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
@@ -474,7 +489,7 @@ func (s *Session) Close() {
 		}
 	})
 	stopping.Wait()
-	s.discardWorktree()
+	s.discardFolder()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.claim.Release()

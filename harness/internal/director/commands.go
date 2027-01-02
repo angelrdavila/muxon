@@ -7,6 +7,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/browser"
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/incognito"
 	"github.com/angelrdavila/muxon/harness/internal/process"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
@@ -43,10 +44,14 @@ func approvedToolsOffered(cfg Config, canAsk bool) bool {
 	}
 }
 
-// BrowserOptions reads how the user wants the browser to start.
-func BrowserOptions() (browser.Options, error) {
+// BrowserOptions reads how the user wants the browser to start for work in a folder.
+func BrowserOptions(folder string) (browser.Options, error) {
+	temp, err := incognito.Temp(folder)
+	if err != nil {
+		return browser.Options{}, err
+	}
 	uc, err := config.LoadUserConfig()
-	return browser.Options{Path: uc.Browser.Path, Visible: uc.Browser.Visible, Args: uc.Browser.Args}, err
+	return browser.Options{Path: uc.Browser.Path, Visible: uc.Browser.Visible, Args: uc.Browser.Args, Temp: temp}, err
 }
 
 func closeBrowser(b *browser.Browser) {

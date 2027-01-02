@@ -7,8 +7,10 @@ Commands, settings and features of muxon. To install it and start your first ses
 | Command | Description |
 |---------|-------------|
 | `muxon` / `muxon chat` | Start an interactive session |
+| `muxon --no-project` | Chat [without a project](#without-a-project) |
+| `muxon --incognito` | Chat without a project, and [keep nothing of it](#incognito-chats) |
 | `muxon run` | Do one goal without a chat ([flags](#muxon-run)) |
-| `muxon resume [session-id]` | Continue the newest session, or a named one |
+| `muxon resume [session-id]` | Continue the newest session, or a named one. `--list` lists them |
 | `muxon doctor` | Check keys, providers and `rg`. Never prints secrets |
 | `muxon cost` | Tokens and dollars of the latest session |
 | `muxon auth login <provider>` | Sign in in the browser if the provider offers it (OpenAI with a ChatGPT plan, OpenRouter), or save a key in the keyring. `muxon auth logout <provider>` undoes both |
@@ -64,7 +66,7 @@ On macOS, recording needs SoX or `ffmpeg`. On Linux it needs `parec`, `arecord` 
 ```text
 muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-rounds N]
          [--cost-budget-usd X] [--permission edit|full|read-only] [--yolo] [--no-plan]
-         [--no-skills] [--eval <task.json>]
+         [--no-skills] [--eval <task.json>] [--no-project]
 ```
 
 | Flag | Description |
@@ -78,6 +80,7 @@ muxon run -p "<goal>" [--trust] [--verify-cmd "..."] [--model <id>] [--max-tool-
 | `--no-plan` | Skip planning (v1 records only; no planning state) |
 | `--no-skills` | Don't offer [skills](#skills) to the model |
 | `--eval` | Append a row to `.muxon/eval/results.jsonl` after the run |
+| `--no-project` | Work [without a project](#without-a-project), and print the folder that is used |
 
 **Exit codes:** `0` done · `1` failed (verify/budget/caps) · `2` approval required · `3` setup, or done but not verified · `130` cancelled (SIGINT).
 
@@ -181,6 +184,35 @@ Every mock-up, report or other file that the model shows you becomes a document 
 You can search, add files of your own, rename documents and sort them into folders. That changes only the list and never moves a file in your project. Ask for a Word file or a PDF, or export a document yourself. A PDF needs Chrome, Edge or another [browser](harness-architecture/tools/browser.md#which-browser) like them.
 
 Mock-ups are not in your commits, so muxon keeps them in `~/.muxon/documents/` and gives each session a copy. A mock-up from a worktree is still there when the worktree is gone. See [the details](harness-architecture/documents.md).
+
+## Without a project
+
+To ask something, or to get a script or a document made, you don't need a project. In the desktop app, click **+** beside "No project" at the top of the sidebar. In the CLI, run `muxon --no-project`. `muxon resume --no-project` continues the last of these chats, and with `--list` it lists them.
+
+Each chat works in an empty folder of its own, `~/.muxon/chats/<session>`, and has all tools. muxon does not read a project, its `AGENTS.md` or its git state there, and runs no tests at the end, unless you give `muxon run` a `--verify-cmd`. Your own settings, `~/.muxon/AGENTS.md` and your skills still count. muxon doesn't ask whether you trust the folder, because it made it. Commands still need your approval as everywhere else.
+
+What muxon made is in the Files tab, and its menu has "Show in folder". If you delete such a chat, its folder goes too, and the question says which files that are. Copy what you want to keep first. Archiving and `muxon gc` keep them.
+
+## Incognito chats
+
+An incognito chat is a chat without a project of which muxon keeps nothing. In the desktop app, click **Incognito** below "Open a project". In the CLI, run `muxon --incognito`. The chat is marked as incognito for as long as it is open.
+
+It works in a new folder for temporary files. The conversation, the trace, the undo history, pasted pictures and the list of its documents are there too. When you close the chat, all of it is deleted. If muxon or you made files in the folder, muxon says how many and where, and you can keep the chat open to copy them. You can't resume an incognito chat.
+
+- **Undo** works while the chat is open.
+- **Switching** to another session in the desktop app keeps the chat open. It stays in the sidebar, below the button, until you close it there or close the app. The app asks before it deletes files.
+- **After a crash**, or if the computer is turned off, the folder stays until muxon starts again. Then muxon deletes it without a question. The same goes for files that another program still uses when you close the chat.
+
+What you choose in the chat counts only for the chat: the model, auto mode and commands that you allow for the session. A key or a sign-in that you add, and what you change in the settings, stay as always. So do [secrets](#secrets) that you save there. The chat can use your secrets, but muxon keeps nothing about that.
+
+**What can remain.** muxon deletes only what it keeps itself. These are not in its hands:
+
+- The model provider gets your messages, and keeps them as its terms say.
+- Files that were changed outside the folder of the chat stay changed.
+- Commands, servers and programs can write where they want, such as caches, logs or a history. So can a program or browser in which you open a file or a page of the chat.
+- What you copied is on the clipboard, and your terminal may keep what it showed.
+- The system can have parts of the memory in its swap file, and special tools can sometimes bring back deleted files.
+- While the chat is open, `~/.muxon` has a note with its random id and the place of the folder. The log of the desktop app says what failed, without details. `desktop.log` gets no report if the app crashes then.
 
 ## Two sessions in one project
 

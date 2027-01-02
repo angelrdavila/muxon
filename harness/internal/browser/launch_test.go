@@ -113,7 +113,7 @@ func TestArguments(t *testing.T) {
 }
 
 func TestProfile(t *testing.T) {
-	profile, err := newProfile(false)
+	profile, err := newProfile("", false)
 	if err != nil {
 		t.Fatal(err)
 	}

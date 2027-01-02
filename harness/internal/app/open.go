@@ -12,7 +12,11 @@ import (
 
 // OpenOptions says which session [Open] returns.
 type OpenOptions struct {
+	// Workspace is the folder of the project, or [NoProjectFolder] for a chat without one.
 	Workspace string
+	// Incognito starts a new chat of which nothing is kept. It has no project, so it goes with no
+	// other field that says where to work.
+	Incognito bool
 	// Version is the muxon version written to the trace.
 	Version string
 	// ID continues that saved session. Empty starts a new one.
@@ -47,11 +51,18 @@ func Open(opt OpenOptions) (opened *Session, start Start, err error) {
 	if err != nil {
 		return nil, Start{}, err
 	}
+	if opt.ID == "" {
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, next.NoProject.Discard(context.Background()))
+			}
+		}()
+	}
 	manifest, err := config.LoadMergedManifest()
 	if err != nil {
 		return nil, Start{}, err
 	}
-	settings, err := config.LoadEffective(next.Workspace)
+	settings, err := next.Settings()
 	if err != nil {
 		return nil, Start{}, err
 	}
@@ -96,12 +107,32 @@ func Open(opt OpenOptions) (opened *Session, start Start, err error) {
 
 // place says where a session works, and whether the user trusts that place already.
 func place(opt OpenOptions) (SessionOptions, error) {
+	if opt.Incognito {
+		if opt.Workspace != "" || opt.ID != "" || opt.Worktree != nil {
+			return SessionOptions{}, errors.New("an incognito chat is always new and has no project")
+		}
+		chat, err := NewIncognitoFolder()
+		if err != nil {
+			return SessionOptions{}, fmt.Errorf("no incognito chat was started: %w", err)
+		}
+		return chat.SessionOptions(), nil
+	}
 	if opt.ID != "" {
 		saved, err := FindSession(context.Background(), opt.Workspace, opt.ID)
-		return SessionOptions{Workspace: saved.Workspace, ID: opt.ID, Worktree: saved.Worktree}, err
+		return SessionOptions{Workspace: saved.Workspace, ID: opt.ID, Worktree: saved.Worktree, NoProject: saved.NoProject}, err
 	}
 	if opt.Worktree != nil {
 		return opt.Worktree.SessionOptions(opt.Trusted), nil
+	}
+	if root, err := NoProjectFolder(); err == nil && resolved(opt.Workspace) == root {
+		chat, err := NewChatFolder(context.Background())
+		if err != nil {
+			return SessionOptions{}, fmt.Errorf("no chat without a project was started: %w", err)
+		}
+		return chat.SessionOptions(), nil
+	}
+	if err := CheckProject(opt.Workspace); err != nil {
+		return SessionOptions{}, err
 	}
 	at, err := WorktreeOf(context.Background(), opt.Workspace)
 	return SessionOptions{Workspace: opt.Workspace, ID: session.NewID(), Worktree: at, Trusted: opt.Trusted}, err
@@ -115,7 +146,7 @@ func (w *Worktree) SessionOptions(trusted bool) SessionOptions {
 
 // Reconnect connects a provider with the sign-in or key that muxon has for it.
 func (s *Session) Reconnect(ctx context.Context, providerID string) error {
-	conn, err := ConnectProvider(ctx, providerID, "", ConnectOptions{SessionID: s.ID(), Version: s.opt.Version})
+	conn, err := ConnectProvider(ctx, providerID, "", ConnectOptions{SessionID: s.ID(), Version: s.opt.Version, Incognito: s.Incognito()})
 	if err != nil {
 		return err
 	}

@@ -3,18 +3,26 @@ package claims
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/angelrdavila/muxon/harness/internal/chatdir"
 )
 
 // Overlap reports whether work in one of the folders can touch files of the other: they are
 // the same folder, by whatever name, or one is inside the other. A folder that belongs to a
-// git repository or worktree of its own does not overlap with what is around it.
+// git repository or worktree of its own does not overlap with what is around it, and neither
+// does one of [chatdir].
 func Overlap(a, b string) bool { return inside(a, b) || inside(b, a) }
 
 // inside reports whether folder is outer or a part of it.
 func inside(folder, outer string) bool {
-	for at := resolve(folder); ; at = filepath.Dir(at) {
+	folder = resolve(folder)
+	chat := chatdir.Of(folder)
+	for at := folder; ; at = filepath.Dir(at) {
 		if sameFolder(at, outer) {
 			return true
+		}
+		if at == chat {
+			return false
 		}
 		if _, err := os.Lstat(filepath.Join(at, ".git")); err == nil || at == filepath.Dir(at) {
 			return false

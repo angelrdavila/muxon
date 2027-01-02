@@ -31,11 +31,21 @@ func init() {
 	for _, cmd := range []*cobra.Command{rootCmd, chatCmd} {
 		cmd.Flags().Bool("worktree", false, "Work in a new git worktree on its own branch, beside other sessions (default: [worktree] always in ~/.muxon/config.toml)")
 		cmd.Flags().Bool("uncommitted", false, "With --worktree: take the uncommitted changes along")
+		noProjectFlag(cmd, "Chat without a project, in an empty folder of its own in ~/.muxon/chats")
+		incognitoFlag(cmd)
 	}
 }
 
 func startChat(cmd *cobra.Command, args []string) error {
 	setupLogging()
+	noProject, err := withoutProject(cmd, args)
+	if err != nil {
+		return err
+	}
+	incognito, err := alone(cmd, args, "incognito")
+	if err != nil {
+		return err
+	}
 	dir, err := workspaceDir(cmd)
 	if err != nil {
 		return err
@@ -56,11 +66,19 @@ func startChat(cmd *cobra.Command, args []string) error {
 	}
 	ctx, stop := app.UntilQuit(cmd.Context())
 	defer stop()
-	at, err := sessionPlace(ctx, cmd, dir)
+	var at app.SessionOptions
+	switch {
+	case incognito:
+		at, err = incognitoPlace()
+	case noProject:
+		at, err = chatPlace(ctx)
+	default:
+		at, err = sessionPlace(ctx, cmd, dir)
+	}
 	if err != nil {
 		return err
 	}
-	eff, _ := config.LoadEffective(at.Workspace)
+	eff, _ := at.Settings()
 	if err := tui.Run(ctx, tui.Options{
 		Workspace:     at.Workspace,
 		SessionID:     at.ID,
@@ -72,15 +90,38 @@ func startChat(cmd *cobra.Command, args []string) error {
 		SetupHint:     start.Hint,
 		AutoConnect:   start.Reconnect,
 		Worktree:      at.Worktree,
+		NoProject:     at.NoProject,
+		Claim:         at.Claim,
 	}); err != nil {
 		return fmt.Errorf("chat: %w", err)
 	}
 	return nil
 }
 
+// chatPlace makes the folder of a new chat without a project.
+func chatPlace(ctx context.Context) (app.SessionOptions, error) {
+	made, err := app.NewChatFolder(ctx)
+	if err != nil {
+		return app.SessionOptions{}, err
+	}
+	return made.SessionOptions(), nil
+}
+
+// incognitoPlace makes the folder of a new incognito chat.
+func incognitoPlace() (app.SessionOptions, error) {
+	made, err := app.NewIncognitoFolder()
+	if err != nil {
+		return app.SessionOptions{}, err
+	}
+	return made.SessionOptions(), nil
+}
+
 // sessionPlace says where a new session works: in dir, or in a new worktree of it if the user
 // asked for one, now or in the settings.
 func sessionPlace(ctx context.Context, cmd *cobra.Command, dir string) (app.SessionOptions, error) {
+	if err := app.CheckProject(dir); err != nil {
+		return app.SessionOptions{}, exitError{code: 3, msg: err.Error() + ". Use --no-project for such a chat"}
+	}
 	wanted, _ := cmd.Flags().GetBool("worktree")
 	uncommitted, _ := cmd.Flags().GetBool("uncommitted")
 	if !cmd.Flags().Changed("worktree") {

@@ -121,10 +121,11 @@ func (d *DB) ChatID(ctx context.Context, workspace, sessionID string) (string, e
 	return chatID(ctx, d.sql, workspace, sessionID)
 }
 
+// chatID also finds a session whose folder was replaced by a link since it was stored.
 func chatID(ctx context.Context, q rowQuerier, workspace, sessionID string) (string, error) {
 	var id string
-	err := q.QueryRowContext(ctx, `SELECT id FROM chats WHERE workspace = ? AND session_id = ?`,
-		canonicalPath(workspace), sessionID).Scan(&id)
+	err := q.QueryRowContext(ctx, `SELECT id FROM chats WHERE session_id = ? AND workspace IN (?, ?) ORDER BY workspace = ? DESC LIMIT 1`,
+		sessionID, workspace, canonicalPath(workspace), workspace).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("%w: %s in %s", ErrNoSession, sessionID, workspace)
 	}

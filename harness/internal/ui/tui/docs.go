@@ -30,28 +30,26 @@ func (m *Model) docsCommand(arg string) tea.Cmd {
 	session, arg := m.session, strings.TrimSpace(arg)
 	if arg == "" {
 		return func() tea.Msg {
-			list, err := app.Documents(context.Background(), session.Project())
+			list, err := session.Documents(context.Background())
 			return docsListed{list: list, err: err}
 		}
 	}
-	id := ""
+	var picked app.Document
 	if n, err := strconv.Atoi(arg); err == nil && n > 0 && n <= len(m.docs) {
-		id = m.docs[n-1]
+		picked = m.docs[n-1]
 	}
 	return func() tea.Msg {
 		ctx := context.Background()
-		if id == "" {
-			list, err := app.Documents(ctx, session.Project())
+		if picked.ID == "" {
+			list, err := session.Documents(ctx)
 			if err != nil {
 				return docFailed{err}
 			}
-			d, err := list.Find(arg)
-			if err != nil {
+			if picked, err = list.Find(arg); err != nil {
 				return docFailed{err}
 			}
-			id = d.ID
 		}
-		page, err := session.OpenDocument(ctx, id)
+		page, err := session.OpenDocument(ctx, picked)
 		if err != nil {
 			return docFailed{err}
 		}
@@ -79,7 +77,7 @@ func (m *Model) showDocs(msg docsListed) {
 			rows = append(rows, group.Folder+"/")
 		}
 		for _, d := range group.Documents {
-			m.docs = append(m.docs, d.ID)
+			m.docs = append(m.docs, d)
 			rows = append(rows, fmt.Sprintf("%3d  %s · %s", len(m.docs), d.Name(), d.Describe(time.Now())))
 		}
 	}

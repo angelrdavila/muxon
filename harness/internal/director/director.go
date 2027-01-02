@@ -18,6 +18,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/contextengine"
 	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/index"
 	"github.com/angelrdavila/muxon/harness/internal/observability"
 	"github.com/angelrdavila/muxon/harness/internal/process"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
@@ -84,6 +85,11 @@ type Config struct {
 	Goal      string
 	Workspace string
 	Trusted   bool
+	// NoProject is set when Workspace is a folder that muxon made for a chat without a project.
+	// Then only the model writes there, so nothing in it counts as settings, instructions or
+	// skills. The model gets no repo map and no git tool, and its changes are only checked with
+	// VerifyCmd.
+	NoProject bool
 	// Pictures belong to the goal, and [sessionstore.SavePicture] saved them. Evals and
 	// muxon run have none.
 	Pictures     []provider.Image
@@ -289,7 +295,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		routerProv, _ = router.NewProvider(rb)
 	}
 
-	eff, _ := config.LoadEffective(ws.Root())
+	eff := effectiveConfig(cfg, ws.Root())
 	uc, _ := config.LoadUserConfig()
 	sid := cfg.SessionID
 	if sid == "" {
@@ -300,7 +306,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if !secretsOffered(cfg) {
 		usable = nil
 	}
-	database, err := openHistory(cfg.DatabasePath)
+	database, err := openHistory(cfg.DatabasePath, ws.Root())
 	if err != nil {
 		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
 	}
@@ -428,7 +434,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	var library []skills.Skill
 	if cfg.RegisterAllTools && !cfg.DisableSkills {
 		var problems []error
-		library, problems = skills.Load(ws.Root(), trusted)
+		library, problems = skills.Load(ws.Root(), trusted && !cfg.NoProject)
 		for _, problem := range problems {
 			recordChatLog(database, chatID, "warn", "skill left out", "skills", problem.Error())
 			emit(observability.SkillSkippedEvent(problem))
@@ -445,6 +451,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		defer background.Close()
 	}
 	processes := impl.NewProcess(background, cfg.Processes != nil, usable...)
+	browserOptions := func() (browser.Options, error) { return BrowserOptions(ws.Root()) }
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
 	reg.Register(impl.NewPatchFormat(editFormat))
@@ -455,10 +462,14 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		reg.Register(impl.NewList())
 		reg.Register(impl.NewWrite())
 		reg.Register(impl.NewDelete())
-		reg.Register(impl.NewRepoMap())
+		if !cfg.NoProject {
+			reg.Register(impl.NewRepoMap())
+		}
 		reg.Register(impl.NewTodo())
 		reg.Register(impl.NewAskUser())
-		reg.Register(impl.NewGit(commandsOffered(cfg)))
+		if !cfg.NoProject {
+			reg.Register(impl.NewGit(commandsOffered(cfg)))
+		}
 		if eff.FilterCommand != "" {
 			reg.Register(impl.NewTest())
 		}
@@ -473,12 +484,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				web = browser.New(browser.Options{})
 				defer closeBrowser(web)
 			}
-			reg.Register(impl.NewBrowser(web, BrowserOptions))
+			reg.Register(impl.NewBrowser(web, browserOptions))
 		}
 		reg.Register(impl.NewCheckpoint())
 		if !cfg.DisablePreview {
-			reg.Register(impl.NewPreview(BrowserOptions))
-			reg.Register(impl.NewExport(BrowserOptions))
+			reg.Register(impl.NewPreview(browserOptions))
+			reg.Register(impl.NewExport(browserOptions))
 		}
 	}
 	if len(library) > 0 {
@@ -515,18 +526,24 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		SavePicture:     func(png []byte) (string, error) { return sessionstore.SavePicture(ws.Root(), sid, png) },
 		CommandTimeout:  eff.VerifyTimeout,
 	}
+	if cfg.NoProject {
+		toolEnv.CommandEnv = []string{"GIT_CEILING_DIRECTORIES=" + filepath.Dir(ws.Root())}
+	}
 	estimator := contextengine.NewEstimator()
 	pol := security.NewPolicy()
 	ign, _ := security.LoadIgnore(ws.Root(), pol)
-	repoMap := contextengine.RepoMap(ws.Root(), cfg.Goal, ign, pol)
-	design, err := contextengine.FindDesign(ws.Root(), trusted)
-	if err != nil {
-		recordChatLog(database, chatID, "warn", "design file left out", "design", err.Error())
-		emit(observability.DesignSkippedEvent(err))
-	}
+	var repoMap *index.Map
 	designFile := ""
-	if design.Exists {
-		designFile = design.Path
+	if !cfg.NoProject {
+		repoMap = contextengine.RepoMap(ws.Root(), cfg.Goal, ign, pol)
+		design, err := contextengine.FindDesign(ws.Root(), trusted)
+		if err != nil {
+			recordChatLog(database, chatID, "warn", "design file left out", "design", err.Error())
+			emit(observability.DesignSkippedEvent(err))
+		}
+		if design.Exists {
+			designFile = design.Path
+		}
 	}
 
 	caps := ResolveCaps(cfg.Interactive, cfg.Caps, cfg.MaxRounds, uc)
@@ -610,10 +627,14 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		CLIOverride: cfg.VerifyCmd,
 		ConfigCmd:   eff.VerifyCommand,
 	}
-	if verifyOpt.CLIOverride == "" {
+	if verifyOpt.CLIOverride == "" && !cfg.NoProject {
 		verifyOpt.CLIOverride = config.VerifyCommandFromEnv()
 	}
-	verifyArgv, verifyOK := verifier.Resolve(ws.Root(), verifyOpt)
+	var verifyArgv []string
+	verifyOK := false
+	if !cfg.NoProject || verifyOpt.CLIOverride != "" {
+		verifyArgv, verifyOK = verifier.Resolve(ws.Root(), verifyOpt)
+	}
 	if len(cfg.VerifyArgv) > 0 {
 		verifyArgv = append([]string(nil), cfg.VerifyArgv...)
 		verifyOK = true
@@ -632,7 +653,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if strings.Contains(eff.FilterCommand, verifier.FilterPlaceholder) {
 		plan.filter = eff.FilterCommand
 	}
-	plan.mayPropose = cfg.AskUser != nil && plan.affected == "" && !affectedDeclined && config.VerifyCommandFromEnv() == ""
+	plan.mayPropose = cfg.AskUser != nil && !cfg.NoProject && plan.affected == "" && !affectedDeclined && config.VerifyCommandFromEnv() == ""
 	plan.start(ctx)
 	reg.Register(plan.finishTool(ctx))
 
@@ -857,6 +878,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				DesignFile:        designFile,
 				Mockup:            cfg.Mockup,
 				Trusted:           trusted,
+				NoProject:         cfg.NoProject,
 				Phase:             phase,
 				ContextWindow:     window,
 				Estimator:         estimator,
@@ -1166,6 +1188,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			}
 
 		case StateVerifying:
+			if cfg.NoProject && !verifyOK {
+				emit(observability.StateTransitionEvent(state, StateDone, ReasonNothingToCheck))
+				return finish(Outcome{State: StateDone, Reason: ReasonNothingToCheck}, ""), nil
+			}
 			if proposal := session.AffectedProposal; proposal != "" && plan.mayPropose {
 				session.AffectedProposal = ""
 				command, err := plan.answerProposal(ctx, cfg.AskUser, proposal)
@@ -1390,9 +1416,9 @@ func cutOff(resp provider.Response, err error) bool {
 	})
 }
 
-func openHistory(path string) (*db.DB, error) {
+func openHistory(path, workspace string) (*db.DB, error) {
 	if path == "" {
-		return db.Open()
+		return db.OpenFor(workspace)
 	}
 	return db.OpenAt(path)
 }

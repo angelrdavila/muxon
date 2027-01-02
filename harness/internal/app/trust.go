@@ -106,6 +106,9 @@ func (s *Session) TrustOnce() {
 // trusted even when saving fails.
 func (s *Session) Trust() error {
 	s.TrustOnce()
+	if s.opt.NoProject != nil {
+		return nil
+	}
 	return TrustProject(s.opt.Workspace)
 }
 

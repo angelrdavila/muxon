@@ -37,11 +37,14 @@ func (a *attachments) element() fluidui.Element {
 }
 
 func (a *attachments) button() fluidui.Element {
+	options := []fluidui.SelectOption{{Value: "pictures", Label: "Add pictures", Icons: fluidui.IconSlots{Leading: lucide.ImagePlus}}}
+	does := "Add pictures"
+	if !a.c.session.NoProject() {
+		options = append(options, fluidui.SelectOption{Value: "design", Label: "Write or update the design file", Icons: fluidui.IconSlots{Leading: lucide.Palette}})
+		does += " or write the project design file"
+	}
 	return fluidui.NewDropdownMenu("", fluidui.DropdownMenuProps{
-		Options: []fluidui.SelectOption{
-			{Value: "pictures", Label: "Add pictures", Icons: fluidui.IconSlots{Leading: lucide.ImagePlus}},
-			{Value: "design", Label: "Write or update the design file", Icons: fluidui.IconSlots{Leading: lucide.Palette}},
-		},
+		Options: options,
 		OnAction: func(action string) {
 			switch action {
 			case "pictures":
@@ -50,8 +53,8 @@ func (a *attachments) button() fluidui.Element {
 				a.c.design.start()
 			}
 		},
-	}).ID("attach").AccessibleName("Add pictures or write the project design file").Icon("plus").
-		Variant(fluidui.Ghost).Small().WithTooltip("Add pictures or write the project design file. You can also paste pictures, or drop them on the window")
+	}).ID("attach").AccessibleName(does).Icon("plus").
+		Variant(fluidui.Ghost).Small().WithTooltip(does + ". You can also paste pictures, or drop them on the window")
 }
 
 // choose lets the user pick pictures in the dialog of the system.

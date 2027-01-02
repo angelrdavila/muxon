@@ -17,9 +17,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/db"
 	"github.com/angelrdavila/muxon/harness/internal/filelock"
+	"github.com/angelrdavila/muxon/harness/internal/incognito"
 	"github.com/angelrdavila/muxon/harness/internal/mockup"
 )
 
@@ -41,14 +41,14 @@ type library struct {
 }
 
 func libraryOf(project string) (library, error) {
-	home, err := config.MuxonHome()
+	project = db.ProjectPath(project)
+	home, err := incognito.Home(project)
 	if err != nil {
 		return library{}, err
 	}
 	if home, err = filepath.Abs(home); err != nil {
 		return library{}, err
 	}
-	project = db.ProjectPath(project)
 	sum := sha256.Sum256([]byte(project))
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
@@ -98,7 +98,7 @@ func withLibrary(project string, fn func(library, *db.DB) error, workspaces ...s
 	if !found {
 		return nil
 	}
-	database, err := db.Open()
+	database, err := db.OpenFor(project)
 	if err != nil {
 		return err
 	}

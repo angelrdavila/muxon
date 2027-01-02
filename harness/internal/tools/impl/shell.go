@@ -147,7 +147,7 @@ func prepareCommand(ctx context.Context, env *tools.Env, cwd string, argv, names
 		scrub = slices.Concat(scrub, config.FromDotEnv())
 	}
 	return subproc.Options{
-		Dir: dir, ScrubKeys: scrub, Env: append([]string{"TERM=dumb", "NO_COLOR=1"}, values...), Yield: true,
+		Dir: dir, ScrubKeys: scrub, Env: slices.Concat([]string{"TERM=dumb", "NO_COLOR=1"}, env.CommandEnv, values), Yield: true,
 	}, nil
 }
 

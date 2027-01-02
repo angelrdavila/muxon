@@ -19,6 +19,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/filelock"
+	"github.com/angelrdavila/muxon/harness/internal/incognito"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
@@ -36,7 +37,7 @@ type Claim struct {
 	// Folder is the workspace of the session.
 	Folder  string `json:"folder"`
 	Session string `json:"session"`
-	// Title names the session for the user. It may be empty.
+	// Title names the session for the user. It may be empty, as it is for an incognito chat.
 	Title string `json:"title,omitempty"`
 	// Works is set while the session changes files. Otherwise it is only open.
 	Works bool `json:"works,omitempty"`
@@ -98,6 +99,9 @@ func Open(folder, session string) (*Held, error) {
 func Work(claim Claim, share bool) (*Held, error) {
 	claim.Works = true
 	claim.Title = security.RedactSecrets(claim.Title)
+	if incognito.Of(resolve(claim.Folder)) != "" {
+		claim.Title = ""
+	}
 	var busy error
 	held, err := take(claim, func(other Claim, elsewhere bool) error {
 		if !other.Works || !Overlap(other.Folder, claim.Folder) {

@@ -39,14 +39,15 @@ func record(t *testing.T, database *DB, workspace, session, text string) string 
 }
 
 // rowsOf counts the rows of each chat in every table, as "table chat". It fails for a
-// table that does not say which chat a row belongs to: then Delete can't empty it. The table
-// of worktrees is left out, because it describes folders, which stay after a delete.
+// table that does not say which chat a row belongs to: then Delete can't empty it. The tables
+// of worktrees and of chat folders are left out, because they describe folders, which are no
+// part of this package.
 func rowsOf(t *testing.T, database *DB) map[string]int {
 	t.Helper()
 	columns := map[string]string{"chats": "id"}
 	rows, err := database.sql.Query(`
 		SELECT t.name, COALESCE((SELECT k."from" FROM pragma_foreign_key_list(t.name) AS k WHERE k."table" = 'chats'), '')
-		FROM sqlite_schema AS t WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' AND t.name <> 'worktrees'
+		FROM sqlite_schema AS t WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' AND t.name NOT IN ('worktrees', 'chat_folders')
 			-- Documents belong to the project, so they stay when a session is deleted.
 			AND t.name NOT LIKE 'document%' AND t.name <> 'mockup_copies'`)
 	if err != nil {

@@ -161,7 +161,7 @@ func (m *Model) connectModel(c app.ProviderChoice, secret, model string) tea.Cmd
 		return nil
 	}
 	m.connecting = c.Title
-	opt := app.ConnectOptions{Manifest: m.conn().Manifest, SessionID: m.opt.SessionID, Version: displayVersion(m.opt.Version), Model: model}
+	opt := app.ConnectOptions{Manifest: m.conn().Manifest, SessionID: m.opt.SessionID, Version: displayVersion(m.opt.Version), Incognito: m.session.Incognito(), Model: model}
 	return func() tea.Msg {
 		conn, err := app.Connect(context.Background(), c, secret, opt)
 		return providerConnected{choice: c, conn: conn, err: err}
