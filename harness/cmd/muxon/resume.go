@@ -125,10 +125,12 @@ func listSessions(ctx context.Context, out io.Writer, dir string, asJSON bool) e
 		if title == "" {
 			title = "(no goal)"
 		}
-		fmt.Fprintf(out, "%s  %s · %s\n", s.ID, title, app.Ago(s.Active, time.Now()))
+		if _, err := fmt.Fprintf(out, "%s  %s · %s\n", s.ID, title, app.Ago(s.Active, time.Now())); err != nil {
+			return err
+		}
 	}
 	if !asJSON && len(list.Sessions) == 0 {
-		fmt.Fprintln(out, "No sessions are saved here.")
+		_, err = fmt.Fprintln(out, "No sessions are saved here.")
 	}
-	return nil
+	return err
 }

@@ -91,11 +91,11 @@ var runCmd = &cobra.Command{
 			}
 			defer func() {
 				if err := at.NoProject.Discard(context.WithoutCancel(cmd.Context())); err != nil {
-					fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+err.Error())
+					cmd.PrintErrln("warning: " + err.Error())
 				}
 			}()
 			dir, trust = at.Workspace, true
-			fmt.Fprintln(cmd.ErrOrStderr(), "No project: working in "+dir)
+			cmd.PrintErrln("No project: working in " + dir)
 		}
 		eff, _ := at.Settings()
 		perm := eff.Permission

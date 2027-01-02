@@ -13,6 +13,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/wailsapp/wails/v3/pkg/fluidui"
 )
 
 // chats is what the sidebar shows of the chats without a project, like [testWindow.listed].
@@ -88,9 +89,18 @@ func TestChatWithoutAProject(t *testing.T) {
 	if menu := w.menu(); len(menu) != 1 {
 		t.Errorf("the menu offers %+v, want only pictures", menu)
 	}
-	w.ui.CloseOverlay("attach")
-	w.layout()
+	w.keys(fluidui.KeyEscape)
+	if menu := w.menu(); len(menu) > 0 {
+		t.Errorf("after Escape the menu still offers %+v", menu)
+	}
+	w.noProblems()
+}
 
+func TestWorkWithoutAProject(t *testing.T) {
+	w := openProjects(t, Options{})
+	w.click("welcome-chat")
+	w.chatsAre("*" + state.Untitled)
+	session := w.chat.session
 	w.use(scripted.New([]provider.Response{file(t, "poem.md", "Roses"), {Text: "Here it is."}}))
 	w.submit("Write a poem")
 	w.wait("answer", w.shows("Here it is."))
