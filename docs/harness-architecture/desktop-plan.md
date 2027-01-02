@@ -409,6 +409,8 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** Model, context used, tokens, cost and the verification result with its output. Unverified work is never shown as passed.
 
+**Built so far:** A ring at the bottom right of the chat shows how full the context is. A click opens what fills it, as `/context` does in the CLI. A session that is opened again shows it after its next model call.
+
 ### Step 3.10 — Settings, shortcuts and accessibility
 **Depends on:** 3.3–3.9
 

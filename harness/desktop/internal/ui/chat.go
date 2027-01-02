@@ -46,6 +46,7 @@ type chatView struct {
 	prompt   *fluidui.PromptInput
 	status   *statusLine
 	picker   *modelPicker
+	context  *contextMeter
 	design   *designAction
 	place    *placePicker
 	// attachments go with the next goal.
@@ -71,6 +72,7 @@ func newChatView(l *liveSession) *chatView {
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignAction(c)
 	c.attachments, c.place = newAttachments(c), newPlacePicker(c)
+	c.context = newContextMeter()
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
 	c.auto = fluidui.NewProperty(l.session.Auto())
@@ -149,10 +151,13 @@ func (c *chatView) welcome() fluidui.Element {
 }
 
 // controls are the settings and actions below the prompt. They take more lines where the
-// chat is narrow.
+// chat is narrow, and the context stays at the right.
 func (c *chatView) controls() fluidui.Element {
-	return fluidui.FlexRow(c.picker.element(), c.autoSwitch(), c.place.element()).ID("controls").
-		Wrap().GapXY(8, 8).Align(fluidui.AlignCenter).MinWidth(fluidui.Px(0))
+	return fluidui.FlexRow(
+		fluidui.FlexRow(c.picker.element(), c.autoSwitch(), c.place.element()).ID("controls").
+			Wrap().GapXY(8, 8).Align(fluidui.AlignCenter).Grow(1).Basis(fluidui.Px(0)).MinWidth(fluidui.Px(0)),
+		c.context.element(),
+	).Fluid().Gap(8).Align(fluidui.AlignStart)
 }
 
 func (c *chatView) messages() fluidui.Element {

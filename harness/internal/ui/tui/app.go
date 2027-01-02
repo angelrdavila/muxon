@@ -676,6 +676,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.transcript, m.attached = nil, nil
 			m.showWorktree()
 			m.session.CancelEscalation()
+			m.usage.ForgetContext()
 			if err := m.session.Clear(); err != nil && !errors.Is(err, app.ErrBusy) {
 				m.appendLine("[error] cleared, but muxon resume will bring the chat back: " + shortError(err))
 			}
@@ -713,6 +714,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			return m, m.start(m.session.Continue)
 		case "cost":
 			m.appendLine(m.statusText())
+		case "context":
+			m.appendLine(contextText(m.usage))
 		case "session":
 			return m, copyText(m.opt.SessionID)
 		case "trust":

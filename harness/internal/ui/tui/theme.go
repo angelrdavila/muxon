@@ -60,6 +60,7 @@ var commandDocs = []commandDoc{
 	{"/paste", "show the model a copied picture (alt+v); drop to take it back"},
 	{"/dictate", "speak instead of typing, on this computer only (ctrl+r)"},
 	{"/cost", "session cost and tokens"},
+	{"/context", "how full the context of the model is, and with what"},
 	{"/session", "copy this chat's id for troubleshooting"},
 	{"/escalate", "stronger model on the next goal; off to never switch"},
 	{"/continue", "go on with a goal that paused or failed"},
