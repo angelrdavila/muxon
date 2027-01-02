@@ -190,7 +190,7 @@ func TestFindAndFilterOptions(t *testing.T) {
 			t.Errorf("FindOption(%q) = %q, %t, want %q", ref, got.Ref(), ok, want)
 		}
 	}
-	if got := FilterOptions(options, "office one"); len(got) != 1 || got[0].Ref() != "lan/org/one" {
+	if got := FilterOptions(options, "office one", UsualOrder); len(got) != 1 || got[0].Ref() != "lan/org/one" {
 		t.Errorf("FilterOptions = %+v", got)
 	}
 }

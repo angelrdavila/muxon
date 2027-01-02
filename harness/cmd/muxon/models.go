@@ -25,12 +25,19 @@ var modelsListCmd = &cobra.Command{
 	Long: `List the models that muxon uses for its roles.
 
 With --all or words to search for, list the models of all providers and what they cost. muxon
-asks the providers for their models, which costs nothing.`,
+asks the providers for their models, which costs nothing. --sort lists all of them by name, or by
+cost with the lowest price for input tokens first. Models that need a key come last.`,
 	Example: `  muxon models list --all
-  muxon models list sonnet`,
+  muxon models list sonnet
+  muxon models list --sort cost`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if all, _ := cmd.Flags().GetBool("all"); all || len(args) > 0 {
-			return listAllModels(cmd, strings.Join(args, " "))
+		sorting, _ := cmd.Flags().GetString("sort")
+		order, err := app.ParseModelOrder(sorting)
+		if err != nil {
+			return fmt.Errorf("--sort: %w", err)
+		}
+		if all, _ := cmd.Flags().GetBool("all"); all || len(args) > 0 || order.Sorts() {
+			return listAllModels(cmd, strings.Join(args, " "), order)
 		}
 		m, err := config.LoadMergedManifest()
 		if err != nil {
@@ -48,12 +55,12 @@ asks the providers for their models, which costs nothing.`,
 }
 
 // listAllModels prints the models of all providers that contain every word of query.
-func listAllModels(cmd *cobra.Command, query string) error {
+func listAllModels(cmd *cobra.Command, query string, order app.ModelOrder) error {
 	options, err := app.OtherModels(cmd.Context(), app.Connection{}, true)
 	if err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+strings.ReplaceAll(err.Error(), "\n", "\nwarning: "))
 	}
-	options = slices.DeleteFunc(app.FilterOptions(options, query), func(o app.ModelOption) bool { return o.Name == "" })
+	options = slices.DeleteFunc(app.FilterOptions(options, query, order), func(o app.ModelOption) bool { return o.Name == "" })
 	if len(options) == 0 {
 		return errors.New("no model matches")
 	}
@@ -134,6 +141,7 @@ var modelsProbeCmd = &cobra.Command{
 
 func init() {
 	modelsListCmd.Flags().Bool("all", false, "List the models of all providers with their prices")
+	modelsListCmd.Flags().String("sort", string(app.UsualOrder), "Order of all models: usual, name or cost")
 	modelsCmd.AddCommand(modelsListCmd, modelsShowCmd, modelsProbeCmd)
 	rootCmd.AddCommand(modelsCmd)
 }

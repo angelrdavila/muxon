@@ -62,7 +62,7 @@ muxon auth logout <provider>   # sign out and delete the saved key
 muxon connect [address]        # log in to a company muxon-server; no address = refresh its models
 muxon disconnect               # forget the server and its key
 muxon models list|show|probe   # manifest + catalog + probe → suggested profile
-muxon models list --all [text] # the models of all providers with their prices
+muxon models list --all [text] # the models of all providers with their prices; --sort name|cost
 muxon models add <source>      # a model for llama.cpp: a link, a file, a folder or the address of a server
 muxon models local|remove      # what was added, and take it back
 
@@ -243,8 +243,8 @@ Future: `/resume`, `/checkpoint` — defer until loop is stable.
 **llama.cpp** needs no key either. It runs [model files](./providers.md#model-files-with-llamacpp) that the user adds. `/providers llamacpp <source>` adds one and connects. Choosing it in `/providers` without a model asks for one, and `a` there adds another. If a link has several models, a list opens. Downloads run in the background while the chat goes on, and `/abort` stops one when no goal runs. The new model is used at once, unless a goal runs or another model was chosen since.
 
 - **Search:** typing filters the list. Terms are separated by spaces, ignore case, and must all appear in the model id or provider name, in any order. An exact id comes first, then matches on the id alone, then matches that need the provider name. `/model <text>` suggestions use the same search.
-- **Keys:** ↑/↓ move, Enter switches, Backspace edits the search. Esc clears the search, and closes the picker when the search is empty.
-- **Order:** the current model, then the other models of its provider, those with a known price first, then the other providers. A model whose price nobody states says "price unknown".
+- **Keys:** ↑/↓ move, Enter switches, Backspace edits the search. Ctrl+S changes the order. Esc clears the search, and closes the picker when the search is empty.
+- **Order:** the current model, then the other models of its provider, those with a known price first, then the other providers. A model whose price nobody states says "price unknown". Ctrl+S sorts the models of all providers together by name, then by token cost, then goes back. By cost, the lowest price for input tokens comes first, and then the lowest one for output tokens. Free models and those that a plan pays count as zero, and unknown prices come last. Models that need a key stay below the others. While searching, only an exact id goes before that order. The order lasts until muxon ends. The desktop app has the same orders below its providers, and `muxon models list --sort name|cost` prints them.
 - **Non-chat models:** hidden when the provider marks them as such, through OpenCode's `type` field or DeepInfra's `metadata.tags`. The count line says how many are hidden and how many have no stated type. muxon never guesses the type from the name.
 - **Size:** the list scrolls to fit the terminal. A short terminal drops the title and border. The interface needs at least 12 rows.
 

@@ -157,3 +157,45 @@ func TestModelWithTheProviderInUse(t *testing.T) {
 		t.Errorf("the session uses %s of %s: %s", conn.Model, conn.ProviderID, m.transcriptText())
 	}
 }
+
+func TestSortTheModelPicker(t *testing.T) {
+	m := withOthers(t)
+	m.modelSearch.SetValue("o")
+	m.modelPickerIndex = 2
+	shown := func() string {
+		var names []string
+		for _, option := range m.pickerOptions() {
+			if option.ProviderID == "zorp" || option.ProviderID == "keyless" {
+				names = append(names, option.ProviderID)
+			}
+		}
+		return strings.Join(names, " ")
+	}
+	sortKey := tea.KeyMsg{Type: tea.KeyCtrlS}
+	m = press(t, m, sortKey)
+	if m.modelOrder != app.OrderByName || m.modelPickerIndex != 0 || !strings.Contains(m.View(), "sort by name") {
+		t.Errorf("sorted by %q at %d:\n%s", m.modelOrder, m.modelPickerIndex, m.View())
+	}
+	m = press(t, m, sortKey)
+	options := m.pickerOptions()
+	if m.modelOrder != app.OrderByCost || !strings.Contains(m.View(), "sort by token cost") || shown() != "zorp keyless" {
+		t.Errorf("sorted by %q the providers are %q:\n%s", m.modelOrder, shown(), m.View())
+	}
+
+	first := options[0]
+	m.othersAsked = false
+	updated, _ := m.Update(othersLoaded{models: nil, asked: true, epoch: m.modelEpoch})
+	m = updated.(Model)
+	if at, ok := m.pickedOption(); first.ProviderID == m.conn().ProviderID && (!ok || at.ID() != first.ID()) {
+		t.Errorf("after the list changed the picker is at %q, want %q", at.ID(), first.ID())
+	}
+
+	m = press(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if at, _ := m.pickedOption(); !at.InUse {
+		t.Errorf("without a search the picker is at %q, want the model in use", at.ID())
+	}
+	m = press(t, m, sortKey)
+	if m.modelOrder != app.UsualOrder || !m.pickerOptions()[0].InUse {
+		t.Errorf("the third time it is sorted by %q", m.modelOrder)
+	}
+}
