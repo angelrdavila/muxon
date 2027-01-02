@@ -33,6 +33,8 @@ func eventKind(ev observability.Event) (string, bool) {
 		return "verify", true
 	case "goal.start":
 		return "goal", true
+	case "model.call":
+		return db.ContextKind, ev.ContextTokens() > 0
 	default:
 		return "", false
 	}

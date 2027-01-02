@@ -199,7 +199,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/escalate [on\|off]` | Use the stronger model for the next goal, or say why there is none ([model-router](./model-router.md#escalation-triggers)). The footer shows `next goal: <model>` until that goal starts. A second `/escalate`, `/model`, `/providers` or `/clear` cancels it. `off` also stops automatic escalation for the session, and `on` allows it again. |
 | `/continue` | After `paused`, `failed` or a crash, resume the same history with fresh budgets and tool rounds. |
 | `/cost` | Print session totals (same as status bar, more detail). |
-| `/context` | Show how full the context window was at the last model call, and what filled it. The total is what the provider reported, or an estimate if it reported nothing. The parts are estimates, scaled to that total. |
+| `/context` | Show how full the context window was at the last model call, and what filled it. The total is what the provider reported, or an estimate if it reported nothing. The parts are estimates, scaled to that total. A resumed session shows that of its last call. |
 | `/session` | Copy the session id to the clipboard and print it with the trace path, and the branch and folder of its worktree, to hand to another agent. `/id` is the same command. If the clipboard is unavailable, the id is still printed. |
 | `/compact` | Request context compaction now (director may still compact automatically). |
 | `/trust` | Open trust UI for this workspace. |

@@ -144,6 +144,9 @@ func (s *Session) restore(past director.PastSession) {
 			}
 		}
 	}
+	if past.Context.ContextTokens() > 0 {
+		s.events = append(s.events, ContextRestored{past.Context})
+	}
 	s.outcome = director.Outcome{State: past.State}
 	if past.State == "" {
 		s.outcome = director.Outcome{State: director.StatePaused, Reason: "interrupted"}

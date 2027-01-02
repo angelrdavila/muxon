@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     created_at TEXT NOT NULL
 );
 
--- Loop facts other than a message or a model call. Kinds are state, compact, loop, verify, and goal.
+-- Loop facts other than a message or a turn. Kinds are state, compact, loop, verify, goal, and context.
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY,
     chat_id TEXT NOT NULL REFERENCES chats(id),

@@ -10,6 +10,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
 	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/session"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
@@ -38,6 +39,9 @@ type PastSession struct {
 	Messages []PastMessage
 	// State is how the last run ended. It is empty when muxon was stopped.
 	State string
+	// Context is the last model call that tells how full the context is. It is empty if
+	// none is stored.
+	Context observability.Event
 }
 
 // LoadSession reads the conversation of an earlier session, ready to continue. It returns
@@ -56,6 +60,12 @@ func LoadSession(workspace, sessionID string) (PastSession, error) {
 		return PastSession{}, ErrDeleted
 	}
 	past := PastSession{ChatID: saved.ChatID, State: saved.Outcome}
+	if len(saved.Context) > 0 {
+		if err := json.Unmarshal(saved.Context, &past.Context); err != nil {
+			slog.Warn("the context of a saved session can't be read", "session", sessionID, "err", err)
+			past.Context = observability.Event{}
+		}
+	}
 	for _, row := range saved.Messages {
 		msg := PastMessage{Message: provider.Message{Role: row.Role, Content: row.Content, ToolCallID: row.ToolCallID, Name: row.Name}}
 		if row.Role == "user" {

@@ -14,7 +14,7 @@ import (
 // Event is one change in a session: a [GoalStarted], [GoalPictures], [AssistantDelta],
 // [AssistantText], [ToolActivity], [EngineEvent], [CheckStarted], [CheckFinished],
 // [QuestionAsked], [CommandAsked], [SiteAsked], [RequestClosed], [PreviewOpened], [FolderShared], [CommandWaits],
-// [WorktreeOpened], [WorktreeSetup], [AutoPaused] or [GoalFinished]. Events are plain data
+// [WorktreeOpened], [WorktreeSetup], [AutoPaused], [ContextRestored] or [GoalFinished]. Events are plain data
 // and are not changed after they are sent.
 type Event interface{ sessionEvent() }
 
@@ -41,6 +41,10 @@ type ToolActivity struct{ director.ToolActivity }
 // EngineEvent is a step of the engine, such as a check or a model call.
 type EngineEvent struct{ observability.Event }
 
+// ContextRestored is the last model call of an earlier session that tells how full the
+// context is, for [Usage.ShowContext].
+type ContextRestored struct{ observability.Event }
+
 // CheckStarted is sent before a check of the work, which can take minutes. A
 // [CheckFinished] follows, unless the goal ends first.
 type CheckStarted struct {
@@ -60,14 +64,15 @@ type GoalFinished struct {
 	Error string
 }
 
-func (GoalStarted) sessionEvent()    {}
-func (AssistantText) sessionEvent()  {}
-func (AssistantDelta) sessionEvent() {}
-func (ToolActivity) sessionEvent()   {}
-func (EngineEvent) sessionEvent()    {}
-func (CheckStarted) sessionEvent()   {}
-func (CheckFinished) sessionEvent()  {}
-func (GoalFinished) sessionEvent()   {}
+func (GoalStarted) sessionEvent()     {}
+func (AssistantText) sessionEvent()   {}
+func (AssistantDelta) sessionEvent()  {}
+func (ToolActivity) sessionEvent()    {}
+func (EngineEvent) sessionEvent()     {}
+func (ContextRestored) sessionEvent() {}
+func (CheckStarted) sessionEvent()    {}
+func (CheckFinished) sessionEvent()   {}
+func (GoalFinished) sessionEvent()    {}
 
 // Snapshot is the state of a session when a subscriber joined.
 type Snapshot struct {
