@@ -184,7 +184,7 @@ Session id: `YYYYMMDDTHHMMSSZ-xxxxxx`. `.muxon/` excluded from tools; append to 
 | 0 | `done` |
 | 1 | `failed` (verify/budget/cap) |
 | 2 | `approval_required` |
-| 3 | setup (`workspace_untrusted`, bad config, missing key), or `done` but `unverified` |
+| 3 | setup (`workspace_untrusted`, bad config, missing key), or `done` but not verified: `unverified`, `picked_tests_passed`, `preexisting_failures` |
 | 130 | `cancelled` |
 
 ---

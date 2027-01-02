@@ -4,7 +4,7 @@ Tell the session the goal is done. If the session changed the workspace, the run
 
 | | |
 |--|--|
-| **Args** | short summary, including any assumptions made after an unanswered `ask_user`; `verify_command` when muxon asks which command checks the project ([verifier.md](../verifier.md#command-resolution)); `preexisting_failures` after a failed check, when the failures that are left were not caused by the change ([verifier.md](../verifier.md#failures-that-the-change-did-not-cause)) |
+| **Args** | short summary, including any assumptions made after an unanswered `ask_user`; `verify_command` when muxon asks which command checks the project ([verifier.md](../verifier.md#command-resolution)); `preexisting_failures` after a failed check, when the failures that are left were not caused by the change ([verifier.md](../verifier.md#failures-that-the-change-did-not-cause)); `affected_command` when a user is present, and `tests` or `tests_command` with `tests_reason` when the check is too slow ([verifier.md](../verifier.md#affected-tests-and-slow-suites)) |
 | **Limit** | One successful call ends the goal |
 | **Permission** | any tier |
 

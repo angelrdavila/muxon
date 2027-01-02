@@ -72,6 +72,10 @@ func ending(out director.Outcome) (string, Tone) {
 		return Words(cmp.Or(out.Reason, out.State)), Bad
 	case out.Reason == "verified":
 		return "Verified", Good
+	case out.Reason == director.ReasonAffectedPassed:
+		return Words(out.Reason), Good
+	case out.Reason == director.ReasonPickedPassed:
+		return Words(out.Reason), Warning
 	case out.Reason == "unverified", out.Reason == director.ReasonPreexistingFailures:
 		return "Not verified", Warning
 	default:

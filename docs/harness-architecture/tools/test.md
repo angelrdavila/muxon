@@ -8,7 +8,7 @@ Run a targeted subset of the project's tests between edits, such as one failing 
 | **Limit** | Same subprocess policy and failure bundle as the verifier. Default timeout 2 minutes. |
 | **Permission** | edit, and a trusted workspace. Needs `[verify] filter_command` (for example `pytest -q {filter}` or `go test ./... -run {filter}`). |
 
-The filter is checked against a path or test-id pattern and passed as one argv element, so it cannot add flags or commands. A passing `test` run does not set the verified flag. Without a `filter_command` the tool is not offered.
+The filter is checked against a path or test-id pattern and passed as one argv element, so it cannot add flags or commands. It must not start with a dash. A passing `test` run does not set the verified flag. Without a `filter_command` the tool is not offered.
 
 ## Comparison
 

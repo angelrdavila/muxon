@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/angelrdavila/muxon/harness/internal/mockup"
 )
@@ -21,6 +22,9 @@ type changeTracker struct {
 	ranges   map[string]readRange
 	revision int
 	changed  bool
+	// paths are the changed files, and unknown is set when there are others.
+	paths   map[string]bool
+	unknown bool
 	// mockups has the revision of the last change to each mock-up.
 	mockups map[string]int
 }
@@ -29,6 +33,7 @@ func newChangeTracker() *changeTracker {
 	return &changeTracker{
 		seen:   make(map[string][]byte),
 		ranges: make(map[string]readRange),
+		paths:  make(map[string]bool),
 
 		mockups: make(map[string]int),
 	}
@@ -116,13 +121,34 @@ func (w *Workspace) Revision() int {
 func (w *Workspace) NoteMutation(paths ...string) {
 	w.track.revision++
 	w.track.changed = w.track.changed || len(paths) == 0
+	w.track.unknown = w.track.unknown || len(paths) == 0
 	for _, p := range paths {
 		if mockup.Contains(w.root, p) {
 			w.track.mockups[mockup.Name(p)] = w.track.revision
 		} else {
 			w.track.changed = true
+			w.track.paths[p] = true
 		}
 	}
+}
+
+// ChangedPaths returns the files that changed since Open, as paths from the root with
+// slashes, without mock-ups. complete is false when there may be others.
+func (w *Workspace) ChangedPaths() (paths []string, complete bool) {
+	for p := range w.track.paths {
+		if filepath.IsAbs(p) {
+			rel, err := filepath.Rel(w.root, p)
+			if err != nil {
+				continue
+			}
+			p = rel
+		}
+		if p = filepath.Clean(p); filepath.IsLocal(p) {
+			paths = append(paths, filepath.ToSlash(p))
+		}
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), !w.track.unknown
 }
 
 // ChangedMockups returns the names of the mock-ups that changed since Open and still exist,

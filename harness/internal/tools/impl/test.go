@@ -37,20 +37,13 @@ func (testTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (
 	if !env.Trusted {
 		return tools.Fail(env, "test", "workspace is not trusted"), nil
 	}
-	if env.FilterCommand == "" || !strings.Contains(env.FilterCommand, "{filter}") {
-		return tools.Fail(env, "test", "filter_command is not configured"), nil
-	}
 	var a testArgs
-	if err := json.Unmarshal(args, &a); err != nil || strings.TrimSpace(a.Filter) == "" {
+	if err := json.Unmarshal(args, &a); err != nil {
 		return tools.Fail(env, "test", "filter is required"), nil
 	}
-	if strings.ContainsAny(a.Filter, " \t\n") {
-		return tools.Fail(env, "test", "filter must be one token"), nil
-	}
-	fields := verifier.SplitCommand(env.FilterCommand)
-	argv := make([]string, len(fields))
-	for i, f := range fields {
-		argv[i] = strings.ReplaceAll(f, "{filter}", a.Filter)
+	argv, err := verifier.FilterArgv(env.FilterCommand, a.Filter)
+	if err != nil {
+		return tools.Fail(env, "test", err.Error()), nil
 	}
 	release, err := env.TakeTurn.Wait(ctx, argv, env.ProjectCommandTimeout())
 	if err != nil {
