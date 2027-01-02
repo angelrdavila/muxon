@@ -68,6 +68,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Uncommitted changes in a new worktree | `--uncommitted` takes them along | No, it always starts from the last commit | On purpose |
 | Start every new session in a worktree | By editing `config.toml`. The app's switch counts here too | Settings, General | On purpose |
 | A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
+| A [file about a window that stopped responding](./observability.md#when-the-window-stops-responding) | No, it has no window | Yes | On purpose |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
 ---
@@ -356,7 +357,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `desktop/{main.go,go.mod,go.work}`, `desktop/internal/{ui,platform}/`, `Taskfile.yml`, `.github/workflows/`. The icon and the installer files come in 5.1.
 
-**Build:** Window, sidebar, light and dark themes, and an error message for a machine that cannot draw the interface. Logs and crashes go to `~/.muxon/desktop.log`. `ui/leak.go` clears the FluidUI map that leaks (see 0.1), through reflection, so no patched copy of Wails is needed. Its test fails when a new version changes that map. A Windows CI job builds it, runs its tests and reruns the engine's tests with the desktop module's library versions.
+**Build:** Window, sidebar, light and dark themes, and an error message for a machine that cannot draw the interface. Logs and crashes go to `~/.muxon/desktop.log`, and [a window that stops responding](./observability.md#when-the-window-stops-responding) gets a file of its own. `ui/leak.go` clears the FluidUI map that leaks (see 0.1), through reflection, so no patched copy of Wails is needed. Its test fails when a new version changes that map. A Windows CI job builds it, runs its tests and reruns the engine's tests with the desktop module's library versions.
 
 ### Step 3.2 — Screen state
 **Depends on:** 3.1, 1.5

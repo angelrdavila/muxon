@@ -15,7 +15,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/window"
 
+	"github.com/angelrdavila/muxon/harness/desktop/internal/watchdog"
 	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 // Widths in logical pixels.
@@ -144,6 +146,7 @@ func Run(opt Options) error {
 		Content: window.Content(w.content, window.WithView(func(v *window.View) {
 			w.attach(v.UI)
 			attached.Store(v.UI)
+			w.watch()
 		})),
 	})
 	shown.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
@@ -152,6 +155,18 @@ func Run(opt Options) error {
 		}
 	})
 	return desktop.Run()
+}
+
+// watch writes what the app is doing to a file when the window stops responding. It asks the main
+// thread, which also draws the window, through Wails and not with [fluidui.UI.Post]. That would lay
+// out and draw the whole window for each question, and wait while the window is minimized.
+func (w *Window) watch() {
+	home, err := config.MuxonHome()
+	if err != nil {
+		slog.Warn("don't watch for a window that stops responding", "err", err)
+		return
+	}
+	go watchdog.Run(w.ctx, watchdog.Options{Post: application.InvokeAsync, Dir: home, Version: w.opt.Version, Log: slog.Default()})
 }
 
 // focused shows what may have changed while the user was in another program.

@@ -96,6 +96,18 @@ Session: 4.2M in (3.1M cached) / 180k out (40k reasoning)  ~$1.14  (worker 92%, 
 
 Trace schema subset aligned with opencode-harness ideas (compatibility optional).
 
+## When the window stops responding
+
+The desktop app writes its log and Go crashes to `$MUXON_HOME/desktop.log`. A new one starts with the app, and the last one stays as `desktop.previous.log`. `desktop/internal/watchdog` adds what neither shows: what the app was doing while its window was frozen.
+
+- It asks the main thread for an answer once a second. That thread handles the input and draws the window.
+- After 2 seconds without an answer, it writes the stacks of all goroutines to `$MUXON_HOME/desktop-freeze-<UTC time>.txt`, and once more after 10. Two files with the same stack point to a deadlock, and two that differ to slow work. The log gets the path, and how long the freeze was if it ends.
+- After a file, freezes shorter than 10 seconds are only in the log for a minute. The newest 10 files stay.
+- Time in which the watchdog did not run either doesn't count, such as sleep. Neither does the start, until the first answer. A minimized window, a native dialog, and moving or resizing the window still answer. In rare cases on Windows, a question that arrives together with a file dialog waits until that closes. Goroutine 1 then shows the dialog.
+- A file holds function names, places in the source, and the addresses or plain numbers that functions got. It has no text from the app. Nothing is uploaded.
+
+It can't look into native code. A freeze in the system or the graphics driver shows only as goroutine 1 in a system call or a cgo call, with the Go function that made it. Nor does it notice a window that no longer draws while its thread still answers.
+
 ## Trace replay (harness self-tests)
 
 Dev-profile traces double as **golden fixtures** for deterministic loop tests:
