@@ -79,7 +79,12 @@ func TestDeleteWithSubmodules(t *testing.T) {
 	do(t, project, "submodule", "--quiet", "add", library, "one")
 	do(t, project, "submodule", "--quiet", "update", "--init", "--recursive")
 	commit(t, project)
-	w := create(t, Options{Project: project})
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Logf("without a link in the path: %v", err)
+		must(t, os.Mkdir(link, 0o750))
+	}
+	w := create(t, Options{Project: project, Root: filepath.Join(link, "w")})
 	has(t, w.Folder, "one/in ner/a.zz", "one\n")
 	must(t, Delete(t.Context(), project, w.Root))
 	isGone(t, w.Root)

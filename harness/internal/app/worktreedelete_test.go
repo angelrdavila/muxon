@@ -23,10 +23,11 @@ func there(folder string) bool {
 	return err == nil
 }
 
-func TestDeleteWorktrees(t *testing.T) {
-	t.Parallel()
-	project := gitProject(t, nil)
-	folders := map[string]string{}
+// manyWorktrees returns a project and the folders of its worktrees, which are named for what is
+// special about them.
+func manyWorktrees(t *testing.T) (project string, folders map[string]string) {
+	t.Helper()
+	project, folders = gitProject(t, nil), map[string]string{}
 	for _, name := range []string{"merged", "changed", "ahead", "locked", "gone", "outer"} {
 		folders[name] = filepath.Join(t.TempDir(), name)
 		inGit(t, project, "worktree", "add", "-q", "-b", name, folders[name])
@@ -43,7 +44,12 @@ func TestDeleteWorktrees(t *testing.T) {
 	if err := os.RemoveAll(folders["gone"]); err != nil {
 		t.Fatal(err)
 	}
+	return project, folders
+}
 
+func TestDeletableWorktrees(t *testing.T) {
+	t.Parallel()
+	project, folders := manyWorktrees(t)
 	list := inspected(t, project)
 	if got := list.named(t, list.Deletable(true)); !slices.Equal(got, []string{"gone", "merged"}) {
 		t.Errorf("finished: %q", got)
@@ -66,7 +72,13 @@ func TestDeleteWorktrees(t *testing.T) {
 	if !list.LosesWork(all) || list.LosesWork(list.Deletable(true)) || list.LosesWork([]int{list.At(folders["ahead"])}) {
 		t.Error("LosesWork() is wrong")
 	}
+}
 
+func TestDeleteWorktrees(t *testing.T) {
+	t.Parallel()
+	project, folders := manyWorktrees(t)
+	list := inspected(t, project)
+	all := list.Deletable(false)
 	put(t, folders["merged"], "late.zz", "late\n")
 	deleted, err := list.Delete(t.Context(), list.Deletable(true), true)
 	if deleted != 1 || err == nil || !strings.Contains(err.Error(), "1 uncommitted file") || !there(filepath.Join(folders["merged"], "late.zz")) {

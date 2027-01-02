@@ -126,43 +126,58 @@ func (l WorktreeList) deleteOne(ctx context.Context, w ProjectWorktree, finished
 	return worktree.Delete(ctx, l.folder, w.Root)
 }
 
-// DescribeDelete says what deleting worktrees of the list does and what would be lost.
-func (l WorktreeList) DescribeDelete(indexes []int) string {
-	var uncommitted, unmerged, loose, unknown, there, sessions int
+// losses counts worktrees by what is lost or left behind with them.
+type losses struct {
+	// there have a folder, and unknown are those of them that were not checked yet.
+	there, unknown int
+	// uncommitted have files that are not committed, unmerged have commits that the base does
+	// not have, and loose have commits that are on no branch.
+	uncommitted, unmerged, loose int
+	sessions                     int
+}
+
+func (l WorktreeList) lossesOf(indexes []int) losses {
+	var n losses
 	for _, i := range indexes {
 		w := l.Worktrees[i]
-		sessions += len(w.Sessions)
+		n.sessions += len(w.Sessions)
 		if w.Gone {
 			continue
 		}
-		there++
+		n.there++
 		if w.State == nil {
-			unknown++
+			n.unknown++
 			continue
 		}
 		if w.State.Uncommitted > 0 || w.State.Incomplete != "" {
-			uncommitted++
+			n.uncommitted++
 		}
 		switch {
 		case w.Branch == "" && (w.State.Unmerged > 0 || l.Base.Name == ""):
-			loose++
+			n.loose++
 		case w.State.Unmerged > 0:
-			unmerged++
+			n.unmerged++
 		}
 	}
+	return n
+}
+
+// DescribeDelete says what deleting worktrees of the list does and what would be lost.
+func (l WorktreeList) DescribeDelete(indexes []int) string {
+	n := l.lossesOf(indexes)
 	one := len(indexes) == 1
 	var parts []string
-	add := func(n int, single, many string) {
+	add := func(count int, single, many string) {
 		switch {
-		case n == 0:
+		case count == 0:
 		case one:
 			parts = append(parts, single)
 		default:
-			parts = append(parts, plural(n, "worktree has", "worktrees have")+" "+many)
+			parts = append(parts, plural(count, "worktree has", "worktrees have")+" "+many)
 		}
 	}
 	switch {
-	case there == 0:
+	case n.there == 0:
 		parts = append(parts, "The folder is already gone, so git only forgets the worktree.")
 		if !one {
 			parts[0] = "The folders are already gone, so git only forgets the worktrees."
@@ -172,12 +187,12 @@ func (l WorktreeList) DescribeDelete(indexes []int) string {
 	default:
 		parts = append(parts, "The folders are deleted for good, also files that git ignores.")
 	}
-	add(uncommitted, "It has uncommitted files, which are lost.", "uncommitted files, which are lost.")
-	add(loose, "Its commits are on no branch and can be lost.", "commits that are on no branch and can be lost.")
-	add(unmerged, "It has commits that are not in "+l.Base.Name+". They stay on its branch.", "commits that are not in "+l.Base.Name+". They stay on their branches.")
-	add(unknown, "muxon does not know whether it has uncommitted files.", "not been checked yet, so more may be lost.")
+	add(n.uncommitted, "It has uncommitted files, which are lost.", "uncommitted files, which are lost.")
+	add(n.loose, "Its commits are on no branch and can be lost.", "commits that are on no branch and can be lost.")
+	add(n.unmerged, "It has commits that are not in "+l.Base.Name+". They stay on its branch.", "commits that are not in "+l.Base.Name+". They stay on their branches.")
+	add(n.unknown, "muxon does not know whether it has uncommitted files.", "not been checked yet, so more may be lost.")
 	parts = append(parts, "Branches stay.")
-	if sessions > 0 {
+	if n.sessions > 0 {
 		parts = append(parts, "You can't continue sessions that worked there.")
 	}
 	return strings.Join(parts, " ")

@@ -101,7 +101,8 @@ func (m moved) back() error {
 }
 
 // submodules finds those in a worktree that are worktrees of other repositories, as [Create]
-// makes them, also inside of each other.
+// makes them, also inside of each other. Their roots are the real paths by which git knows them,
+// because it can't find those out any more once the folders are gone.
 func submodules(ctx context.Context, root string) ([]checkout, error) {
 	if _, err := os.Lstat(filepath.Join(root, ".git")); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -120,13 +121,16 @@ func submodules(ctx context.Context, root string) ([]checkout, error) {
 		if _, err := os.Lstat(filepath.Join(module, ".git")); err != nil {
 			continue
 		}
-		dirs, err := git.Run(ctx, git.Command{Folder: module, Args: []string{"rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"}})
+		dirs, err := git.Run(ctx, git.Command{Folder: module, Args: []string{"rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel"}})
 		if err != nil {
 			return nil, err
 		}
-		own, common, _ := strings.Cut(line(dirs), "\n")
-		if own, common = strings.TrimSpace(own), strings.TrimSpace(common); own != common {
-			found = append(found, checkout{source: filepath.FromSlash(common), root: module})
+		paths := strings.Split(line(dirs), "\n")
+		if len(paths) != 3 {
+			return nil, fmt.Errorf("git does not say where the submodule %s belongs: %q", module, paths)
+		}
+		if own, common := strings.TrimSpace(paths[0]), strings.TrimSpace(paths[1]); own != common {
+			found = append(found, checkout{source: filepath.FromSlash(common), root: strings.TrimSpace(paths[2])})
 		}
 		inner, err := submodules(ctx, module)
 		if err != nil {

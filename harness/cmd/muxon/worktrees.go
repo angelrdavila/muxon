@@ -84,8 +84,8 @@ func deleteWorktrees(ctx context.Context, out io.Writer, dir string, d deletion)
 		}
 	}
 	if len(which) == 0 {
-		fmt.Fprintln(out, "There is no worktree to delete.")
-		return nil
+		_, err := fmt.Fprintln(out, "There is no worktree to delete.")
+		return err
 	}
 	if list.LosesWork(which) && !d.yes {
 		var text strings.Builder
@@ -96,8 +96,8 @@ func deleteWorktrees(ctx context.Context, out io.Writer, dir string, d deletion)
 		return errors.New(text.String() + list.DescribeDelete(which) + " Add --yes to do it")
 	}
 	deleted, err := list.Delete(ctx, which, !slices.ContainsFunc(which, func(i int) bool { return !list.Finished(list.Worktrees[i]) }))
-	fmt.Fprintf(out, "Deleted %d of %d. Branches stay.\n", deleted, len(which))
-	return err
+	_, failed := fmt.Fprintf(out, "Deleted %d of %d. Branches stay.\n", deleted, len(which))
+	return errors.Join(err, failed)
 }
 
 // namedWorktrees finds worktrees by their branch or folder. Those inside of others come first.
