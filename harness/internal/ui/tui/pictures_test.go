@@ -41,7 +41,6 @@ func withPictures(t *testing.T) (m Model, older, newer provider.Image) {
 }
 
 func TestPictureCommand(t *testing.T) {
-	t.Parallel()
 	opened := testutil.FakeOpener(t, "")
 	m, older, newer := withPictures(t)
 	wide, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})

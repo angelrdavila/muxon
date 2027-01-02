@@ -134,19 +134,21 @@ func HashMuxonToml(workspaceRoot string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RemoveRoot removes a workspace root.
+// RemoveRoot removes a workspace root, by whatever name it was added.
 func (s *TrustStore) RemoveRoot(root string) {
 	root = filepath.Clean(root)
+	resolved := resolve(root)
 	var out []string
 	for _, r := range s.Roots {
-		if filepath.Clean(r) != root {
+		if filepath.Clean(r) != root && resolve(r) != resolved {
 			out = append(out, r)
 		}
 	}
 	s.Roots = out
 }
 
-// IsTrustedRoot reports whether the workspace is trusted for verify.
+// IsTrustedRoot reports whether the workspace is trusted for verify. A folder is trusted by
+// each of its names, such as through a link or with a short name of Windows.
 func IsTrustedRoot(workspaceRoot string) bool {
 	if os.Getenv("MUXON_TRUST") == "1" {
 		return true
@@ -157,12 +159,29 @@ func IsTrustedRoot(workspaceRoot string) bool {
 	}
 	ws := filepath.Clean(workspaceRoot)
 	for _, r := range s.Roots {
-		r = filepath.Clean(r)
-		if ws == r || strings.HasPrefix(ws, r+string(os.PathSeparator)) {
+		if within(ws, filepath.Clean(r)) {
+			return true
+		}
+	}
+	resolved := resolve(ws)
+	for _, r := range s.Roots {
+		if within(resolved, resolve(r)) {
 			return true
 		}
 	}
 	return false
+}
+
+func within(path, root string) bool {
+	return path == root || strings.HasPrefix(path, root+string(os.PathSeparator))
+}
+
+// resolve returns the path without links, or as it is when it can't be resolved.
+func resolve(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
 }
 
 // WorkspaceTrusted combines CLI flag and trust store.
