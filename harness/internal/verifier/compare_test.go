@@ -181,6 +181,14 @@ func TestCompareIgnoresValuesThatChangeOnEveryRun(t *testing.T) {
 	}
 }
 
+func TestTempPathsOfAFolderWithASlashAtTheEnd(t *testing.T) {
+	dir := filepath.Clean(os.TempDir())
+	pattern := tempPaths(dir + string(filepath.Separator))
+	if pattern == nil || !pattern.MatchString(filepath.Join(dir, "tmpabqzxw", "a.txt")) {
+		t.Errorf("tempPaths() = %v, want a match for a file in %s", pattern, dir)
+	}
+}
+
 func TestTempPathsNeedsAFolder(t *testing.T) {
 	for _, dir := range []string{"", ".", "tmp", filepath.VolumeName(os.TempDir()) + string(filepath.Separator)} {
 		if got := tempPaths(dir); got != nil {
