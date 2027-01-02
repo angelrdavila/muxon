@@ -48,6 +48,12 @@ func (w *testWindow) drop(files ...string) {
 	w.wait("end of reading", func() bool { return w.chat == nil || w.chat.attachments.reading == 0 })
 }
 
+// told waits until an error that the window reported has text in it.
+func (w *testWindow) told(text string) {
+	w.t.Helper()
+	w.wait("error with "+text, func() bool { return strings.Contains(strings.Join(w.problems(), "\n"), text) })
+}
+
 func TestDropPicturesOnTheWindow(t *testing.T) {
 	opened := testutil.FakeOpener(t, "")
 	w := open(t, Options{})
@@ -103,15 +109,17 @@ func TestDropWhatIsNoPicture(t *testing.T) {
 	}
 	good := savePNG(t, "good.png")
 	w.drop(notes, good)
-	if problems := strings.Join(w.problems(), "\n"); !strings.Contains(problems, "notes.zorp: muxon can't read it as a picture") || len(w.chat.attachments.items) != 1 {
-		t.Errorf("the window says %q and has %d pictures", problems, len(w.chat.attachments.items))
+	w.told("notes.zorp: muxon can't read it as a picture")
+	if got := len(w.chat.attachments.items); got != 1 {
+		t.Errorf("the window has %d pictures", got)
 	}
 	if err := w.takes(good, t.TempDir()); err == nil {
 		t.Error("a picture and a folder were accepted together")
 	}
 	w.drop(slices.Repeat([]string{good}, app.MaxPictures)...)
-	if problems := strings.Join(w.problems(), "\n"); !strings.Contains(problems, "at most 8 pictures") || len(w.chat.attachments.items) != app.MaxPictures {
-		t.Errorf("the window says %q and has %d pictures", problems, len(w.chat.attachments.items))
+	w.told("at most 8 pictures")
+	if got := len(w.chat.attachments.items); got != app.MaxPictures {
+		t.Errorf("the window has %d pictures", got)
 	}
 	w.chat.send("no provider")
 	if len(w.chat.attachments.items) != app.MaxPictures || w.chat.prompt.Value() != "no provider" {
@@ -119,9 +127,9 @@ func TestDropWhatIsNoPicture(t *testing.T) {
 	}
 	w.chat.attachments.reading++
 	w.chat.send("too early")
-	w.layout()
-	if problems := strings.Join(w.problems(), "\n"); !strings.Contains(problems, "not ready yet") || w.chat.prompt.Value() != "too early" {
-		t.Errorf("the window says %q", problems)
+	w.told("not ready yet")
+	if got := w.chat.prompt.Value(); got != "too early" {
+		t.Errorf("the prompt box has %q", got)
 	}
 	w.chat.attachments.reading--
 	w.feed(app.GoalStarted{Text: "x"}, app.GoalPictures{Problems: []string{"a.heic: zorp"}}, app.EngineEvent{Event: observability.VisionOffEvent("zorp")})

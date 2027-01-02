@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/process"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
@@ -23,6 +24,7 @@ type Process struct {
 	set *process.Set
 	// lasting is set when the processes of set go on after the goal.
 	lasting bool
+	secrets []secret.Secret
 	// changes notices what each process does to files. What the start changed can be
 	// undone. Later changes are only noted, because the edits of the model can be among
 	// them.
@@ -30,9 +32,10 @@ type Process struct {
 }
 
 // NewProcess creates the tool for the processes in set. lasting says that they go on
-// after the goal, so that the model stops those that nobody needs.
-func NewProcess(set *process.Set, lasting bool) *Process {
-	return &Process{set: set, lasting: lasting, changes: map[*process.Process]*fileChanges{}}
+// after the goal, so that the model stops those that nobody needs. secrets are as for
+// [NewShell].
+func NewProcess(set *process.Set, lasting bool, secrets ...secret.Secret) *Process {
+	return &Process{set: set, lasting: lasting, secrets: secrets, changes: map[*process.Process]*fileChanges{}}
 }
 
 // Name implements [tools.Tool].
@@ -48,8 +51,8 @@ func (p *Process) Spec() tools.Spec {
 		Name: "process",
 		Description: "Run a server, watcher or app in the background. start needs argv, one word per item, like " +
 			`["npm","run","dev"], and returns the first output. read returns the latest output by name; stop ends it. ` +
-			end + "The user may have to approve a start",
-		Parameters: json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["start","read","stop"]},"name":{"type":"string"},"argv":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string"},"wait_seconds":{"type":"integer","minimum":0,"maximum":30}},"required":["action"]}`),
+			end + "The user may have to approve a start" + secretsAsInShell(p.secrets),
+		Parameters: withSecrets(`{"type":"object","properties":{"action":{"type":"string","enum":["start","read","stop"]},"name":{"type":"string"},"argv":{"type":"array","items":{"type":"string"}},"cwd":{"type":"string"},"wait_seconds":{"type":"integer","minimum":0,"maximum":30}},"required":["action"]}`, p.secrets),
 	}
 }
 
@@ -59,6 +62,7 @@ type processArgs struct {
 	Argv        []string `json:"argv"`
 	Cwd         string   `json:"cwd"`
 	WaitSeconds int      `json:"wait_seconds"`
+	Secrets     []string `json:"secrets"`
 }
 
 // Run implements [tools.Tool].
@@ -87,7 +91,7 @@ func (p *Process) start(ctx context.Context, env *tools.Env, a processArgs) tool
 	if err := p.set.Room(name); err != nil {
 		return tools.Fail(env, "process", err.Error())
 	}
-	dir, err := prepareCommand(ctx, env, a.Cwd, a.Argv)
+	opt, err := prepareCommand(ctx, env, a.Cwd, a.Argv, a.Secrets)
 	if err != nil {
 		return tools.Fail(env, "process", err.Error())
 	}
@@ -95,7 +99,7 @@ func (p *Process) start(ctx context.Context, env *tools.Env, a processArgs) tool
 		env.Checkpoints.BeforeCommand(ctx)
 	}
 	changes := watchFiles(env)
-	proc, err := p.set.Start(name, a.Argv, commandOptions(env, dir, nil))
+	proc, err := p.set.Start(name, a.Argv, opt)
 	if err != nil {
 		return tools.Fail(env, "process", startError(a.Argv, err))
 	}

@@ -78,6 +78,9 @@ func SetSecretStore(s SecretStore) {
 	secrets = s
 }
 
+// Keyring returns the store that muxon uses.
+func Keyring() SecretStore { return secrets }
+
 // NewMemoryKeyring returns an in-memory store for tests.
 func NewMemoryKeyring() SecretStore {
 	return &memoryKeyring{}

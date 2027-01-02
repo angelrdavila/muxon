@@ -527,9 +527,7 @@ func TestModelLooksAtItsOwnMockup(t *testing.T) {
 	for name, refuses := range map[string]bool{"sees": false, "refused": true} {
 		t.Run(name, func(t *testing.T) {
 			var logged bytes.Buffer
-			old := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
-			t.Cleanup(func() { slog.SetDefault(old) })
+			testutil.SetLog(t, slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 			dir, trace, address := t.TempDir(), filepath.Join(t.TempDir(), "trace.jsonl"), ""
 			server := preview.New(dir, nil)
 			t.Cleanup(func() { _ = server.Close() })

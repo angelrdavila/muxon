@@ -280,3 +280,24 @@ func TestDamagedFile(t *testing.T) {
 		t.Errorf("after a damaged file: %v", got)
 	}
 }
+
+func TestReadWhileItIsSaved(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	add(t, "a")
+	var saving sync.WaitGroup
+	for range 4 {
+		saving.Go(func() {
+			for i := range 50 {
+				if err := SavePanel(Panel{Open: true, Width: float64(i)}); err != nil {
+					t.Errorf("save: %v", err)
+				}
+			}
+		})
+	}
+	for range 400 {
+		if got := list(t); !slices.Equal(got, []string{"a"}) {
+			t.Fatalf("while it is saved: %v", got)
+		}
+	}
+	saving.Wait()
+}

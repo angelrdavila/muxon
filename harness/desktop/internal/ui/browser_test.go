@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // systemView stands in for the web views of the system, which tests don't have. It loads
@@ -418,9 +420,7 @@ func TestSystemWithoutAWebView(t *testing.T) {
 
 func TestOpenOutside(t *testing.T) {
 	var log bytes.Buffer
-	before := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(before) })
+	testutil.SetLog(t, slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	w, system := openBrowser(t)
 	w.click("browser-outside")

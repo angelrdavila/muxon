@@ -20,6 +20,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 const (
@@ -505,9 +506,7 @@ func TestPageInASystemWithoutAWebView(t *testing.T) {
 
 func TestAddressOfAPageStaysOutOfTheLog(t *testing.T) {
 	var log bytes.Buffer
-	before := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(before) })
+	testutil.SetLog(t, slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	w, system := openSketching(t, mocksUp(t, zorpPage)...)
 	w.submit("Mock up the zorp page")
 	address := system.showsFile(zorpPage)

@@ -603,6 +603,15 @@
       return { empty: (area || input ? el.value : el.textContent) === '' };
     },
 
+    home: () => ({ origin: globalThis.origin }),
+
+    // enter replaces the text of a field without keys, so that no other frame can get them.
+    enter(el, text) {
+      const ready = this.field(el, text);
+      if (ready.problem || ready.done) return ready;
+      return document.execCommand('insertText', false, text) ? {} : { problem: 'not taken' };
+    },
+
     choose(el, text) {
       if (!(el instanceof HTMLSelectElement)) return { problem: 'no list' };
       if (el.disabled) return { problem: 'disabled' };

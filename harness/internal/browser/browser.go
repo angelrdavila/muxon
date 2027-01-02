@@ -227,13 +227,18 @@ func (b *Browser) Click(ctx context.Context, approve Approve, ref string) (View,
 
 // Type replaces the text of a field. Then it presses key, when it is not empty.
 func (b *Browser) Type(ctx context.Context, approve Approve, ref, text, key string) (View, error) {
+	return b.typeWith(ctx, approve, ref, key, func(el *element) error { return el.fill(text) })
+}
+
+// typeWith fills a field and then presses key, when it is not empty.
+func (b *Browser) typeWith(ctx context.Context, approve Approve, ref, key string, fill func(*element) error) (View, error) {
 	if key != "" {
 		if _, err := keystrokes(key); err != nil {
 			return View{}, err
 		}
 	}
 	return b.on(ctx, approve, ref, func(el *element) error {
-		if err := el.fill(text); err != nil || key == "" {
+		if err := fill(el); err != nil || key == "" {
 			return err
 		}
 		return el.a.press(key)

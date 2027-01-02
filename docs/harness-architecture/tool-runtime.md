@@ -43,7 +43,7 @@ The user's `max_permission` in `~/.muxon/config.toml` caps every session. Projec
 Applies to `shell`, `process`, `test`, hooks, and the verifier.
 
 - **argv only.** Commands are exec'd directly, never through `sh -c`. A call whose argv is a shell (`sh`, `bash`, `zsh`, `cmd`, `powershell`) with `-c` is denied. This keeps the blocklist meaningful.
-- **Env scrubbing.** Provider keys (every `api_key_env` in the manifest and catalog) and common secret variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`) are removed from the child environment. Allowlist with `[security.env] pass = [...]`.
+- **Env scrubbing.** Provider keys (every `api_key_env` in the manifest and catalog) and common secret variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `AWS_*`) are removed from the child environment. Allowlist with `[security.env] pass = [...]`. A `shell` or `process` call can name [secrets of the user](./secret-store.md), which only that command gets.
 - **Process groups.** Each subprocess gets its own group so timeouts and interrupts kill the whole tree.
 - **Priority and turns.** Commands give way to the user's own work, and only two long ones run at once. See [Sharing the computer](#sharing-the-computer).
 - **Background.** Only `process` outlives its tool call, and in a session with a user also the goal. The session owns these processes and stops them when it ends ([process](./tools/process.md)).

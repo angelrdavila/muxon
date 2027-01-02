@@ -59,7 +59,7 @@ func (b *Browser) Screenshot(ctx context.Context, approve Approve, ref string) (
 			return View{}, err
 		}
 		before := a.e.elsewhere(a.ctx)
-		shot, err := a.shoot()
+		shot, err := a.shootClean(b.refs)
 		if err != nil {
 			return View{}, err
 		}
@@ -73,6 +73,18 @@ func (b *Browser) Screenshot(ctx context.Context, approve Approve, ref string) (
 		}
 		return view, nil
 	})
+}
+
+// shootClean is shoot for a page that shows no secret, before and after.
+func (a *action) shootClean(r *refs) (*Picture, error) {
+	if err := a.picturable(r); err != nil {
+		return nil, err
+	}
+	shot, err := a.shoot()
+	if err != nil {
+		return nil, err
+	}
+	return shot, a.picturable(r)
 }
 
 // shoot takes a picture of what is visible in the current tab.

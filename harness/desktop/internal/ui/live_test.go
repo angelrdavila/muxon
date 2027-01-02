@@ -25,10 +25,12 @@ func (w *testWindow) use(model provider.Provider) *app.Session {
 	return w.chat.session
 }
 
-// askCommand makes the open session wait until the user decides about a command.
-func (w *testWindow) askCommand() *app.Session {
+// askCommand makes the open session wait until the user decides about a command. After the
+// command the goal goes on once release is closed.
+func (w *testWindow) askCommand(release chan struct{}) *app.Session {
 	w.t.Helper()
-	session := w.use(scripted.New([]provider.Response{calling(w.t, "shell", map[string]any{"argv": []string{"go", "version"}}), {Text: "You have Go."}}))
+	replies := []provider.Response{calling(w.t, "shell", map[string]any{"argv": []string{"go", "version"}}), {Text: "You have Go."}}
+	session := w.use(held{scripted.New(replies), release})
 	w.submit("Which go?")
 	w.request()
 	return session
@@ -38,9 +40,9 @@ func TestLeaveASessionThatRuns(t *testing.T) {
 	w := openProjects(t, Options{})
 	w.openWith("One")
 	w.lists("0: *" + state.Untitled + " One")
-	running := w.runForever()
+	running := w.runForever("Half a rep")
 	w.lists("0: *Think forever One")
-	w.feed(app.AssistantDelta{Delta: provider.Delta{Text: "Half a rep"}})
+	w.wait("start of the reply", w.shows("Half a rep"))
 	w.chat.prompt.SetValue("and then")
 
 	w.click(sessionRowID(0, "One"))
@@ -73,7 +75,8 @@ func TestAnswerASessionInTheBackground(t *testing.T) {
 	w := openProjects(t, Options{})
 	w.openWith("One")
 	w.lists("0: *" + state.Untitled + " One")
-	session := w.askCommand()
+	release := make(chan struct{})
+	session := w.askCommand(release)
 	row := w.request()
 	w.lists("0: *Which go? One")
 	w.click(sessionRowID(0, "One"))
@@ -91,6 +94,8 @@ func TestAnswerASessionInTheBackground(t *testing.T) {
 	}
 	w.click(row + "-card::option:1")
 	w.click(sessionRowID(0, "One"))
+	w.wait("other session", func() bool { return w.chat.session != session })
+	close(release)
 	w.wait("end of the goal", w.shows("Which go?, which has ended a goal that you have not seen"))
 	w.click(sessionRowID(0, session.ID()))
 	w.wait("the answers", func() bool {
@@ -221,7 +226,7 @@ func TestCloseTheWindowWithSeveralSessions(t *testing.T) {
 		sessions = append(sessions, w.runForever())
 	}
 	w.openWith()
-	sessions = append(sessions, w.askCommand())
+	sessions = append(sessions, w.askCommand(nil))
 	w.openWith()
 	closed := make(chan struct{})
 	go func() {

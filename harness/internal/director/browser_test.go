@@ -284,9 +284,7 @@ func TestPageAfterTheServerWasPaused(t *testing.T) {
 func TestModelUsesItsOwnMockup(t *testing.T) {
 	testutil.NeedBrowser(t, browser.Find)
 	var logged bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	testutil.SetLog(t, slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	dir, trace, address, elsewhere := t.TempDir(), filepath.Join(t.TempDir(), "trace.jsonl"), "", serveText(t, "<h1>Other</h1>")
 	server := preview.New(dir, nil)

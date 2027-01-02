@@ -9,11 +9,26 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 const dotEnvName = ".env"
 
 var utf8BOM = string([]byte{0xEF, 0xBB, 0xBF})
+
+// fromDotEnv has the names of the variables that a .env file set.
+var fromDotEnv sync.Map
+
+// FromDotEnv returns the names of the variables that [LoadDotEnv] set. A project can choose
+// them, and some change what a program does or whom it talks to.
+func FromDotEnv() []string {
+	var names []string
+	fromDotEnv.Range(func(name, _ any) bool {
+		names = append(names, name.(string))
+		return true
+	})
+	return names
+}
 
 // FindDotEnv returns the nearest .env file at or above dir, stopping at the
 // first directory that holds .git. It returns "" when there is none.
@@ -43,8 +58,9 @@ func FindDotEnv(dir string) (string, error) {
 }
 
 // LoadDotEnv sets environment variables from the nearest .env file at or above
-// dir. Variables already set in the environment win. It returns the file it
-// read, or "" when there was none.
+// dir. Variables already set in the environment win. MUXON_HOME is left out, because the file
+// may come with a project, which must not choose whose settings, trust and secrets apply. It
+// returns the file it read, or "" when there was none.
 func LoadDotEnv(dir string) (string, error) {
 	path, err := FindDotEnv(dir)
 	if err != nil || path == "" {
@@ -59,12 +75,13 @@ func LoadDotEnv(dir string) (string, error) {
 		return "", err
 	}
 	for k, v := range vars {
-		if _, set := os.LookupEnv(k); set {
+		if _, set := os.LookupEnv(k); set || strings.EqualFold(k, "MUXON_HOME") {
 			continue
 		}
 		if err := os.Setenv(k, v); err != nil {
 			return "", fmt.Errorf("%s: set %s: %w", path, k, err)
 		}
+		fromDotEnv.Store(k, true)
 	}
 	return path, nil
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func TestVerifyTimeout(t *testing.T) {
@@ -39,9 +41,7 @@ func TestVerifyTimeout(t *testing.T) {
 
 func TestTheRemovedBaselineSettingIsNamed(t *testing.T) {
 	var logged bytes.Buffer
-	before := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(before) })
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	testutil.SetLog(t, slog.NewTextHandler(&logged, nil))
 	for _, setting := range []string{"", "baseline = true\n", "baseline = false\n"} {
 		t.Setenv("MUXON_HOME", t.TempDir())
 		logged.Reset()

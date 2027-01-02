@@ -360,12 +360,12 @@ func (s *Session) launchLocked(goal prepared, pictures []Attachment) {
 	go s.run(ctx, cfg, slices.Clone(pictures), folder, s.finished)
 }
 
-// onEvent passes on the events of the engine. Every goal reads the skills and the design
-// file again, but the user is told only once in a session what is wrong with one.
+// onEvent passes on the events of the engine. Every goal reads the skills, the design file and
+// the secrets again, but the user is told only once in a session what is wrong with one.
 func (s *Session) onEvent(ev observability.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ev.Type == "skill.skipped" || ev.Type == "design.skipped" {
+	if ev.Type == "skill.skipped" || ev.Type == "design.skipped" || ev.Type == "secrets.skipped" {
 		if s.skipped[ev.Error] {
 			return
 		}

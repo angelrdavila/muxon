@@ -131,9 +131,10 @@ func TestIncognitoStaysWhileTheUserIsElsewhere(t *testing.T) {
 	}
 	w.click("incognito-close")
 	w.wait("the end of the folder", func() bool { return !there(chat.Workspace()) })
-	if found := testutil.FilesWith(t, home, "poem", "Roses", chat.ID()); len(found) > 0 {
-		t.Errorf("muxon's home has something of the closed chat in %q", found)
-	}
+	// The record of the folder goes last.
+	w.wait("the end of all that muxon's home has of the chat", func() bool {
+		return len(testutil.FilesWith(t, home, "poem", "Roses", chat.ID())) == 0
+	})
 	w.noProblems()
 }
 

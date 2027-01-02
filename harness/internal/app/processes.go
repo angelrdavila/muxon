@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/process"
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
@@ -39,7 +40,8 @@ func DescribeProcess(info process.Info) string {
 	}
 }
 
-// ProcessOutput returns the last lines that a process printed, as plain text.
+// ProcessOutput returns the last lines that a process printed, as plain text without the values
+// of the user's secrets.
 func ProcessOutput(p *process.Process, lines int) string {
 	text := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
@@ -47,7 +49,7 @@ func ProcessOutput(p *process.Process, lines int) string {
 		}
 		return r
 	}, subproc.PlainText(p.Output()))
-	all := strings.Split(strings.TrimSpace(text), "\n")
+	all := strings.Split(mask.Text(strings.TrimSpace(text)), "\n")
 	return strings.Join(all[max(0, len(all)-lines):], "\n")
 }
 

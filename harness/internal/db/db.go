@@ -698,7 +698,7 @@ func (d *DB) AppendMessages(chatID string, msgs []Message) error {
 			if len(calls) == 0 {
 				calls = nil
 			} else {
-				calls = json.RawMessage(redact(string(calls)))
+				calls = security.RedactJSON(calls)
 			}
 			_, err := tx.Exec(`
 				INSERT INTO messages (chat_id, seq, role, content, tool_call_id, name, tool_calls_json, images_json, created_at)
@@ -727,7 +727,7 @@ func (d *DB) RecordTurn(chatID string, turn Turn) (int64, error) {
 				input_tokens, output_tokens, cached_tokens, reasoning_tokens,
 				cost_usd, latency_ms, prefix_hash, estimated_input_tokens, created_at
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			chatID, seq, redact(string(turn.Request)), redact(string(turn.Response)),
+			chatID, seq, string(security.RedactJSON(turn.Request)), string(security.RedactJSON(turn.Response)),
 			turn.InputTokens, turn.OutputTokens, turn.CachedTokens, turn.ReasoningTokens,
 			turn.CostUSD, turn.Latency.Milliseconds(), turn.PrefixHash, turn.EstimatedInputTokens, now())
 		if err != nil {
@@ -757,7 +757,7 @@ func (d *DB) RecordTool(chatID string, call ToolCall) error {
 		_, err := tx.Exec(`
 			INSERT INTO tool_calls (chat_id, turn_id, name, phase, arguments_json, result, ok, error, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			chatID, turn, call.Name, call.Phase, redact(string(args)), redact(call.Result), ok, redact(call.Error), now())
+			chatID, turn, call.Name, call.Phase, string(security.RedactJSON(args)), redact(call.Result), ok, redact(call.Error), now())
 		return err
 	})
 }
@@ -776,7 +776,7 @@ func (d *DB) RecordEvent(chatID string, ev Event) error {
 		_, err = tx.Exec(`
 			INSERT INTO events (chat_id, seq, kind, payload_json, created_at)
 			VALUES (?, ?, ?, ?, ?)`,
-			chatID, seq, ev.Kind, redact(string(payload)), now())
+			chatID, seq, ev.Kind, string(security.RedactJSON(payload)), now())
 		return err
 	})
 }

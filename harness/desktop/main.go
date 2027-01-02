@@ -17,6 +17,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/desktop/internal/ui"
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
@@ -61,7 +62,12 @@ func openLog() error {
 	if err != nil {
 		return err
 	}
-	slog.SetDefault(slog.New(app.LogHandler(slog.NewTextHandler(file, nil))))
+	return keepLog(file)
+}
+
+// keepLog writes logs and crashes to file.
+func keepLog(file *os.File) error {
+	slog.SetDefault(slog.New(app.LogHandler(slog.NewTextHandler(mask.Log{To: file}, nil))))
 	app.OnIncognito(func(active bool) {
 		to := file
 		if active {

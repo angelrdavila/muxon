@@ -10,6 +10,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/company"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
 )
 
 // DefaultServer is the provider id of a muxon-server that the user did not name.
@@ -62,6 +63,8 @@ type Settings struct {
 	Next string
 	// AlwaysWorktree is what [StartsInWorktree] follows.
 	AlwaysWorktree bool
+	// Secrets are those of the user for the model, without their values.
+	Secrets []secret.Secret
 }
 
 // LoadSettings reads the settings. When catalog.json or config.toml can't be read, it returns
@@ -101,11 +104,13 @@ func LoadSettings() (Settings, error) {
 		}
 		settings.Providers = append(settings.Providers, info)
 	}
+	var secretsErr error
+	settings.Secrets, secretsErr = Secrets()
 	start, err := StartConnection(manifest)
 	if start.Provider != nil || start.Reconnect != "" {
 		settings.Next = cmp.Or(start.Reconnect, start.ProviderID)
 	}
-	return settings, errors.Join(catalogErr, userErr, addedErr, err)
+	return settings, errors.Join(catalogErr, userErr, addedErr, secretsErr, err)
 }
 
 func (p *ProviderInfo) findKey() {

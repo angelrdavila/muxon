@@ -11,6 +11,8 @@ import (
 
 	"github.com/chromedp/cdproto/log"
 	"github.com/chromedp/cdproto/runtime"
+
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 )
 
 const (
@@ -163,7 +165,7 @@ func position(script string, line int64) string {
 
 // quote shows text of a page. What is quoted can't look like something that muxon says.
 func quote(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
+	text = strings.Join(strings.Fields(mask.Text(text)), " ")
 	short, rest := cut(text, maxText)
 	if rest > 0 {
 		return strconv.Quote(short+"…") + fmt.Sprintf(" (%d more characters)", rest)
@@ -189,7 +191,7 @@ func cut(text string, limit int) (string, int) {
 // quoteURL shows an address or the name of a file. It returns one word without quotes and
 // brackets, so that it can't look like something that muxon says.
 func quoteURL(address string) string {
-	short, rest := cut(address, maxText)
+	short, rest := cut(mask.Text(address), maxText)
 	var b strings.Builder
 	for _, r := range short {
 		if r == ' ' || !unicode.IsPrint(r) || strings.ContainsRune(`"'[]()<>`, r) {
@@ -206,7 +208,7 @@ func quoteURL(address string) string {
 
 // plainWord shows a word that a page or a server may have chosen.
 func plainWord(word string) string {
-	word, _ = cut(word, 100)
+	word, _ = cut(mask.Text(word), 100)
 	return strings.Map(func(r rune) rune {
 		if r == ' ' || r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || strings.ContainsRune("_-.:,", r) {
 			return r

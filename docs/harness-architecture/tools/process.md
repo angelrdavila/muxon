@@ -4,7 +4,7 @@ Start a process that outlives one tool call, then read its output later. This is
 
 | | |
 |--|--|
-| **Args** | action (`start`, `read`, `stop`), argv, optional name, cwd, wait_seconds |
+| **Args** | action (`start`, `read`, `stop`), argv, optional name, cwd, wait_seconds, and secrets if the user has some |
 | **Limit** | 4 running processes. A read returns the last 100 lines or 8 KiB. |
 | **Permission** | Same as [shell](./shell.md): in the `edit` tier the user approves each start. |
 
@@ -24,7 +24,7 @@ Start a process that outlives one tool call, then read its output later. This is
 
 **Not a terminal.** The output goes through a pipe and nothing can be typed, so a program that needs a keyboard or a full screen does not work here. Some programs print less, or later, than in a terminal.
 
-Output is redacted the same way as shell output. The same argv-only, env-scrubbing, and sandbox rules as `shell` apply ([tool-runtime.md](../tool-runtime.md#subprocesses)).
+Output is redacted the same way as shell output, and `secrets` works as [there](./shell.md). The same argv-only, env-scrubbing, and sandbox rules as `shell` apply ([tool-runtime.md](../tool-runtime.md#subprocesses)).
 
 **Changed files.** What a process changes while it starts is noted, verified and undone like the changes of a [shell](./shell.md) command. Changes that it makes later are noted at the next `read` or `stop` and verified, but not undone, because muxon can't tell them from its own edits in the meantime.
 

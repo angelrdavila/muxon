@@ -17,6 +17,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
 	"github.com/angelrdavila/muxon/harness/internal/director"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
@@ -54,6 +55,8 @@ type toolArgs struct {
 	Start     int      `json:"start"`
 	Ref       string   `json:"ref"`
 	Key       string   `json:"key"`
+	Secrets   []string `json:"secrets"`
+	Secret    string   `json:"secret"`
 }
 
 // DescribeTool puts a tool call in plain words. It returns false for the calls that
@@ -110,7 +113,7 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 	case "export":
 		return words("Export", a.Path, "to", a.To)
 	case "shell":
-		return "Run " + tools.FormatCommand(a.Argv)
+		return "Run " + tools.FormatCommand(a.Argv) + withSecrets(a.Secrets)
 	case "fetch":
 		if a.Start > 0 {
 			return "Read on in " + webAddress(a.URL)
@@ -118,7 +121,7 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 		return "Read " + webAddress(a.URL)
 	case "process":
 		if a.Action == "start" {
-			return "Start " + tools.FormatCommand(a.Argv)
+			return "Start " + tools.FormatCommand(a.Argv) + withSecrets(a.Secrets)
 		}
 		return words(toolName(act.Name), a.Action, a.Name)
 	case "browser":
@@ -132,6 +135,13 @@ func toolTitle(act director.ToolActivity, a toolArgs) string {
 	default:
 		return words(toolName(act.Name), cmp.Or(firstLine(a.Path), firstArgument(act.Args)))
 	}
+}
+
+func withSecrets(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return " with " + tools.FormatCommand(names)
 }
 
 func browserTitle(a toolArgs) string {
@@ -149,10 +159,14 @@ func browserTitle(a toolArgs) string {
 	case "click":
 		return "Click " + ref
 	case "type":
-		if a.Key != "" {
-			return "Type into " + ref + " and press " + key
+		title := "Type into " + ref
+		if a.Secret != "" {
+			title = "Type " + knownSecret(a.Secret) + " into " + ref
 		}
-		return "Type into " + ref
+		if a.Key != "" {
+			title += " and press " + key
+		}
+		return title
 	case "select":
 		return fmt.Sprintf("Choose %q in %s", a.Text, ref)
 	case "press":
@@ -175,6 +189,16 @@ func browserTitle(a toolArgs) string {
 	return words("Browser", a.Action)
 }
 
+// knownSecret names a secret of the user. Anything else can be a password that the model gave as
+// the name of one, so it is not shown.
+func knownSecret(name string) string {
+	s, err := secret.Find(name)
+	if err != nil {
+		return "a secret"
+	}
+	return "the secret " + s.Name
+}
+
 // toolInput returns the arguments of a call, without what the model types into a page.
 // Which field gets the text is not known yet, and the model can give it a wrong name, so
 // only what can't be the text is shown.
@@ -190,6 +214,9 @@ func toolInput(act director.ToolActivity, a toolArgs) json.RawMessage {
 		if !slices.Contains([]string{"action", "url", "ref", "key"}, name) {
 			fields[name] = "(not shown)"
 		}
+	}
+	if a.Secret != "" {
+		fields["secret"] = knownSecret(a.Secret)
 	}
 	shown, err := json.Marshal(fields)
 	if err != nil {

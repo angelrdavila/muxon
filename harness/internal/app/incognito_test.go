@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -8,18 +9,24 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/angelrdavila/muxon/harness/internal/browser"
 	"github.com/angelrdavila/muxon/harness/internal/clipboard"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/db"
 	"github.com/angelrdavila/muxon/harness/internal/director"
 	"github.com/angelrdavila/muxon/harness/internal/incognito"
+	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
+	"github.com/angelrdavila/muxon/harness/internal/secret/secrettest"
 	"github.com/angelrdavila/muxon/harness/internal/testutil"
 	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // marker is in everything that the incognito chats of these tests do.
@@ -38,12 +45,8 @@ func quietHome(t *testing.T) (home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := slog.Default()
-	slog.SetDefault(slog.New(incognito.LogHandler(slog.NewTextHandler(file, nil))))
-	t.Cleanup(func() {
-		slog.SetDefault(before)
-		_ = file.Close()
-	})
+	t.Cleanup(func() { _ = file.Close() })
+	testutil.SetLog(t, incognito.LogHandler(slog.NewTextHandler(mask.Log{To: file}, nil)))
 	return home
 }
 
@@ -165,6 +168,124 @@ func TestIncognitoKeepsNothing(t *testing.T) {
 	checkOver(t, s)
 }
 
+// TestSecretInIncognitoChat uses a secret that the user saved before. Of that, muxon's home folder
+// keeps what the user saved, unchanged, and nothing else.
+func TestSecretInIncognitoChat(t *testing.T) {
+	const name, value = "ZORP_TOKEN", "incognito-value-zq21"
+	home := quietHome(t)
+	config.SetSecretStore(config.NewMemoryKeyring())
+	t.Cleanup(func() {
+		config.SetSecretStore(nil)
+		mask.Forget()
+	})
+	secrettest.Add(t, name, value)
+	saved, lock := filepath.Join(home, "secrets.json"), filepath.Join(home, "secrets.lock")
+	before, err := os.ReadFile(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		s := incognitoChat(t)
+		useSecretTwice(t, s, name)
+		slog.Error("something failed", "secret", name, "err", value)
+		checkSecretHome(t, home, name, value)
+		if found := testutil.FilesWith(t, filepath.Dir(s.Workspace()), name); len(found) == 0 {
+			t.Errorf("the chat itself names the secret only in %q, so this test looks for the wrong thing", found)
+		}
+		if found := testutil.FilesWith(t, filepath.Dir(s.Workspace()), value); len(found) > 0 {
+			t.Errorf("the chat has the value in %q", found)
+		}
+		s.Close()
+		checkSecretHome(t, home, name, value)
+		if found := testutil.FilesWith(t, os.TempDir(), name, value, s.ID()); len(found) > 0 {
+			t.Errorf("after the end, the folder for temporary files has it in %q", found)
+		}
+	}
+	if after, err := os.ReadFile(saved); err != nil || !bytes.Equal(after, before) || exists(t, lock) {
+		t.Errorf("the chat changed what the user saved about secrets, or locked it: %v", err)
+	}
+}
+
+// TestSecretTypedInIncognitoChat is [TestSecretInIncognitoChat] for a secret that goes to a website.
+func TestSecretTypedInIncognitoChat(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	const name, value = "ZORP_LOGIN", "incognito-login-zq24"
+	home := quietHome(t)
+	config.SetSecretStore(config.NewMemoryKeyring())
+	t.Cleanup(func() {
+		config.SetSecretStore(nil)
+		mask.Forget()
+	})
+	page := testutil.NewLivePage(t, `<input aria-label="Word">`)
+	site := strings.TrimSuffix(page.URL, "/")
+	if err := secret.Add(secret.Secret{Name: name, Sites: []string{site}}, value); err != nil {
+		t.Fatal(err)
+	}
+	s := incognitoChat(t)
+	if err := s.SetAuto(true); err != nil {
+		t.Fatal(err)
+	}
+	events := watch(t, s)
+	model := scripted.New([]provider.Response{
+		toolCall(t, "browser", map[string]any{"action": "open", "url": page.URL}),
+		toolCall(t, "browser", map[string]any{"action": "type", "ref": "e1", "secret": name}),
+		{Text: "Done."},
+	})
+	if err := send(t, s, "sign in", model); err != nil {
+		t.Fatal(err)
+	}
+	allowSite(t, s, events, name, site)
+	if !strings.Contains(requests(t, model), mask.Label(name)) {
+		t.Error("the page did not get the secret")
+	}
+	checkSecretHome(t, home, name, value)
+	s.Close()
+	checkSecretHome(t, home, name, value)
+	if found := testutil.FilesWith(t, os.TempDir(), name, value, s.ID()); len(found) > 0 {
+		t.Errorf("after the end, the folder for temporary files has it in %q", found)
+	}
+}
+
+// useSecretTwice runs a command with a secret twice in a goal. The user allows it for the session,
+// and is asked once.
+func useSecretTwice(t *testing.T, s *Session, name string) {
+	t.Helper()
+	use := toolCall(t, "shell", map[string]any{"argv": testutil.Program(t, "env="+name), "secrets": []string{name}})
+	model := scripted.New([]provider.Response{use, use, {Text: "Done."}})
+	events := watch(t, s)
+	if err := send(t, s, "go", model); err != nil {
+		t.Fatal(err)
+	}
+	asked := nextCommand(t, events)
+	if about := asked.Describe(); about.Place != "in the folder of this chat" || !strings.Contains(about.Question, name) {
+		t.Errorf("the question is %q %s", about.Question, about.Place)
+	}
+	if err := s.Decide(asked.ID, tools.Answer{Decision: tools.AllowSession}); err != nil {
+		t.Fatal(err)
+	}
+	if rest := until(t, events, isKind[GoalFinished]); slices.ContainsFunc(rest, isKind[CommandAsked]) {
+		t.Error("asked again about what was allowed for the session")
+	}
+	if !strings.Contains(requests(t, model), mask.Label(name)) {
+		t.Error("the command did not get the secret")
+	}
+}
+
+// checkSecretHome checks that only the list of the user's secrets names one, and that nothing in
+// muxon's home folder has its value.
+func checkSecretHome(t *testing.T, home, name, value string) {
+	t.Helper()
+	if found := testutil.FilesWith(t, home, value); len(found) > 0 {
+		t.Errorf("muxon's home has the value in %q", found)
+	}
+	if found := testutil.FilesWith(t, home, name); !slices.Equal(found, []string{filepath.Join(home, "secrets.json")}) {
+		t.Errorf("muxon's home names the secret in %q, want only the list of secrets", found)
+	}
+}
+
 func checkUnlisted(t *testing.T, s *Session) {
 	t.Helper()
 	for _, folder := range []string{noProjectFolder(t), s.Workspace()} {
@@ -283,6 +404,7 @@ var homeUsers = map[string]string{
 	"internal/db/db.go":                      "db.Open: see databaseUsers",
 	"internal/incognito/incognito.go":        "decides it",
 	"internal/llamacpp/llamacpp.go":          "programs and models for this computer",
+	"internal/secret/file.go":                "secrets that the user saves. A session only reads them: see TestSecretInIncognitoChat",
 	"internal/security/trust.go":             "what the user trusts, which is no folder of a chat",
 	"internal/signin/source.go":              "sign-ins",
 	"internal/skills/skills.go":              "only reads",

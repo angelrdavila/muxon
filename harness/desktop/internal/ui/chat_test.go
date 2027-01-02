@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -67,16 +68,38 @@ func (endless) Complete(ctx context.Context, _ provider.Request) (provider.Respo
 	return provider.Response{}, ctx.Err()
 }
 
-// begun is a model that thinks forever, and closes called when it is asked first.
+// begun is a model that thinks forever after it has written says, and closes called when it is
+// asked first.
 type begun struct {
 	endless
+	says   string
 	called chan struct{}
 	once   *sync.Once
 }
 
 func (b begun) Complete(ctx context.Context, request provider.Request) (provider.Response, error) {
 	b.once.Do(func() { close(b.called) })
+	if b.says != "" && request.OnDelta != nil {
+		request.OnDelta(provider.Delta{Text: b.says})
+	}
 	return b.endless.Complete(ctx, request)
+}
+
+// held is a model that goes on after a tool only once release is closed.
+type held struct {
+	provider.Provider
+	release chan struct{}
+}
+
+func (h held) Complete(ctx context.Context, request provider.Request) (provider.Response, error) {
+	if request.OnDelta != nil && slices.ContainsFunc(request.Messages, func(m provider.Message) bool { return m.Role == "tool" }) {
+		select {
+		case <-h.release:
+		case <-ctx.Done():
+			return provider.Response{}, ctx.Err()
+		}
+	}
+	return h.Provider.Complete(ctx, request)
 }
 
 func TestStop(t *testing.T) {

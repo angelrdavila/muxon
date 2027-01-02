@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	autoWarning = "muxon runs every command as you and opens any site, and asks again only after it read content from the web."
+	autoWarning = "muxon runs every command as you and opens any site, and asks again only after it read content from the web, and before a command or a website gets one of your secrets."
 	unanswered  = "Not answered"
 )
 

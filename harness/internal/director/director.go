@@ -24,6 +24,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/openai"
 	"github.com/angelrdavila/muxon/harness/internal/router"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	sessionstore "github.com/angelrdavila/muxon/harness/internal/session"
 	"github.com/angelrdavila/muxon/harness/internal/skills"
@@ -228,9 +229,12 @@ type ToolActivity struct {
 // Run executes the session state machine. A goal that the user cancels ends as
 // cancelled, without an error, whatever it was doing.
 func Run(ctx context.Context, cfg Config) (Outcome, error) {
-	out, err := run(ctx, cfg)
+	out, err := run(ctx, withMasks(cfg))
 	if out.State == StateCancelled {
 		return out, nil
+	}
+	if err != nil {
+		err = maskedError{err}
 	}
 	return out, err
 }
@@ -297,6 +301,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if sid == "" {
 		sid = defaultSessionID
 	}
+	secrets, secretsErr := secret.Load()
+	commandSecrets, siteSecrets := usableSecrets(cfg, secrets)
 	database, err := openHistory(cfg.DatabasePath, ws.Root())
 	if err != nil {
 		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
@@ -413,6 +419,10 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	}
 
 	emit(observability.SessionStartEvent(cfg.MuxonVersion, ws.Root()))
+	if secretsErr != nil {
+		recordChatLog(database, chatID, "warn", "secrets can't be used or hidden", "secrets", secretsErr.Error())
+		emit(observability.SecretsSkippedEvent(secretsErr))
+	}
 	checkpoints := checkpoint.New(ws.Root(), sid)
 	if err := checkpoints.Start(ctx); err != nil {
 		recordChatLog(database, chatID, "warn", "could not save the project at the start of the session", "checkpoint", err.Error())
@@ -437,7 +447,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		background = process.NewSet()
 		defer background.Close()
 	}
-	processes := impl.NewProcess(background, cfg.Processes != nil)
+	processes := impl.NewProcess(background, cfg.Processes != nil, commandSecrets...)
 	browserOptions := func() (browser.Options, error) { return BrowserOptions(ws.Root()) }
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
@@ -461,7 +471,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			reg.Register(impl.NewTest())
 		}
 		if commandsOffered(cfg) {
-			reg.Register(impl.NewShell())
+			reg.Register(impl.NewShell(commandSecrets...))
 			reg.Register(processes)
 		}
 		if sitesOffered(cfg) {
@@ -471,7 +481,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				web = browser.New(browser.Options{})
 				defer closeBrowser(web)
 			}
-			reg.Register(impl.NewBrowser(web, browserOptions))
+			reg.Register(impl.NewBrowser(web, browserOptions, siteSecrets...))
 		}
 		reg.Register(impl.NewCheckpoint())
 		if !cfg.DisablePreview {
@@ -501,6 +511,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		TestPaths:       verifier.NewTestPaths(eff.TestFiles),
 		AutoApprove:     cfg.Approvals == nil && cfg.Permission == permissionFull,
 		Approvals:       approvals,
+		UseSecrets:      cfg.Interactive,
 		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,
 		AskCommand:      cfg.AskCommand,
@@ -582,7 +593,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			},
 			sequence: &callSeq,
 		}
-		return &pictureProvider{base: accounted, workspace: ws.Root(), vision: vision, model: md, failed: func(err error, refused bool) {
+		return maskingProvider{&pictureProvider{base: accounted, workspace: ws.Root(), vision: vision, model: md, failed: func(err error, refused bool) {
 			if !refused {
 				recordChatLog(database, chatID, "warn", "a request only worked without its pictures", "provider", err.Error())
 				return
@@ -590,7 +601,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			vision.refuse(md)
 			recordChatLog(database, chatID, "warn", "the server refused a picture", "provider", err.Error())
 			emit(observability.VisionRefusedEvent(md.Model))
-		}}
+		}}}
 	}
 	reachable := activeProv
 	seesPictures := func() bool { return vision.of(ctx, model, reachable) }

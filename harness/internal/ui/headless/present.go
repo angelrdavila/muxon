@@ -26,6 +26,7 @@ var ndjsonTypes = map[string]bool{
 	"test.record":      true,
 	"skill.skipped":    true,
 	"design.skipped":   true,
+	"secrets.skipped":  true,
 	"session.end":      true,
 }
 
@@ -59,6 +60,8 @@ func (p *Presenter) Handle(ev observability.Event) {
 			fmt.Fprintln(os.Stderr, "warning: skill left out: "+ev.Error)
 		case ev.Type == "design.skipped":
 			fmt.Fprintln(os.Stderr, "warning: design file left out: "+ev.Error)
+		case ev.Type == "secrets.skipped":
+			fmt.Fprintln(os.Stderr, "warning: muxon can't hide some secrets in what programs print: "+ev.Error)
 		}
 	case ModeQuiet:
 		if ev.Type == "session.end" {

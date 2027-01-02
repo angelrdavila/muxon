@@ -72,6 +72,8 @@ muxon models local|remove      # what was added, and take it back
 muxon trust list|add|rm        # ~/.muxon/trust.json
 muxon worktrees                # git worktrees of the project: uncommitted work, size, last session
 muxon worktrees delete --merged  # delete those whose work is in the main branch
+muxon secrets                  # what the model can use without seeing it (secret-store.md)
+muxon secrets add|replace|edit|remove
 muxon docs [text]              # documents of the project; --all for every project, --json for scripts
 muxon docs open|add|rename|move|remove|export|folder
 muxon memory list|show|rm|review

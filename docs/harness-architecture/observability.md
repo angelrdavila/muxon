@@ -41,6 +41,7 @@ Every trace starts with `session.start` carrying `schema_version` (semver) and t
 | `verify.run` | kind (full, lint, test), command, exit_code, passed, duration_ms, failure_count, tests_run, log_path |
 | `test.record` | ok, error. Whether the company's muxon-server stored the result of the check. Only with a muxon-server. |
 | `skill.skipped` | error. A [skill](./tools/skills.md) that is not offered, and why. |
+| `secrets.skipped` | error. [Secrets of the user](./secret-store.md) that the keychain did not give, so that the goal can't use or hide them, and why. |
 | `design.skipped` | error. The settings name a [design file](./context-engine.md#design-file) that can't be used, and why. |
 | `compact.run` | level, tokens_before, tokens_after |
 | `escalate` | from_model, to_model, reason, escalation_generation |

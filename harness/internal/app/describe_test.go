@@ -10,6 +10,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
 	"github.com/angelrdavila/muxon/harness/internal/director"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/secret/secrettest"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
@@ -204,6 +205,17 @@ func TestDescribeUndo(t *testing.T) {
 		did, problem := DescribeUndo(tt.res, tt.err)
 		if got := strings.Join(did, "|"); got != tt.did || problem != tt.problem {
 			t.Errorf("%s: %q, %q, want %q, %q", tt.name, got, problem, tt.did, tt.problem)
+		}
+	}
+}
+
+func TestSecretOfACallIsNamed(t *testing.T) {
+	secrettest.Use(t)
+	secrettest.Add(t, "ZORP", "describe-value-zq31")
+	for name, want := range map[string]string{"ZORP": "the secret ZORP", "hunter2": "a secret"} {
+		call, _ := DescribeTool(director.ToolActivity{Name: "browser", Args: json.RawMessage(`{"action":"type","ref":"e4","secret":"` + name + `","key":"Enter"}`)})
+		if call.Title != "Type "+want+" into e4 and press Enter" || string(call.Input) != `{"action":"type","key":"Enter","ref":"e4","secret":"`+want+`"}` {
+			t.Errorf("%s: shown as %q with %s", name, call.Title, call.Input)
 		}
 	}
 }

@@ -314,6 +314,8 @@ Harness still does not log bodies; provider choice reduces subprocessors.
 - Prefer `api_key_env` indirection in YAML/JSON over literal keys in config files.
 - Keychain storage for interactive dev; env vars for CI and headless.
 - Never write keys into traces, logs, or error reports (redact on export).
+- Passwords and tokens that the model uses by name, without seeing them: [secret-store.md](./secret-store.md).
+- A project's `.env` can't set `MUXON_HOME`, which would choose whose settings, trust and secrets apply.
 
 ## Streaming
 

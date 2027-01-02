@@ -5,14 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/angelrdavila/muxon/harness/internal/atomicfile"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/filelock"
 	"github.com/angelrdavila/muxon/harness/internal/reach"
@@ -32,7 +31,7 @@ func LoadTrust() (TrustStore, error) {
 	}
 	path := filepath.Join(home, "trust.json")
 	var b []byte
-	err = patiently(func() (err error) {
+	err = atomicfile.Patiently(func() (err error) {
 		b, err = os.ReadFile(path)
 		return err
 	})
@@ -85,21 +84,7 @@ func UpdateTrust(change func(*TrustStore)) error {
 	if err := os.WriteFile(written, b, 0o644); err != nil {
 		return err
 	}
-	return patiently(func() error { return os.Rename(written, filepath.Join(home, "trust.json")) })
-}
-
-// patiently tries again for a moment while do fails. Windows refuses to replace a file while
-// another program or session reads it, and to read one that is being replaced.
-func patiently(do func() error) error {
-	const wait, pause = time.Second, 5 * time.Millisecond
-	began := time.Now()
-	for {
-		err := do()
-		if err == nil || errors.Is(err, fs.ErrNotExist) || time.Since(began) > wait {
-			return err
-		}
-		time.Sleep(pause)
-	}
+	return atomicfile.Patiently(func() error { return os.Rename(written, filepath.Join(home, "trust.json")) })
 }
 
 // AddRoot adds a workspace root if missing.

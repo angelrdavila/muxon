@@ -511,9 +511,7 @@ func TestResumedSessionAfterTheProjectChanged(t *testing.T) {
 // problem. The conversation itself has the address, because the model reads it.
 func TestAddressStaysOutOfLogsAndTraces(t *testing.T) {
 	var logged bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	testutil.SetLog(t, slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	s, events := mockupSession(t)
 	seen, _ := goal(t, s, events, "native", "Mock up the zorp page", nil, writeStep(zorpPage, "<p>zorp"), previewStep(zorpPage), step{text: "There."})
 	page := opened(seen)[0]

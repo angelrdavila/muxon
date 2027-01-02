@@ -24,7 +24,8 @@ const (
 	most     = 20
 )
 
-// editing keeps two changes of the file from overwriting each other.
+// editing keeps two changes of the file from overwriting each other, and the file from being read
+// while it is replaced, which fails on Windows.
 var editing sync.Mutex
 
 type file struct {
@@ -48,7 +49,7 @@ type Panel struct {
 
 // LastPanel returns what [SavePanel] saved.
 func LastPanel() (Panel, error) {
-	f, err := read()
+	f, err := load()
 	return f.Panel, err
 }
 
@@ -59,14 +60,14 @@ func SavePanel(panel Panel) error {
 
 // Projects returns the folders of the projects, in the order the user put them in.
 func Projects() ([]string, error) {
-	f, err := read()
+	f, err := load()
 	return f.Projects, err
 }
 
 // Collapsed returns those of [Projects] whose sessions are hidden, and [app.NoProjectFolder] if
 // those of the chats without a project are.
 func Collapsed() ([]string, error) {
-	f, err := read()
+	f, err := load()
 	return f.Collapsed, err
 }
 
@@ -81,6 +82,14 @@ func SetCollapsed(folder string, collapsed bool) error {
 	})
 }
 
+// load is read for who does not hold editing.
+func load() (file, error) {
+	editing.Lock()
+	defer editing.Unlock()
+	return read()
+}
+
+// read needs editing.
 func read() (file, error) {
 	path, err := location()
 	if err != nil {
@@ -116,9 +125,7 @@ func (f *file) paths() map[string]string {
 
 // Learn keeps for the next start what [reach.Look] found out about the paths of the projects.
 func Learn() error {
-	editing.Lock()
-	f, err := read()
-	editing.Unlock()
+	f, err := load()
 	if err != nil || maps.Equal(f.Paths, f.paths()) {
 		return err
 	}
@@ -172,9 +179,7 @@ func Same(a, b string) bool { return reach.Same(a, b) }
 // look finds out which folders folder and the projects are, for [Same]. It does not wait long for
 // one that does not answer.
 func look(folder string) {
-	editing.Lock()
 	projects, err := Projects()
-	editing.Unlock()
 	if err != nil {
 		slog.Warn("read the recent projects", "err", err)
 	}

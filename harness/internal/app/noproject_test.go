@@ -17,6 +17,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/director"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/secret/secrettest"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
@@ -503,4 +504,10 @@ func TestNoProjectSettings(t *testing.T) {
 	if err := s.WriteDesign(); err == nil {
 		t.Error("a chat without a project writes a design file")
 	}
+}
+
+func TestSecretInAChatWithoutAProject(t *testing.T) {
+	secrettest.Use(t)
+	secrettest.Add(t, "ZORP_TOKEN", "no-project-value-zq22")
+	useSecretTwice(t, chat(t), "ZORP_TOKEN")
 }
