@@ -142,18 +142,7 @@ func (m *Map) matchGoal(refs []references) {
 func (m *Map) rankByUse(refs []references) {
 	definers := m.definers()
 	uses := m.uses(refs, definers)
-	usedBy := make([]float64, len(definers.files))
-	for _, names := range uses {
-		for _, n := range names {
-			usedBy[n]++
-		}
-	}
-	weights := make([]float64, len(usedBy))
-	for n, files := range usedBy {
-		if files > 0 {
-			weights[n] = definers.distinct[n] / (math.Sqrt(files) * float64(len(definers.files[n])))
-		}
-	}
+	weights := definers.weights(uses)
 	totals := make([]float64, len(m.files))
 	for i, names := range uses {
 		for _, n := range names {
@@ -234,6 +223,23 @@ func (m *Map) definers() definitions {
 		}
 	}
 	return d
+}
+
+// weights returns how much each name carries, from the names that each file uses.
+func (d definitions) weights(uses [][]int32) []float64 {
+	usedBy := make([]float64, len(d.files))
+	for _, names := range uses {
+		for _, n := range names {
+			usedBy[n]++
+		}
+	}
+	weights := make([]float64, len(usedBy))
+	for n, files := range usedBy {
+		if files > 0 {
+			weights[n] = d.distinct[n] / (math.Sqrt(files) * float64(len(d.files[n])))
+		}
+	}
+	return weights
 }
 
 // uses returns for each file the names it uses that another file defines.
