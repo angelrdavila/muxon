@@ -141,6 +141,7 @@ internal/
   subproc/         # argv exec, timeouts, process groups
   tools/           # Registry, schema/, impl/
   toolcall/        # native/two_step/fenced, constraint, salvage, repair
+  atomicfile/      # replace a file in one step
   index/           # repo-map
   contextengine/   # BuildTurn, compaction, prefix_hash
   skills/          # find skills, keep the ones a goal has loaded

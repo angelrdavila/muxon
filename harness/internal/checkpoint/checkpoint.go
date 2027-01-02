@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/angelrdavila/muxon/harness/internal/atomicfile"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
@@ -565,7 +566,7 @@ func (r *record) write() error {
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(filepath.Join(r.dir, recordFile), b, 0o600); err != nil {
+	if err := atomicfile.Write(filepath.Join(r.dir, recordFile), b, 0o600); err != nil {
 		return fmt.Errorf("write checkpoint: %w", err)
 	}
 	return nil

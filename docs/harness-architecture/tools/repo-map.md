@@ -10,7 +10,7 @@ Return a map of symbols in the repo: file, name, and line. It is built from the 
 
 Names are found by pattern in any language, so an unusual style can be missed. A text file without names is listed by path only.
 
-The map skips ignored, bulk, and secret paths, and muxon's own `.muxon/` folder. The tool rebuilds it when a source file changes. The prompt also carries a copy, fixed when the goal starts, so that edits don't clear the provider's prompt cache.
+The map skips ignored, bulk, and secret paths, and muxon's own `.muxon/` folder. The tool updates it when files change: `.muxon/index/repomap.json` keeps the time, size and symbols of each file, and muxon reads only files that are new or whose time or size is different. The prompt also carries a copy, fixed when the goal starts, so that edits don't clear the provider's prompt cache.
 
 ## Comparison
 
