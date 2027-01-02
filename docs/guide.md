@@ -184,6 +184,12 @@ Files that git ignores, such as installed dependencies, are not in a new worktre
 setup = "make deps"
 ```
 
+## When the desktop app stops responding
+
+When its window stops responding for about 2 seconds, the desktop app writes what it was doing to `desktop-freeze-<time>.txt` in `~/.muxon`, and a second file if it is still stuck after about 10. The time in the name is in UTC. The files are there even if you have to end the app. Attach them to your bug report, with `desktop.log` or `desktop.previous.log` from the same folder if you can.
+
+The files stay on your computer, and muxon keeps the last 10. They list the functions that were running, with the version of the app and your system, and hold none of your chats, files or keys. If you built the app yourself, they also have the paths of its source code on your computer, which can include your user name. Read `desktop.log` before you share it, because errors in it can name your files.
+
 ## Environment variables
 
 | Variable | Default | Purpose |
