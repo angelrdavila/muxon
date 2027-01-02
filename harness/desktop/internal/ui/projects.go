@@ -29,7 +29,7 @@ func projectNames(folders []string) []string {
 	names := make([]string, len(folders))
 	for i, folder := range folders {
 		names[i] = app.ProjectName(folder)
-		if uses[names[i]] > 1 && !app.IsNoProject(folder) {
+		if uses[names[i]] > 1 && !app.KnownNoProject(folder) {
 			names[i] = filepath.Join(filepath.Base(filepath.Dir(folder)), names[i])
 		}
 	}
@@ -65,6 +65,12 @@ func (w *Window) chooseProject() {
 
 // dropped opens a dropped folder, or adds dropped files to the next goal.
 func (w *Window) dropped(paths []string) error {
+	go func() { w.report("Open what was dropped", w.take(paths)) }()
+	return nil
+}
+
+// take is [Window.dropped] away from the UI thread.
+func (w *Window) take(paths []string) error {
 	isFile := func(path string) bool {
 		info, err := os.Stat(path)
 		return err == nil && !info.IsDir()
@@ -90,8 +96,27 @@ type target struct {
 	incognito       bool
 }
 
+// action is what opening it is called in an error.
+func (to target) action() string {
+	switch {
+	case to.session != "":
+		return "Open the session"
+	case to.incognito:
+		return "Start an incognito chat"
+	case app.KnownNoProject(to.folder):
+		return "Start a chat without a project"
+	default:
+		return "Open the project"
+	}
+}
+
 // openProject shows a live session of the project in folder, or starts one if there is none.
 func (w *Window) openProject(folder string) {
+	w.knowing(folder, func() { w.openKnown(folder) })
+}
+
+// openKnown is [Window.openProject] once muxon knows which folder that is.
+func (w *Window) openKnown(folder string) {
 	live := w.liveIn(folder)
 	if w.chat != nil && slices.Contains(live, w.chat.liveSession) {
 		w.showChat()
@@ -123,11 +148,15 @@ func (l *liveSession) where() string {
 
 // newSession starts another session in folder, unless the open one there has no goal
 // yet.
-func (w *Window) newSession(folder string) { w.startNew(folder, func() {}) }
+func (w *Window) newSession(folder string) {
+	w.knowing(folder, func() { w.startNew(folder, func() {}) })
+}
 
 // newInWorktree is newSession for a session that gets a worktree with its first goal.
 func (w *Window) newInWorktree(folder string) {
-	w.startNew(folder, func() { w.chat.place.choose(true) })
+	w.knowing(folder, func() {
+		w.startNew(folder, func() { w.chat.place.choose(true) })
+	})
 }
 
 // startNew calls then once the new session is on the screen.
@@ -206,15 +235,11 @@ func (l *liveSession) processNames() []string {
 // at the end, also when the session can't be opened. shown tells it whether the session is on
 // the screen now. What runs in the present session goes on.
 func (w *Window) load(to target, then func(shown bool)) {
-	w.opening++
-	if _, already := w.loading[to]; already {
-		w.loading[to] = w.opening
+	now := w.startOpening(to, then)
+	if now == nil {
 		return
 	}
-	number, left := w.opening, w.leaving[to.session]
-	if to.session != "" {
-		w.loading[to] = number
-	}
+	left := w.leaving[to.session]
 	opt := app.OpenOptions{Workspace: to.folder, Incognito: to.incognito, Version: w.opt.Version, ID: to.session, Connection: w.models.connection(), Goals: w.goals}
 	go func() {
 		if left != nil {
@@ -227,37 +252,22 @@ func (w *Window) load(to target, then func(shown bool)) {
 			inWorktree, unknown = app.StartsInWorktree(w.ctx, to.folder)
 			w.report("Start the session", unknown)
 		}
-		if err != nil {
-			action := "Open the session"
-			if to.session == "" {
-				action = "Open the project"
-				switch {
-				case to.incognito:
-					action = "Start an incognito chat"
-				case app.IsNoProject(to.folder):
-					action = "Start a chat without a project"
+		posted := w.ui.Post(func() {
+			if err != nil {
+				if !now.over {
+					w.report(to.action(), err)
 				}
+				w.endOpening(to, now, nil)
+				return
 			}
-			w.report(action, err)
-		}
-		shown := w.ui.Post(func() {
-			if latest, ok := w.loading[to]; ok {
-				number = latest
-				delete(w.loading, to)
-			}
-			switch {
-			case err != nil:
-			case w.opening != number:
-				w.closing.Go(session.Close)
-			default:
+			if !w.endOpening(to, now, func() {
 				w.follow(session).inWorktree = inWorktree
 				w.present(session, start)
-			}
-			if then != nil {
-				then(err == nil && w.opening == number)
+			}) {
+				w.closing.Go(session.Close)
 			}
 		})
-		if !shown && err == nil {
+		if !posted && err == nil {
 			session.Close()
 		}
 	}()
@@ -278,7 +288,7 @@ func (w *Window) restore(on target) {
 // session of its project takes its place. The question also says what that stops, and which files
 // go with a chat that has no project.
 func (w *Window) remove(from target, saved state.Session) {
-	if !app.IsNoProject(from.folder) {
+	if !app.KnownNoProject(from.folder) {
 		w.askRemove(from, saved, "The files of the project stay as they are.")
 		return
 	}
@@ -322,7 +332,7 @@ func (w *Window) askRemove(from target, saved state.Session, files string) {
 // already gone is fine. When files can't be deleted, it asks what to do about them.
 func (w *Window) erase(on target) {
 	closed := func() {}
-	if app.IsNoProject(on.folder) {
+	if app.KnownNoProject(on.folder) {
 		closed = w.closeTerminals(filepath.Join(on.folder, on.session))
 	}
 	w.change("Delete the session", on, func(ctx context.Context, workspace, id string) error {
@@ -412,7 +422,7 @@ func (w *Window) hold(on target, work func()) {
 
 // openFolder opens a session and puts its folder first in the list of projects.
 func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error) {
-	if !opt.Incognito && !app.IsNoProject(opt.Workspace) {
+	if !opt.Incognito && !app.KnownNoProject(opt.Workspace) {
 		info, err := os.Stat(opt.Workspace)
 		if err == nil && !info.IsDir() {
 			err = fmt.Errorf("%s is a file, not a folder", opt.Workspace)
@@ -427,6 +437,7 @@ func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error
 	}
 	if !opt.Incognito {
 		w.remember(opt.Workspace)
+		lookBriefly(w.ctx, session.Workspace())
 	}
 	return session, start, nil
 }
@@ -463,7 +474,7 @@ func (w *Window) leave(chat *chatView) {
 	w.dictation.leave(chat)
 	chat.cancel()
 	chat.giveBack()
-	if l.ending || !l.session.Live() && !l.moving && !l.session.Incognito() {
+	if l.ending || !l.session.Live() && !l.moving && l.waiting == nil && !l.session.Incognito() {
 		w.end(l, chat.work.Wait)
 		return
 	}
@@ -503,13 +514,25 @@ func (w *Window) askTrust(session *app.Session, then func()) {
 			then()
 		}
 	}
-	w.askTrustIn(session.Workspace(), session.TrustNotice(), func(save bool) {
-		if !save {
-			session.TrustOnce()
-		} else if err := session.Trust(); err != nil {
-			w.report(trustNotSaved, err)
+	l, notice := w.follow(session), ""
+	l.await("The question whether you trust it waits for the project folder…", func(ctx context.Context) error {
+		read := make(chan string, 1)
+		err := unlessEnded(ctx, func() { read <- session.TrustNotice() })
+		if err == nil {
+			notice = <-read
 		}
-		trusted()
+		return err
+	}, func(err error) {
+		if err != nil || l.view() == nil {
+			return
+		}
+		w.askTrustIn(session.Workspace(), notice, func(save bool) {
+			session.TrustOnce()
+			if save {
+				w.closing.Go(func() { w.report(trustNotSaved, session.Trust()) })
+			}
+			trusted()
+		})
 	})
 }
 

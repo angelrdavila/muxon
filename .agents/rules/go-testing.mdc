@@ -34,6 +34,10 @@ Starting programs takes most of the time of the suite, above all on Windows, whi
 - A package whose tests start sessions calls `testsession.Run` in `TestMain`. Its sessions then take no snapshots of the workspace. A test about those snapshots calls `testsession.WithSnapshots`.
 - `RunWithTempHome` and `testsession.Run` also shorten the log of files that `go test` checks. Without that, cached results of tests with many temporary files take a minute.
 
+## Window of the desktop app
+
+- Code on the UI thread must not touch the folder of a project ([why](../../docs/harness-architecture/desktop-plan.md#folders-that-dont-answer)). After a change in `desktop/internal/ui`, or to what it calls, run its tests with the tag `uithread`, which fail when it does: `go test -tags uithread -ldflags=-checklinkname=0 ./internal/ui` in `harness/desktop`.
+
 ## Real browser
 
 - A test that starts a real browser calls `testutil.NeedBrowser` first. It is skipped unless `MUXON_REQUIRE_BROWSER` is set, as `release.yml` does, so a normal `go test` opens no browser. `browser.Find` finds none in a test without it, so a test that forgets the call fails or runs without a browser.

@@ -15,6 +15,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/db"
 	"github.com/angelrdavila/muxon/harness/internal/git"
 	"github.com/angelrdavila/muxon/harness/internal/preview"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/worktree"
 )
@@ -158,6 +159,19 @@ func (l WorktreeList) At(folder string) int {
 		}
 		if at == filepath.Dir(at) {
 			return -1
+		}
+	}
+}
+
+// Here is [WorktreeList.At] with what muxon remembers of the folders. It does not touch them, so it
+// is for where the user waits.
+func (l WorktreeList) Here(folder string) int {
+	if folder == l.folder && len(l.Worktrees) > 0 {
+		return l.here
+	}
+	for at := reach.Resolved(folder); ; at = filepath.Dir(at) {
+		if i := slices.IndexFunc(l.Worktrees, func(w ProjectWorktree) bool { return reach.Same(at, w.Root) }); i >= 0 || at == filepath.Dir(at) {
+			return i
 		}
 	}
 }

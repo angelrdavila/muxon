@@ -177,7 +177,7 @@ func (v *worktreesTab) show(list app.WorktreeList, err error) {
 	case err != nil:
 		about = app.DescribeWorktreesError(err)
 	default:
-		v.here = list.At(v.c.session.Workspace())
+		v.here = list.Here(v.c.session.Workspace())
 	}
 	v.about.Set(about)
 	v.hasAbout.Set(about != "")

@@ -20,7 +20,7 @@ const (
 // or without one if the user looks at something else by then.
 type goalStart struct {
 	shown  func(*chatView)
-	hidden func(*liveSession) error
+	hidden func(*liveSession)
 }
 
 // typedGoal is the goal that is in the prompt box.
@@ -31,12 +31,10 @@ func typedGoal() goalStart {
 			c.prompt.SetValue("")
 			c.send(text)
 		},
-		hidden: func(l *liveSession) error {
-			err := l.session.SendPictures(l.draft, picturesOf(l.pictures))
-			if err == nil {
-				l.draft, l.pictures = "", nil
-			}
-			return err
+		hidden: func(l *liveSession) {
+			text, pictures := l.draft, l.pictures
+			l.draft, l.pictures = "", nil
+			l.submit(text, pictures)
 		},
 	}
 }
@@ -45,14 +43,14 @@ func typedGoal() goalStart {
 func designGoal() goalStart {
 	return goalStart{
 		shown:  func(c *chatView) { c.design.start() },
-		hidden: func(l *liveSession) error { return l.session.WriteDesign() },
+		hidden: (*liveSession).writeDesign,
 	}
 }
 
 // offerWorktree offers a new session in a worktree if err says that another session works in
 // the folder of c, and reports whether it did. start starts the goal there.
 func (w *Window) offerWorktree(c *chatView, err error, start goalStart) bool {
-	if _, busy := errors.AsType[*claims.BusyError](err); !busy || !app.CanHaveWorktree(c.session.Workspace()) {
+	if _, busy := errors.AsType[*claims.BusyError](err); !busy || !app.CouldHaveWorktree(c.session.Workspace()) {
 		return false
 	}
 	w.ask("Another session works here", err.Error()+".\n\n"+aboutWorktree,
@@ -127,7 +125,7 @@ func (w *Window) moved(from *liveSession, session *app.Session, start goalStart)
 		l.draft, l.pictures = from.draft, from.pictures
 		from.draft, from.pictures = "", nil
 		session.TakeOver(picturesOf(l.pictures))
-		w.report("Send", start.hidden(l))
+		start.hidden(l)
 		if !from.session.Live() {
 			w.end(from, nil)
 		}

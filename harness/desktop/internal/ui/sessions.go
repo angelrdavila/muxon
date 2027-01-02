@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
@@ -75,6 +76,13 @@ type projectsView struct {
 	expanded map[string]bool
 	// reading is set while sessions are read, and again when they changed since.
 	reading, again bool
+	// looking has the folders at which [projectsView.look] looks, and learned what was shown of
+	// each folder last. waits is set while another look at those out of reach is due, which is
+	// after recheck.
+	looking map[string]bool
+	learned map[string]string
+	waits   bool
+	recheck time.Duration
 	// reveal scrolls to the open session once its project is read.
 	reveal bool
 	// making has a project for each worktree that is being made.
@@ -94,10 +102,12 @@ type projectsContent struct {
 	projects             []state.Project
 	repositories, making []string
 	problem              string
+	// notes are those of [folderNote], by folder.
+	notes map[string]string
 }
 
 func newProjectsView(w *Window) *projectsView {
-	v := &projectsView{w: w, saved: map[string]state.Saved{}, limits: map[string]int{}, archiveLimits: map[string]int{}, expanded: map[string]bool{}}
+	v := &projectsView{w: w, saved: map[string]state.Saved{}, limits: map[string]int{}, archiveLimits: map[string]int{}, expanded: map[string]bool{}, looking: map[string]bool{}, recheck: lookAgain}
 	v.ctx, v.cancel = context.WithCancel(context.Background())
 	return v
 }
@@ -132,6 +142,9 @@ func (v *projectsView) element() fluidui.Element {
 // rowsOf are the lines of a project: head, and its sessions below.
 func (v *projectsView) rowsOf(i int, head fluidui.Element, project state.Project) []fluidui.Element {
 	rows := []fluidui.Element{head}
+	if note := v.shown.notes[project.Folder]; note != "" {
+		rows = append(rows, folderRow(i, note))
+	}
 	if slices.Contains(v.shown.making, project.Folder) {
 		rows = append(rows, fluidui.Text("Making a worktree…").ID(fmt.Sprintf("making-%d", i)).FontSize(13).Muted().Fluid().Padding(4, 0, 4, 34))
 	}
@@ -149,10 +162,11 @@ func (v *projectsView) rowsOf(i int, head fluidui.Element, project state.Project
 
 // sessionsNote says why no saved sessions are listed under a project that is not
 // collapsed, unless the problem above the list says so. The chats without a project need no
-// reason, because their entry is there before the first one.
+// reason, because their entry is there before the first one. That a folder can't be reached is
+// reason enough.
 func (v *projectsView) sessionsNote(project state.Project) string {
 	switch {
-	case project.Collapsed || v.shown.problem != "" || project.Folder == v.shown.chats.Folder:
+	case project.Collapsed || v.shown.problem != "" || project.Folder == v.shown.chats.Folder || v.shown.notes[project.Folder] != "":
 		return ""
 	case project.Unread:
 		return "Reading the sessions…"
@@ -195,7 +209,7 @@ func (v *projectsView) collapseButton(i int, project state.Project) fluidui.Elem
 
 // spoken names a project for a screen reader.
 func spoken(folder string) string {
-	if app.IsNoProject(folder) {
+	if app.KnownNoProject(folder) {
 		return "the chats without a project"
 	}
 	return folder
@@ -601,6 +615,12 @@ func (v *projectsView) live() []state.LiveSession {
 // project with a session in the background is listed even if the user opened many others since.
 // Don't call it from a click on the list, because it removes the widgets there.
 func (v *projectsView) refresh() {
+	v.list()
+	v.look(v.used()...)
+}
+
+// list is refresh with what muxon remembers of the folders.
+func (v *projectsView) list() {
 	folders, err := recent.Projects()
 	if err != nil {
 		slog.Error("read the recent projects", "err", err)
@@ -619,7 +639,7 @@ func (v *projectsView) refresh() {
 		slog.Error("find the chats without a project", "err", err)
 	}
 	v.folders, v.collapsed = folders, collapsed
-	v.repositories = slices.DeleteFunc(slices.Clone(folders), func(folder string) bool { return !app.CanHaveWorktree(folder) })
+	v.repositories = slices.DeleteFunc(slices.Clone(folders), func(folder string) bool { return !app.CouldHaveWorktree(folder) })
 	v.draw()
 	v.read()
 }
@@ -657,8 +677,11 @@ func (v *projectsView) read() {
 		if slices.Contains(v.collapsed, folder) && !isLive {
 			continue
 		}
-		active := app.SessionFilter{Workspace: folder, Limit: limit(v.limits, folder)}
-		archived := app.SessionFilter{Workspace: folder, Limit: limit(v.archiveLimits, folder), Archived: true}
+		if folder != v.chats && !canRead(folder) {
+			continue
+		}
+		active := app.SessionFilter{Workspace: folder, Limit: limit(v.limits, folder), Remembered: true}
+		archived := app.SessionFilter{Workspace: folder, Limit: limit(v.archiveLimits, folder), Archived: true, Remembered: true}
 		active.Include, archived.Include = live[folder], live[folder]
 		filters = append(filters, active)
 		if v.expanded[folder] || isLive {
@@ -729,7 +752,7 @@ func (v *projectsView) draw() {
 	}
 	next := projectsContent{
 		incognito: v.incognito(), chats: chats, projects: projects, repositories: v.repositories,
-		making: slices.Clone(v.making), problem: breakLong(v.problem, problemColumns),
+		making: slices.Clone(v.making), problem: breakLong(v.problem, problemColumns), notes: v.folderNotes(),
 	}
 	if reflect.DeepEqual(next, v.shown) || v.w.ui.SelectOpen(v.menu) {
 		return

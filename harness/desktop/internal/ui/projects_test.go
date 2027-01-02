@@ -94,7 +94,7 @@ func TestChooseAndDrop(t *testing.T) {
 	w.wait("first project", w.shows("Trust this workspace?"))
 	old := w.chat.session
 
-	if err := w.dropped([]string{second, first}); err == nil {
+	if err := w.takes(second, first); err == nil {
 		t.Error("two folders were accepted")
 	}
 	if err := w.dropped([]string{second}); err != nil {

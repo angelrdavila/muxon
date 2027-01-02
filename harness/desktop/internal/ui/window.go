@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -18,6 +19,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/desktop/internal/watchdog"
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 )
 
 // Widths in logical pixels.
@@ -51,11 +53,12 @@ type Window struct {
 	documents *documentsView
 	uncovered *fluidui.Property[bool]
 	projects  *projectsView
-	// opening counts the sessions that the user chose to open, and loading has the number of
-	// each saved one that is still being read. leaving holds the IDs of those that are still
+	// opening counts what the user chose to open, and loading has what is not open yet. leaving holds the IDs of those that are still
 	// being closed or changed, and closing waits for them.
 	opening int
-	loading map[target]int
+	loading map[target]*opening
+	// opens says what is being opened.
+	opens   *waitNote
 	leaving map[string]<-chan struct{}
 	closing sync.WaitGroup
 	// ctx ends when the window closes.
@@ -99,7 +102,7 @@ type Window struct {
 func NewWindow(opt Options) *Window {
 	w := &Window{
 		opt: opt, openSession: app.Open, openProgram: app.OpenInProgram, quit: func() {}, uncovered: fluidui.NewProperty(true), goals: app.NewGoals(app.MaxGoals),
-		loading: map[target]int{}, leaving: map[string]<-chan struct{}{},
+		loading: map[target]*opening{}, opens: newWaitNote("opens"), leaving: map[string]<-chan struct{}{},
 	}
 	w.ctx, w.stop = context.WithCancel(context.Background())
 	w.models = newModels(w)
@@ -221,10 +224,31 @@ func (w *Window) attach(ui *fluidui.UI) {
 }
 
 // close ends every session, all at the same time.
+// close ends everything. It waits for what goes on, but not for long if that is in a folder that
+// does not answer: then the end of the program ends it.
 func (w *Window) close() {
 	w.stop()
 	w.dictation.Cancel()
 	w.models.close()
+	folders := w.projects.used()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.finish()
+	}()
+	select {
+	case <-done:
+	case <-time.After(closePatience):
+		if away := reach.Away(context.Background(), folders); len(away) > 0 {
+			slog.Warn("closed without the end of the work in folders that can't be reached", "folders", away)
+			break
+		}
+		<-done
+	}
+	app.StopServers()
+}
+
+func (w *Window) finish() {
 	w.panel.close()
 	for _, l := range w.live {
 		w.closing.Go(l.close)
@@ -235,7 +259,6 @@ func (w *Window) close() {
 	w.closing.Wait()
 	w.documents.close()
 	w.projects.close()
-	app.StopServers()
 }
 
 func (w *Window) content() fluidui.Element {
@@ -267,6 +290,7 @@ func (w *Window) sidebar() fluidui.Element {
 		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
 		fluidui.Button("Incognito").Icon(incognitoIcon).ID("incognito").AccessibleName(newIncognito).
 			WithTooltip("Chat without a project, and keep nothing of it").WithTooltipOptions(besideRow()).Variant(fluidui.Outline).OnClick(w.newIncognito),
+		w.opens.element(),
 		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projects.element()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		atStart(fluidui.Button("Documents").Icon("library").ID("documents-open").AccessibleName("Documents of all projects").Variant(fluidui.Ghost).OnClick(w.documents.show)),
 		atStart(fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show)),
@@ -315,7 +339,8 @@ func (w *Window) show(session *app.Session) {
 	w.chat.takeBack()
 	w.showPrompt()
 	l.showPages()
-	l.mark()
+	l.showWaiting()
+	w.projects.look(session.Workspace())
 }
 
 // showPrompt goes to the prompt box of the open session. If the panel is in its place,

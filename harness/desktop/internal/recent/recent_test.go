@@ -1,6 +1,7 @@
 package recent
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/angelrdavila/muxon/harness/internal/reach"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func list(t *testing.T) []string {
@@ -54,6 +58,67 @@ func TestProjects(t *testing.T) {
 	entries, err := os.ReadDir(home)
 	if err != nil || len(entries) != 1 {
 		t.Errorf("files left behind: %v, %v", entries, err)
+	}
+}
+
+func TestPathsOfTheProjects(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	real := filepath.Join(t.TempDir(), "a project with a long name")
+	if err := os.Mkdir(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := testutil.OtherName(t, real)
+	resolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := func() map[string]string {
+		f, err := read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Paths
+	}
+	add(t, link)
+	if got := saved()[link]; got != resolved {
+		t.Errorf("after opening: %q, want %q", got, resolved)
+	}
+	content, err := json.Marshal(file{Projects: []string{link}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, fileName), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Learn(); err != nil {
+		t.Fatal(err)
+	}
+	if got := saved()[link]; got != resolved {
+		t.Errorf("a list without paths, after a look: %q, want %q", got, resolved)
+	}
+	if err := Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if got := saved(); len(got) != 0 {
+		t.Errorf("after removing: %q", got)
+	}
+}
+
+func TestPathFromTheLastStart(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MUXON_HOME", home)
+	gone := filepath.Join(t.TempDir(), "gone")
+	content, err := json.Marshal(file{Projects: []string{gone}, Paths: map[string]string{gone: gone + "-resolved"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, fileName), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list(t)
+	if got := reach.Resolved(gone); got != gone+"-resolved" {
+		t.Errorf("Resolved() = %s", got)
 	}
 }
 

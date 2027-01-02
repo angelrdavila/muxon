@@ -39,7 +39,7 @@ func TestSessionsInWorktrees(t *testing.T) {
 	if err := database.SetArchived(t.Context(), tree, "b", true); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := database.CountArchived(t.Context(), project); count != 1 || err != nil {
+	if count, err := database.CountArchived(t.Context(), query); count != 1 || err != nil {
 		t.Errorf("CountArchived() = %d, %v", count, err)
 	}
 	for id, want := range map[string]string{"a": project, "b": tree, "d": gone} {

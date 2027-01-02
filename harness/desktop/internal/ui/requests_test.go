@@ -40,7 +40,14 @@ func (w *testWindow) submit(text string) {
 	if !w.chat.prompt.Submit() {
 		w.t.Fatal("the prompt did not submit")
 	}
-	w.layout()
+	w.sent()
+}
+
+// sent waits until a goal that was sent starts, or the user is told why not.
+func (w *testWindow) sent() {
+	w.t.Helper()
+	l := w.chat.liveSession
+	w.wait("end of the wait for the folder", func() bool { return l.waiting == nil })
 }
 
 // request returns the ID of the row of the open request.

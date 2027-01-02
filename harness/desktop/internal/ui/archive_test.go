@@ -229,6 +229,7 @@ func TestArchiveInAnUnreadableDatabase(t *testing.T) {
 	w := openProjects(t, Options{})
 	w.openWith("1")
 	w.lists("0: *" + state.Untitled + " 1")
+	w.settled()
 	home, err := config.MuxonHome()
 	if err != nil {
 		t.Fatal(err)

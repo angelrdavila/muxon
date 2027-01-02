@@ -121,7 +121,7 @@ func TestArchive(t *testing.T) {
 		if got := listed(t, database, SessionQuery{Workspace: workspace, Archived: true}); !slices.Equal(got, archived) {
 			t.Errorf("%s: archived sessions = %q, want %q", when, got, archived)
 		}
-		if got, err := database.CountArchived(t.Context(), workspace); err != nil || got != count {
+		if got, err := database.CountArchived(t.Context(), SessionQuery{Workspace: workspace}); err != nil || got != count {
 			t.Errorf("%s: CountArchived() = %d, %v, want %d", when, got, err, count)
 		}
 		if got := listed(t, database, SessionQuery{Workspace: other}); !slices.Equal(got, []string{"b=elsewhere"}) {

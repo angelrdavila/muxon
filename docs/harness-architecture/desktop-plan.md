@@ -70,6 +70,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
 | Archive or delete a saved session, with the folder of a chat [without a project](./cli.md#without-a-project) | No | Menu of the session | Not planned yet |
 | A [file about a window that stopped responding](./observability.md#when-the-window-stops-responding) | No, it has no window | Yes | On purpose |
+| Say that a goal waits for a [folder that doesn't answer](#folders-that-dont-answer), and cancel that | No, the terminal waits | Yes | Not planned yet |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
 ---
@@ -143,6 +144,27 @@ func (s *Session) Close() error
 ```
 
 Events are plain data: text added, tool started and finished (with a call ID), request opened and closed, tasks, usage, verification, state and run finished. Plain data keeps the option of moving the engine into its own process later.
+
+### Folders that don't answer
+
+A project can be on a network drive that is slow or gone. Then each call of the system about its folder takes up to a minute, and a window that makes one on its thread is frozen for as long. So **nothing on the UI thread touches the folder of a project**, not even to ask if it exists.
+
+- `harness/internal/reach` remembers what is known of a folder: whether it answers, its path without links, which folder it is, and whether git has a repository there. `Last`, `Same` and `Resolved` answer from memory. `Look` asks the system, in the background. Looks at one folder at the same time share one check, and no folder waits for another.
+- The window draws with what is known, and again when an answer changes that. It looks when it opens, when the user comes back to it or shows a session, and when a goal starts or ends. It looks again every 10 seconds at folders that did not answer.
+- A project that does not answer within 2 seconds stays in the list with its sessions and the note "Can't be reached now". The sessions are stored under the path without links, so `desktop.json` keeps that path for a project that is listed by another name.
+- What needs the folder runs in the background: sending a goal, opening a project, trust. After 0.4 seconds, the window says what waits and has a button to cancel it. A second click does not start it twice.
+- Before a goal starts, `internal/app` reads the project without the lock of the session, and `internal/claims` compares folders without its locks. So a folder that does not answer holds up neither other sessions nor other muxon programs.
+- When the window closes, it waits up to about 6 seconds for work in such a folder.
+
+The home folder of muxon is not part of this rule. If that is on a slow drive, the window is slow.
+
+The tests check the rule. With the build tag `uithread`, each test of `desktop/internal/ui` fails if the window touches a file outside muxon's home folder on its thread, whichever code does it. Those in `drives_test.go` also let folders hang while they use the window. The tag needs a flag of the linker, because the tests replace a hook that Go keeps for itself:
+
+```bash
+go test -tags uithread -ldflags=-checklinkname=0 ./internal/ui
+```
+
+CI runs the tests of the app this way. A plain `go test ./...` runs those in `drives_test.go` with it.
 
 ---
 
