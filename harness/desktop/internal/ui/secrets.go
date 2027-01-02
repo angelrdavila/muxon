@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
@@ -19,6 +20,8 @@ const (
 )
 
 var secretAbout = state.Field{ID: "description", Label: "What it is for", Default: "GitHub, only reads", Help: "The model reads this to know when to use it."}
+
+var secretSites = state.Field{ID: "sites", Label: "Websites", Default: "https://example.com", Help: "The model can type it into fields of these websites, each time after you allowed it. Put spaces between several. Leave it empty for a secret that only commands use."}
 
 // secrets lists the secrets and adds one, or changes the one that is open.
 func (v *settingsView) secrets() []fluidui.Element {
@@ -44,6 +47,7 @@ func (v *settingsView) secrets() []fluidui.Element {
 		v.textField("settings-secret-name", name),
 		v.secretValue("Value", v.addSecret),
 		v.textField("settings-secret-about", secretAbout),
+		v.textField("settings-secret-sites", secretSites),
 		v.secretSwitch(true),
 		buttons(v.button("settings-save", "Save the secret", fluidui.Default, v.addSecret)),
 		plain(secretLines),
@@ -53,12 +57,15 @@ func (v *settingsView) secrets() []fluidui.Element {
 func (v *settingsView) secret(s secret.Secret) []fluidui.Element {
 	about := secretAbout
 	about.Value = s.Description
+	sites := secretSites
+	sites.Value = strings.Join(s.Sites, " ")
 	save := func() { v.changeSecret(s) }
 	return []fluidui.Element{
 		fluidui.Text(s.Name).FontSize(18).Weight(700).Fluid(),
 		plain("muxon can't show you the value. An empty field keeps it."),
 		v.secretValue("New value", save),
 		v.textField("settings-secret-about", about),
+		v.textField("settings-secret-sites", sites),
 		v.secretSwitch(s.Commands),
 		buttons(
 			v.button("settings-save", "Save the changes", fluidui.Default, save),
@@ -85,11 +92,15 @@ func (v *settingsView) secretSwitch(on bool) fluidui.Element {
 
 // typedSecret is what the user filled in on the page, for a secret with that name.
 func (v *settingsView) typedSecret(name string) (s secret.Secret, value string) {
-	s = secret.Secret{Name: name, Description: v.values()["description"]}
+	s = secret.Secret{Name: name, Description: v.values()["description"], Sites: splitSites(v.values()["sites"])}
 	if on := v.switches[v.at]; on != nil {
 		s.Commands = on.Get()
 	}
 	return s, v.input("key", "").Get()
+}
+
+func splitSites(typed string) []string {
+	return strings.FieldsFunc(typed, func(r rune) bool { return unicode.IsSpace(r) || r == ',' })
 }
 
 func (v *settingsView) addSecret() {

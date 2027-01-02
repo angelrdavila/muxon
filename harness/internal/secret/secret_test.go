@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/secret/secrettest"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
@@ -84,7 +87,7 @@ func TestChangesOfASecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := secret.Secret{Name: "ZORP_TOKEN", Description: "other", Entry: old.Entry}
-	if got, err := secret.Find("ZORP_TOKEN"); err != nil || got != want || reveal(t, "ZORP_TOKEN") != first {
+	if got, err := secret.Find("ZORP_TOKEN"); err != nil || !reflect.DeepEqual(got, want) || reveal(t, "ZORP_TOKEN") != first {
 		t.Errorf("after a change of the rules: %+v, %v, want %+v and the same value", got, err, want)
 	}
 	if err := secret.Update(secret.Secret{Name: "ZORP_TOKEN", Commands: true}, second); err != nil {
@@ -96,6 +99,42 @@ func TestChangesOfASecret(t *testing.T) {
 	wantGone(t, ring, old.Entry)
 	if got := mask.Text(first + " " + second); got != "[secret:ZORP_TOKEN] [secret:ZORP_TOKEN]" {
 		t.Error("the old or the new value is not masked")
+	}
+}
+
+func TestSitesOfASecret(t *testing.T) {
+	secrettest.Use(t)
+	save := func(sites ...string) error {
+		return secret.Update(secret.Secret{Name: "ZORP", Sites: sites}, "")
+	}
+	secrettest.Add(t, "ZORP", first)
+	if err := save("example.com", " ", "HTTPS://Example.com:443/login?a=b", "http://localhost:3000/x"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := secret.Find("ZORP")
+	if want := []string{"https://example.com", "http://localhost:3000"}; err != nil || !slices.Equal(s.Sites, want) {
+		t.Fatalf("sites %q, %v, want %q", s.Sites, err, want)
+	}
+	for address, want := range map[string]bool{
+		"https://example.com/any?x=1": true, "http://localhost:3000": true,
+		"http://example.com": false, "https://example.com:8443": false, "https://login.example.com": false,
+		"https://example.com.evil.test": false, "https://evil.test/example.com": false, "http://localhost:3001": false, "http://127.0.0.1:3000": false,
+	} {
+		parsed, err := security.ParseAddress(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.UsableOn(parsed); got != want {
+			t.Errorf("usable on %s: %t, want %t", address, got, want)
+		}
+	}
+	for _, bad := range []string{"*.example.com", "ftp://example.com", "https://me:pw@example.com", "https://", "file:///etc"} {
+		if err := save(bad); err == nil {
+			t.Errorf("%s was taken as a website", bad)
+		}
+	}
+	if s, err := secret.Find("ZORP"); err != nil || len(s.Sites) != 2 {
+		t.Errorf("a refused change changed the sites to %q, %v", s.Sites, err)
 	}
 }
 

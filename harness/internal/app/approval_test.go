@@ -55,6 +55,28 @@ func TestDescribeApprovals(t *testing.T) {
 			site("http://localhost:3000/a?b=\"c", tools.SiteRequest{MayAllowAll: true}),
 			Approval{ID: "1", Site: true, Question: "Open this site?", Detail: "http://localhost:3000/a?b=%22c", Place: "site: http://localhost:3000", Choices: append(open[:3:3], all)},
 		},
+		"secret on a site": {
+			site("https://shop.test/login?a=b", tools.SiteRequest{Secret: "LOGIN", Field: `textbox "Word"`}),
+			Approval{
+				ID: "1", Site: true, Question: "Type your secret LOGIN into this website?", Detail: `textbox "Word"`, Place: "site: https://shop.test",
+				Choices: []ApprovalChoice{
+					{"Allow once", tools.AllowOnce}, {"Allow LOGIN on this site for the session", tools.AllowSession}, {"Don't type it", tools.Deny},
+				},
+				Warnings: []string{"The website gets the real value. Check that this is the field for it."},
+			},
+		},
+		"secret on a site in another page, after web content": {
+			site("https://shop.test", tools.SiteRequest{Secret: "LOGIN", Field: `textbox "Word"`, Page: "https://ads.test", WebContent: true}),
+			Approval{
+				ID: "1", Site: true, Question: "Type your secret LOGIN into this website?", Detail: `textbox "Word"`, Place: "site: https://shop.test",
+				Choices: []ApprovalChoice{{"Allow once", tools.AllowOnce}, {"Don't type it", tools.Deny}},
+				Warnings: []string{
+					"The website gets the real value. Check that this is the field for it.",
+					"The field belongs to this site, but is shown inside a page of https://ads.test.",
+					"The model has read content from the web, which can have told it to do this.",
+				},
+			},
+		},
 		"site that looks like another one, after web content": {
 			site("https://p\u0430ypal.example/login", tools.SiteRequest{WebContent: true}),
 			Approval{

@@ -57,6 +57,9 @@ func Forget() {
 	tables.Store(nil)
 }
 
+// Any reports whether there is a value to mask.
+func Any() bool { return tables.Load() != nil }
+
 // Label is what stands for the value of a secret. It needs no escapes in JSON.
 func Label(name string) string { return "[secret:" + name + "]" }
 

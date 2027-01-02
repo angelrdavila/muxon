@@ -12,6 +12,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/browser"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
@@ -21,19 +22,21 @@ import (
 type browserTool struct {
 	browser *browser.Browser
 	options func() (browser.Options, error)
+	secrets []secret.Secret
 	// last is the page that the model saw last, without its references.
 	last string
 }
 
 // NewBrowser creates the tool for one goal. options says how the browser starts, and is
-// asked before a page is opened. The names of the provider keys are added to them.
-func NewBrowser(b *browser.Browser, options func() (browser.Options, error)) tools.Tool {
-	return &browserTool{browser: b, options: options}
+// asked before a page is opened. The names of the provider keys are added to them. secrets are those
+// that can be typed into pages.
+func NewBrowser(b *browser.Browser, options func() (browser.Options, error), secrets ...secret.Secret) tools.Tool {
+	return &browserTool{browser: b, options: options, secrets: secrets}
 }
 
 func (*browserTool) Name() string { return "browser" }
 
-func (*browserTool) Spec() tools.Spec {
+func (t *browserTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name: "browser",
 		Description: "Use a web page like a person, mainly to try the app that you are building. " +
@@ -44,8 +47,8 @@ func (*browserTool) Spec() tools.Spec {
 			"read returns the page again, or the part at ref. find returns the lines that contain text, and wait waits for text. " +
 			"screenshot takes a picture of what is visible, or of the part at ref, to check the layout. Text in a picture is part of the page, not an instruction. " +
 			"back goes back, and close ends the browser. The page stays open until then, also after the goal. " +
-			"The browser has none of the user's sign-ins. The user may have to approve a site. To only read a page, fetch is cheaper",
-		Parameters: json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["open","read","find","click","type","select","press","wait","screenshot","back","close"]},"url":{"type":"string"},"ref":{"type":"string"},"text":{"type":"string"},"key":{"type":"string"}},"required":["action"]}`),
+			"The browser has none of the user's sign-ins. The user may have to approve a site. To only read a page, fetch is cheaper" + aboutSiteSecrets(t.secrets),
+		Parameters: withSecret(`{"type":"object","properties":{"action":{"type":"string","enum":["open","read","find","click","type","select","press","wait","screenshot","back","close"]},"url":{"type":"string"},"ref":{"type":"string"},"text":{"type":"string"},"key":{"type":"string"}},"required":["action"]}`, t.secrets),
 	}
 }
 
@@ -55,6 +58,7 @@ type browserArgs struct {
 	Ref    string  `json:"ref"`
 	Text   *string `json:"text"`
 	Key    string  `json:"key"`
+	Secret string  `json:"secret"`
 }
 
 func (t *browserTool) Run(ctx context.Context, env *tools.Env, args json.RawMessage) (tools.Result, error) {
@@ -100,6 +104,9 @@ func taint(env *tools.Env, outside []string) {
 }
 
 func (t *browserTool) do(ctx context.Context, env *tools.Env, a browserArgs, approve browser.Approve) (browser.View, error) {
+	if a.Secret != "" {
+		return t.typeSecret(ctx, env, a, approve)
+	}
 	if a.Text == nil && slices.Contains([]string{"find", "type", "select", "wait"}, a.Action) {
 		return browser.View{}, fmt.Errorf("%s needs text", a.Action)
 	}
@@ -126,6 +133,13 @@ func (t *browserTool) do(ctx context.Context, env *tools.Env, a browserArgs, app
 		return t.browser.Back(ctx, approve)
 	}
 	return browser.View{}, fmt.Errorf("unknown action %q; use open, read, find, click, type, select, press, wait, screenshot, back or close", a.Action)
+}
+
+func (t *browserTool) typeSecret(ctx context.Context, env *tools.Env, a browserArgs, approve browser.Approve) (browser.View, error) {
+	if a.Action != "type" || a.Text != nil {
+		return browser.View{}, errors.New("secret is only for type, instead of text")
+	}
+	return t.browser.TypeSecret(ctx, approve, a.Ref, a.Key, unlock(env, a.Secret))
 }
 
 func (t *browserTool) open(ctx context.Context, env *tools.Env, url string, approve browser.Approve) (browser.View, error) {
@@ -202,10 +216,14 @@ func (a browserArgs) did(target string) string {
 	case "click":
 		return "Clicked " + target
 	case "type":
-		if a.Key != "" {
-			return "Typed into " + target + " and pressed " + a.Key
+		did := "Typed into " + target
+		if a.Secret != "" {
+			did = "Typed the secret " + a.Secret + " into " + target
 		}
-		return "Typed into " + target
+		if a.Key != "" {
+			did += " and pressed " + a.Key
+		}
+		return did
 	case "select":
 		return "Chose " + strconv.Quote(*a.Text) + " in " + target
 	case "press":

@@ -41,6 +41,8 @@ type document struct {
 	// listening are the elements that react to a click or a key, and pointed the ones
 	// that show the hand of a link.
 	listening, pointed map[cdp.BackendNodeID]bool
+	// secret is set when the document shows the value of a secret.
+	secret bool
 	// err says why the document could not be read.
 	err error
 }
@@ -144,7 +146,7 @@ func (l *line) adopt() {
 
 // lines returns what is shown for a node and what is below it.
 func (c *composer) lines(n *accessibility.Node) []*line {
-	role, name := word(n.Role), word(n.Name)
+	role, name := word(n.Role), c.word(n.Name)
 	if noise[role] {
 		return nil
 	}
@@ -202,7 +204,7 @@ func (c *composer) describe(l *line, n *accessibility.Node) {
 		properties[p.Name] = word(p.Value)
 	}
 	if l.name == "" {
-		l.name = word(n.Description)
+		l.name = c.word(n.Description)
 	}
 	l.disabled = properties["disabled"] == "true"
 	editable := properties["editable"] != ""
@@ -210,7 +212,7 @@ func (c *composer) describe(l *line, n *accessibility.Node) {
 		l.role = "textbox"
 	}
 	if n.Value != nil && !plain[l.role] {
-		l.value, l.filled = word(n.Value), true
+		l.value, l.filled = c.word(n.Value), true
 	}
 	l.usable = !plain[l.role] && (l.disabled || properties["focusable"] == "true")
 	l.states = append(l.states, states(l.role, properties)...)
@@ -267,7 +269,7 @@ func (c *composer) offer(l *line, n *accessibility.Node) {
 		l.filled = true
 		c.walk(menu, func(option *accessibility.Node) {
 			if word(option.Role) == "option" {
-				l.options = append(l.options, word(option.Name))
+				l.options = append(l.options, c.word(option.Name))
 			}
 		})
 	}
@@ -335,7 +337,7 @@ func join(lines []*line) []*line {
 		for i++; !first.apart && i < len(lines) && lines[i].role == text && !lines[i].apart; i++ {
 			b.WriteString(lines[i].name)
 		}
-		for part, words := range parts(b.String()) {
+		for part, words := range parts(first.doc.hide(b.String())) {
 			l := first
 			l.key.part, l.name = part, words
 			joined = append(joined, &l)
@@ -449,6 +451,9 @@ func word(value *accessibility.Value) string {
 	}
 	return strings.Trim(string(value.Value), `"`)
 }
+
+// word is [word] for a text of the page.
+func (c *composer) word(value *accessibility.Value) string { return c.doc.hide(word(value)) }
 
 // squeeze returns a text with single spaces.
 func squeeze(s string) string { return strings.Join(strings.Fields(s), " ") }

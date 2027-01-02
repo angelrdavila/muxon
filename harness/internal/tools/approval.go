@@ -41,9 +41,12 @@ type CommandRequest struct {
 	MayAllowAll bool
 }
 
-// SiteRequest asks the user whether the model may open a site.
+// SiteRequest asks the user whether the model may open a site, or type a secret there.
 type SiteRequest struct {
 	Address security.Address
+	// Secret is the name of the secret that would be typed into Field, which is what the page
+	// calls it. Page is the site of the page that shows the field, when that is another one.
+	Secret, Field, Page string
 	// WebContent is set when content from the web has entered the goal, because it
 	// may have steered the model.
 	WebContent bool
@@ -69,7 +72,8 @@ type Approvals struct {
 	autoMode bool
 }
 
-// approvalKey is a command in a directory with the secrets that it gets, or a site.
+// approvalKey is a command in a directory with the secrets that it gets, or a site, or a secret
+// for a site.
 type approvalKey struct{ dir, command, secrets, site string }
 
 // NewApprovals returns approvals that can be switched to auto mode if
@@ -185,6 +189,30 @@ func (e *Env) ApproveSite(ctx context.Context, address security.Address) error {
 		return nil
 	}
 	return refusal(answer, "opening "+site, "do not open it again")
+}
+
+// ApproveSecret returns nil when the secret of req may be typed on the site of its address. The
+// user decides about exactly that, so neither auto-approval, auto mode nor an approval of the
+// site covers it. It asks unless it was allowed for the session, and always once web content
+// has entered the goal.
+func (e *Env) ApproveSecret(ctx context.Context, req SiteRequest) error {
+	what := "typing the secret " + req.Secret + " on " + req.Address.Site()
+	if e.AskSite == nil || !e.UseSecrets {
+		return fmt.Errorf("%s needs the user's approval, and no user is present", what)
+	}
+	req.WebContent, req.MayAllowAll = e.Session != nil && e.Session.Tainted, false
+	key := approvalKey{site: req.Address.Site(), secrets: req.Secret}
+	if !req.WebContent && e.Approvals.has(key) {
+		return nil
+	}
+	answer, err := e.AskSite(ctx, req)
+	if err != nil {
+		return fmt.Errorf("ask for approval: %w", err)
+	}
+	if e.Approvals.settle(answer, key, false) {
+		return nil
+	}
+	return refusal(answer, what, "do not try it again")
 }
 
 // settle reports whether answer allows the request, and remembers what it allows

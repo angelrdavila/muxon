@@ -1,12 +1,14 @@
 package impl
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/angelrdavila/muxon/harness/internal/browser"
 	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
@@ -41,15 +43,21 @@ func describeSecrets(all []secret.Secret) string {
 
 // withSecrets adds a list of secrets to the parameters of a tool if there are any.
 func withSecrets(parameters string, all []secret.Secret) json.RawMessage {
-	if len(all) == 0 {
-		return json.RawMessage(parameters)
-	}
+	return withNames(parameters, `"secrets":{"type":"array","items":{"type":"string","enum":NAMES}}`, all)
+}
+
+// withSecret adds the name of one secret to the parameters of a tool if there are any.
+func withSecret(parameters string, all []secret.Secret) json.RawMessage {
+	return withNames(parameters, `"secret":{"type":"string","enum":NAMES}`, all)
+}
+
+func withNames(parameters, property string, all []secret.Secret) json.RawMessage {
 	names, err := json.Marshal(secretNames(all))
-	if err != nil {
+	if err != nil || len(all) == 0 {
 		return json.RawMessage(parameters)
 	}
-	return json.RawMessage(strings.Replace(parameters, `"properties":{`,
-		`"properties":{"secrets":{"type":"array","items":{"type":"string","enum":`+string(names)+`}},`, 1))
+	property = strings.Replace(property, "NAMES", string(names), 1)
+	return json.RawMessage(strings.Replace(parameters, `"properties":{`, `"properties":{`+property+",", 1))
 }
 
 // secretNames returns the names in alphabetical order.
@@ -80,11 +88,46 @@ func commandSecrets(env *tools.Env, names []string) ([]secret.Secret, error) {
 		if !s.Commands {
 			return nil, fmt.Errorf("the user does not let commands use the secret %s", s.Name)
 		}
-		if !slices.Contains(found, s) {
+		if !slices.ContainsFunc(found, func(f secret.Secret) bool { return f.Name == s.Name }) {
 			found = append(found, s)
 		}
 	}
 	return found, nil
+}
+
+// aboutSiteSecrets tells the model which secrets it can type into a page. It is empty without any.
+func aboutSiteSecrets(all []secret.Secret) string {
+	if len(all) == 0 {
+		return ""
+	}
+	parts := make([]string, len(all))
+	for i, s := range all {
+		parts[i] = describeSecrets(all[i:i+1]) + " for " + strings.Join(s.Sites, " and ")
+	}
+	return ". type with secret instead of text enters a secret of the user by its name. You never see the value, " +
+		"and the user has to approve it. There are: " + strings.Join(parts, ", ")
+}
+
+// unlock returns what reads a secret for a field of a page, after it checked that the secret is
+// for the site of that field and the user allowed it.
+func unlock(env *tools.Env, name string) browser.Unlock {
+	return func(ctx context.Context, field browser.Field) (secret.Value, error) {
+		s, err := secret.Find(name)
+		if err != nil {
+			return secret.Value{}, err
+		}
+		if !s.UsableOn(field.Site) {
+			return secret.Value{}, fmt.Errorf("the user does not let the secret %s be used on %s. They can add this site to it if it is the right one", s.Name, field.Site.Site())
+		}
+		req := tools.SiteRequest{Address: field.Site, Secret: s.Name, Field: field.Name}
+		if field.Page != field.Site.Site() {
+			req.Page = field.Page
+		}
+		if err := env.ApproveSecret(ctx, req); err != nil {
+			return secret.Value{}, err
+		}
+		return secret.Open(s)
+	}
 }
 
 // secretVariables reads the values for the environment of a command that the user approved.

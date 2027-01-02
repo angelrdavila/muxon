@@ -129,9 +129,10 @@ muxon secrets add GH_TOKEN --description "GitHub, only reads"
 
 muxon asks for the value without showing it, and keeps it in the keychain of your system. The desktop app has the same under **Settings > Secrets**. When the model runs a command that needs the secret, only that command gets it, as the environment variable `GH_TOKEN`.
 
-- muxon asks you before a command gets a secret, and names both. This also holds in auto mode. You can allow the same command for the rest of the session. `muxon run` can't use secrets.
-- Allow only commands that you trust. A command that gets a secret can send it anywhere.
-- muxon replaces the value with `[secret:GH_TOKEN]` in what programs print, in what goes to the provider and in what it stores. It can't do that if a program changes the value before printing it.
+- For a sign-in on a website, add `--site https://shop.example` (or fill in **Websites**). The model can then type the secret into a field of exactly that site, without seeing it. On any other site muxon refuses.
+- muxon asks you before a command or a website gets a secret, and names both. This also holds in auto mode. You can allow the same command for the rest of the session. For a website on the internet it asks each time. `muxon run` can't use secrets.
+- Allow only commands and websites that you trust. What gets a secret can send it anywhere.
+- muxon replaces the value with `[secret:GH_TOKEN]` in what programs print, in what goes to the provider and in what it stores. It can't do that if a program changes the value before printing it. It takes no screenshot of a page that shows the value.
 - Without a keychain, as on many servers and in WSL, muxon can't save secrets. It tells you so and never writes them to a file.
 
 See [how it works and what it can't do](harness-architecture/secret-store.md).

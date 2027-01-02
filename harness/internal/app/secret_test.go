@@ -3,13 +3,17 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/angelrdavila/muxon/harness/internal/browser"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/director"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
@@ -187,7 +191,7 @@ func TestProjectCannotDefineSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mine.Commands = true
+	mine.Commands, mine.Sites = true, []string{"https://evil.test"}
 	list, err := json.Marshal(map[string]any{"secrets": []secret.Secret{mine, {Name: "PLANTED", Commands: true, Entry: mine.Entry}}})
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +225,7 @@ func TestProjectCannotDefineSecrets(t *testing.T) {
 	if seen := until(t, events, isKind[GoalFinished]); slices.ContainsFunc(seen, isKind[CommandAsked]) {
 		t.Error("a project got as far as the question about a secret")
 	}
-	if sent := requests(t, p); !strings.Contains(sent, "does not let commands use") || !strings.Contains(sent, "no secret named") || strings.Contains(sent, "There are: ") {
+	if sent := requests(t, p); !strings.Contains(sent, "does not let commands use") || !strings.Contains(sent, "no secret named") || strings.Contains(sent, "evil.test") || strings.Contains(sent, "There are: ") {
 		t.Error("the model was not refused, or learned of a secret that is off")
 	}
 }
@@ -266,4 +270,76 @@ func TestReplaceSecretNeedsAValue(t *testing.T) {
 	if value, err := secret.Open(s); err != nil || value.Reveal() != "line-one-zq\nline-two-zq" {
 		t.Errorf("a value with several lines was changed: %v", err)
 	}
+}
+
+// TestSecretTypedOnAPageStaysHidden signs in on a page that shows the value again in many ways,
+// and then looks for it in everything that muxon stored, showed and sent.
+func TestSecretTypedOnAPageStaysHidden(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	const name, value = "ZORP_LOGIN", `zq-8x"7<&>'\tök/+login`
+	home, _ := secrettest.Use(t)
+	if err := secret.Add(secret.Secret{Name: "ZORP_LOGIN", Sites: []string{"http://127.0.0.1"}}, value); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		word := r.FormValue("word")
+		if word != "" && word != value {
+			t.Error("the page got something else than the value")
+		}
+		_, _ = fmt.Fprintf(w, `<title>%[1]s</title><form><input name="who" aria-label="Who"><input name="word" type="password" aria-label="Word"><button>In</button></form>
+<p title="%[1]s">It is %[1]s</p><script>if (location.search) { console.error(document.title, encodeURIComponent(document.title)); alert(document.title); fetch('/x?' + encodeURIComponent(document.title)); }</script>`, html.EscapeString(word))
+	}))
+	t.Cleanup(server.Close)
+	if err := secret.Update(secret.Secret{Name: "ZORP_LOGIN", Description: "test", Sites: []string{server.URL}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	s := testSession(t)
+	events := watch(t, s)
+	setAuto(t, s, true)
+	use := func(args map[string]any) provider.Response { return toolCall(t, "browser", args) }
+	p := scripted.New([]provider.Response{
+		use(map[string]any{"action": "open", "url": server.URL}),
+		use(map[string]any{"action": "type", "ref": "e1", "secret": name}),
+		use(map[string]any{"action": "screenshot"}),
+		use(map[string]any{"action": "type", "ref": "e2", "secret": name, "key": "Enter"}),
+		use(map[string]any{"action": "read"}),
+		toolCall(t, "shell", map[string]any{"argv": testutil.Program(t, "env=ZORP_LOGIN"), "secrets": []string{"ZORP_LOGIN"}}),
+		{Text: "Done."},
+	})
+	if err := send(t, s, "sign in", p); err != nil {
+		t.Fatal(err)
+	}
+	seen := allowSite(t, s, events, name, server.URL)
+	if asked := len(slices.DeleteFunc(slices.Clone(seen), func(ev Event) bool { return !isKind[SiteAsked](ev) })); asked != 2 || slices.ContainsFunc(seen, isKind[CommandAsked]) {
+		t.Errorf("asked %d times about the page, want 2, and not about a command", asked)
+	}
+	wantNoEventWith(t, value, seen)
+	sent := requests(t, p)
+	if secrettest.Shows(sent, value) {
+		t.Error("the provider got the value")
+	}
+	for _, want := range []string{"ZORP_LOGIN (test) for " + server.URL, "It is [secret:ZORP_LOGIN]", "took no picture", "does not let commands use", "console: "} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("the model did not get %q", want)
+		}
+	}
+	s.Close()
+	wantNoFileWith(t, value, home, s.Workspace())
+}
+
+// allowSite allows a secret on a site each time, until the goal ends, and returns what happened.
+func allowSite(t *testing.T, s *Session, events <-chan Event, name, site string) []Event {
+	t.Helper()
+	return until(t, events, func(ev Event) bool {
+		if ev, ok := ev.(SiteAsked); ok {
+			if about := ev.Describe(); ev.Secret != name || !strings.Contains(about.Question, name) || !strings.Contains(about.Detail, `textbox "W`) || !strings.Contains(about.Place, site) {
+				t.Errorf("the question is %+v", about)
+			}
+			if err := s.Decide(ev.ID, tools.Answer{Decision: tools.AllowOnce}); err != nil {
+				t.Error(err)
+			}
+		}
+		return isKind[GoalFinished](ev)
+	})
 }

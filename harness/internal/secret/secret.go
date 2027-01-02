@@ -18,6 +18,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/mask"
+	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
 // service is the name of the secrets in the keyring. It is not that of the provider keys, so
@@ -36,9 +37,17 @@ type Secret struct {
 	Description string `json:"description,omitempty"`
 	// Commands says that commands can get the value, each after the user allowed it.
 	Commands bool `json:"commands"`
+	// Sites are the websites in whose fields the value can be typed, each after the user allowed
+	// it, such as "https://example.com". Another name below the same domain is another site.
+	Sites []string `json:"sites,omitempty"`
 	// Entry is where the value is in the keyring. Each value has its own, so that a failure
 	// leaves either the old one or the new one, and two muxon homes don't share any.
 	Entry string `json:"entry"`
+}
+
+// UsableOn reports whether the value can be typed on the site of address.
+func (s Secret) UsableOn(address security.Address) bool {
+	return slices.Contains(s.Sites, address.Site())
 }
 
 // Value is the value of a secret. It hides itself from logs, errors and everything else that
@@ -134,6 +143,10 @@ func Update(s Secret, value string) error {
 func save(all []Secret, at int, s Secret, value string) error {
 	s.Description = strings.TrimSpace(s.Description)
 	if err := checkDescription(s.Description); err != nil {
+		return err
+	}
+	var err error
+	if s.Sites, err = plainSites(s.Sites); err != nil {
 		return err
 	}
 	if value != "" {
@@ -238,6 +251,32 @@ func checkDescription(text string) error {
 		return errors.New("a description is one line of text")
 	}
 	return nil
+}
+
+// plainSites returns the sites of addresses, each once. Without http:// or https:// it is the
+// latter.
+func plainSites(addresses []string) ([]string, error) {
+	var sites []string
+	for _, raw := range addresses {
+		if raw = strings.TrimSpace(raw); raw == "" {
+			continue
+		}
+		whole := raw
+		if !strings.Contains(raw, "://") {
+			whole = "https://" + raw
+		}
+		address, err := security.ParseAddress(whole)
+		if err != nil {
+			return nil, fmt.Errorf("the website %q can't be used: %w", raw, err)
+		}
+		if strings.Contains(address.Site(), "*") {
+			return nil, fmt.Errorf("the website %q can't be used: name each site, without *", raw)
+		}
+		if site := address.Site(); !slices.Contains(sites, site) {
+			sites = append(sites, site)
+		}
+	}
+	return sites, nil
 }
 
 // keyringError says what the user can do when the keyring does not work.
