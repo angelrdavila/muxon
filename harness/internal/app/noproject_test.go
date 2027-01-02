@@ -325,8 +325,15 @@ func TestNoProjectIsOnlyWhatMuxonMade(t *testing.T) {
 	} else if !errors.Is(err, ErrChatFolder) {
 		t.Errorf("Open() of the link as a project = %v", err)
 	}
-	if _, ok := errors.AsType[*LeftError](Delete(t.Context(), root, id)); !ok || !exists(t, filepath.Join(elsewhere, "precious.txt")) {
+	err = Delete(t.Context(), root, id)
+	if _, ok := errors.AsType[*LeftError](err); !ok {
+		t.Errorf("Delete() of a chat whose folder is a link = %v, want a LeftError", err)
+	}
+	if !exists(t, filepath.Join(elsewhere, "precious.txt")) {
 		t.Error("Delete() followed a link")
+	}
+	if err := DeleteWithoutFiles(t.Context(), root, id); err != nil || len(chatsListed(t, false)) > 0 || !exists(t, filepath.Join(elsewhere, "precious.txt")) {
+		t.Errorf("DeleteWithoutFiles() of a chat whose folder is a link = %v", err)
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/contextengine"
 	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/index"
 	"github.com/angelrdavila/muxon/harness/internal/observability"
 	"github.com/angelrdavila/muxon/harness/internal/process"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
@@ -516,7 +517,8 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	estimator := contextengine.NewEstimator()
 	pol := security.NewPolicy()
 	ign, _ := security.LoadIgnore(ws.Root(), pol)
-	repoMap, designFile := "", ""
+	var repoMap *index.Map
+	designFile := ""
 	if !cfg.NoProject {
 		repoMap = contextengine.RepoMap(ws.Root(), cfg.Goal, ign, pol)
 		design, err := contextengine.FindDesign(ws.Root(), trusted)
