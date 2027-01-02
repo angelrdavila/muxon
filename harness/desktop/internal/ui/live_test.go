@@ -179,11 +179,11 @@ func TestForgetAProjectThatWorks(t *testing.T) {
 	folder := w.openWith()
 	running := w.runForever()
 	w.openWith()
-	w.lists("0: *" + state.Untitled + " 1: Think forever")
-	w.forgets(1)
+	w.lists("0: Think forever 1: *" + state.Untitled)
+	w.forgets(0)
 	w.wait("question", w.shows("Stop the running goal?"))
 	w.click("ask-0")
-	w.lists("0: *" + state.Untitled + " 1: Think forever")
+	w.lists("0: Think forever 1: *" + state.Untitled)
 	if err := recent.Remove(folder); err != nil {
 		t.Fatal(err)
 	}

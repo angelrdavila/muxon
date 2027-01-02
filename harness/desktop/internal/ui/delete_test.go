@@ -77,11 +77,11 @@ func TestDeleteASession(t *testing.T) {
 	other := w.openWith("1")
 	w.lists("0: *" + state.Untitled + " 1")
 	folder := w.openWith("1", "2", "3")
-	w.lists("0: *" + state.Untitled + " 3 2 1 1: 1")
+	w.lists("0: 1 1: *" + state.Untitled + " 3 2 1")
 	open := w.chat.session
 	kept, trace, theirs := addFiles(t, folder, "2"), addFiles(t, folder, "1"), addFiles(t, other, "1")
 
-	text := w.asks(0, "1", "Delete…", deleteQuestion)
+	text := w.asks(1, "1", "Delete…", deleteQuestion)
 	for _, want := range []string{"“1”", "deleted for good", "can't be undone any more", "files of the project stay", "Keep the session", "Delete"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in the question:\n%s", want, text)
@@ -92,27 +92,27 @@ func TestDeleteASession(t *testing.T) {
 	}
 	w.keys(fluidui.KeyEscape)
 	w.wait("end of the question", func() bool { return !w.shows(deleteQuestion)() })
-	w.asks(0, "1", "Delete…", deleteQuestion)
+	w.asks(1, "1", "Delete…", deleteQuestion)
 	w.click("ask-0")
 	w.projects.refresh()
 	w.wait("list", func() bool { return !w.projects.reading })
-	if w.listed() != "0: *"+state.Untitled+" 3 2 1 1: 1" || !exists(t, trace) {
+	if w.listed() != "0: 1 1: *"+state.Untitled+" 3 2 1" || !exists(t, trace) {
 		t.Fatalf("the session was not kept: %s", w.listed())
 	}
 
-	w.asks(0, "1", "Delete…", deleteQuestion)
+	w.asks(1, "1", "Delete…", deleteQuestion)
 	w.click("ask-1")
-	w.lists("0: *" + state.Untitled + " 3 2 1: 1")
+	w.lists("0: 1 1: *" + state.Untitled + " 3 2")
 	if exists(t, trace) || !exists(t, kept) || !exists(t, theirs) || w.chat.session != open {
 		t.Error("something else than that session was deleted, or not all of it")
 	}
 
-	w.act(0, "2", "Archive")
-	w.lists("0: *" + state.Untitled + " 3 [1 ] 1: 1")
-	w.click("archive-0")
-	w.asks(0, "2", "Delete…", deleteQuestion)
+	w.act(1, "2", "Archive")
+	w.lists("0: 1 1: *" + state.Untitled + " 3 [1 ]")
+	w.click("archive-1")
+	w.asks(1, "2", "Delete…", deleteQuestion)
 	w.click("ask-1")
-	w.lists("0: *" + state.Untitled + " 3 1: 1")
+	w.lists("0: 1 1: *" + state.Untitled + " 3")
 	if exists(t, kept) || !exists(t, theirs) || w.chat.session != open || len(w.problems()) > 0 {
 		t.Errorf("after deleting an archived session: errors %v", w.problems())
 	}

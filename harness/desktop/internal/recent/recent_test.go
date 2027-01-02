@@ -48,7 +48,7 @@ func TestProjects(t *testing.T) {
 	for i := range 30 {
 		add(t, strconv.Itoa(i))
 	}
-	if got := list(t); len(got) != most || got[0] != "29" {
+	if got := list(t); len(got) != most || got[0] != "a" || got[len(got)-1] != "29" {
 		t.Errorf("after many: %v", got)
 	}
 	entries, err := os.ReadDir(home)
@@ -77,22 +77,22 @@ func TestCollapsed(t *testing.T) {
 	expect("at the start", nil, nil)
 	folder := t.TempDir()
 	add(t, "a", "b", folder)
-	expect("after opening", []string{folder, "b", "a"}, nil)
+	expect("after opening", []string{"a", "b", folder}, nil)
 	collapse(t, "a", true)
 	collapse(t, folder, true)
 	collapse(t, folder, true)
-	expect("after collapsing two", []string{folder, "b", "a"}, []string{"a", folder})
+	expect("after collapsing two", []string{"a", "b", folder}, []string{"a", folder})
 	collapse(t, "a", false)
 	collapse(t, "b", false)
-	expect("after expanding one", []string{folder, "b", "a"}, []string{folder})
+	expect("after expanding one", []string{"a", "b", folder}, []string{folder})
 	add(t, "b")
-	expect("after opening another one", []string{"b", folder, "a"}, []string{folder})
+	expect("after opening another one", []string{"a", "b", folder}, []string{folder})
 	collapse(t, "b", true)
 	add(t, "b")
-	expect("after opening it again", []string{"b", folder, "a"}, []string{folder})
+	expect("after opening it again", []string{"a", "b", folder}, []string{folder})
 	alias := folder + string(filepath.Separator) + "."
 	add(t, alias)
-	expect("after opening it by another name", []string{alias, "b", "a"}, nil)
+	expect("after opening it by another name", []string{"a", "b", folder}, nil)
 
 	collapse(t, "a", true)
 	collapse(t, "b", true)
@@ -100,14 +100,45 @@ func TestCollapsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	add(t, "a")
-	expect("after removing one and adding it again", []string{"a", alias, "b"}, []string{"b"})
+	expect("after removing one and adding it again", []string{"b", folder, "a"}, []string{"b"})
 	collapse(t, "never opened", true)
-	for i := range most {
-		add(t, strconv.Itoa(i))
+	if err := Remove("b"); err != nil {
+		t.Fatal(err)
 	}
+	expect("after removing the collapsed project", []string{folder, "a"}, nil)
 	raw, err := os.ReadFile(filepath.Join(home, fileName))
 	if err != nil || strings.Contains(string(raw), "collapsed") {
 		t.Errorf("the file still has collapsed projects that are not in the list: %s, %v", raw, err)
+	}
+}
+
+func TestMove(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	folder := t.TempDir()
+	add(t, folder, "b", "c")
+	move := func(when, folder string, to int, want []string) {
+		t.Helper()
+		if err := Move(folder, to); err != nil {
+			t.Fatal(err)
+		}
+		if got := list(t); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", when, got, want)
+		}
+	}
+	move("down", folder, 2, []string{"b", "c", folder})
+	move("up by another name", folder+string(filepath.Separator)+".", 0, []string{folder, "b", "c"})
+	move("to the middle", "c", 1, []string{folder, "c", "b"})
+	move("past the end", folder, 99, []string{"c", "b", folder})
+	move("to a negative place", "c", -1, []string{"c", "b", folder})
+	move("a folder that is not listed", "gone", 0, []string{"c", "b", folder})
+}
+
+func TestOpeningKeepsTheOrder(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	add(t, "a", "b", "c")
+	add(t, "c", "a", "b")
+	if got, want := list(t), []string{"a", "b", "c"}; !slices.Equal(got, want) {
+		t.Errorf("after opening them again: %v, want %v", got, want)
 	}
 }
 
@@ -148,7 +179,7 @@ func TestPanelAndProjectsKeepEachOther(t *testing.T) {
 	if err := SavePanel(Panel{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := list(t), []string{"c", "b"}; !slices.Equal(got, want) {
+	if got, want := list(t), []string{"b", "c"}; !slices.Equal(got, want) {
 		t.Errorf("projects: %v, want %v", got, want)
 	}
 }

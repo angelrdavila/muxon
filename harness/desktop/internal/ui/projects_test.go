@@ -105,7 +105,7 @@ func TestChooseAndDrop(t *testing.T) {
 		t.Errorf("opened %s", got)
 	}
 	folders, err := recent.Projects()
-	if err != nil || !slices.Equal(folders, []string{second, first}) {
+	if err != nil || !slices.Equal(folders, []string{first, second}) {
 		t.Errorf("recent projects = %v, %v", folders, err)
 	}
 	w.wait("question about the second project", w.shows("Trust this workspace?"))
@@ -118,8 +118,8 @@ func TestChooseAndDrop(t *testing.T) {
 	}
 
 	now := w.chat.session
-	w.click("project-0")
-	w.forgets(1)
+	w.click("project-1")
+	w.forgets(0)
 	w.layout()
 	if folders, _ := recent.Projects(); !slices.Equal(folders, []string{second}) || w.chat.session != now {
 		t.Errorf("after removing: %v; same session %t", folders, w.chat.session == now)

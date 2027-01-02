@@ -374,7 +374,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.4 — Open a project
 **Depends on:** 3.1, 1.4
 
-**Build:** Choose or drop a folder, recent projects, and the trust dialog with the same facts as the CLI.
+**Build:** Choose or drop a folder, recent projects, and the trust dialog with the same facts as the CLI. A new project joins the list at the bottom. Opening a project or a session keeps the order, and dragging a project by its grip changes it.
 
 ### Step 3.5 — Connect a model
 **Depends on:** 3.1, 1.3

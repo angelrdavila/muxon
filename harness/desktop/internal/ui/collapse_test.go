@@ -14,10 +14,10 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
-// addProjects puts projects in the sidebar, the first one on top, without opening them.
+// addProjects puts projects in the sidebar from top to bottom, without opening them.
 func (w *testWindow) addProjects(folders ...string) {
 	w.t.Helper()
-	for _, folder := range slices.Backward(folders) {
+	for _, folder := range folders {
 		if err := recent.Add(folder); err != nil {
 			w.t.Fatal(err)
 		}
@@ -97,19 +97,19 @@ func TestOpeningExpandsTheProject(t *testing.T) {
 		do   func(t *testing.T, w *testWindow, folder string)
 		want string
 	}{
-		{"its name", false, func(_ *testing.T, w *testWindow, _ string) { w.click("project-1") }, "0: *" + state.Untitled + " One 1: Two"},
-		{"a new session", false, func(_ *testing.T, w *testWindow, _ string) { w.click("new-session-1") }, "0: *" + state.Untitled + " One 1: Two"},
-		{"a saved session", false, func(_ *testing.T, w *testWindow, folder string) { w.openSaved(folder, "1") }, "0: *One 1: Two"},
+		{"its name", false, func(_ *testing.T, w *testWindow, _ string) { w.click("project-1") }, "0: Two 1: *" + state.Untitled + " One"},
+		{"a new session", false, func(_ *testing.T, w *testWindow, _ string) { w.click("new-session-1") }, "0: Two 1: *" + state.Untitled + " One"},
+		{"a saved session", false, func(_ *testing.T, w *testWindow, folder string) { w.openSaved(folder, "1") }, "0: Two 1: *One"},
 		{"its folder", false, func(t *testing.T, w *testWindow, folder string) {
 			if err := w.dropped([]string{folder}); err != nil {
 				t.Fatal(err)
 			}
-		}, "0: *" + state.Untitled + " One 1: Two"},
-		{"a link to its folder", false, func(t *testing.T, w *testWindow, folder string) { w.openProject(link(t, folder)) }, "0: *" + state.Untitled + " One 1: Two"},
-		{"its name again", true, func(_ *testing.T, w *testWindow, _ string) { w.click("project-0") }, "0: *One 1: Two"},
-		{"a new session after another one", true, func(_ *testing.T, w *testWindow, _ string) { w.click("new-session-0") }, "0: *" + state.Untitled + " One 1: Two"},
-		{"the open session", true, func(_ *testing.T, w *testWindow, folder string) { w.openSaved(folder, "1") }, "0: *One 1: Two"},
-		{"a link to its folder again", true, func(t *testing.T, w *testWindow, folder string) { w.openProject(link(t, folder)) }, "0: *One 1: Two"},
+		}, "0: Two 1: *" + state.Untitled + " One"},
+		{"a link to its folder", false, func(t *testing.T, w *testWindow, folder string) { w.openProject(link(t, folder)) }, "0: Two 1: *" + state.Untitled + " One"},
+		{"its name again", true, func(_ *testing.T, w *testWindow, _ string) { w.click("project-1") }, "0: Two 1: *One"},
+		{"a new session after another one", true, func(_ *testing.T, w *testWindow, _ string) { w.click("new-session-1") }, "0: Two 1: *" + state.Untitled + " One"},
+		{"the open session", true, func(_ *testing.T, w *testWindow, folder string) { w.openSaved(folder, "1") }, "0: Two 1: *One"},
+		{"a link to its folder again", true, func(t *testing.T, w *testWindow, folder string) { w.openProject(link(t, folder)) }, "0: Two 1: *One"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -121,9 +121,9 @@ func TestOpeningExpandsTheProject(t *testing.T) {
 			w.lists("0: Two 1: One")
 			if tt.here {
 				w.openSaved(folder, "1")
-				w.lists("0: *One 1: Two")
-				w.click("collapse-0")
-				w.lists("0: ▸* 1: Two")
+				w.lists("0: Two 1: *One")
+				w.click("collapse-1")
+				w.lists("0: Two 1: ▸*")
 			} else {
 				w.click("collapse-1")
 				w.lists("0: Two 1: ▸")
@@ -206,12 +206,12 @@ func TestOpenACollapsedProjectWhileAGoalRuns(t *testing.T) {
 	running := w.runForever()
 	w.lists("0: *Think forever 1: ▸")
 	w.click("project-1")
-	w.lists("0: *" + state.Untitled + " Two 1: Think forever")
+	w.lists("0: Think forever 1: *" + state.Untitled + " Two")
 	if !running.Running() {
 		t.Error("the goal was stopped")
 	}
-	w.click("collapse-1")
-	w.lists("0: *" + state.Untitled + " Two 1: ▸")
+	w.click("collapse-0")
+	w.lists("0: ▸ 1: *" + state.Untitled + " Two")
 	if text := w.text(); !strings.Contains(text, "where a session is working") {
 		t.Errorf("the collapsed project does not say that a session works:\n%s", text)
 	}
@@ -251,7 +251,7 @@ func TestRemoveACollapsedProject(t *testing.T) {
 		t.Errorf("collapsed: %v, %v", collapsed, err)
 	}
 	w.addProjects(folder)
-	w.lists("0: One 1: ▸")
+	w.lists("0: ▸ 1: One")
 }
 
 func TestExpandSaysWhatIsMissing(t *testing.T) {
@@ -284,7 +284,7 @@ func TestExpandSaysWhatIsMissing(t *testing.T) {
 	}
 
 	w.addProjects(trustedFolder(t))
-	w.lists("0: 1: One")
+	w.lists("0: One 1:")
 	if text := w.text(); strings.Count(text, none) != 1 {
 		t.Errorf("with a project without sessions, the window shows:\n%s", text)
 	}

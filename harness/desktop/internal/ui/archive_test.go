@@ -88,32 +88,32 @@ func TestArchiveAndRestore(t *testing.T) {
 	other := w.openWith("1")
 	w.lists("0: *" + state.Untitled + " 1")
 	folder := w.openWith("1", "2", "3")
-	w.lists("0: *" + state.Untitled + " 3 2 1 1: 1")
+	w.lists("0: 1 1: *" + state.Untitled + " 3 2 1")
 	open := w.chat.session
 
-	w.act(0, "1", "Archive")
-	w.lists("0: *" + state.Untitled + " 3 2 [1 ] 1: 1")
-	w.act(0, "3", "Archive")
-	w.lists("0: *" + state.Untitled + " 2 [2 ] 1: 1")
+	w.act(1, "1", "Archive")
+	w.lists("0: 1 1: *" + state.Untitled + " 3 2 [1 ]")
+	w.act(1, "3", "Archive")
+	w.lists("0: 1 1: *" + state.Untitled + " 2 [2 ]")
 	if w.chat.session != open || strings.Contains(w.text(), archivedNote) {
 		t.Errorf("archiving another session changed the open one")
 	}
 
-	w.click("archive-0")
-	w.lists("0: *" + state.Untitled + " 2 [2 3 1 ] 1: 1")
-	w.act(0, "3", "Restore")
-	w.lists("0: *" + state.Untitled + " 3 2 [1 1 ] 1: 1")
+	w.click("archive-1")
+	w.lists("0: 1 1: *" + state.Untitled + " 2 [2 3 1 ]")
+	w.act(1, "3", "Restore")
+	w.lists("0: 1 1: *" + state.Untitled + " 3 2 [1 1 ]")
 
-	w.click(sessionRowID(0, "1"))
-	w.lists("0: 3 2 [1 *1 ] 1: 1")
+	w.click(sessionRowID(1, "1"))
+	w.lists("0: 1 1: 3 2 [1 *1 ]")
 	text := w.text()
 	if !strings.Contains(text, archivedNote) || !strings.Contains(text, "The open archived session: 1") || !strings.Contains(text, "Answer to 1") {
 		t.Errorf("the window shows:\n%s", text)
 	}
-	w.click("archive-0")
-	w.lists("0: 3 2 [1 *1 ] 1: 1")
+	w.click("archive-1")
+	w.lists("0: 1 1: 3 2 [1 *1 ]")
 	w.click("restore")
-	w.lists("0: 3 2 *1 1: 1")
+	w.lists("0: 1 1: 3 2 *1")
 	w.wait("end of the note", func() bool { return !w.shows(archivedNote)() })
 	if w.chat.session.Workspace() != folder || folder == other || len(w.problems()) > 0 {
 		t.Errorf("open in %s, errors %v", w.chat.session.Workspace(), w.problems())

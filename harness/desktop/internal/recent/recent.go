@@ -47,7 +47,7 @@ func SavePanel(panel Panel) error {
 	return edit(func(f *file) { f.Panel = panel })
 }
 
-// Projects returns the folders of the projects, the last opened one first.
+// Projects returns the folders of the projects, in the order the user put them in.
 func Projects() ([]string, error) {
 	f, err := read()
 	return f.Projects, err
@@ -89,12 +89,36 @@ func read() (file, error) {
 	return f, nil
 }
 
-// Add puts folder first in the list, and shows its sessions.
+// Add puts folder last in the list if it is not there yet, and shows its sessions.
+// Opening a project that is already in the list keeps its place.
 func Add(folder string) error {
 	return edit(func(f *file) {
-		folders := append([]string{folder}, without(f.Projects, folder)...)
-		f.Projects = folders[:min(len(folders), most)]
 		f.Collapsed = without(f.Collapsed, folder)
+		if slices.ContainsFunc(f.Projects, func(other string) bool { return Same(other, folder) }) {
+			return
+		}
+		if len(f.Projects) >= most {
+			f.Projects = f.Projects[:most-1]
+		}
+		f.Projects = append(f.Projects, folder)
+	})
+}
+
+// Move puts folder at index to of the list, where 0 is the top, and shifts the
+// projects between there and where it was.
+func Move(folder string, to int) error {
+	return edit(func(f *file) {
+		from := slices.IndexFunc(f.Projects, func(other string) bool { return Same(other, folder) })
+		if from < 0 || to < 0 {
+			return
+		}
+		to = min(to, len(f.Projects)-1)
+		if from == to {
+			return
+		}
+		moved := f.Projects[from]
+		f.Projects = slices.Delete(f.Projects, from, from+1)
+		f.Projects = slices.Insert(f.Projects, to, moved)
 	})
 }
 
