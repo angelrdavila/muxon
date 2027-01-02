@@ -525,6 +525,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	// turned out to accept. Zero means no adjustment, and a negative outputFloor that
 	// the server refused a higher limit.
 	servedWindow, outputFloor := 0, 0
+	var sentParts observability.ContextParts
 	windows := cfg.Windows
 	if windows == nil {
 		windows = NewWindows()
@@ -557,7 +558,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			base: p,
 			accounting: &callAccounting{
 				rates: router.RatesFromModel(md), served: servedRates(manifest, md.Provider), budget: &budget, totals: &totals,
-				window: window, write: tw.Append, notify: notify,
+				window: window, parts: func() observability.ContextParts { return sentParts }, write: tw.Append, notify: notify,
 			},
 			identity: provider.CallIdentity{
 				RequestID: sid, CellID: cfg.EvalCellID, Role: role,
@@ -756,6 +757,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		if affordable(1, estimator.EstimateMessages(sent), maxOutput) {
 			history = append(history, ask)
 			appendMsg(ask)
+			sentParts = contextengine.ConversationParts(sent)
 			onDelta, endReply := liveReply(cfg.OnDelta)
 			resp, err := activeProv.Complete(ctx, provider.Request{
 				ModelID:         model.Model,
@@ -883,6 +885,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				MaxOutputTokens: maxOutput,
 				OnDelta:         onDelta,
 			}
+			sentParts = turn.Parts
 			started := time.Now()
 			structuredOutput := cfg.StructuredOutput
 			if structuredOutput == "" {

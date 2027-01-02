@@ -164,7 +164,7 @@ func TestStatus(t *testing.T) {
 	chat.Apply(piece("", "hm"))
 	headline("Thinking", Plain)
 	chat.Apply(engine(observability.Event{Type: "model.call", InputTokens: 10, OutputTokens: 2, CostUSD: 0.5, CostKnown: true, ContextWindow: 100, ModelID: "zz"}))
-	want := app.Usage{InputTokens: 10, OutputTokens: 2, CostUSD: 0.5, Model: "zz", ContextTokens: 12, ContextWindow: 100}
+	want := app.Usage{InputTokens: 10, OutputTokens: 2, CostUSD: 0.5, Model: "zz", ContextTokens: 12, ContextWindow: 100, ContextReply: 2}
 	if got := chat.Status().Usage; got != want {
 		t.Errorf("Usage = %+v, want %+v", got, want)
 	}

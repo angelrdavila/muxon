@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/angelrdavila/muxon/harness/internal/index"
+	"github.com/angelrdavila/muxon/harness/internal/observability"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 	"github.com/angelrdavila/muxon/harness/internal/skills"
@@ -54,6 +55,9 @@ type TurnOutput struct {
 	Tools                []provider.ToolDef
 	PrefixHash           string
 	EstimatedInputTokens int
+	// Parts is what fills the turn. Unlike EstimatedInputTokens it counts Tools, and it is
+	// not corrected by what the provider reported before.
+	Parts observability.ContextParts
 }
 
 const repoMapHeader = "Symbols when this goal started (path:name:line, or only the path if none were found). Lines move after edits.\n"
@@ -129,10 +133,10 @@ func BuildTurn(in TurnInput) TurnOutput {
 
 	msgs := []provider.Message{{Role: "system", Content: system}}
 	msgs = append(msgs, skillMessages(in.LoadedSkills)...)
-	msgs = append(msgs, history...)
 	if in.Goal != "" && !slices.ContainsFunc(history, isGoal) {
-		msgs = append(msgs, provider.Message{Role: "user", Content: in.Goal, Goal: true})
+		history = append(slices.Clone(history), provider.Message{Role: "user", Content: in.Goal, Goal: true})
 	}
+	msgs = append(msgs, history...)
 	msgs = append(msgs, provider.Message{Role: "user", Content: phaseLine + step2})
 
 	out := TurnOutput{
@@ -149,6 +153,17 @@ func BuildTurn(in TurnInput) TurnOutput {
 			})
 		}
 	}
+	out.Parts = ConversationParts(history)
+	out.Parts.Rules = ApproxTokens(rendered.SystemRules) + ApproxTokens(phaseLine+step2)
+	out.Parts.Tools = ApproxTokens(rendered.ToolCatalog) + toolDefTokens(out.Tools)
+	out.Parts.Instructions = ApproxTokens(sec4)
+	out.Parts.Skills = ConversationParts(skillMessages(in.LoadedSkills)).Total()
+	if len(in.Skills) > 0 {
+		out.Parts.Skills += ApproxTokens(sec3)
+	} else {
+		out.Parts.Rules += ApproxTokens(sec3)
+	}
+	out.Parts.RepoMap = ApproxTokens(sec5)
 	return out
 }
 

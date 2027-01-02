@@ -152,6 +152,10 @@ func TestPromptControlsFit(t *testing.T) {
 			}
 			placed = append(placed, at)
 		}
+		ring, ok := w.ui.Bounds("context")
+		if !ok || ring.W < 24 || ring.X < controls.X+controls.W || ring.X+ring.W > box.X+box.W+1 || ring.Y < box.Y+box.H {
+			t.Errorf("in a window of %v: the context at %+v is not at the right below the prompt at %+v", width, ring, box)
+		}
 		if controls.Y < box.Y+box.H {
 			t.Errorf("in a window of %v: controls at %+v are not below the prompt at %+v", width, controls, box)
 		}

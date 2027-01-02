@@ -78,9 +78,11 @@ type Event struct {
 	CostKnown bool `json:"cost_known,omitempty"`
 	// ContextWindow is what the model of a call can take. It is set for the calls that
 	// carry the conversation.
-	ContextWindow   int     `json:"context_window,omitempty"`
-	ProviderCostUSD float64 `json:"provider_cost_usd,omitempty"`
-	TotalCostUSD    float64 `json:"total_cost_usd,omitempty"`
+	ContextWindow int `json:"context_window,omitempty"`
+	// ContextParts is what filled the context of a call that has a ContextWindow.
+	ContextParts    ContextParts `json:"context_parts,omitzero"`
+	ProviderCostUSD float64      `json:"provider_cost_usd,omitempty"`
+	TotalCostUSD    float64      `json:"total_cost_usd,omitempty"`
 
 	UsagePresent            bool    `json:"usage_present,omitempty"`
 	UsageComplete           bool    `json:"usage_complete,omitempty"`

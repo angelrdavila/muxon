@@ -38,6 +38,7 @@ Global flags: `-C` / `--directory`, `--json`, `-q` / `--quiet`, `-v` / `--verbos
 | `/undo` | Undo the latest file changes |
 | `/continue` | Go on after a limit or a failure |
 | `/escalate` | Use the [stronger model](#stronger-model) for the next goal |
+| `/context` | See how full the context of the model is, and with what |
 | `/design` | Write or update [`DESIGN.md`](#designmd) |
 | `/preview` | Open the last [mock-up](#mock-ups) in your browser |
 | `/docs` | List the [documents](#documents) of the project and open one |
