@@ -406,6 +406,7 @@ func (w *Window) present(session *app.Session, start app.Start) {
 // waits for a worktree, and is closed otherwise.
 func (w *Window) leave(chat *chatView) {
 	l := chat.liveSession
+	w.dictation.leave(chat)
 	chat.cancel()
 	chat.giveBack()
 	if l.ending || !l.session.Live() && !l.moving {

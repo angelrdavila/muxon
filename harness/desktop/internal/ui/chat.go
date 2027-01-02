@@ -135,7 +135,7 @@ func (c *chatView) element() fluidui.Element {
 				Busy:        c.chat.Status().Running,
 				OnSubmit:    c.send,
 				OnStop:      c.session.Cancel,
-				Footer:      []fluidui.Element{c.attachments.button()},
+				Footer:      append([]fluidui.Element{c.attachments.button()}, c.w.dictation.elements(c)...),
 			}).ID("prompt").Into(&c.prompt).BindEnabled(c.place.ready),
 			c.controls(),
 		).Fluid().MaxWidth(fluidui.Px(860)).AlignSelf(fluidui.AlignCenter).NoShrink().Gap(8).Padding(8, 24, 40, 24),
@@ -381,6 +381,10 @@ func (c *chatView) toNewest() {
 }
 
 func (c *chatView) send(text string) {
+	if c.w.dictation.hold(c) {
+		c.prompt.SetValue(text)
+		return
+	}
 	if c.attachments.reading > 0 {
 		c.prompt.SetValue(text)
 		c.w.report("Send", errors.New("your pictures are not ready yet. Send again in a moment"))

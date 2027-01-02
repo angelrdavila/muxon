@@ -38,9 +38,11 @@ func ParseSlash(line string) (Slash, bool) {
 		return Slash{Name: "docs", Rest: rest}, true
 	case "screenshot":
 		return Slash{Name: "picture", Rest: rest}, true
+	case "voice":
+		return Slash{Name: "dictate", Rest: rest}, true
 	case "quit":
 		return Slash{Name: "exit", Rest: rest}, true
-	case "help", "abort", "undo", "escalate", "continue", "cost", "session", "clear", "providers", "trust", "auto", "model", "design", "preview", "docs", "picture", "paste", "processes", "exit":
+	case "help", "abort", "undo", "escalate", "continue", "cost", "session", "clear", "providers", "trust", "auto", "model", "design", "preview", "docs", "picture", "paste", "dictate", "processes", "exit":
 		return Slash{Name: name, Rest: rest}, true
 	default:
 		return Slash{}, false
@@ -58,5 +60,6 @@ func HelpText() string {
 	}
 	rows = append(rows, "", "To show the model a picture, copy it and press ctrl+v, or alt+v where the terminal keeps ctrl+v for",
 		"itself, or type /paste. You can also drop a picture here, or write its full path.")
+	rows = append(rows, "", "To speak instead of typing, press "+dictationKey+". muxon writes what you say into the prompt, and nothing leaves this computer.")
 	return strings.Join(rows, "\n")
 }

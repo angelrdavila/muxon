@@ -91,14 +91,20 @@ func AddModels(ctx context.Context, providerID, source string, report func(text 
 	if err != nil {
 		return AddedModels{}, err
 	}
+	added, err := engine.Add(ctx, source, reportProgress(report))
+	return AddedModels{added}, err
+}
+
+// reportProgress returns a function that passes on how far a download is as a text, but not
+// every time.
+func reportProgress(report func(text string)) func(llamacpp.Progress) {
 	var last time.Time
-	added, err := engine.Add(ctx, source, func(p llamacpp.Progress) {
+	return func(p llamacpp.Progress) {
 		if now := time.Now(); p.Done == p.Total || now.Sub(last) >= reportEvery {
 			last = now
 			report(progressText(p))
 		}
-	})
-	return AddedModels{added}, err
+	}
 }
 
 func progressText(p llamacpp.Progress) string {

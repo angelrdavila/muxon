@@ -58,6 +58,7 @@ var commandDocs = []commandDoc{
 	{"/docs", "list the documents of the project; add a name to open one"},
 	{"/picture", "open the last screenshot; add a name for another one"},
 	{"/paste", "show the model a copied picture (alt+v); drop to take it back"},
+	{"/dictate", "speak instead of typing, on this computer only (ctrl+r)"},
 	{"/cost", "session cost and tokens"},
 	{"/context", "how full the context of the model is, and with what"},
 	{"/session", "copy this chat's id for troubleshooting"},
@@ -77,6 +78,7 @@ var commandAliases = map[string][]string{
 	"/processes": {"ps"},
 	"/picture":   {"screenshot"},
 	"/docs":      {"documents"},
+	"/dictate":   {"voice"},
 	"/exit":      {"quit"},
 }
 

@@ -65,6 +65,9 @@ type Inventory struct {
 // Inventory looks for the models of the provider. It reads the files each time, so it finds
 // what the user put in a folder since.
 func (e *Engine) Inventory() (Inventory, error) {
+	if e.provider == speechEngine {
+		return speechInventory()
+	}
 	manifest, err := config.LoadMergedManifest()
 	if err != nil {
 		return Inventory{}, err

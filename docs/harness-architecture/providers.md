@@ -272,6 +272,22 @@ args = ["--n-gpu-layers", "20"]   # added to the command line
 
 `muxon run --model llamacpp/<name>` uses a model without a chat.
 
+### Dictation
+
+muxon turns speech into text only on the user's computer. No provider gets the sound, and it is never written to a file. Both interfaces use `internal/app/dictation.go`.
+
+- **Recording** is in `internal/microphone`: 16 kHz, mono, 16 bit, for at most 10 minutes. Windows records through its own sound API. Elsewhere muxon runs the first program that is installed: `parec`, `arecord` or `rec` of SoX on Linux, and `rec` or `ffmpeg` on macOS.
+- **The model** runs in a llama.cpp server of its own (`internal/llamacpp/speech.go`), so it does not push the chat model out of memory and is in no list of models. It is stored in `~/.muxon/llamacpp/speech`. The default is `ggml-org/Qwen3-ASR-0.6B-GGUF:Q8_0`, which knows 30 languages. Nothing is downloaded before the user agrees.
+
+```toml
+[dictation]
+model = "owner/model:Q8_0"   # a link, a file, a folder or a name on Hugging Face, for a model that llama.cpp can give sound
+prompt = "Write down what is said."   # only for models that do more than write down speech
+recorder = ["my-recorder", "--raw"]   # writes raw 16 kHz mono signed 16-bit little-endian samples to its output
+```
+
+Only `~/.muxon/config.toml` can have this section, because `recorder` is a program that muxon runs.
+
 ## DeepInfra-specific behavior
 
 | Feature | Harness use |

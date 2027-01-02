@@ -23,11 +23,13 @@ type Engine struct {
 	// releases is the address of the releases of llama.cpp.
 	releases string
 
-	installing sync.Mutex
 	// turn holds one token, for whoever starts, changes or stops the server.
 	turn    chan struct{}
 	running *server
 }
+
+// installing lets one engine at a time install the program that all of them share.
+var installing sync.Mutex
 
 func newEngine(provider string) *Engine {
 	return &Engine{provider: provider, web: newWeb(), releases: releasesURL, turn: make(chan struct{}, 1)}
@@ -113,7 +115,7 @@ func (e *Engine) Add(ctx context.Context, source string, report func(Progress)) 
 	}
 	added := found.path
 	if found.download != nil {
-		if added, err = e.web.download(ctx, *found.download, report); err != nil {
+		if added, err = e.web.download(ctx, *found.download, "models", report); err != nil {
 			return Added{}, err
 		}
 	}

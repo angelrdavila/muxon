@@ -31,7 +31,7 @@ const (
 )
 
 // LlamaServer makes muxon run a stand-in for llama-server, which is the test binary itself.
-// It answers with the name of the model, and can't load a model with "broken" in its name.
+// It answers with the name of the model, after "heard by" if it got sound, and can't load a model with "broken" in its name.
 // The caller must stop the servers of muxon at the end of the test.
 func LlamaServer(t testing.TB, how string) {
 	t.Helper()
@@ -115,10 +115,15 @@ func (l *llamaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ask struct {
-		Model  string
-		Stream bool
+		Model    string
+		Stream   bool
+		Messages json.RawMessage
 	}
 	_ = json.NewDecoder(r.Body).Decode(&ask)
+	answer := ask.Model
+	if bytes.Contains(ask.Messages, []byte(`"input_audio"`)) {
+		answer = "heard by " + ask.Model
+	}
 	switch {
 	case ask.Model == "end":
 		os.Exit(1)
@@ -132,7 +137,7 @@ func (l *llamaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", ask.Model)
 	default:
-		fmt.Fprintf(w, `{"choices":[{"message":{"content":%q},"finish_reason":"stop"}]}`, ask.Model)
+		_, _ = fmt.Fprintf(w, `{"choices":[{"message":{"content":%q},"finish_reason":"stop"}]}`, answer)
 	}
 }
 

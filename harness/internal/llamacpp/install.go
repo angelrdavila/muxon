@@ -50,8 +50,8 @@ func (e *Engine) install(ctx context.Context, update bool, report func(Progress)
 // the one in PATH, else muxon's own, which it downloads if needed. update asks for a new one
 // if muxon's own is old.
 func (e *Engine) program(ctx context.Context, update bool, report func(Progress)) (string, error) {
-	e.installing.Lock()
-	defer e.installing.Unlock()
+	installing.Lock()
+	defer installing.Unlock()
 	user, err := config.LoadUserConfig()
 	if err != nil {
 		return "", fmt.Errorf("read config.toml: %w", err)
