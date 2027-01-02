@@ -80,7 +80,7 @@ func (d *DB) Document(ctx context.Context, id string) (Document, error) {
 }
 
 func (d *DB) documents(ctx context.Context, condition string, values ...any) ([]Document, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT `+documentColumns+` FROM documents WHERE `+condition+` ORDER BY rtrim(updated_at, 'Z') DESC, path`, values...)
+	rows, err := d.sql.QueryContext(ctx, `SELECT `+documentColumns+` FROM documents WHERE `+condition+` ORDER BY rtrim(updated_at, 'Z') DESC, path`, values...) //nolint:gosec // G202: the condition is a constant of this package
 	if err != nil {
 		return nil, fmt.Errorf("find documents: %w", err)
 	}
