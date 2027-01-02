@@ -49,6 +49,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Keep background processes and the browser of the model while starting over | `/clear` | No, but a new session leaves them running in the one before | Not planned yet |
 | Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
 | Changed files and their diffs | No | Changes tab | Not planned yet |
+| What an undo takes back, before it does | No, `/undo` does it at once and then names the files | Yes, at the undo icon of the newest reply | Not planned yet |
 | Output of a check | Passed or failed only | Yes | Not planned yet |
 | How long a check has been running | No, only that it runs and its command | Yes | Not planned yet |
 | The model's task list | Single tool calls only | Yes | Not planned yet |
@@ -369,7 +370,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.3 — Chat
 **Depends on:** 3.2, 2.1
 
-**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. A goal that cannot be sent stays in the prompt box; 3.8 keeps unsent text for each session. Each message has a copy button. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded. A call that took a picture of a page has a button that opens it.
+**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. A goal that cannot be sent stays in the prompt box; 3.8 keeps unsent text for each session. Each message has an icon that copies it. The newest reply also has one that undoes the last change of the session, after a popover has named the files. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded. A call that took a picture of a page has a button that opens it.
 
 ### Step 3.4 — Open a project
 **Depends on:** 3.1, 1.4

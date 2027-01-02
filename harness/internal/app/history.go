@@ -14,6 +14,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/director"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/session"
+	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
 // ContinueText is the goal that [Session.Continue] sends.
@@ -188,6 +189,22 @@ func (s *Session) Continue() error {
 		return ErrNothingToContinue
 	}
 	return s.sendLocked(ContinueText, s.unfinishedSkills(), nil)
+}
+
+// NextUndo returns what [Session.Undo] would do now, without the folder that keeps the undone
+// versions. It changes nothing. It returns [checkpoint.ErrNone] when there is nothing to undo
+// and [ErrBusy] while a goal runs. It does not look for other sessions that work in the folder.
+func (s *Session) NextUndo() (tools.UndoResult, error) {
+	s.mu.Lock()
+	closed, busy := s.closed, s.busyLocked()
+	s.mu.Unlock()
+	switch {
+	case closed:
+		return tools.UndoResult{}, ErrClosed
+	case busy:
+		return tools.UndoResult{}, ErrBusy
+	}
+	return director.NextUndo(s.opt.Workspace, s.opt.ID)
 }
 
 // Undo reverts the newest batch of file changes and tells the model. It returns

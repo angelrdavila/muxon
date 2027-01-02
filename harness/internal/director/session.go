@@ -136,6 +136,11 @@ type UndoResult struct {
 	Note provider.Message
 }
 
+// NextUndo returns what [Undo] would do. It changes nothing.
+func NextUndo(workspace, sessionID string) (tools.UndoResult, error) {
+	return checkpoint.New(workspace, sessionID).NextUndo()
+}
+
 // Undo reverts the newest batch of file changes of a session.
 func Undo(workspace, sessionID string) (UndoResult, error) {
 	undone, err := checkpoint.New(workspace, sessionID).Undo()

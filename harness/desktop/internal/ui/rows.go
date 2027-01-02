@@ -53,7 +53,7 @@ func (c *chatView) goalRow(row *state.Row) (fluidui.Element, func(*state.Row)) {
 			fluidui.NewBubble(text, fluidui.BubbleProps{End: true, Variant: fluidui.BubbleSecondary}).ID(row.ID+"-text"),
 			fluidui.FlexRow(c.goalPictures(row.ID, row.Pictures)...).ID(row.ID+"-pictures").Wrap().Gap(6),
 			fluidui.FlexRow(
-				fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
+				iconButton(row.ID+"-copy", "Copy your message", "copy", func() { c.w.copy(text) }),
 				fluidui.Text("").BindText(when).ID(row.ID+"-when").FontSize(12).Muted().NoShrink(),
 			).Gap(6).Align(fluidui.AlignCenter),
 		).ID(row.ID).AccessibleName("You: " + text).Align(fluidui.AlignEnd).Gap(2), func(row *state.Row) {
@@ -75,6 +75,10 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 	)
 	var when = fluidui.NewProperty(app.Ago(row.At, time.Now()))
 	thinkingID := row.ID + "-thinking"
+	actions := []fluidui.Element{iconButton(row.ID+"-copy", "Copy the reply", "copy", func() { c.w.copy(text) })}
+	if row.ID == c.undo.at {
+		actions = append(actions, c.undo.element())
+	}
 	element := fluidui.FlexColumn(
 		fluidui.NewReasoning(fluidui.ReasoningProps{
 			Text: row.Thinking, Active: true, Open: c.opened[thinkingID], OnOpenChange: c.remember(thinkingID),
@@ -84,7 +88,7 @@ func (c *chatView) replyRow(row *state.Row) (fluidui.Element, func(*state.Row)) 
 			Images: fluidui.MarkdownImageOptions{BaseDir: c.session.Workspace()},
 		}).ID(row.ID+"-text").Into(&view),
 		fluidui.FlexRow(
-			fluidui.Button("Copy").ID(row.ID+"-copy").Variant(fluidui.Ghost).Small().OnClick(func() { c.w.copy(text) }),
+			fluidui.FlexRow(actions...).ID(actionsID(row.ID)).Gap(2).Align(fluidui.AlignCenter).NoShrink(),
 			fluidui.Text("").BindText(when).ID(row.ID+"-when").FontSize(12).Muted().NoShrink(),
 		).Gap(6).Align(fluidui.AlignCenter).BindVisible(finished),
 	).ID(row.ID).Gap(4)

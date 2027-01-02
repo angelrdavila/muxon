@@ -61,6 +61,8 @@ type Window struct {
 	stop context.CancelFunc
 	// panel is beside the chat.
 	panel *panel
+	// changes is a tab of it.
+	changes *changesTab
 	// dictation writes what the user says into the prompt.
 	dictation *dictation
 	// asking is the number of the question on the screen, or 0. questions counts them.
@@ -97,6 +99,7 @@ func NewWindow(opt Options) *Window {
 	w.ctx, w.stop = context.WithCancel(context.Background())
 	w.models = newModels(w)
 	w.settings, w.documents, w.projects = newSettingsView(w.models), newDocumentsView(w), newProjectsView(w)
+	w.changes = newChangesTab(w)
 	w.panel, w.dictation = newPanel(w, panelTabs(w)), newDictation(w)
 	return w
 }
@@ -264,6 +267,7 @@ func (w *Window) show(session *app.Session) {
 	w.report("Show the status", w.ui.AddChildTree("status-holder", w.chat.status.element()))
 	w.chat.status.draw()
 	w.chat.time()
+	w.chat.undo.look()
 	w.panel.follow(w.chat)
 	w.chat.takeBack()
 	w.showPrompt()
