@@ -68,6 +68,7 @@ muxon models local|remove      # what was added, and take it back
 
 muxon trust list|add|rm        # ~/.muxon/trust.json
 muxon worktrees                # git worktrees of the project: uncommitted work, size, last session
+muxon worktrees delete --merged  # delete those whose work is in the main branch
 muxon docs [text]              # documents of the project; --all for every project, --json for scripts
 muxon docs open|add|rename|move|remove|export|folder
 muxon memory list|show|rm|review
@@ -113,7 +114,9 @@ When another session, also one of the desktop app, works in the same folder, `mu
 
 With `always = true` under `[worktree]` in `~/.muxon/config.toml`, `muxon` and `muxon chat` do this without the flag. The setting does not count in a folder without git or in a worktree that muxon made, nor for `muxon run` and `muxon resume`. If the file can't be read, muxon says so and works in the folder.
 
-`muxon worktrees` lists the worktrees of the repository, also those that other programs made, and marks the one you are in with `*`. It shows what the [Worktrees tab](./desktop-plan.md#step-48--worktrees-list) shows, and changes nothing. With `--json` it prints one object per worktree. What could not be found out is `null` there, and `problems` says why. The exit code is 3 when the folder is not trusted or not in a git repository.
+`muxon worktrees` lists the worktrees of the repository, also those that other programs made, and marks the one you are in with `*`. It shows what the [Worktrees tab](./desktop-plan.md#step-48--worktrees-list) shows. With `--json` it prints one object per worktree. What could not be found out is `null` there, and `problems` says why. The exit code is 3 when the folder is not trusted or not in a git repository.
+
+`muxon worktrees delete` deletes worktrees by branch or folder. `--merged` deletes those with nothing uncommitted and all commits in the main branch, and `--all` every one but the one you are in and locked ones. Branches stay. If uncommitted files or commits without a branch would be lost, it says so and asks for `--yes`. A worktree in which a session is open stays.
 
 `muxon docs` lists the [documents](./documents.md) of the project, and with `--all` those of every project. The other commands take a document by its name, path or id, and say which ones fit when that is not clear. `open` shows the page until Ctrl+C. `remove` asks for `--yes` before it deletes a mock-up, and `export` for `--replace` before it replaces a file.
 

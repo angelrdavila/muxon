@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,21 +31,128 @@ var worktreesCmd = &cobra.Command{
 	},
 }
 
+var worktreesDeleteCmd = &cobra.Command{
+	Use:   "delete [branch or folder]...",
+	Short: "Delete worktrees with their files. Branches stay",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		setupLogging()
+		dir, err := workspaceDir(cmd)
+		if err != nil {
+			return err
+		}
+		var which deletion
+		which.names = args
+		which.merged, _ = cmd.Flags().GetBool("merged")
+		which.all, _ = cmd.Flags().GetBool("all")
+		which.yes, _ = cmd.Flags().GetBool("yes")
+		return deleteWorktrees(cmd.Context(), cmd.OutOrStdout(), dir, which)
+	},
+}
+
 func init() {
+	worktreesDeleteCmd.Flags().Bool("merged", false, "Delete those with nothing uncommitted and all commits in the main branch")
+	worktreesDeleteCmd.Flags().Bool("all", false, "Delete all but the one you are in and those that are locked")
+	worktreesDeleteCmd.Flags().Bool("yes", false, "Delete them even if work is lost")
+	worktreesCmd.AddCommand(worktreesDeleteCmd)
 	rootCmd.AddCommand(worktreesCmd)
 }
 
-func listWorktrees(ctx context.Context, out io.Writer, dir string, asJSON bool) error {
+// deletion says which worktrees to delete: those with the names, or all, or the merged ones.
+type deletion struct {
+	names            []string
+	merged, all, yes bool
+}
+
+func deleteWorktrees(ctx context.Context, out io.Writer, dir string, d deletion) error {
+	ways := 0
+	for _, used := range []bool{len(d.names) > 0, d.merged, d.all} {
+		if used {
+			ways++
+		}
+	}
+	if ways != 1 {
+		return errors.New("name the worktrees to delete, or use either --merged or --all")
+	}
+	list, err := inspectWorktrees(ctx, dir)
+	if err != nil {
+		return err
+	}
+	which := list.Deletable(d.merged)
+	if len(d.names) > 0 {
+		if which, err = namedWorktrees(list, d.names); err != nil {
+			return err
+		}
+	}
+	if len(which) == 0 {
+		fmt.Fprintln(out, "There is no worktree to delete.")
+		return nil
+	}
+	if list.LosesWork(which) && !d.yes {
+		var text strings.Builder
+		for _, i := range which {
+			w := list.Worktrees[i]
+			fmt.Fprintf(&text, "%s: %s\n", w.Name(), list.DescribeState(w))
+		}
+		return errors.New(text.String() + list.DescribeDelete(which) + " Add --yes to do it")
+	}
+	deleted, err := list.Delete(ctx, which, !slices.ContainsFunc(which, func(i int) bool { return !list.Finished(list.Worktrees[i]) }))
+	fmt.Fprintf(out, "Deleted %d of %d. Branches stay.\n", deleted, len(which))
+	return err
+}
+
+// namedWorktrees finds worktrees by their branch or folder. Those inside of others come first.
+func namedWorktrees(list app.WorktreeList, names []string) ([]int, error) {
+	var found []int
+	for _, name := range names {
+		folder, err := filepath.Abs(name)
+		if err != nil {
+			return nil, err
+		}
+		at := slices.IndexFunc(list.Worktrees, func(w app.ProjectWorktree) bool { return w.Branch == name || w.Root == folder })
+		if at < 0 {
+			if at = list.At(folder); at >= 0 && !isFolder(folder, list.Worktrees[at].Root) {
+				at = -1
+			}
+		}
+		if at < 0 {
+			return nil, fmt.Errorf("no worktree has the branch or folder %s. Run muxon worktrees to see them", name)
+		}
+		if !slices.Contains(found, at) {
+			found = append(found, at)
+		}
+	}
+	can := list.Deletable(false)
+	for _, at := range found {
+		if why := list.Keeps(at); why != "" && !slices.Contains(can, at) {
+			return nil, fmt.Errorf("%s can't be deleted. %s", list.Worktrees[at].Name(), why)
+		}
+	}
+	return slices.DeleteFunc(can, func(i int) bool { return !slices.Contains(found, i) }), nil
+}
+
+func isFolder(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+}
+
+// inspectWorktrees lists the worktrees with all that can be found out.
+func inspectWorktrees(ctx context.Context, dir string) (app.WorktreeList, error) {
 	list, err := app.Worktrees(ctx, dir, false)
 	if err != nil {
 		msg := app.DescribeWorktreesError(err)
 		if errors.Is(err, app.ErrUntrusted) {
 			msg += " Run muxon trust add " + dir
 		}
-		return exitError{code: 3, msg: msg}
+		return app.WorktreeList{}, exitError{code: 3, msg: msg}
 	}
 	list.Inspect(ctx, func(i int, w app.ProjectWorktree) { list.Worktrees[i] = w })
-	if err := ctx.Err(); err != nil {
+	return list, ctx.Err()
+}
+
+func listWorktrees(ctx context.Context, out io.Writer, dir string, asJSON bool) error {
+	list, err := inspectWorktrees(ctx, dir)
+	if err != nil {
 		return err
 	}
 	here := list.At(dir)

@@ -92,3 +92,60 @@ func TestResumeCommand(t *testing.T) {
 		t.Errorf("elsewhere: %s, want %s", got, want)
 	}
 }
+
+func TestDeleteWorktrees(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	project := t.TempDir()
+	run := func(folder string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = folder
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	run(project, "init", "-q", "-b", "main")
+	run(project, "-c", "user.name=Zorp", "-c", "user.email=zorp@example.com", "commit", "-q", "--allow-empty", "-m", "x")
+	folders := map[string]string{}
+	for _, name := range []string{"clean", "named", "changed"} {
+		folders[name] = filepath.Join(t.TempDir(), "w-"+name)
+		run(project, "worktree", "add", "-q", "-b", name, folders[name])
+	}
+	if err := os.WriteFile(filepath.Join(folders["changed"], "a.zz"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.TrustProject(project); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		do         deletion
+		want, left string
+	}{
+		{deletion{}, "--merged or --all", "clean named changed"},
+		{deletion{all: true, merged: true}, "--merged or --all", "clean named changed"},
+		{deletion{names: []string{"zorp"}}, "no worktree has", "clean named changed"},
+		{deletion{names: []string{"main"}}, "own folder", "clean named changed"},
+		{deletion{names: []string{folders["named"]}}, "Deleted 1 of 1", "clean changed"},
+		{deletion{names: []string{"changed"}}, "Add --yes", "clean changed"},
+		{deletion{all: true}, "Add --yes", "clean changed"},
+		{deletion{merged: true}, "Deleted 1 of 1", "changed"},
+		{deletion{merged: true}, "no worktree to delete", "changed"},
+		{deletion{all: true, yes: true}, "Deleted 1 of 1", ""},
+	} {
+		var out bytes.Buffer
+		err := deleteWorktrees(t.Context(), &out, project, step.do)
+		text := out.String()
+		if err != nil {
+			text += err.Error()
+		}
+		var left []string
+		for _, name := range []string{"clean", "named", "changed"} {
+			if _, err := os.Stat(folders[name]); err == nil {
+				left = append(left, name)
+			}
+		}
+		if !strings.Contains(text, step.want) || strings.Join(left, " ") != step.left {
+			t.Errorf("%+v: %q, left %q", step.do, text, left)
+		}
+	}
+}

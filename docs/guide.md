@@ -168,6 +168,8 @@ always = true
 
 To see which worktrees a project has, run `muxon worktrees`, or open the Worktrees tab beside the chat in the desktop app. Both list every git worktree of the repository, also those that other programs made, with its uncommitted files, the commits that are not in your main branch yet, its size and its last session.
 
+To delete a worktree in the desktop app, point at it and click the trash button. "Delete worktrees…" at the bottom deletes all of them, or only those that are merged. In the terminal, use `muxon worktrees delete` with a branch or a folder, `--merged` or `--all`. Uncommitted files in a deleted worktree are lost, but its branch stays.
+
 Files that git ignores, such as installed dependencies, are not in a new worktree. A command in `muxon.toml` can make them:
 
 ```toml

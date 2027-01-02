@@ -143,3 +143,62 @@ func TestWorktreesTabNeedsTrust(t *testing.T) {
 	}
 	w.noProblems()
 }
+
+// pressDelete clicks the button in the row of a worktree with the mouse.
+func (w *testWindow) pressDelete(tab *worktreesTab, branch string) {
+	w.t.Helper()
+	at := slices.IndexFunc(tab.list.Worktrees, func(w app.ProjectWorktree) bool { return w.Branch == branch })
+	b := deleteButton(tab.rows.RowBounds(at))
+	w.ui.PointerMove(b.X+b.W/2, b.Y+b.H/2)
+	w.ui.PointerDown(b.X+b.W/2, b.Y+b.H/2)
+	w.ui.PointerUp(b.X+b.W/2, b.Y+b.H/2)
+	w.layout()
+}
+
+func TestDeleteWorktrees(t *testing.T) {
+	w := openProjects(t, Options{})
+	folder := w.openRepository()
+	folders := map[string]string{}
+	for _, name := range []string{"one", "two", "three", "four"} {
+		folders[name] = filepath.Join(t.TempDir(), name)
+		inGit(t, folder, "worktree", "add", "-q", "-b", name, folders[name])
+	}
+	write(t, folders["three"], "new.zz", "new\n")
+	write(t, folders["four"], "new.zz", "new\n")
+	tab := w.openWorktrees()
+	w.wait("list", tab.knows(5))
+	if tab.canDelete.Get() || !tab.canDeleteAny.Get() {
+		t.Error("the project folder can be deleted, or nothing can")
+	}
+	w.pressDelete(tab, tab.list.Worktrees[0].Branch)
+	if w.shows("Delete this worktree?")() {
+		t.Error("the project folder has a button")
+	}
+
+	w.pressDelete(tab, "four")
+	w.wait("question", w.shows("Delete this worktree?"))
+	if text := w.text(); !strings.Contains(text, "uncommitted files, which are lost") || w.ui.Focused() != "ask-0" {
+		t.Errorf("the question is\n%s", text)
+	}
+	w.click("ask-0")
+	w.pressDelete(tab, "four")
+	w.wait("question", w.shows("Delete this worktree?"))
+	w.click("ask-1")
+	w.wait("list without it", func() bool { return !tab.deleting && tab.knows(4)() })
+
+	w.click("worktrees-delete-all")
+	w.wait("question", w.shows("2 of 3 have nothing uncommitted"))
+	w.click("ask-1")
+	w.wait("list without the merged ones", func() bool { return !tab.deleting && tab.knows(2)() })
+	if _, err := os.Stat(filepath.Join(folders["three"], "new.zz")); err != nil {
+		t.Error(err)
+	}
+	w.click("worktrees-delete-all")
+	w.wait("question", w.shows("Delete all (1)"))
+	w.click("ask-1")
+	w.wait("list without worktrees", func() bool { return !tab.deleting && tab.knows(1)() })
+	if tab.canDeleteAny.Get() {
+		t.Error("there is still something to delete")
+	}
+	w.noProblems()
+}
