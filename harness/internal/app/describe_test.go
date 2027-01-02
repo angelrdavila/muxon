@@ -159,6 +159,24 @@ func TestDescribeReply(t *testing.T) {
 	}
 }
 
+func TestDescribeNextUndo(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		files, unsaved []string
+		want           string
+	}{
+		{[]string{"a"}, nil, "This undoes only the last change, to a."},
+		{[]string{"a", "b", "c"}, nil, "This undoes only the last change, to a, b and c."},
+		{[]string{"a", "b", "c", "d"}, nil, "This undoes only the last change, to a, b, c and 1 more file."},
+		{[]string{"a", "b", "c", "d", "e"}, []string{"f"}, "This undoes only the last change, to a, b, c and 2 more files.\nNot undone, because there is no earlier copy: f."},
+		{nil, []string{"f", "g"}, "Not undone, because there is no earlier copy: f and g."},
+	} {
+		if got := DescribeNextUndo(tools.UndoResult{Restored: tt.files, Unsaved: tt.unsaved}); got != tt.want {
+			t.Errorf("DescribeNextUndo(%v, %v) = %q, want %q", tt.files, tt.unsaved, got, tt.want)
+		}
+	}
+}
+
 func TestDescribeUndo(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

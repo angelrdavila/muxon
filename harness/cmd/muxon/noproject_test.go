@@ -85,6 +85,12 @@ func TestNoProjectCommands(t *testing.T) {
 	if out, err := run("resume", "--list"); err != nil || strings.Contains(out, "poem") {
 		t.Errorf("the chat is listed in a project: %v\n%s", err, out)
 	}
+	if err := app.KeepShown(t.Context(), folders[0], folders[0], filepath.Base(folders[0]), filepath.Join(folders[0], "poem.md")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("docs", "--all"); err != nil || !strings.Contains(out, "No project · Write a poem\n") {
+		t.Errorf("docs --all = %v\n%s", err, out)
+	}
 
 	for want, args := range map[string][]string{
 		"does not go with a path":        {"chat", "--no-project", "."},

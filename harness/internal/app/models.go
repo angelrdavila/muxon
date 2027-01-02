@@ -139,11 +139,11 @@ func (c Connection) ChatModels(list ModelList) []string {
 			names = append(names, info.ID)
 		}
 	}
-	var prices map[string]string
+	var prices map[string]modelPrice
 	if c.Manifest != nil {
 		prices = pricesOf(c.Manifest.Models, c.ProviderID)
 	}
-	sort.SliceStable(names, func(i, j int) bool { return prices[names[i]] != "" && prices[names[j]] == "" })
+	sort.SliceStable(names, func(i, j int) bool { return prices[names[i]].text != "" && prices[names[j]].text == "" })
 	return c.currentFirst(names)
 }
 
@@ -404,6 +404,16 @@ func MatchModelName(name, provider, query string) ModelMatch {
 	default:
 		return NoMatch
 	}
+}
+
+// RankModelName compares a model with query for a list in that order. In a sorted list only the
+// exact name goes before the other matches.
+func RankModelName(name, provider, query string, order ModelOrder) ModelMatch {
+	match := MatchModelName(name, provider, query)
+	if order.Sorts() && match == ProviderMatch {
+		return NameMatch
+	}
+	return match
 }
 
 // ProviderTitle is the provider's name for people.

@@ -50,7 +50,7 @@ type typingTab interface {
 // one line here.
 func panelTabs(w *Window) []panelTab {
 	return []panelTab{
-		newChangesTab(w),
+		w.changes,
 		newFilesTab(w),
 		newDocsTab(w),
 		newTerminalTab(w),

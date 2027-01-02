@@ -3,6 +3,7 @@ package checkpoint
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -157,6 +158,47 @@ func TestUndoStepsBack(t *testing.T) {
 			t.Errorf("files = %v", files)
 		}
 		wantTree(t, root, map[string]string{"f": want})
+	}
+}
+
+func TestNextUndo(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	write(t, root, "f", "0")
+	s := New(root, "s")
+	if _, err := s.NextUndo(); !errors.Is(err, ErrNone) {
+		t.Errorf("NextUndo() without changes = %v, want ErrNone", err)
+	}
+	wantTree(t, root, map[string]string{"f": "0"})
+	if _, err := os.Stat(filepath.Join(root, ".muxon")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("NextUndo() made a folder: %v", err)
+	}
+	must(t, s.Save("f"))
+	write(t, root, "f", "1")
+	must(t, s.Seal())
+	s.Begin()
+	must(t, s.Save("b", "a"))
+	write(t, root, "a", "A")
+	write(t, root, "b", "B")
+	must(t, s.Seal())
+	s.current.addUnsaved("gone")
+	must(t, s.current.write())
+
+	for _, want := range []string{"[a b] [gone]", "[f] []"} {
+		for range 2 {
+			next, err := New(root, "s").NextUndo()
+			must(t, err)
+			if got := fmt.Sprint(next.Restored, next.Unsaved); got != want {
+				t.Errorf("NextUndo() = %s, want %s", got, want)
+			}
+		}
+		files, unsaved := undo(t, New(root, "s"))
+		if got := fmt.Sprint(files, unsaved); got != want {
+			t.Errorf("Undo() = %s, but NextUndo() said %s", got, want)
+		}
+	}
+	if _, err := s.NextUndo(); !errors.Is(err, ErrNone) {
+		t.Errorf("NextUndo() at the end = %v, want ErrNone", err)
 	}
 }
 

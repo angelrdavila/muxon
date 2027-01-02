@@ -127,6 +127,14 @@ type DocumentList struct {
 	Chats map[string]string
 }
 
+// ChatName names the folder of a chat without a project in a list. It is empty for a project.
+func (l DocumentList) ChatName(folder string) string {
+	if title := l.Chats[folder]; title != "" {
+		return NoProject + " · " + title
+	}
+	return ""
+}
+
 // DocumentGroup is a part of a list that belongs together.
 type DocumentGroup struct {
 	Project string

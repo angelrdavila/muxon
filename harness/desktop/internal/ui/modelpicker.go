@@ -21,6 +21,7 @@ const (
 	// pickerProviders is the width of the providers beside the models.
 	pickerProviders = 168
 	pickerHeight    = 336
+	pickerOrder     = 32
 )
 
 // modelPicker shows the model in use in the prompt box, and lets the user pick another
@@ -60,6 +61,10 @@ func (p *modelPicker) element() fluidui.Element {
 			p.close()
 			p.c.w.settings.show()
 		})
+	var orders []fluidui.SelectOption
+	for _, order := range app.ModelOrders {
+		orders = append(orders, fluidui.SelectOption{Value: string(order), Label: order.Label()})
+	}
 	return fluidui.FlexRow(button,
 		fluidui.NewPopover(fluidui.PopoverProps{
 			Options:      fluidui.PopoverOptions{AnchorID: "model", Side: fluidui.PopoverTop, Align: fluidui.PopoverStart},
@@ -67,14 +72,18 @@ func (p *modelPicker) element() fluidui.Element {
 		}, fluidui.FlexColumn(
 			fluidui.FlexRow(fluidui.NewCommand(fluidui.CommandProps{
 				Options: fluidui.CommandOptions{
-					Placeholder: "Search models", EmptyText: "No model has these words in its name.", Loop: true, Filter: matchModel,
+					Placeholder: "Search models", EmptyText: "No model has these words in its name.", Loop: true, Filter: p.match,
 				},
 				OnSelect: func(picked fluidui.CommandSelection) { p.pick(picked.ID) },
 			}).ID("model-list").Width(fluidui.Px(pickerInside-pickerProviders-8)).Height(fluidui.Px(pickerHeight)),
-				fluidui.NewVirtualList(fluidui.VirtualListOptions{
-					RowHeight: 32, Count: 1, Paint: p.paintProvider, AccessibleLabel: p.describeProvider,
-					OnSelect: p.filter, OnActivate: func(int) { p.search() },
-				}).ID("model-providers-list").Into(&p.providers).Width(fluidui.Px(pickerProviders)).Height(fluidui.Px(pickerHeight)),
+				fluidui.FlexColumn(
+					fluidui.NewVirtualList(fluidui.VirtualListOptions{
+						RowHeight: 32, Count: 1, Paint: p.paintProvider, AccessibleLabel: p.describeProvider,
+						OnSelect: p.filter, OnActivate: func(int) { p.search() },
+					}).ID("model-providers-list").Into(&p.providers).Width(fluidui.Px(pickerProviders)).Height(fluidui.Px(pickerHeight-pickerOrder-8)),
+					fluidui.Select().ID("model-order").AccessibleName("Order of the models").Options(orders).Small().
+						Width(fluidui.Px(pickerProviders)).Height(fluidui.Px(pickerOrder)).BindValue(p.c.w.models.order).OnChange(p.sort),
+				).Gap(8),
 			).Direction(fluidui.RowReverse).Gap(8),
 			fluidui.FlexRow(
 				fluidui.Text("").BindText(p.hint).ID("model-hint").FontSize(12).Muted().Grow(1).Basis(fluidui.Px(0)),
@@ -84,9 +93,21 @@ func (p *modelPicker) element() fluidui.Element {
 	).MinWidth(fluidui.Px(0))
 }
 
-// matchModel ranks a model for a search the way the CLI does.
-func matchModel(name, query string, provider []string) float64 {
-	return float64(app.MatchModelName(name, strings.Join(provider, " "), query))
+// match ranks a model for a search the way the CLI does.
+func (p *modelPicker) match(name, query string, provider []string) float64 {
+	return float64(app.RankModelName(name, strings.Join(provider, " "), query, p.order()))
+}
+
+func (p *modelPicker) order() app.ModelOrder { return app.ModelOrder(p.c.w.models.order.Get()) }
+
+// sort shows the models in another order, from the first one on.
+func (p *modelPicker) sort(order string) {
+	p.c.w.models.order.Set(order)
+	if list, ok := p.c.w.ui.Lookup("model-list"); ok {
+		list.Command.Selected = ""
+	}
+	p.offer()
+	p.search()
 }
 
 // draw shows the model that works now, and the one of the next goal if that is another one.
@@ -207,26 +228,22 @@ func (p *modelPicker) offer() {
 	)
 	p.options = map[string]app.ModelOption{}
 	p.groups = app.ModelGroups(m.found, m.connection(), m.offers)
-	for i, group := range p.shown() {
+	shown := p.shown()
+	if p.order().Sorts() && len(shown) > 1 {
+		headings, items = p.sorted(shown)
+		shown = nil
+	}
+	for i, group := range shown {
 		heading := group.Title
 		if group.NeedsKey {
 			heading += " · needs a key"
 		}
 		headings = append(headings, fluidui.CommandGroup{ID: group.ProviderID, Heading: heading, SeparatorBefore: i > 0})
-		item := fluidui.CommandItem{Group: group.ProviderID, Keywords: []string{group.Title, group.ProviderID}}
-		item.PaintIcon = m.logos[group.ProviderID].paint
-		for _, option := range group.Models {
-			item.ID, item.Text, item.Shortcut = option.ID(), option.Text(), option.Price
-			item.Icons.Trailing = lucide.Invalid
-			if option.InUse {
-				item.Icons.Trailing = lucide.Check
-			}
-			p.options[item.ID] = option
-			items = append(items, item)
+		for _, option := range app.SortOptions(group.Models, p.order()) {
+			items = append(items, p.item(option, group.ProviderID))
 		}
 		if group.Missing != "" {
-			item.ID, item.Text, item.Disabled = app.ModelOption{ProviderID: group.ProviderID}.ID(), group.Missing, true
-			items = append(items, item)
+			items = append(items, p.missing(group, group.ProviderID))
 		}
 	}
 	at := list.Command.Selected
@@ -238,6 +255,63 @@ func (p *modelPicker) offer() {
 	p.hint.Set(p.advice())
 	if m.loaded && len(p.options) == 0 && len(m.asking) == 0 {
 		p.c.w.report("Focus", ui.Focus("model-providers"))
+	}
+}
+
+// sorted lists the models of several providers together, each with the name of its provider.
+func (p *modelPicker) sorted(groups []app.ModelGroup) ([]fluidui.CommandGroup, []fluidui.CommandItem) {
+	const ready, locked = "ready", "locked"
+	var (
+		options []app.ModelOption
+		items   []fluidui.CommandItem
+	)
+	for _, group := range groups {
+		options = append(options, group.Models...)
+	}
+	for _, option := range app.SortOptions(options, p.order()) {
+		section := ready
+		if option.NeedsKey {
+			section = locked
+		}
+		item := p.item(option, section)
+		item.Value, item.Text = item.Text, item.Text+" · "+option.Provider
+		items = append(items, item)
+	}
+	for _, group := range groups {
+		if group.Missing != "" {
+			item := p.missing(group, ready)
+			item.Value, item.Text = item.Text, group.Title+": "+item.Text
+			items = append(items, item)
+		}
+	}
+	var headings []fluidui.CommandGroup
+	for _, heading := range []fluidui.CommandGroup{{ID: ready, Heading: "Ready to use"}, {ID: locked, Heading: "Needs a key"}} {
+		if slices.ContainsFunc(items, func(item fluidui.CommandItem) bool { return item.Group == heading.ID }) {
+			heading.SeparatorBefore = len(headings) > 0
+			headings = append(headings, heading)
+		}
+	}
+	return headings, items
+}
+
+// item is the row of a model below the heading with that id.
+func (p *modelPicker) item(option app.ModelOption, heading string) fluidui.CommandItem {
+	item := fluidui.CommandItem{
+		ID: option.ID(), Text: option.Text(), Shortcut: option.Price, Group: heading,
+		Keywords: []string{option.Provider, option.ProviderID}, PaintIcon: p.c.w.models.logos[option.ProviderID].paint,
+	}
+	if option.InUse {
+		item.Icons.Trailing = lucide.Check
+	}
+	p.options[item.ID] = option
+	return item
+}
+
+// missing is the row that says why a provider has no models.
+func (p *modelPicker) missing(group app.ModelGroup, heading string) fluidui.CommandItem {
+	return fluidui.CommandItem{
+		ID: app.ModelOption{ProviderID: group.ProviderID}.ID(), Text: group.Missing, Disabled: true, Group: heading,
+		Keywords: []string{group.Title, group.ProviderID}, PaintIcon: p.c.w.models.logos[group.ProviderID].paint,
 	}
 }
 

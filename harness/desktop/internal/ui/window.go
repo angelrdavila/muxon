@@ -15,7 +15,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/window"
 
+	"github.com/angelrdavila/muxon/harness/desktop/internal/watchdog"
 	"github.com/angelrdavila/muxon/harness/internal/app"
+	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
 // Widths in logical pixels.
@@ -61,6 +63,8 @@ type Window struct {
 	stop context.CancelFunc
 	// panel is beside the chat.
 	panel *panel
+	// changes is a tab of it.
+	changes *changesTab
 	// dictation writes what the user says into the prompt.
 	dictation *dictation
 	// asking is the number of the question on the screen, or 0. questions counts them.
@@ -97,6 +101,7 @@ func NewWindow(opt Options) *Window {
 	w.ctx, w.stop = context.WithCancel(context.Background())
 	w.models = newModels(w)
 	w.settings, w.documents, w.projects = newSettingsView(w.models), newDocumentsView(w), newProjectsView(w)
+	w.changes = newChangesTab(w)
 	w.panel, w.dictation = newPanel(w, panelTabs(w)), newDictation(w)
 	return w
 }
@@ -141,6 +146,7 @@ func Run(opt Options) error {
 		Content: window.Content(w.content, window.WithView(func(v *window.View) {
 			w.attach(v.UI)
 			attached.Store(v.UI)
+			w.watch()
 		})),
 	})
 	shown.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
@@ -149,6 +155,18 @@ func Run(opt Options) error {
 		}
 	})
 	return desktop.Run()
+}
+
+// watch writes what the app is doing to a file when the window stops responding. It asks the main
+// thread, which also draws the window, through Wails and not with [fluidui.UI.Post]. That would lay
+// out and draw the whole window for each question, and wait while the window is minimized.
+func (w *Window) watch() {
+	home, err := config.MuxonHome()
+	if err != nil {
+		slog.Warn("don't watch for a window that stops responding", "err", err)
+		return
+	}
+	go watchdog.Run(w.ctx, watchdog.Options{Post: application.InvokeAsync, Dir: home, Version: w.opt.Version, Log: slog.Default()})
 }
 
 // focused shows what may have changed while the user was in another program.
@@ -275,6 +293,7 @@ func (w *Window) show(session *app.Session) {
 	w.report("Show the status", w.ui.AddChildTree("status-holder", w.chat.status.element()))
 	w.chat.status.draw()
 	w.chat.time()
+	w.chat.undo.look()
 	w.panel.follow(w.chat)
 	w.chat.takeBack()
 	w.showPrompt()

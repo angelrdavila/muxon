@@ -205,6 +205,16 @@ func (s *Store) Latest() ([]string, error) {
 	return rec.files(), nil
 }
 
+// NextUndo returns what [Store.Undo] would do if nothing else changes the files. It only
+// reads the checkpoint and changes nothing.
+func (s *Store) NextUndo() (tools.UndoResult, error) {
+	rec, err := s.newest()
+	if err != nil {
+		return tools.UndoResult{}, err
+	}
+	return tools.UndoResult{Restored: rec.restorable(rec.Unsaved), Unsaved: slices.Clone(rec.Unsaved)}, nil
+}
+
 // Undo puts the files of the newest checkpoint back and removes the checkpoint.
 // It changes nothing when somebody else has edited one of the files since. The
 // versions that it replaces are kept, because a file that a command seemed to
@@ -245,8 +255,7 @@ func (s *Store) Undo() (tools.UndoResult, error) {
 	if err := os.RemoveAll(rec.dir); err != nil {
 		return tools.UndoResult{}, fmt.Errorf("remove used checkpoint: %w", err)
 	}
-	restored := slices.DeleteFunc(rec.files(), func(p string) bool { return slices.Contains(unsaved, p) })
-	return tools.UndoResult{Restored: restored, Unsaved: unsaved, Kept: kept}, nil
+	return tools.UndoResult{Restored: rec.restorable(unsaved), Unsaved: unsaved, Kept: kept}, nil
 }
 
 // keepCurrent copies the files that undo is about to replace or remove. It
@@ -550,6 +559,11 @@ func (r *record) files() []string {
 	}
 	sort.Strings(files)
 	return files
+}
+
+// restorable returns the changed files without the unsaved ones.
+func (r *record) restorable(unsaved []string) []string {
+	return slices.DeleteFunc(r.files(), func(p string) bool { return slices.Contains(unsaved, p) })
 }
 
 func (r *record) nextBlob() string {

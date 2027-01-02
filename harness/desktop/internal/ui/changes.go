@@ -112,7 +112,7 @@ func (v *changesTab) element() fluidui.Element {
 			icon("changes-refresh", "Refresh", "refresh-cw", v.refresh),
 		).Gap(8).Align(fluidui.AlignCenter).NoShrink(),
 		fluidui.Button("Undo last change").Icon("undo-2").ID("changes-undo").Variant(fluidui.Outline).Small().AlignSelf(fluidui.AlignStart).NoShrink().
-			OnClick(v.undo).BindVisible(v.hasUndo),
+			OnClick(func() { v.c.undoLast(v.say) }).BindVisible(v.hasUndo),
 		fluidui.Text("").BindText(v.said).ID("changes-said").FontSize(13).Fluid().NoShrink().BindVisible(v.hasSpoken),
 		fluidui.FlexColumn(fluidui.NewVirtualList(fluidui.VirtualListOptions{
 			Flex: fill, RowHeight: rowHeight, Paint: v.paintFile, AccessibleLabel: v.describeFile, OnSelect: v.open,
@@ -355,34 +355,6 @@ func (v *changesTab) jump(by int) {
 func (v *changesTab) reveal() {
 	file := filepath.Join(v.c.session.Workspace(), filepath.FromSlash(v.at.path))
 	go func() { v.w.report("Show the file", v.w.showFile(file)) }()
-}
-
-// undo takes back the last batch of changes of muxon.
-func (v *changesTab) undo() {
-	c := v.c
-	c.background(func() {
-		res, err := c.session.Undo()
-		c.post(func() {
-			if errors.Is(err, app.ErrBusy) {
-				v.say("Stop the goal before you undo its changes.")
-				return
-			}
-			did, problem := app.DescribeUndo(res, err)
-			if problem != "" {
-				c.note(sentence(problem), true)
-				did = append(did, problem)
-			}
-			if err == nil && len(res.Restored) > 0 {
-				c.chat.Undone()
-				c.note(sentence(did[0]), false)
-			}
-			for i := range did {
-				did[i] = sentence(did[i])
-			}
-			v.say(strings.Join(did, "\n"))
-			v.refresh()
-		})
-	})
 }
 
 func (v *changesTab) say(text string) {

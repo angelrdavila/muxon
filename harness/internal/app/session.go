@@ -162,6 +162,7 @@ func NewSession(opt SessionOptions) *Session {
 		skipped:     map[string]bool{},
 		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
+	s.claimWorktree()
 	s.events = s.opening()
 	if opt.Past != nil {
 		s.restore(*opt.Past)

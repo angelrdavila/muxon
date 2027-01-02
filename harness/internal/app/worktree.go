@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/chatdir"
+	"github.com/angelrdavila/muxon/harness/internal/claims"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/contextengine"
 	"github.com/angelrdavila/muxon/harness/internal/db"
@@ -340,6 +341,20 @@ func (s *Session) KeepFolder() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.keepFolder = true
+}
+
+// claimWorktree claims a session that is in a worktree from the start, so that nobody deletes the
+// worktree before the first goal.
+func (s *Session) claimWorktree() {
+	if s.opt.Worktree == nil || s.claim != nil {
+		return
+	}
+	claim, err := claims.Open(s.opt.Workspace, s.opt.ID)
+	if err != nil {
+		slog.Warn("the worktree of a session is not claimed", "session", s.opt.ID, "err", err)
+		return
+	}
+	s.claim = claim
 }
 
 // discardUnused removes the folder that muxon made for a session that ends without a goal.

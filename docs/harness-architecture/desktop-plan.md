@@ -49,6 +49,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Keep background processes and the browser of the model while starting over | `/clear` | No, but a new session leaves them running in the one before | Not planned yet |
 | Session id and trace path, for troubleshooting | `/session` | No | Not planned yet |
 | Changed files and their diffs | No | Changes tab | Not planned yet |
+| What an undo takes back, before it does | No, `/undo` does it at once and then names the files | Yes, at the undo icon of the newest reply | Not planned yet |
 | Output of a check | Passed or failed only | Yes | Not planned yet |
 | How long a check has been running | No, only that it runs and its command | Yes | Not planned yet |
 | The model's task list | Single tool calls only | Yes | Not planned yet |
@@ -68,6 +69,7 @@ Both interfaces run the same harness and must behave the same ([rule](../../.age
 | Start every new session in a worktree | By editing `config.toml`. The app's switch counts here too | Settings, General | On purpose |
 | A worktree for a goal without a chat | No, `muxon run` works in the folder it is started in | Does not apply | Not planned yet |
 | Archive or delete a saved session, with the folder of a chat [without a project](./cli.md#without-a-project) | No | Menu of the session | Not planned yet |
+| A [file about a window that stopped responding](./observability.md#when-the-window-stops-responding) | No, it has no window | Yes | On purpose |
 | Commands for scripts and upkeep, such as `run`, `doctor`, `trace`, `eval` and `gc` | Yes | No | On purpose |
 
 ---
@@ -357,7 +359,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `desktop/{main.go,go.mod,go.work}`, `desktop/internal/{ui,platform}/`, `Taskfile.yml`, `.github/workflows/`. The icon and the installer files come in 5.1.
 
-**Build:** Window, sidebar, light and dark themes, and an error message for a machine that cannot draw the interface. Logs and crashes go to `~/.muxon/desktop.log`. `ui/leak.go` clears the FluidUI map that leaks (see 0.1), through reflection, so no patched copy of Wails is needed. Its test fails when a new version changes that map. A Windows CI job builds it, runs its tests and reruns the engine's tests with the desktop module's library versions.
+**Build:** Window, sidebar, light and dark themes, and an error message for a machine that cannot draw the interface. Logs and crashes go to `~/.muxon/desktop.log`, and [a window that stops responding](./observability.md#when-the-window-stops-responding) gets a file of its own. `ui/leak.go` clears the FluidUI map that leaks (see 0.1), through reflection, so no patched copy of Wails is needed. Its test fails when a new version changes that map. A Windows CI job builds it, runs its tests and reruns the engine's tests with the desktop module's library versions.
 
 ### Step 3.2 — Screen state
 **Depends on:** 3.1, 1.5
@@ -371,7 +373,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 ### Step 3.3 — Chat
 **Depends on:** 3.2, 2.1
 
-**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. A goal that cannot be sent stays in the prompt box; 3.8 keeps unsent text for each session. Each message has a copy button. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded. A call that took a picture of a page has a button that opens it.
+**Build:** Messages, folded tool calls with details, reasoning, tasks, prompt box and Stop. A goal that cannot be sent stays in the prompt box; 3.8 keeps unsent text for each session. Each message has an icon that copies it. The newest reply also has one that undoes the last change of the session, after a popover has named the files. Links open only when clicked and only for web and mail addresses. Images from the web are never loaded. A call that took a picture of a page has a button that opens it.
 
 ### Step 3.4 — Open a project
 **Depends on:** 3.1, 1.4
@@ -575,7 +577,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Files:** `internal/git/checkouts.go`, `internal/worktree/measure.go`, `internal/db/`, `internal/app/worktrees.go`, `desktop/internal/ui/worktreelist.go`, `cmd/muxon/worktrees.go`
 
-**Build:** A Worktrees tab in the panel of 3.12, and `muxon worktrees` in the CLI. Both list every worktree of the repository, whichever program made it, and mark the one of the open session. They change nothing.
+**Build:** A Worktrees tab in the panel of 3.12, and `muxon worktrees` in the CLI. Both list every worktree of the repository, whichever program made it, and mark the one of the open session.
 
 - **Uncommitted files** are counted as in the Changes tab, but for the whole worktree.
 - **Commits not in the main branch** are compared with the default branch of each remote as of the last fetch, and with the local branch of that name. Without a remote, the branch of the repository's own folder counts. A branch that was squashed or rebased counts as merged when merging it would change nothing. Git before 2.38 can't tell that, and then its commits count as not merged.
@@ -584,9 +586,13 @@ An older database goes through one upgrade for each version, in order. An upgrad
 - The list appears first. Status and size follow for each worktree, four at a time, and stop when the tab is hidden. The tab reads again after a goal, when it is shown, and with Refresh.
 - Like Changes, it needs a trusted folder.
 
-**Still open:** Deleting worktrees that are no longer needed ([Step 4.3](#step-43--worktrees-finish)).
+- **Delete:** In the app, a button in the row under the pointer, one below the list and the Delete key delete a worktree. "Delete worktrees…" deletes all, or only the merged ones: nothing is uncommitted, and the main branch has every commit. In the CLI, this is `muxon worktrees delete`.
+  - A question says first what is lost. Branches and conversations stay, but sessions that worked there can't go on.
+  - The repository's own folder, the worktree of the open session and locked ones can't be deleted. One in which any muxon program has a session open stays, and so does one with another worktree inside it that stays.
+  - Merged ones are checked again right before they are deleted.
+  - The folder is renamed first. If a program keeps that from happening, as on Windows, all of it stays.
 
-**Tests:** Real repositories: linked, locked, missing and nested worktrees, no commits, a detached commit, submodules, a bare repository, several remotes, and merged, squashed, picked and reverted branches.
+**Tests:** Real repositories: deleting with submodules, work that is new since the list, and sessions that are open. Also linked, locked, missing and nested worktrees, no commits, a detached commit, submodules, a bare repository, several remotes, and merged, squashed, picked and reverted branches.
 
 ---
 

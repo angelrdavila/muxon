@@ -89,6 +89,7 @@ type Model struct {
 	modelPicker         bool
 	modelPickerIndex    int
 	modelSearch         textinput.Model
+	modelOrder          app.ModelOrder
 	modelsNonChat       []provider.ModelInfo
 	modelsUnknownKind   int
 	// otherModels are the models of the providers that are not in use. othersNote says which

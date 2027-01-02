@@ -95,7 +95,7 @@ func (l *liveSession) draw() {
 	if l.over {
 		return
 	}
-	view := l.view()
+	view, ended := l.view(), false
 	for _, ev := range l.feed.Take() {
 		l.chat.Apply(ev)
 		switch ev := ev.(type) {
@@ -104,12 +104,15 @@ func (l *liveSession) draw() {
 		case app.GoalStarted:
 			l.unseen = false
 		case app.GoalFinished:
-			l.unseen = view == nil
+			l.unseen, ended = view == nil, true
 		}
 		l.w.projects.follow(ev)
 	}
 	if view != nil {
 		view.sync()
+		if ended {
+			view.undo.look()
+		}
 		l.showPages()
 	}
 	l.mark()

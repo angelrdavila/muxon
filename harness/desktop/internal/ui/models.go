@@ -40,6 +40,8 @@ type models struct {
 	using *fluidui.Property[string]
 
 	offers app.Offers
+	// order is the [app.ModelOrder] of the model pickers.
+	order *fluidui.Property[string]
 	// listing is set while the provider in use is asked for its models, and asking has
 	// the local providers that are asked without a connection.
 	listing bool
@@ -57,7 +59,7 @@ type models struct {
 func newModels(w *Window) *models {
 	m := &models{
 		w: w, using: fluidui.NewProperty(""), modelNote: fluidui.NewProperty(""),
-		offers: app.Offers{}, asking: map[string]bool{},
+		order: fluidui.NewProperty(string(app.UsualOrder)), offers: app.Offers{}, asking: map[string]bool{},
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	return m

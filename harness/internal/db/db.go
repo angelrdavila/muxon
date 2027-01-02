@@ -401,6 +401,9 @@ func canonicalPath(path string) string {
 // ClearedRole marks the place in a transcript where the user cleared the chat.
 const ClearedRole = "cleared"
 
+// ContextKind is the kind of an [Event] that tells how full the context of the model is.
+const ContextKind = "context"
+
 // Transcript is what a session said, since the user last cleared it.
 type Transcript struct {
 	// ChatID is empty when the session was never stored.
@@ -409,6 +412,8 @@ type Transcript struct {
 	// Outcome is how the last run ended. It is empty after a crash, and
 	// [DeletedOutcome] after [DB.Empty].
 	Outcome string
+	// Context is the payload of the last event of [ContextKind], or nil.
+	Context json.RawMessage
 }
 
 // Transcript returns the stored conversation of a session. A session that was
@@ -425,6 +430,9 @@ func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 		return out, fmt.Errorf("find chat: %w", err)
 	}
 	out.Outcome = outcome.String
+	if out.Context, err = d.lastContext(out.ChatID); err != nil {
+		return out, err
+	}
 	rows, err := d.sql.Query(`
 		SELECT role, content, COALESCE(tool_call_id, ''), COALESCE(name, ''), COALESCE(tool_calls_json, ''), COALESCE(images_json, '')
 		FROM messages
@@ -449,6 +457,37 @@ func (d *DB) Transcript(workspace, sessionID string) (Transcript, error) {
 		out.Messages = append(out.Messages, msg)
 	}
 	return out, rows.Err()
+}
+
+// lastContext returns the newest context of a chat, or nil if there is none since the user
+// last cleared it.
+func (d *DB) lastContext(chatID string) (json.RawMessage, error) {
+	var payload, at, cleared string
+	err := d.sql.QueryRow(`
+		SELECT payload_json, created_at,
+			COALESCE((SELECT created_at FROM messages WHERE chat_id = ? AND role = ? ORDER BY seq DESC LIMIT 1), '')
+		FROM events WHERE chat_id = ? AND kind = ? ORDER BY seq DESC LIMIT 1`,
+		chatID, ClearedRole, chatID, ContextKind).Scan(&payload, &at, &cleared)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read context: %w", err)
+	}
+	if cleared != "" {
+		written, err := time.Parse(time.RFC3339Nano, at)
+		if err != nil {
+			return nil, fmt.Errorf("read context: %w", err)
+		}
+		end, err := time.Parse(time.RFC3339Nano, cleared)
+		if err != nil {
+			return nil, fmt.Errorf("read context: %w", err)
+		}
+		if !written.After(end) {
+			return nil, nil
+		}
+	}
+	return json.RawMessage(payload), nil
 }
 
 // SessionQuery says which sessions [DB.Sessions] returns.

@@ -64,6 +64,9 @@ func (e *BusyError) Error() string {
 // ErrOpen is returned when another muxon program has the session open.
 var ErrOpen = errors.New("this session is already open in another muxon window or terminal")
 
+// ErrInUse is returned for a folder in which a session is open.
+var ErrInUse = errors.New("a session is open there. Close it first")
+
 // Held is a claim that holds until [Held.Release] or the end of the program.
 type Held struct {
 	claim Claim
@@ -110,6 +113,21 @@ func Work(claim Claim, share bool) (*Held, error) {
 		return nil, err
 	}
 	return held, busy
+}
+
+// Clear claims a folder that is about to be deleted. It returns a [BusyError] if a session
+// changes files there, and [ErrInUse] if one is only open.
+func Clear(folder string) (*Held, error) {
+	return take(Claim{Folder: folder, Works: true}, func(other Claim, elsewhere bool) error {
+		switch {
+		case !Overlap(other.Folder, folder):
+			return nil
+		case other.Works:
+			return &BusyError{By: other, Elsewhere: elsewhere}
+		default:
+			return ErrInUse
+		}
+	})
 }
 
 // take makes a claim unless refuse returns an error for one that exists. When the claims of

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -97,6 +98,9 @@ func TestUndoTellsTheModel(t *testing.T) {
 	t.Parallel()
 	s := emptySession(t, SessionOptions{Trusted: true})
 	path := writeNote(t, s)
+	if next, err := s.NextUndo(); err != nil || !slices.Equal(next.Restored, []string{"notes.zz"}) {
+		t.Errorf("NextUndo() = %+v, %v", next, err)
+	}
 	res, err := s.Undo()
 	if err != nil || len(res.Restored) != 1 {
 		t.Fatalf("Undo() = %+v, %v", res, err)
@@ -137,6 +141,9 @@ func TestUndoAndClearWaitForTheGoal(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-stuck.asked
+	if _, err := s.NextUndo(); !errors.Is(err, ErrBusy) {
+		t.Errorf("NextUndo() while running = %v, want ErrBusy", err)
+	}
 	if _, err := s.Undo(); !errors.Is(err, ErrBusy) {
 		t.Errorf("Undo() while running = %v, want ErrBusy", err)
 	}
@@ -168,13 +175,21 @@ func TestResumeShowsAndContinuesTheConversation(t *testing.T) {
 			wrote = wrote || ev.Name == "write" && ev.Done
 		}
 	}
+	var usage Usage
+	usage.ShowContext(past.Context)
+	if usage.ContextTokens == 0 || usage.ContextWindow == 0 || usage.Model == "" {
+		t.Errorf("the context of the last call is lost: %+v", usage)
+	}
+	if last := snapshot.Events[len(snapshot.Events)-1]; !reflect.DeepEqual(last, ContextRestored{past.Context}) {
+		t.Errorf("the last event is %#v, want the context", last)
+	}
 	if snapshot.Events[0] != Event(GoalStarted{Text: "write a note"}) || !said || !wrote {
 		t.Errorf("snapshot = %#v", snapshot.Events)
 	}
 	if err := s.Clear(); err != nil {
 		t.Fatal(err)
 	}
-	if _, past, err = LoadPast(s.Workspace(), id); err != nil || len(past.Messages) != 0 || len(s.History()) != 0 {
+	if _, past, err = LoadPast(s.Workspace(), id); err != nil || len(past.Messages) != 0 || past.Context.ContextTokens() != 0 || len(s.History()) != 0 {
 		t.Errorf("after Clear: %d messages stored, %d in memory, %v", len(past.Messages), len(s.History()), err)
 	}
 }

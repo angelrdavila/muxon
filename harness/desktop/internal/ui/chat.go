@@ -48,6 +48,7 @@ type chatView struct {
 	picker   *modelPicker
 	context  *contextMeter
 	design   *designAction
+	undo     *undoAction
 	place    *placePicker
 	// attachments go with the next goal.
 	attachments *attachments
@@ -73,6 +74,7 @@ func newChatView(l *liveSession) *chatView {
 	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignAction(c)
 	c.attachments, c.place = newAttachments(c), newPlacePicker(c)
 	c.context = newContextMeter()
+	c.undo = &undoAction{c: c}
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
 	c.auto = fluidui.NewProperty(l.session.Auto())
@@ -240,6 +242,7 @@ func (c *chatView) sync() {
 	if more := rows[len(c.shown):]; len(more) > 0 {
 		c.w.report("Show a message", c.scroller.Append(c.elements(more, true)...))
 	}
+	c.undo.draw()
 	forgetRemoved(c.w.ui)
 }
 

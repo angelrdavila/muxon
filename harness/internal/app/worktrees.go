@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,6 +51,12 @@ type WorktreeList struct {
 	Worktrees []ProjectWorktree
 	// Base is the branch that finished work goes to.
 	Base git.Base
+
+	// folder is the one that the list was made for, and here is the index of the worktree that
+	// it is in, or -1. inner are for each worktree those that are inside it.
+	folder string
+	here   int
+	inner  [][]int
 }
 
 // Worktrees lists the worktrees of the repository that folder is in, with their sessions.
@@ -77,7 +85,7 @@ func Worktrees(ctx context.Context, folder string, trusted bool) (WorktreeList, 
 	if err != nil {
 		return WorktreeList{}, err
 	}
-	list := WorktreeList{Worktrees: make([]ProjectWorktree, len(checkouts))}
+	list := WorktreeList{Worktrees: make([]ProjectWorktree, len(checkouts)), folder: folder}
 	if list.Base, err = git.FindBase(ctx, folder, checkouts); err != nil {
 		return WorktreeList{}, err
 	}
@@ -103,7 +111,36 @@ func Worktrees(ctx context.Context, folder string, trusted bool) (WorktreeList, 
 			list.Worktrees[i].Sessions = append(list.Worktrees[i].Sessions, sessionInfo(s))
 		}
 	}
+	list.relate()
 	return list, nil
+}
+
+// relate finds out where the worktrees are, which needs the disk.
+func (l *WorktreeList) relate() {
+	l.here, l.inner = l.At(l.folder), make([][]int, len(l.Worktrees))
+	folders := make([]fs.FileInfo, len(l.Worktrees))
+	for i, w := range l.Worktrees {
+		if info, err := os.Stat(w.Root); err == nil {
+			folders[i] = info
+		}
+	}
+	for i, w := range l.Worktrees {
+		if folders[i] == nil || w.Gone {
+			continue
+		}
+		for at := filepath.Dir(w.Root); ; at = filepath.Dir(at) {
+			if info, err := os.Stat(at); err == nil {
+				for outer, folder := range folders {
+					if folder != nil && os.SameFile(info, folder) {
+						l.inner[outer] = append(l.inner[outer], i)
+					}
+				}
+			}
+			if at == filepath.Dir(at) {
+				break
+			}
+		}
+	}
 }
 
 // Worktrees is [Worktrees] for the project of the session.

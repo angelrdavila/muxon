@@ -13,7 +13,7 @@ Commands, settings and features of muxon. To install it and start your first ses
 | `muxon doctor` | Check keys, providers and `rg`. Never prints secrets |
 | `muxon cost` | Tokens and dollars of the latest session |
 | `muxon auth login <provider>` | Sign in in the browser if the provider offers it (OpenAI with a ChatGPT plan, OpenRouter), or save a key in the keyring. `muxon auth logout <provider>` undoes both |
-| `muxon models list --all [text]` | The models of all providers and what they cost |
+| `muxon models list --all [text]` | The models of all providers and what they cost. `--sort name` or `--sort cost` sorts them |
 | `muxon models list\|show\|probe` | The models that muxon uses. `probe` tests one and writes a catalog snippet |
 | `muxon models add <source>` | Run a model on your machine ([local models](#local-models)) |
 | `muxon models local\|remove` | List the models that you added, or take one back |
@@ -187,12 +187,20 @@ always = true
 
 To see which worktrees a project has, run `muxon worktrees`, or open the Worktrees tab beside the chat in the desktop app. Both list every git worktree of the repository, also those that other programs made, with its uncommitted files, the commits that are not in your main branch yet, its size and its last session.
 
+To delete a worktree in the desktop app, point at it and click the trash button. "Delete worktrees…" at the bottom deletes all of them, or only those that are merged. In the terminal, use `muxon worktrees delete` with a branch or a folder, `--merged` or `--all`. Uncommitted files in a deleted worktree are lost, but its branch stays.
+
 Files that git ignores, such as installed dependencies, are not in a new worktree. A command in `muxon.toml` can make them:
 
 ```toml
 [worktree]
 setup = "make deps"
 ```
+
+## When the desktop app stops responding
+
+When its window stops responding for about 2 seconds, the desktop app writes what it was doing to `desktop-freeze-<time>.txt` in `~/.muxon`, and a second file if it is still stuck after about 10. The time in the name is in UTC. The files are there even if you have to end the app. Attach them to your bug report, with `desktop.log` or `desktop.previous.log` from the same folder if you can.
+
+The files stay on your computer, and muxon keeps the last 10. They list the functions that were running, with the version of the app and your system, and hold none of your chats, files or keys. If you built the app yourself, they also have the paths of its source code on your computer, which can include your user name. Read `desktop.log` before you share it, because errors in it can name your files.
 
 ## Environment variables
 

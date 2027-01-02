@@ -335,6 +335,36 @@ func toolText(output string) string {
 	return strings.TrimSuffix(body, "\n")
 }
 
+// maxNamed is how many files [DescribeNextUndo] names.
+const maxNamed = 3
+
+// DescribeNextUndo says what [Session.Undo] would do, in a line or two, for a question before
+// it does. next is from [Session.NextUndo].
+func DescribeNextUndo(next tools.UndoResult) string {
+	var lines []string
+	if len(next.Restored) > 0 {
+		lines = append(lines, "This undoes only the last change, to "+nameSome(next.Restored)+".")
+	}
+	if len(next.Unsaved) > 0 {
+		lines = append(lines, "Not undone, because there is no earlier copy: "+nameSome(next.Unsaved)+".")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// nameSome lists names, and only counts those after the first few.
+func nameSome(names []string) string {
+	last := "and " + names[len(names)-1]
+	switch more := len(names) - maxNamed; {
+	case len(names) == 1:
+		return names[0]
+	case more == 1:
+		names, last = names[:maxNamed+1], "and 1 more file"
+	case more > 1:
+		names, last = names[:maxNamed+1], fmt.Sprintf("and %d more files", more)
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " " + last
+}
+
 // DescribeUndo says what [Session.Undo] did, a line for each fact, and what went
 // wrong, which is empty when nothing did.
 func DescribeUndo(res director.UndoResult, err error) (did []string, problem string) {

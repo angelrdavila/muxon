@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,7 +70,7 @@ func printDocs(cmd *cobra.Command, list app.DocumentList) error {
 	for _, group := range groups {
 		if all && group.Project != project {
 			project = group.Project
-			fmt.Fprintln(table, project)
+			fmt.Fprintln(table, cmp.Or(list.ChatName(project), project))
 		}
 		indent := ""
 		if group.Folder != "" {
