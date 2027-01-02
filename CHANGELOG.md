@@ -1,5 +1,41 @@
 # muxon
 
+## 0.8.0
+
+### Minor Changes
+
+- [#168](https://github.com/angelrdavila/muxon/pull/168) [`d3908d8`](https://github.com/angelrdavila/muxon/commit/d3908d8f4a6abfdb609b411787bc5a871d2181f7) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Delete worktrees that you no longer need. In the desktop app, point at one in the Worktrees tab and click the trash button, or use "Delete worktrees…" to delete all of them or only the merged ones. In the CLI, use `muxon worktrees delete`. Branches stay, and a worktree in which a session is open is never deleted.
+
+- [#175](https://github.com/angelrdavila/muxon/pull/175) [`f61294a`](https://github.com/angelrdavila/muxon/commit/f61294a7f1c439dff915edd33b49e6d53e335204) Thanks [@angelrdavila](https://github.com/angelrdavila)! - When the window of the desktop app stops responding for about 2 seconds, muxon now writes what it was doing to `desktop-freeze-<time>.txt` in `~/.muxon`, which you can attach to a bug report. The files hold none of your chats, files or keys, and are never sent anywhere. muxon keeps the last 10.
+
+- [#182](https://github.com/angelrdavila/muxon/pull/182) [`c8e556e`](https://github.com/angelrdavila/muxon/commit/c8e556e2caba49de64c3b43fa402a5fcb2407dd6) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Incognito chats: muxon keeps nothing of them. In the desktop app, click **Incognito** below "Open a project". In the CLI, run `muxon --incognito`. The chat has no project and works in a temporary folder. When you close it, the conversation, its history and the folder are deleted, and muxon asks first if there are files in it. Messages still go to the model provider, and changes outside that folder stay.
+
+- [#166](https://github.com/angelrdavila/muxon/pull/166) [`8fb022f`](https://github.com/angelrdavila/muxon/commit/8fb022fa223f6349d7edac913845f9644a4965d5) Thanks [@angelrdavila](https://github.com/angelrdavila)! - You can speak instead of typing. Press Ctrl+R or use `/dictate` in the CLI, or the microphone beside the prompt in the desktop app, and muxon writes what you say into the prompt. This happens on your computer only. muxon asks before it downloads the speech model the first time.
+
+- [#179](https://github.com/angelrdavila/muxon/pull/179) [`9a0f373`](https://github.com/angelrdavila/muxon/commit/9a0f373f9f022286ff59a85583aa5e84d398351c) Thanks [@angelrdavila](https://github.com/angelrdavila)! - You can now chat without choosing a project. In the desktop app, click **+** beside "No project" at the top of the sidebar. In the CLI, run `muxon --no-project`, `muxon run --no-project -p "<goal>"` or `muxon resume --no-project`. Each chat works in an empty folder of its own in `~/.muxon/chats`, so muxon can still write scripts and documents there. `muxon resume --list` lists the saved sessions of a project, or with `--no-project` those chats.
+
+- [#171](https://github.com/angelrdavila/muxon/pull/171) [`019d972`](https://github.com/angelrdavila/muxon/commit/019d972c51969c9f18e3d7afd1e89794332f2544) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In the desktop app, the projects in the sidebar now stay where they are when you open another session or project. A project that is not in the list yet joins it at the bottom. To change the order, drag a project by its grip and drop it where you want it.
+
+- [#170](https://github.com/angelrdavila/muxon/pull/170) [`5ea1f49`](https://github.com/angelrdavila/muxon/commit/5ea1f49498da945d00ced2cbc7b656b0d6d6f93e) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The model picker can now sort the models of all providers by name or by token cost. In the desktop app, choose the order below the providers. In the CLI, press Ctrl+S in the picker. `muxon models list --sort cost` prints the same order. By cost, the lowest price for input tokens comes first, models without a known price come last, and models that need a key stay below the others.
+
+### Patch Changes
+
+- [#185](https://github.com/angelrdavila/muxon/pull/185) [`cb9b002`](https://github.com/angelrdavila/muxon/commit/cb9b002229b7cd82830fe1882860b7b0266c6d50) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The desktop app no longer freezes while a reply with a long code block comes in, or when you resize the window with one in the chat.
+
+- [#177](https://github.com/angelrdavila/muxon/pull/177) [`54efcf4`](https://github.com/angelrdavila/muxon/commit/54efcf405c7f41a09d865690417b3619e9a15464) Thanks [@angelrdavila](https://github.com/angelrdavila)! - With a long `AGENTS.md`, a model with a small context window gets the whole share of the map of the code. At 32k, that is about 7 KB instead of 2 KB.
+
+- [#167](https://github.com/angelrdavila/muxon/pull/167) [`92523c0`](https://github.com/angelrdavila/muxon/commit/92523c087b0e58db6c58f9aa9acfb7e1a70ebbe0) Thanks [@angelrdavila](https://github.com/angelrdavila)! - Sessions and documents that were used within the same second are now always listed in the right order.
+
+- [#172](https://github.com/angelrdavila/muxon/pull/172) [`8fc8269`](https://github.com/angelrdavila/muxon/commit/8fc826978c8af42f3a2a2b276ca399f141727d12) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In large projects, muxon updates its map of the code faster, because it reads only the files that changed. The map no longer misses a file that was moved or copied into the project with an old date.
+
+- [#176](https://github.com/angelrdavila/muxon/pull/176) [`90c03fc`](https://github.com/angelrdavila/muxon/commit/90c03fccf5d2ecfa700b3028bf3a2fc44ce7f307) Thanks [@angelrdavila](https://github.com/angelrdavila)! - In large projects, the map of the code that the model starts with is more useful. It shows the folders of the whole project and the files that matter most, based on your request and on which files the others use. Before, it mostly had the files that come first in the alphabet. The `repo-map` tool works the same way. muxon also no longer hangs with a long `AGENTS.md` and a model with a very small context window.
+
+- [#173](https://github.com/angelrdavila/muxon/pull/173) [`e276445`](https://github.com/angelrdavila/muxon/commit/e276445c87a45ce5464878e1458670f2c69f6af8) Thanks [@angelrdavila](https://github.com/angelrdavila)! - A session that you come back to shows how full its context is at once, in the ring of the desktop app and in `/context` after `muxon resume`, not only after the next reply.
+
+- [#174](https://github.com/angelrdavila/muxon/pull/174) [`21abd54`](https://github.com/angelrdavila/muxon/commit/21abd5411a0f57b2cbe7467ca3fc2bc3851f6e56) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The desktop app has an undo icon at the newest reply, while there is a change of the session to undo. It names the files and asks before it takes back the last change. "Copy" under each message is an icon now too.
+
+- [#184](https://github.com/angelrdavila/muxon/pull/184) [`1f71167`](https://github.com/angelrdavila/muxon/commit/1f71167f91951ef74a32e1d489ea64d78bac7486) Thanks [@angelrdavila](https://github.com/angelrdavila)! - The desktop app no longer freezes when a project is on a network drive that is slow or can't be reached. The project stays in the list with the note "Can't be reached now", and works again by itself when the drive is back. Sending a goal or opening a project there waits in the background, and you can cancel it. In the CLI too, such a folder no longer holds up goals in other folders.
+
 ## 0.7.0
 
 ### Minor Changes
