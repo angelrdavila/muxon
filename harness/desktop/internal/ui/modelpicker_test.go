@@ -296,7 +296,7 @@ func TestPickWhileAGoalRuns(t *testing.T) {
 	w.chooseModel("office")
 	w.wait("connection", func() bool { return w.chat.session.Connection().ProviderID == "lan" })
 	w.wait("note", func() bool { return strings.Contains(w.text(), "The running goal keeps its model.") })
-	w.agree("Next goal: org/one of Office LAN", "org/one", "The next goal uses org/one of Office LAN. The running goal keeps org/one.")
+	w.agree("org/one · then org/one of Office LAN", "org/one", "The next goal uses org/one of Office LAN. The running goal keeps org/one.")
 	w.click("prompt::stop")
 	w.wait("end", func() bool { return !w.chat.prompt.Busy() })
 	w.agree("org/one", "org/one", "muxon works with org/one. Price: free")
