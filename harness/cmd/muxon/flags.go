@@ -35,16 +35,39 @@ func noProjectFlag(cmd *cobra.Command, usage string) {
 // withoutProject reports whether the user asked for a chat without a project, which goes with
 // nothing that names or needs one.
 func withoutProject(cmd *cobra.Command, args []string) (bool, error) {
-	if on, _ := cmd.Flags().GetBool("no-project"); !on {
+	return alone(cmd, args, "no-project")
+}
+
+// incognitoFlag adds --incognito to a command.
+func incognitoFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("incognito", false, "Chat without a project and keep nothing of it: the conversation and its files are deleted at the end")
+}
+
+// refuseIncognito adds --incognito to a command that can't have it. It is there to say why.
+func refuseIncognito(cmd *cobra.Command, why string) {
+	incognitoFlag(cmd)
+	cobra.CheckErr(cmd.Flags().MarkHidden("incognito"))
+	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
+		if on, _ := cmd.Flags().GetBool("incognito"); on {
+			return exitError{code: 3, msg: why}
+		}
+		return nil
+	}
+}
+
+// alone reports whether the user set the flag name, which goes with nothing that names or needs
+// a project.
+func alone(cmd *cobra.Command, args []string, name string) (bool, error) {
+	if on, _ := cmd.Flags().GetBool(name); !on {
 		return false, nil
 	}
 	if len(args) > 0 {
-		return false, exitError{code: 3, msg: "--no-project does not go with a path"}
+		return false, exitError{code: 3, msg: "--" + name + " does not go with a path"}
 	}
-	for _, name := range []string{"directory", "worktree", "uncommitted", "eval"} {
-		flag := cmd.Flags().Lookup(name)
+	for _, other := range []string{"directory", "worktree", "uncommitted", "eval"} {
+		flag := cmd.Flags().Lookup(other)
 		if flag != nil && flag.Changed && flag.Value.String() != "false" {
-			return false, exitError{code: 3, msg: "--no-project does not go with --" + name}
+			return false, exitError{code: 3, msg: "--" + name + " does not go with --" + other}
 		}
 	}
 	return true, nil

@@ -132,7 +132,7 @@ var docsOpenCmd = docsAction("open <document>", "Show a document in the browser,
 		ctx, stop := app.UntilQuit(cmd.Context())
 		defer stop()
 		var viewer app.DocumentViewer
-		page, err := viewer.OpenDocument(ctx, d.ID)
+		page, err := viewer.OpenDocument(ctx, d)
 		if err != nil {
 			return err
 		}
@@ -147,12 +147,12 @@ var docsOpenCmd = docsAction("open <document>", "Show a document in the browser,
 
 var docsRenameCmd = docsAction("rename <document> <name>", `Give a document a name, or "" for the one of its file`, 2,
 	func(cmd *cobra.Command, d app.Document, args []string) error {
-		return app.RenameDocument(cmd.Context(), d.ID, args[0])
+		return app.RenameDocument(cmd.Context(), d, args[0])
 	})
 
 var docsMoveCmd = docsAction("move <document> <folder>", `Put a document into a folder of the list, or "" for none`, 2,
 	func(cmd *cobra.Command, d app.Document, args []string) error {
-		return app.MoveDocument(cmd.Context(), d.ID, args[0])
+		return app.MoveDocument(cmd.Context(), d, args[0])
 	})
 
 var docsRemoveCmd = docsAction("remove <document>", "Take a document off the list, or delete a mock-up", 1,
@@ -160,7 +160,7 @@ var docsRemoveCmd = docsAction("remove <document>", "Take a document off the lis
 		if yes, _ := cmd.Flags().GetBool("yes"); d.IsMockup() && !yes {
 			return errors.New(d.DescribeRemoval() + " Add --yes to do it")
 		}
-		return app.RemoveDocument(cmd.Context(), d.ID)
+		return app.RemoveDocument(cmd.Context(), d)
 	})
 
 var docsExportCmd = docsAction("export <document> <file>", "Write a document into a .pdf or .docx file", 2,
@@ -174,7 +174,7 @@ var docsExportCmd = docsAction("export <document> <file>", "Write a document int
 				return fmt.Errorf("%s is already there. Add --replace to replace it", args[0])
 			}
 		}
-		if err := app.ExportDocument(cmd.Context(), d.ID, file); err != nil {
+		if err := app.ExportDocument(cmd.Context(), d, file); err != nil {
 			return err
 		}
 		fmt.Fprintln(cmd.OutOrStdout(), "wrote "+file)

@@ -12,7 +12,7 @@ type Modal struct {
 	Decision  string
 	Done      bool
 	Workspace string
-	// Notice is what the user must know before trusting Workspace.
+	// Notice is what the user must know before trusting Workspace, or before closing the chat.
 	Notice string
 }
 
@@ -26,7 +26,14 @@ func NewTrustModal(workspace string) *Modal {
 	return &Modal{Kind: "trust", Workspace: workspace, Notice: app.TrustNotice}
 }
 
-// Press applies one key. Approval: y, a, n, q. Trust: t, o, d (esc is don't).
+// closeChat is the [Modal.Decision] to close a chat although its files are lost.
+const closeChat = "close"
+
+// NewCloseModal asks whether to close a chat. lost says what is deleted.
+func NewCloseModal(lost string) *Modal { return &Modal{Kind: "close", Notice: lost} }
+
+// Press applies one key. Approval: y, a, n, q. Trust: t, o, d (esc is don't). Close: k, x (esc
+// keeps the chat open).
 func (m *Modal) Press(key string) {
 	if m == nil || m.Done {
 		return
@@ -42,6 +49,15 @@ func (m *Modal) Press(key string) {
 			m.Decision = "deny"
 		case "q":
 			m.Decision = "cancel"
+		default:
+			return
+		}
+	case "close":
+		switch key {
+		case "x":
+			m.Decision = closeChat
+		case "k", "esc":
+			m.Decision = "keep"
 		default:
 			return
 		}
@@ -70,6 +86,11 @@ func (m *Modal) View() string {
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorAccent).Padding(1, 3)
 	key := func(k, label string) string {
 		return accentStyle.Bold(true).Render(k) + " " + mutedStyle.Render(label)
+	}
+	if m.Kind == "close" {
+		return box.Render(textStyle.Bold(true).Render("Close the incognito chat?") + "\n\n" +
+			mutedStyle.Width(56).Render(m.Notice) + "\n\n" +
+			key("k", "keep it open") + "   " + key("x", "delete the files and close"))
 	}
 	if m.Kind == "trust" {
 		return box.Render(textStyle.Bold(true).Render("Trust this workspace?") + "\n\n" +

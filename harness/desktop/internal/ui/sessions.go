@@ -87,6 +87,8 @@ type projectsView struct {
 
 // projectsContent is everything that the list of projects shows.
 type projectsContent struct {
+	// incognito has the open incognito chats.
+	incognito []state.LiveSession
 	// chats has the chats without a project. Its folder is empty if there can't be any.
 	chats                state.Project
 	projects             []state.Project
@@ -106,7 +108,7 @@ func (v *projectsView) close() {
 }
 
 func (v *projectsView) element() fluidui.Element {
-	var rows []fluidui.Element
+	rows := v.incognitoRows()
 	if len(v.shown.projects) > 0 {
 		rows = append(rows, v.collapseAllRow())
 	}
@@ -569,6 +571,15 @@ func (c projectsContent) numberOf(at int) int {
 	return at - 1
 }
 
+// incognito returns the open incognito chats. They are in no project.
+func (v *projectsView) incognito() []state.LiveSession {
+	var out []state.LiveSession
+	for _, l := range v.w.incognito() {
+		out = append(out, state.LiveSession{Folder: l.session.Project(), ID: l.session.ID(), Title: l.session.Title(), Open: l.view() != nil, Activity: l.activity()})
+	}
+	return out
+}
+
 // live returns the sessions that are open, each under the folder of its project in the list.
 func (v *projectsView) live() []state.LiveSession {
 	var out []state.LiveSession
@@ -717,7 +728,7 @@ func (v *projectsView) draw() {
 		chats, projects = projects[0], projects[1:]
 	}
 	next := projectsContent{
-		chats: chats, projects: projects, repositories: v.repositories,
+		incognito: v.incognito(), chats: chats, projects: projects, repositories: v.repositories,
 		making: slices.Clone(v.making), problem: breakLong(v.problem, problemColumns),
 	}
 	if reflect.DeepEqual(next, v.shown) || v.w.ui.SelectOpen(v.menu) {

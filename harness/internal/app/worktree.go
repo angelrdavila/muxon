@@ -323,8 +323,11 @@ func (e WorktreeSetup) Describe() string {
 func (s *Session) Worktree() *Worktree { return s.opt.Worktree }
 
 // Project is the folder of the project that lists the session. It is [Session.Workspace] unless
-// the session works in a worktree, or has no project and is listed for [NoProjectFolder].
+// the session works in a worktree, or has no project and is listed for [NoProjectFolder]. No project lists an incognito chat.
 func (s *Session) Project() string {
+	if s.Incognito() {
+		return s.opt.Workspace
+	}
 	if s.opt.NoProject != nil {
 		return filepath.Dir(s.opt.Workspace)
 	}
@@ -335,7 +338,7 @@ func (s *Session) Project() string {
 }
 
 // KeepFolder keeps [Session.Close] from removing the worktree, or the folder of a chat without a
-// project, if no goal ran in it. It is for an interface that uses the folder for something else,
+// project, if no goal ran in it. That of an incognito chat never stays. It is for an interface that uses the folder for something else,
 // such as a terminal.
 func (s *Session) KeepFolder() {
 	s.mu.Lock()
@@ -357,8 +360,19 @@ func (s *Session) claimWorktree() {
 	s.claim = claim
 }
 
-// discardUnused removes the folder that muxon made for a session that ends without a goal.
-func (s *Session) discardUnused() {
+// discardFolder removes the folder that muxon made for a session that ends without a goal, or for
+// an incognito chat.
+func (s *Session) discardFolder() {
+	if s.Incognito() {
+		err := s.opt.NoProject.Discard(context.Background())
+		s.mu.Lock()
+		s.left = err
+		s.mu.Unlock()
+		if err != nil {
+			slog.Warn("something of an incognito chat is left until muxon starts again")
+		}
+		return
+	}
 	s.mu.Lock()
 	unused := s.goals == 0 && s.opt.Past == nil && !s.keepFolder
 	s.mu.Unlock()

@@ -93,6 +93,7 @@ var resumeCmd = &cobra.Command{
 func init() {
 	resumeCmd.Flags().Bool("list", false, "List the saved sessions instead, the last used one first")
 	noProjectFlag(resumeCmd, "Resume a chat without a project")
+	refuseIncognito(resumeCmd, "nothing of an incognito chat is kept, so there is none to resume. Start one with muxon --incognito")
 	rootCmd.AddCommand(resumeCmd)
 }
 

@@ -195,8 +195,14 @@ func (w *Window) end(l *liveSession, after func()) {
 	}
 	l.over = true
 	w.live = slices.DeleteFunc(w.live, func(other *liveSession) bool { return other == l })
+	closed := func() {}
+	if l.session.Incognito() {
+		closed = w.closeTerminals(l.session.Workspace())
+	}
 	w.hold(l.target(), func() {
+		closed()
 		l.close()
+		w.reportLeft(l)
 		if after != nil {
 			after()
 		}
@@ -214,7 +220,9 @@ func (w *Window) goBack(l *liveSession) {
 	w.projects.reveal = true
 	folder := l.session.Project()
 	w.closing.Go(func() {
-		w.remember(folder)
+		if !l.session.Incognito() {
+			w.remember(folder)
+		}
 		w.ui.Post(w.projects.refresh)
 	})
 }

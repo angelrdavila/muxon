@@ -130,6 +130,8 @@ type Connection struct {
 	// connection without a route keeps its client for every model.
 	route  router.Route
 	client ConnectOptions
+	// incognito keeps [Connection.Remember] from saving anything.
+	incognito bool
 }
 
 // ConnectOptions says for whom a connection is made.
@@ -140,6 +142,8 @@ type ConnectOptions struct {
 	SessionID string
 	// Version names muxon to the provider.
 	Version string
+	// Incognito is [Session.Incognito] of the session that the connection is for.
+	Incognito bool
 	// Model is the model to check and use. Empty means the last one of the provider,
 	// or the one that new connections start with.
 	Model string
@@ -166,6 +170,7 @@ func Connect(ctx context.Context, c ProviderChoice, key string, opt ConnectOptio
 	if err != nil {
 		return Connection{}, withoutKey(err, key)
 	}
+	conn.incognito = opt.Incognito
 	conn.Remember()
 	return conn, nil
 }
@@ -480,9 +485,12 @@ func pickLocalModel(models []config.ModelDef, last string) (model config.ModelDe
 	return model, false, true
 }
 
-// Remember saves the provider and model for the next session. A failure is only
-// logged, because the connection works without it.
+// Remember saves the provider and model for the next session, unless the connection is of an
+// incognito chat. A failure is only logged, because the connection works without it.
 func (c Connection) Remember() {
+	if c.incognito {
+		return
+	}
 	if err := errors.Join(config.SaveLastProvider(c.ProviderID), config.SaveLastModel(c.Model)); err != nil {
 		slog.Warn("the provider and model are not saved for the next session", "err", err)
 	}

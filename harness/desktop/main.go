@@ -15,6 +15,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/desktop/internal/platform"
 	"github.com/angelrdavila/muxon/harness/desktop/internal/ui"
+	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
@@ -43,6 +44,7 @@ func main() {
 
 // openLog sends logs and crashes to ~/.muxon/desktop.log, because an app without a
 // console has nowhere else to show them. The log of the last start is kept beside it.
+// While an incognito chat is open, neither has anything that could be a part of it.
 func openLog() error {
 	home, err := config.MuxonHome()
 	if err != nil {
@@ -59,7 +61,16 @@ func openLog() error {
 	if err != nil {
 		return err
 	}
-	slog.SetDefault(slog.New(slog.NewTextHandler(file, nil)))
+	slog.SetDefault(slog.New(app.LogHandler(slog.NewTextHandler(file, nil))))
+	app.OnIncognito(func(active bool) {
+		to := file
+		if active {
+			to = nil
+		}
+		if err := debug.SetCrashOutput(to, debug.CrashOptions{}); err != nil {
+			slog.Error("choose where a crash is written", "err", err)
+		}
+	})
 	return debug.SetCrashOutput(file, debug.CrashOptions{})
 }
 

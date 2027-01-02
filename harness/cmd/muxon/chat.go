@@ -32,12 +32,17 @@ func init() {
 		cmd.Flags().Bool("worktree", false, "Work in a new git worktree on its own branch, beside other sessions (default: [worktree] always in ~/.muxon/config.toml)")
 		cmd.Flags().Bool("uncommitted", false, "With --worktree: take the uncommitted changes along")
 		noProjectFlag(cmd, "Chat without a project, in an empty folder of its own in ~/.muxon/chats")
+		incognitoFlag(cmd)
 	}
 }
 
 func startChat(cmd *cobra.Command, args []string) error {
 	setupLogging()
 	noProject, err := withoutProject(cmd, args)
+	if err != nil {
+		return err
+	}
+	incognito, err := alone(cmd, args, "incognito")
 	if err != nil {
 		return err
 	}
@@ -62,9 +67,12 @@ func startChat(cmd *cobra.Command, args []string) error {
 	ctx, stop := app.UntilQuit(cmd.Context())
 	defer stop()
 	var at app.SessionOptions
-	if noProject {
+	switch {
+	case incognito:
+		at, err = incognitoPlace()
+	case noProject:
 		at, err = chatPlace(ctx)
-	} else {
+	default:
 		at, err = sessionPlace(ctx, cmd, dir)
 	}
 	if err != nil {
@@ -93,6 +101,15 @@ func startChat(cmd *cobra.Command, args []string) error {
 // chatPlace makes the folder of a new chat without a project.
 func chatPlace(ctx context.Context) (app.SessionOptions, error) {
 	made, err := app.NewChatFolder(ctx)
+	if err != nil {
+		return app.SessionOptions{}, err
+	}
+	return made.SessionOptions(), nil
+}
+
+// incognitoPlace makes the folder of a new incognito chat.
+func incognitoPlace() (app.SessionOptions, error) {
+	made, err := app.NewIncognitoFolder()
 	if err != nil {
 		return app.SessionOptions{}, err
 	}

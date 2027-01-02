@@ -88,7 +88,7 @@ Project instructions are guidance, never policy. They cannot change the permissi
 
 ### No project
 
-A chat [without a project](./cli.md#without-a-project) gets only the user-level `~/.muxon/AGENTS.md`, and one line that says that there is no project. It has no repo map, git state, design file or project skills, and no tools for a repository or its tests. Nothing is looked for in the folders above, and git run by a command stops there too.
+A chat [without a project](./cli.md#without-a-project) gets only the user-level `~/.muxon/AGENTS.md`, and one line that says that there is no project. It has no repo map, git state, design file or project skills, and no tools for a repository or its tests. Nothing is looked for in the folders above, and git run by a command stops there too. In an [incognito chat](./cli.md#incognito), one more line says that the folder is deleted when the chat closes.
 
 ## Untrusted content
 

@@ -84,8 +84,11 @@ func (w *Window) dropped(paths []string) error {
 }
 
 // target is what the user wants to open: a saved session of a project, or a new one if
-// session is empty.
-type target struct{ folder, session string }
+// session is empty. A new one is an incognito chat if incognito is set, and folder is empty then.
+type target struct {
+	folder, session string
+	incognito       bool
+}
 
 // openProject shows a live session of the project in folder, or starts one if there is none.
 func (w *Window) openProject(folder string) {
@@ -109,6 +112,9 @@ func (l *liveSession) worksIn(folder string) bool {
 
 // where says for a sentence where a session works.
 func (l *liveSession) where() string {
+	if l.session.Incognito() {
+		return "an incognito chat"
+	}
 	if l.session.NoProject() {
 		return "a chat without a project"
 	}
@@ -209,14 +215,14 @@ func (w *Window) load(to target, then func(shown bool)) {
 	if to.session != "" {
 		w.loading[to] = number
 	}
-	opt := app.OpenOptions{Workspace: to.folder, Version: w.opt.Version, ID: to.session, Connection: w.models.connection(), Goals: w.goals}
+	opt := app.OpenOptions{Workspace: to.folder, Incognito: to.incognito, Version: w.opt.Version, ID: to.session, Connection: w.models.connection(), Goals: w.goals}
 	go func() {
 		if left != nil {
 			<-left
 		}
 		session, start, err := w.openFolder(opt)
 		inWorktree := false
-		if err == nil && to.session == "" {
+		if err == nil && to.session == "" && !to.incognito {
 			var unknown error
 			inWorktree, unknown = app.StartsInWorktree(w.ctx, to.folder)
 			w.report("Start the session", unknown)
@@ -225,7 +231,10 @@ func (w *Window) load(to target, then func(shown bool)) {
 			action := "Open the session"
 			if to.session == "" {
 				action = "Open the project"
-				if app.IsNoProject(to.folder) {
+				switch {
+				case to.incognito:
+					action = "Start an incognito chat"
+				case app.IsNoProject(to.folder):
 					action = "Start a chat without a project"
 				}
 			}
@@ -403,7 +412,7 @@ func (w *Window) hold(on target, work func()) {
 
 // openFolder opens a session and puts its folder first in the list of projects.
 func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error) {
-	if !app.IsNoProject(opt.Workspace) {
+	if !opt.Incognito && !app.IsNoProject(opt.Workspace) {
 		info, err := os.Stat(opt.Workspace)
 		if err == nil && !info.IsDir() {
 			err = fmt.Errorf("%s is a file, not a folder", opt.Workspace)
@@ -416,7 +425,9 @@ func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error
 	if err != nil {
 		return nil, app.Start{}, err
 	}
-	w.remember(opt.Workspace)
+	if !opt.Incognito {
+		w.remember(opt.Workspace)
+	}
 	return session, start, nil
 }
 
@@ -446,13 +457,13 @@ func (w *Window) present(session *app.Session, start app.Start) {
 }
 
 // leave takes chat off the screen. Its session stays open if something runs in it or its goal
-// waits for a worktree, and is closed otherwise.
+// waits for a worktree, or if it is an incognito chat, and is closed otherwise.
 func (w *Window) leave(chat *chatView) {
 	l := chat.liveSession
 	w.dictation.leave(chat)
 	chat.cancel()
 	chat.giveBack()
-	if l.ending || !l.session.Live() && !l.moving {
+	if l.ending || !l.session.Live() && !l.moving && !l.session.Incognito() {
 		w.end(l, chat.work.Wait)
 		return
 	}

@@ -70,7 +70,7 @@ type SessionOptions struct {
 	// [FindSession] or [WorktreeOf].
 	Worktree *Worktree
 	// NoProject is set for a chat without a project, when Workspace is its folder, from
-	// [NewChatFolder] or [FindSession].
+	// [NewChatFolder], [NewIncognitoFolder] or [FindSession].
 	NoProject *ChatFolder
 	// Clipboard reads what [Session.Paste] pastes. Nil means [clipboard.Read].
 	Clipboard func(context.Context) (clipboard.Content, error)
@@ -117,6 +117,8 @@ type Session struct {
 	goals int
 	// keepFolder is set by [Session.KeepFolder].
 	keepFolder bool
+	// left is why something of an incognito chat could not be deleted.
+	left error
 	// claim keeps other programs from opening this session.
 	claim *claims.Held
 	// pasted is the number of the last picture from the clipboard.
@@ -162,6 +164,7 @@ func NewSession(opt SessionOptions) *Session {
 		skipped:     map[string]bool{},
 		pages:       pages{server: preview.New(opt.Workspace, nil)},
 	}
+	s.conn.incognito = s.Incognito()
 	s.claimWorktree()
 	s.events = s.opening()
 	if opt.Past != nil {
@@ -460,7 +463,8 @@ func (s *Session) Cancel() {
 }
 
 // Close cancels the running goal, waits for it to end, stops the processes and the browser
-// and ends every subscription after its last event. The addresses of its pages end too.
+// and ends every subscription after its last event. The addresses of its pages end too. An
+// incognito chat is deleted with its files: [Session.Closing] says whether to ask first.
 func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
@@ -485,7 +489,7 @@ func (s *Session) Close() {
 		}
 	})
 	stopping.Wait()
-	s.discardUnused()
+	s.discardFolder()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.claim.Release()

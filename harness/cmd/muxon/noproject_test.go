@@ -119,6 +119,10 @@ func TestNoProjectRefusals(t *testing.T) {
 		"does not go with --worktree":    {"--no-project", "--worktree"},
 		"does not go with --directory":   {"resume", "--no-project", "-C", "."},
 		"does not go with --eval":        {"run", "--no-project", "-p", "x", "--eval", "task.json"},
+		"--incognito does not go with a": {"chat", "--incognito", "."},
+		"--incognito does not go with -": {"chat", "--incognito", "--worktree"},
+		"there is none to resume":        {"resume", "--incognito", "--no-project"},
+		"has nobody to ask":              {"run", "--incognito", "-p", "x"},
 		"Use --no-project for such a ch": {"run", "-C", folder, "-p", "x"},
 	} {
 		_, err := run(args...)
@@ -144,5 +148,21 @@ func TestChatPlace(t *testing.T) {
 	session.Close()
 	if _, err := os.Stat(at.Workspace); !os.IsNotExist(err) {
 		t.Errorf("the folder of an unused chat is still there: %v", err)
+	}
+}
+
+func TestIncognitoPlace(t *testing.T) {
+	t.Setenv("MUXON_HOME", t.TempDir())
+	at, err := incognitoPlace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := app.NewSession(at)
+	if !session.Incognito() || !session.Trusted() {
+		t.Errorf("the session is incognito: %t, trusted %t", session.Incognito(), session.Trusted())
+	}
+	session.Close()
+	if _, err := os.Stat(at.Workspace); !os.IsNotExist(err) {
+		t.Errorf("the folder of the chat is still there: %v", err)
 	}
 }

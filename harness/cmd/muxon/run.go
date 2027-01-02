@@ -184,6 +184,7 @@ var runCmd = &cobra.Command{
 func init() {
 	runCmd.Flags().StringP("prompt", "p", "", "Goal prompt")
 	noProjectFlag(runCmd, "Run without a project, in an empty folder of its own in ~/.muxon/chats")
+	refuseIncognito(runCmd, "muxon run has nobody to ask before the files of an incognito chat are deleted. Use muxon --incognito, or muxon run --no-project")
 	runCmd.Flags().Bool("trust", false, "Trust workspace for verify")
 	runCmd.Flags().String("verify-cmd", "", "Override verify command (argv string)")
 	runCmd.Flags().String("permission", "", "Permission tier: read-only, edit, full")
