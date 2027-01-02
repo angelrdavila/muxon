@@ -27,8 +27,12 @@ func (s *Session) Patch(ctx context.Context, c checkpoint.Change) (string, error
 // Uncommitted compares the workspace with the last commit of its git repository. It
 // returns [ErrUntrusted] until the user trusts the workspace, because the settings of a
 // repository can name programs that git runs. [git.ErrNoRepository] and
-// [git.ErrNotInstalled] say that there is nothing to compare with.
+// [git.ErrNotInstalled] say that there is nothing to compare with. So does [ErrNoProject], also
+// if the model made a repository: its settings can name programs too, and nobody trusted them.
 func (s *Session) Uncommitted(ctx context.Context) (git.Changes, error) {
+	if s.opt.NoProject != nil {
+		return git.Changes{}, ErrNoProject
+	}
 	if !s.Trusted() {
 		return git.Changes{}, ErrUntrusted
 	}

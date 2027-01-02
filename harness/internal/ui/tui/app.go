@@ -45,6 +45,8 @@ type Options struct {
 	Claim *claims.Held
 	// Worktree is set when Workspace is the folder of one. See [app.SessionOptions].
 	Worktree *app.Worktree
+	// NoProject is set for a chat without a project. See [app.SessionOptions].
+	NoProject *app.ChatFolder
 	// Clipboard is for [app.SessionOptions].
 	Clipboard func(context.Context) (clipboard.Content, error)
 	// Dictation writes down what the user says. Nil means the microphone and a model on this
@@ -247,7 +249,7 @@ func NewModel(opt Options) Model {
 	sess := app.NewSession(app.SessionOptions{
 		Workspace: opt.Workspace, ID: opt.SessionID, Past: opt.Resumed, Version: opt.Version,
 		Connection: opt.Connection, Trusted: opt.Trusted, Permission: opt.Permission, MaxPermission: opt.MaxPermission,
-		Claim: opt.Claim, Worktree: opt.Worktree, ShareFolder: true,
+		Claim: opt.Claim, Worktree: opt.Worktree, NoProject: opt.NoProject, ShareFolder: true,
 		Clipboard: opt.Clipboard,
 	})
 	opt.SessionID = sess.ID()
@@ -308,8 +310,11 @@ func NewModel(opt Options) Model {
 	return m
 }
 
-// showWorktree says in which worktree the session works, if it does.
+// showWorktree says in which folder of muxon the session works, if it does.
 func (m *Model) showWorktree() {
+	if m.session.NoProject() {
+		m.appendLine("[harness] " + m.session.DescribeNoProject())
+	}
 	if w := m.session.Worktree(); w != nil {
 		m.appendLine("[harness] " + w.Describe())
 	}
@@ -1181,6 +1186,9 @@ func (m Model) footerView(width int) string {
 
 // place says which project the session works on, and on which branch if it has a worktree.
 func (m Model) place() string {
+	if m.session.NoProject() {
+		return app.NoProject
+	}
 	text := shortPath(m.session.Project())
 	if w := m.session.Worktree(); w != nil {
 		text += " · " + w.Branch

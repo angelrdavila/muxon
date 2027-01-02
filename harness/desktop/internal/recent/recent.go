@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 )
 
@@ -24,7 +25,8 @@ var editing sync.Mutex
 
 type file struct {
 	Projects []string `json:"projects"`
-	// Collapsed holds those of Projects that are collapsed, and no other folders.
+	// Collapsed holds those of Projects that are collapsed, [app.NoProjectFolder] if the chats
+	// without a project are, and no other folders.
 	Collapsed []string `json:"collapsed,omitempty"`
 	Panel     Panel    `json:"panel,omitzero"`
 }
@@ -53,14 +55,15 @@ func Projects() ([]string, error) {
 	return f.Projects, err
 }
 
-// Collapsed returns those of [Projects] whose sessions are hidden.
+// Collapsed returns those of [Projects] whose sessions are hidden, and [app.NoProjectFolder] if
+// those of the chats without a project are.
 func Collapsed() ([]string, error) {
 	f, err := read()
 	return f.Collapsed, err
 }
 
-// SetCollapsed hides the sessions of folder, which is one of [Projects], or shows them
-// again.
+// SetCollapsed hides the sessions of folder, which is one of [Projects] or
+// [app.NoProjectFolder], or shows them again.
 func SetCollapsed(folder string, collapsed bool) error {
 	return edit(func(f *file) {
 		f.Collapsed = without(f.Collapsed, folder)
@@ -90,11 +93,12 @@ func read() (file, error) {
 }
 
 // Add puts folder last in the list if it is not there yet, and shows its sessions.
-// Opening a project that is already in the list keeps its place.
+// Opening a project that is already in the list keeps its place. [app.NoProjectFolder] is no
+// project, so it stays out of the list.
 func Add(folder string) error {
 	return edit(func(f *file) {
 		f.Collapsed = without(f.Collapsed, folder)
-		if slices.ContainsFunc(f.Projects, func(other string) bool { return Same(other, folder) }) {
+		if app.IsNoProject(folder) || slices.ContainsFunc(f.Projects, func(other string) bool { return Same(other, folder) }) {
 			return
 		}
 		if len(f.Projects) >= most {
@@ -138,12 +142,15 @@ func Same(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
-// SetCollapsedAll hides the sessions of every project in [Projects], or shows them
-// again.
+// SetCollapsedAll hides the sessions of every project in [Projects] and those of the chats
+// without a project, or shows them again.
 func SetCollapsedAll(collapsed bool) error {
 	return edit(func(f *file) {
 		if collapsed {
 			f.Collapsed = slices.Clone(f.Projects)
+			if chats, err := app.NoProjectFolder(); err == nil {
+				f.Collapsed = append(f.Collapsed, chats)
+			}
 			return
 		}
 		f.Collapsed = nil
@@ -168,7 +175,7 @@ func edit(change func(*file)) error {
 		f = file{}
 	}
 	change(&f)
-	f.Collapsed = slices.DeleteFunc(f.Collapsed, func(folder string) bool { return !slices.Contains(f.Projects, folder) })
+	f.Collapsed = slices.DeleteFunc(f.Collapsed, func(folder string) bool { return !slices.Contains(f.Projects, folder) && !app.IsNoProject(folder) })
 	raw, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

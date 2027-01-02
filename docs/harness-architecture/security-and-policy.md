@@ -34,6 +34,14 @@ Trust is per workspace root and stored in `~/.muxon/trust.json` with a hash of t
 
 A git worktree that muxon makes for a session is trusted with its project if both have the same `muxon.toml` and check command, and the worktree has no other instructions or skills than the project. Otherwise muxon asks, and names what differs. A worktree is made only of a trusted project, because git runs programs that the settings of a repository name.
 
+### Chats without a project
+
+A chat [without a project](./cli.md#without-a-project) works in a folder that muxon made, empty, below `~/.muxon/chats`. There is no trust question. The folder is not trusted in the sense of the table above, because later its files come from the model: its `muxon.toml`, hooks, skills, design file and `AGENTS.md` never count, not even in a later session, and nothing is written to `trust.json`.
+
+This holds only for a folder that the database lists as made by muxon, at exactly that path, and that is a real directory and not a link. It is checked at the start and before each goal. Otherwise the session does not start. Such a folder, or one inside it, can't be opened as a project either. Permissions, approvals, the deny list and the protection of muxon's own files are the same as in a project.
+
+Only such a folder is ever deleted, and no link in it is followed.
+
 ## Config precedence
 
 Lowest to highest:

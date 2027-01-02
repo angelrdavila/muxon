@@ -22,6 +22,7 @@ func oldDatabase(t *testing.T, version int, workspace string) {
 		4: schemaV4SQL + `INSERT INTO chats (id, session_id, workspace, started_at) VALUES ('c1', 's1', '%s', '2026-01-01T00:00:00Z');`,
 		5: schemaV5SQL + `INSERT INTO chats (id, session_id, workspace, started_at) VALUES ('c1', 's1', '%s', '2026-01-01T00:00:00Z');`,
 		6: schemaV6SQL + `INSERT INTO chats (id, session_id, workspace, started_at) VALUES ('c1', 's1', '%s', '2026-01-01T00:00:00Z');`,
+		7: schemaV7SQL + `INSERT INTO chats (id, session_id, workspace, started_at) VALUES ('c1', 's1', '%s', '2026-01-01T00:00:00Z');`,
 	}[version]
 	path, err := File()
 	if err != nil {
@@ -109,6 +110,9 @@ func TestUpgrade(t *testing.T) {
 			}
 			if _, err := database.KeepDocument(t.Context(), Document{Project: workspace, Workspace: workspace, Path: "zorp.md"}); err != nil {
 				t.Errorf("KeepDocument() after upgrade: %v", err)
+			}
+			if err := database.AddChatFolder(t.Context(), "/c/1", "/c"); err != nil {
+				t.Errorf("AddChatFolder() after upgrade: %v", err)
 			}
 			said, err := database.Transcript(workspace, "s1")
 			if err != nil || len(said.Messages) != 2 || said.Messages[0].Images != nil || string(said.Messages[1].Images) != `[{"path":"a.png"}]` {

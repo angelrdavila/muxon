@@ -186,6 +186,8 @@ func compare(ctx context.Context, session *app.Session, view string) comparison 
 	if view == uncommittedView {
 		found, err := session.Uncommitted(ctx)
 		switch {
+		case errors.Is(err, app.ErrNoProject):
+			alone = "This chat has no project and no git repository, so muxon can only show what changed in this chat."
 		case errors.Is(err, git.ErrNoRepository):
 			alone = "This folder is not in a git repository, so muxon can only show what changed in this session."
 		case errors.Is(err, git.ErrNotInstalled):

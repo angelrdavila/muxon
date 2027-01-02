@@ -61,14 +61,18 @@ func ClaimSession(workspace, id string) (*claims.Held, error) { return claims.Op
 
 // WorkIn claims a folder and a new session for a goal that does not run in a [Session], until
 // release is called. shared is set when another session works there.
-func WorkIn(workspace, id, goal string) (shared *FolderShared, release func()) {
+func WorkIn(at SessionOptions, goal string) (shared *FolderShared, release func()) {
+	workspace, id := at.Workspace, at.ID
 	held, err := claims.Work(claims.Claim{Folder: workspace, Session: id, Title: title(goal)}, true)
 	if busy, ok := errors.AsType[*claims.BusyError](err); ok {
 		shared = &FolderShared{With: *busy}
 	}
-	opened, err := claims.Open(workspace, id)
-	if err != nil {
-		slog.Warn("a session that is new is open already", "session", id, "err", err)
+	opened := at.Claim
+	if opened == nil {
+		opened, err = claims.Open(workspace, id)
+		if err != nil {
+			slog.Warn("a session that is new is open already", "session", id, "err", err)
+		}
 	}
 	return shared, func() {
 		opened.Release()

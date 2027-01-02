@@ -80,12 +80,12 @@ func TestShareAFolder(t *testing.T) {
 	}
 	finished(t, events)
 
-	shared, release := WorkIn(first.Workspace(), "headless", "Hello")
+	shared, release := WorkIn(SessionOptions{Workspace: first.Workspace(), ID: "headless"}, "Hello")
 	if shared == nil || !strings.Contains(shared.Describe(), "Paint it blue") {
 		t.Errorf("WorkIn() = %v", shared)
 	}
 	release()
-	shared, release = WorkIn(t.TempDir(), "headless", "Hello")
+	shared, release = WorkIn(SessionOptions{Workspace: t.TempDir(), ID: "headless"}, "Hello")
 	defer release()
 	if shared != nil {
 		t.Errorf("WorkIn() of a free folder = %v", shared)

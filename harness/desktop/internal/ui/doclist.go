@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -143,6 +144,9 @@ func (v *docsView) listRows() []docRow {
 		}
 	}
 	names := projectNames(projects)
+	for i, project := range projects {
+		names[i] = cmp.Or(v.found.ChatName(project), names[i])
+	}
 	now, left := time.Now(), v.limit
 	var rows []docRow
 	last := ""

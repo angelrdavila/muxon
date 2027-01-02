@@ -38,8 +38,10 @@ type TurnInput struct {
 	// there is none. Keep it the same for a whole goal, like RepoMap.
 	DesignFile string
 	// Mockup is the path of the mock-up that the user is looking at, or empty.
-	Mockup            string
-	Trusted           bool
+	Mockup  string
+	Trusted bool
+	// NoProject leaves out the instructions in the workspace and says that there is no project.
+	NoProject         bool
 	Phase             string
 	ContextWindow     int
 	Estimator         *Estimator
@@ -97,13 +99,18 @@ func BuildTurn(in TurnInput) TurnOutput {
 		rendered = RenderedPrompt{SystemRules: "You are muxon.", ToolCatalog: "Tools available."}
 	}
 
-	instructions, _ := LoadProjectInstructions(in.WorkspaceRoot, in.Trusted)
+	instructions, about := "", ""
+	if in.NoProject {
+		instructions, about = userInstructions(), noProjectNote
+	} else {
+		instructions, _ = LoadProjectInstructions(in.WorkspaceRoot, in.Trusted)
+	}
 	budget := TurnInputBudget(in.ContextWindow)
 	pb := PrefixBudget{TurnInputBudget: budget}
 	instructions, repoMapBytes, note := pb.Apply(instructions)
 
 	sec3 := skillCatalog(in.Skills, budget)
-	sec4 := designNote(in.DesignFile) + mockupNote(in.Mockup, in.Skills) + instructions
+	sec4 := about + designNote(in.DesignFile) + mockupNote(in.Mockup, in.Skills) + instructions
 	if note != "" {
 		sec4 = note + sec4
 	}

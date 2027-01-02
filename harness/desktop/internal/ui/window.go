@@ -260,7 +260,18 @@ func (w *Window) sidebar() fluidui.Element {
 func (w *Window) welcome() fluidui.Element {
 	return fluidui.FlexColumn(
 		fluidui.NewEmpty("Open a project", fluidui.EmptyProps{Description: "Choose a folder, or drop one here. muxon reads and changes the files in it.", Icon: "folder-open"}),
+		fluidui.Button("Chat without a project").Icon("message-circle").ID("welcome-chat").Variant(fluidui.Outline).OnClick(w.newChat),
 	).ID("welcome").Fluid().Grow(1).Center()
+}
+
+// newChat starts a chat without a project.
+func (w *Window) newChat() {
+	folder, err := app.NoProjectFolder()
+	if err != nil {
+		w.report("Start a chat without a project", err)
+		return
+	}
+	w.newSession(folder)
 }
 
 // show replaces the main area with the chat of session, which may be a live one.

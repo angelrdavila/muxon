@@ -33,6 +33,9 @@ const (
 	hintWidth = 360.0
 	// projectDragType marks a project that is dragged to another place in the list.
 	projectDragType = "project"
+	// noProjectRow is the number that the chats without a project have in the IDs of the list,
+	// where the projects count from 0.
+	noProjectRow = -1
 )
 
 // besideRow puts the hint of a button to the right of its row, so that it covers no other
@@ -54,7 +57,10 @@ type projectsView struct {
 	cancel context.CancelFunc
 	work   sync.WaitGroup
 
-	// collapsed holds those of folders whose sessions are hidden.
+	// chats stands for the chats without a project, which are always in the list. It is empty
+	// if muxon can't have any.
+	chats string
+	// collapsed holds those of folders whose sessions are hidden, and chats if its are.
 	folders, collapsed []string
 	// repositories holds those of folders in which a session can have a worktree.
 	repositories []string
@@ -81,6 +87,8 @@ type projectsView struct {
 
 // projectsContent is everything that the list of projects shows.
 type projectsContent struct {
+	// chats has the chats without a project. Its folder is empty if there can't be any.
+	chats                state.Project
 	projects             []state.Project
 	repositories, making []string
 	problem              string
@@ -110,30 +118,39 @@ func (v *projectsView) element() fluidui.Element {
 		folders[i] = project.Folder
 	}
 	names := projectNames(folders)
+	if v.shown.chats.Folder != "" {
+		rows = append(rows, v.rowsOf(noProjectRow, v.chatsRow(v.shown.chats), v.shown.chats)...)
+	}
 	for i, project := range v.shown.projects {
-		rows = append(rows, v.projectRow(i, names[i], project))
-		if slices.Contains(v.shown.making, project.Folder) {
-			rows = append(rows, fluidui.Text("Making a worktree…").ID(fmt.Sprintf("making-%d", i)).FontSize(13).Muted().Fluid().Padding(4, 0, 4, 34))
-		}
-		for _, session := range project.Sessions {
-			rows = append(rows, v.sessionRow(i, project, session))
-		}
-		if note := v.sessionsNote(project); note != "" {
-			rows = append(rows, fluidui.Text(note).ID(fmt.Sprintf("sessions-note-%d", i)).FontSize(13).Muted().Fluid().Padding(4, 0, 4, 34))
-		}
-		if project.More {
-			rows = append(rows, v.moreRow(fmt.Sprintf("more-sessions-%d", i), "Show more sessions of "+project.Folder, sessionIndent, v.limits, project.Folder))
-		}
-		rows = append(rows, v.archiveRows(i, project)...)
+		rows = append(rows, v.rowsOf(i, v.projectRow(i, names[i], project), project)...)
 	}
 	return fluidui.FlexColumn(rows...).ID("project-list").Fluid().Gap(2).Padding(0, 10, 0, 0)
 }
 
+// rowsOf are the lines of a project: head, and its sessions below.
+func (v *projectsView) rowsOf(i int, head fluidui.Element, project state.Project) []fluidui.Element {
+	rows := []fluidui.Element{head}
+	if slices.Contains(v.shown.making, project.Folder) {
+		rows = append(rows, fluidui.Text("Making a worktree…").ID(fmt.Sprintf("making-%d", i)).FontSize(13).Muted().Fluid().Padding(4, 0, 4, 34))
+	}
+	for _, session := range project.Sessions {
+		rows = append(rows, v.sessionRow(i, project, session))
+	}
+	if note := v.sessionsNote(project); note != "" {
+		rows = append(rows, fluidui.Text(note).ID(fmt.Sprintf("sessions-note-%d", i)).FontSize(13).Muted().Fluid().Padding(4, 0, 4, 34))
+	}
+	if project.More {
+		rows = append(rows, v.moreRow(fmt.Sprintf("more-sessions-%d", i), "Show more sessions of "+spoken(project.Folder), sessionIndent, v.limits, project.Folder))
+	}
+	return append(rows, v.archiveRows(i, project)...)
+}
+
 // sessionsNote says why no saved sessions are listed under a project that is not
-// collapsed, unless the problem above the list says so.
+// collapsed, unless the problem above the list says so. The chats without a project need no
+// reason, because their entry is there before the first one.
 func (v *projectsView) sessionsNote(project state.Project) string {
 	switch {
-	case project.Collapsed || v.shown.problem != "":
+	case project.Collapsed || v.shown.problem != "" || project.Folder == v.shown.chats.Folder:
 		return ""
 	case project.Unread:
 		return "Reading the sessions…"
@@ -148,7 +165,7 @@ func (v *projectsView) sessionsNote(project state.Project) string {
 // every project at once.
 func (v *projectsView) collapseAllRow() fluidui.Element {
 	all := true
-	for _, project := range v.shown.projects {
+	for _, project := range v.shown.all() {
 		if !project.Collapsed {
 			all = false
 			break
@@ -170,8 +187,42 @@ func (v *projectsView) collapseButton(i int, project state.Project) fluidui.Elem
 	if project.Collapsed {
 		icon, hint, now = "chevron-right", "Show the sessions", "collapsed"
 	}
-	return fluidui.Button("").Icon(icon).ID(fmt.Sprintf("collapse-%d", i)).AccessibleName(hint + " of " + project.Folder + ", now " + now).WithTooltip(hint).
+	return fluidui.Button("").Icon(icon).ID(fmt.Sprintf("collapse-%d", i)).AccessibleName(hint + " of " + spoken(project.Folder) + ", now " + now).WithTooltip(hint).
 		Variant(fluidui.Ghost).Small().Width(fluidui.Px(24)).NoShrink().OnClick(func() { v.setCollapsed(project.Folder, !project.Collapsed) })
+}
+
+// spoken names a project for a screen reader.
+func spoken(folder string) string {
+	if app.IsNoProject(folder) {
+		return "the chats without a project"
+	}
+	return folder
+}
+
+// chatsRow is the line above the chats without a project. Unlike that of a project, it has a
+// fixed place at the top of the list and can't be removed.
+func (v *projectsView) chatsRow(chats state.Project) fluidui.Element {
+	folder := chats.Folder
+	action, variant := "Chat without a project", fluidui.Ghost
+	if chats.HidesOpen {
+		action, variant = action+", which has the open session", fluidui.Secondary
+	}
+	look, active := activityLooks[chats.Hidden]
+	if active {
+		action += ", where a session " + look.says
+	}
+	open := fluidui.Button(app.NoProject).Icon("message-circle").ID("no-project").AccessibleName(action).
+		WithTooltip("Chat and get things done without a project folder").WithTooltipOptions(besideRow(menuWidth)).
+		Variant(variant).Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.w.openProject(folder) })
+	open.Widget.LabelStart = true
+	parts := []fluidui.Element{v.collapseButton(noProjectRow, chats), open}
+	if active {
+		parts = append(parts, look.dot("no-project-activity"))
+	}
+	return fluidui.FlexRow(append(parts,
+		fluidui.Button("").Icon("plus").ID("new-chat").AccessibleName("New chat without a project").
+			WithTooltip("New chat").WithTooltipOptions(besideRow()).Variant(fluidui.Ghost).Small().OnClick(func() { v.w.newSession(folder) }),
+	)...).ID("no-project-row").Align(fluidui.AlignCenter).Gap(rowGap).NoShrink()
 }
 
 // projectRow is the line of a project: a button that opens it, and what else the user
@@ -436,7 +487,7 @@ func (v *projectsView) archiveRows(i int, project state.Project) []fluidui.Eleme
 	if archive.Expanded {
 		icon, hint, now = "chevron-down", "Hide", "expanded"
 	}
-	name := fmt.Sprintf("%s the archived sessions of %s, %d in all, now %s", hint, project.Folder, archive.Count, now)
+	name := fmt.Sprintf("%s the archived sessions of %s, %d in all, now %s", hint, spoken(project.Folder), archive.Count, now)
 	toggle := fluidui.Button(fmt.Sprintf("Archived (%d)", archive.Count)).Icon(icon).ID(fmt.Sprintf("archive-%d", i)).AccessibleName(name).
 		Variant(fluidui.Ghost).Small().Grow(1).Basis(fluidui.Px(0)).OnClick(func() { v.expandArchive(project.Folder, !archive.Expanded) })
 	toggle.Widget.LabelStart = true
@@ -445,7 +496,7 @@ func (v *projectsView) archiveRows(i int, project state.Project) []fluidui.Eleme
 		rows = append(rows, v.sessionRow(i, project, session))
 	}
 	if archive.More {
-		rows = append(rows, v.moreRow(fmt.Sprintf("more-archived-%d", i), "Show more archived sessions of "+project.Folder, archivedIndent, v.archiveLimits, project.Folder))
+		rows = append(rows, v.moreRow(fmt.Sprintf("more-archived-%d", i), "Show more archived sessions of "+spoken(project.Folder), archivedIndent, v.archiveLimits, project.Folder))
 	}
 	return rows
 }
@@ -494,6 +545,30 @@ func (v *projectsView) expandOpen() {
 	}
 }
 
+// allFolders is where the sessions in the list belong: to no project, or to one of folders.
+func (v *projectsView) allFolders() []string {
+	if v.chats == "" {
+		return v.folders
+	}
+	return append([]string{v.chats}, v.folders...)
+}
+
+// all is everything that has sessions.
+func (c projectsContent) all() []state.Project {
+	if c.chats.Folder == "" {
+		return c.projects
+	}
+	return append([]state.Project{c.chats}, c.projects...)
+}
+
+// numberOf is what the project at index at of [projectsContent.all] has in the IDs of the list.
+func (c projectsContent) numberOf(at int) int {
+	if c.chats.Folder == "" {
+		return at
+	}
+	return at - 1
+}
+
 // live returns the sessions that are open, each under the folder of its project in the list.
 func (v *projectsView) live() []state.LiveSession {
 	var out []state.LiveSession
@@ -525,9 +600,12 @@ func (v *projectsView) refresh() {
 	}
 	for _, l := range v.w.live {
 		folder := l.session.Project()
-		if l.view() == nil && !slices.ContainsFunc(folders, func(other string) bool { return recent.Same(folder, other) }) {
+		if l.view() == nil && !l.session.NoProject() && !slices.ContainsFunc(folders, func(other string) bool { return recent.Same(folder, other) }) {
 			folders = append(folders, folder)
 		}
+	}
+	if v.chats, err = app.NoProjectFolder(); err != nil {
+		slog.Error("find the chats without a project", "err", err)
 	}
 	v.folders, v.collapsed = folders, collapsed
 	v.repositories = slices.DeleteFunc(slices.Clone(folders), func(folder string) bool { return !app.CanHaveWorktree(folder) })
@@ -563,7 +641,7 @@ func (v *projectsView) read() {
 		live[session.Folder] = append(live[session.Folder], session.ID)
 	}
 	var filters []app.SessionFilter
-	for _, folder := range v.folders {
+	for _, folder := range v.allFolders() {
 		isLive := len(live[folder]) > 0
 		if slices.Contains(v.collapsed, folder) && !isLive {
 			continue
@@ -634,14 +712,18 @@ func (v *projectsView) draw() {
 			v.w.chat.archived.Set(slices.ContainsFunc(saved.Archived.Sessions, func(s app.SessionInfo) bool { return s.ID == open.ID }))
 		}
 	}
+	projects, chats := state.Projects(v.allFolders(), v.collapsed, v.saved, v.expanded, live), state.Project{}
+	if v.chats != "" {
+		chats, projects = projects[0], projects[1:]
+	}
 	next := projectsContent{
-		projects: state.Projects(v.folders, v.collapsed, v.saved, v.expanded, live), repositories: v.repositories,
+		chats: chats, projects: projects, repositories: v.repositories,
 		making: slices.Clone(v.making), problem: breakLong(v.problem, problemColumns),
 	}
 	if reflect.DeepEqual(next, v.shown) || v.w.ui.SelectOpen(v.menu) {
 		return
 	}
-	before := v.shown.projects
+	before := v.shown
 	v.shown = next
 	ui := v.w.ui
 	focused := ui.Focused()
@@ -659,8 +741,9 @@ func (v *projectsView) draw() {
 // neighbor is what takes the focus when the session that had it left the list: the same
 // button of the next session, or else of the one before, or the project. It is empty if
 // lost was not a button of a session. before is the list with that session.
-func (v *projectsView) neighbor(before []state.Project, lost string) string {
-	for i, project := range before {
+func (v *projectsView) neighbor(before projectsContent, lost string) string {
+	for at, project := range before.all() {
+		i := before.numberOf(at)
 		sessions := slices.Concat(project.Sessions, project.Archive.Sessions)
 		for _, button := range []func(int, string) string{sessionRowID, sessionMenuID} {
 			at := slices.IndexFunc(sessions, func(s state.Session) bool { return button(i, s.ID) == lost })
@@ -674,6 +757,9 @@ func (v *projectsView) neighbor(before []state.Project, lost string) string {
 					return button(i, session.ID)
 				}
 			}
+			if i == noProjectRow {
+				return "no-project"
+			}
 			return fmt.Sprintf("project-%d", i)
 		}
 	}
@@ -682,10 +768,10 @@ func (v *projectsView) neighbor(before []state.Project, lost string) string {
 
 // revealOpen scrolls to the open session.
 func (v *projectsView) revealOpen() {
-	for i, project := range v.shown.projects {
+	for at, project := range v.shown.all() {
 		for _, session := range slices.Concat(project.Sessions, project.Archive.Sessions) {
 			if session.Open {
-				v.w.ui.Reveal(sessionRowID(i, session.ID))
+				v.w.ui.Reveal(sessionRowID(v.shown.numberOf(at), session.ID))
 			}
 		}
 	}
