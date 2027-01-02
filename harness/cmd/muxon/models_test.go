@@ -36,7 +36,7 @@ func TestModelsList(t *testing.T) {
 
 func TestModelsListAll(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"data":[{"id":"org/one","pricing":{"prompt":"0.000001","completion":"0.000002"}},{"id":"org/two"},{"id":"org/zap","pricing":{"prompt":"0.0000005","completion":"0.000002"}},{"id":"org/draw","type":"image"}]}`)
+		_, _ = fmt.Fprint(w, `{"data":[{"id":"org/one","pricing":{"prompt":"0.000001","completion":"0.000002"}},{"id":"org/two"},{"id":"org/zap","pricing":{"prompt":"0.0000005","completion":"0.000002"}},{"id":"org/draw","type":"image"}]}`)
 	}))
 	t.Cleanup(srv.Close)
 	home := t.TempDir()

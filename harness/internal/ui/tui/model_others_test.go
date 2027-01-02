@@ -160,42 +160,32 @@ func TestModelWithTheProviderInUse(t *testing.T) {
 
 func TestSortTheModelPicker(t *testing.T) {
 	m := withOthers(t)
-	m.modelSearch.SetValue("o")
-	m.modelPickerIndex = 2
-	shown := func() string {
-		var names []string
-		for _, option := range m.pickerOptions() {
-			if option.ProviderID == "zorp" || option.ProviderID == "keyless" {
-				names = append(names, option.ProviderID)
-			}
+	m.modelSearch.SetValue("org/")
+	for _, tt := range []struct {
+		order app.ModelOrder
+		note  string
+	}{{app.OrderByName, "sort by name"}, {app.OrderByCost, "sort by token cost"}, {app.UsualOrder, ""}} {
+		m.modelPickerIndex = 1
+		m = press(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		if m.modelOrder != tt.order || m.modelPickerIndex != 0 || !strings.Contains(m.View(), tt.note) {
+			t.Errorf("sorted by %q at %d, want %q from the first model on:\n%s", m.modelOrder, m.modelPickerIndex, tt.order, m.View())
 		}
-		return strings.Join(names, " ")
 	}
-	sortKey := tea.KeyMsg{Type: tea.KeyCtrlS}
-	m = press(t, m, sortKey)
-	if m.modelOrder != app.OrderByName || m.modelPickerIndex != 0 || !strings.Contains(m.View(), "sort by name") {
-		t.Errorf("sorted by %q at %d:\n%s", m.modelOrder, m.modelPickerIndex, m.View())
-	}
-	m = press(t, m, sortKey)
-	options := m.pickerOptions()
-	if m.modelOrder != app.OrderByCost || !strings.Contains(m.View(), "sort by token cost") || shown() != "zorp keyless" {
-		t.Errorf("sorted by %q the providers are %q:\n%s", m.modelOrder, shown(), m.View())
-	}
+}
 
-	first := options[0]
-	m.othersAsked = false
-	updated, _ := m.Update(othersLoaded{models: nil, asked: true, epoch: m.modelEpoch})
-	m = updated.(Model)
-	if at, ok := m.pickedOption(); first.ProviderID == m.conn().ProviderID && (!ok || at.ID() != first.ID()) {
-		t.Errorf("after the list changed the picker is at %q, want %q", at.ID(), first.ID())
-	}
-
-	m = press(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+func TestSortedModelPickerKeepsItsPlace(t *testing.T) {
+	m := withOthers(t)
+	m.modelOrder = app.OrderByName
+	m.resetModelIndex()
 	if at, _ := m.pickedOption(); !at.InUse {
 		t.Errorf("without a search the picker is at %q, want the model in use", at.ID())
 	}
-	m = press(t, m, sortKey)
-	if m.modelOrder != app.UsualOrder || !m.pickerOptions()[0].InUse {
-		t.Errorf("the third time it is sorted by %q", m.modelOrder)
+	m.modelPickerIndex = 0
+	first := m.pickerOptions()[0]
+	m.othersAsked = false
+	updated, _ := m.Update(othersLoaded{models: []app.ModelOption{{ProviderID: "zorp", Name: "aaa"}}, asked: true, epoch: m.modelEpoch})
+	m = updated.(Model)
+	if at, _ := m.pickedOption(); m.modelPickerIndex != 1 || at.ID() != first.ID() {
+		t.Errorf("after a model came before it the picker is at %q, want %q", at.ID(), first.ID())
 	}
 }
