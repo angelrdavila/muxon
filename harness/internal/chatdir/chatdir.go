@@ -9,11 +9,12 @@ import (
 	"strings"
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/incognito"
 )
 
 const name = "chats"
 
-// Root returns the folder that all of them are in, without links. It need not exist. A link or
+// Root returns the folder that all of them are in except those of [incognito], without links. It need not exist. A link or
 // a file in its place is an error, because muxon deletes folders in it.
 func Root() (string, error) {
 	home, err := config.MuxonHome()
@@ -36,6 +37,9 @@ func Root() (string, error) {
 // Of returns the folder of the chat that path is in, or "" if it is in none. Path must have no
 // links.
 func Of(path string) string {
+	if chat := incognito.Of(path); chat != "" {
+		return chat
+	}
 	root, err := Root()
 	if err != nil {
 		return ""
@@ -48,17 +52,21 @@ func Of(path string) string {
 	return filepath.Join(root, first)
 }
 
-// Contains reports whether path, by whatever name, is [Root] or in it.
+// Contains reports whether path, by whatever name, is [Root], in it or in an incognito chat.
 func Contains(path string) bool {
-	root, err := Root()
+	path, err := filepath.Abs(path)
 	if err != nil {
-		return false
-	}
-	if path, err = filepath.Abs(path); err != nil {
 		return false
 	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
+	}
+	if incognito.Of(path) != "" {
+		return true
+	}
+	root, err := Root()
+	if err != nil {
+		return false
 	}
 	rel, err := filepath.Rel(root, path)
 	return err == nil && filepath.IsLocal(rel)

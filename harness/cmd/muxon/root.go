@@ -14,8 +14,11 @@ var rootCmd = &cobra.Command{
 	Short:        "muxon coding agent harness",
 	SilenceUsage: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		if on, _ := cmd.Flags().GetBool("no-project"); on {
-			return nil
+		app.SweepIncognito()
+		for _, name := range []string{"no-project", "incognito"} {
+			if on, _ := cmd.Flags().GetBool(name); on {
+				return nil
+			}
 		}
 		wd, err := os.Getwd()
 		if err != nil {

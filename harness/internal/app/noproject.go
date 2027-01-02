@@ -13,6 +13,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/claims"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/db"
+	"github.com/angelrdavila/muxon/harness/internal/incognito"
 	"github.com/angelrdavila/muxon/harness/internal/session"
 )
 
@@ -38,6 +39,8 @@ type ChatFolder struct {
 	Folder string
 
 	id string
+	// incognito is set for a chat of which nothing is kept. Folder is a part of it then.
+	incognito *incognito.Folder
 	// claim keeps other programs from removing the folder before its first goal.
 	claim *claims.Held
 }
@@ -46,11 +49,12 @@ type ChatFolder struct {
 // folder, as in [Sessions] and [Open]. Each chat works in a folder inside of it.
 func NoProjectFolder() (string, error) { return chatdir.Root() }
 
-// IsNoProject reports whether folder is [NoProjectFolder] or the folder of a chat in it.
+// IsNoProject reports whether folder is [NoProjectFolder], the folder of a chat in it or a part of
+// an incognito chat.
 func IsNoProject(folder string) bool {
 	root, err := chatdir.Root()
 	at := resolved(folder)
-	return err == nil && (at == root || filepath.Dir(at) == root)
+	return incognito.Of(at) != "" || err == nil && (at == root || filepath.Dir(at) == root)
 }
 
 func resolved(path string) string {
@@ -156,6 +160,12 @@ func (c *ChatFolder) check() error {
 	if c == nil {
 		return nil
 	}
+	if c.incognito != nil {
+		if err := c.incognito.Check(); err != nil {
+			return fmt.Errorf("%w: %w", ErrUntrusted, err)
+		}
+		return nil
+	}
 	root, err := chatdir.Root()
 	if err != nil {
 		return err
@@ -179,13 +189,16 @@ func (c *ChatFolder) SessionOptions() SessionOptions {
 }
 
 // Discard removes the folder of a new chat that has no conversation and no files, and ends its
-// claim. It does nothing on nil.
+// claim. That of an incognito chat goes with all that is in it. It does nothing on nil.
 func (c *ChatFolder) Discard(ctx context.Context) error {
 	if c == nil {
 		return nil
 	}
 	defer c.claim.Release()
-	return withDocuments(func(database *db.DB) error {
+	if c.incognito != nil {
+		return c.incognito.Delete()
+	}
+	return withDocuments(c.Folder, func(database *db.DB) error {
 		unused, err := database.UnusedChatFolders(ctx, filepath.Dir(c.Folder))
 		if err != nil {
 			return err
@@ -290,7 +303,7 @@ func ChatFiles(ctx context.Context, project, id string) (string, error) {
 		return "", nil
 	}
 	var text string
-	err := withDocuments(func(database *db.DB) error {
+	err := withDocuments(project, func(database *db.DB) error {
 		folder, err := database.SessionFolder(ctx, project, id)
 		if err != nil {
 			return err
@@ -299,21 +312,27 @@ func ChatFiles(ctx context.Context, project, id string) (string, error) {
 			return err
 		}
 		count, err := (&ChatFolder{Folder: folder, id: id}).files(ctx)
-		switch {
-		case errors.Is(err, fs.ErrNotExist), err == nil && count == 0:
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil
-		case err != nil:
-			return err
-		case count == 1:
-			text = "1 file that is in its folder"
-		case count >= manyFiles:
-			text = fmt.Sprintf("more than %d files that are in its folder", manyFiles-1)
-		default:
-			text = fmt.Sprintf("%d files that are in its folder", count)
 		}
-		return nil
+		text = describeFiles(count)
+		return err
 	})
 	return text, err
+}
+
+// describeFiles is empty for none.
+func describeFiles(count int) string {
+	switch {
+	case count == 0:
+		return ""
+	case count == 1:
+		return "1 file that is in its folder"
+	case count >= manyFiles:
+		return fmt.Sprintf("more than %d files that are in its folder", manyFiles-1)
+	default:
+		return fmt.Sprintf("%d files that are in its folder", count)
+	}
 }
 
 // NoProject reports whether the session is a chat without a project.
@@ -321,6 +340,9 @@ func (s *Session) NoProject() bool { return s.opt.NoProject != nil }
 
 // DescribeNoProject says where the files of a chat without a project go.
 func (s *Session) DescribeNoProject() string {
+	if s.Incognito() {
+		return s.describeIncognito()
+	}
 	return "This chat has no project. It works in a folder of its own, " + s.opt.Workspace + ", which is deleted together with the chat."
 }
 
@@ -347,8 +369,11 @@ func (s *Session) Documents(ctx context.Context) (DocumentList, error) {
 	return Documents(ctx, s.DocumentsFolder())
 }
 
-// ProjectName is what the user calls a project: the name of its folder, or [NoProject].
+// ProjectName is what the user calls a project: the name of its folder, [NoProject] or [Incognito].
 func ProjectName(folder string) string {
+	if incognito.Of(resolved(folder)) != "" {
+		return Incognito
+	}
 	if IsNoProject(folder) {
 		return NoProject
 	}

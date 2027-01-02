@@ -21,7 +21,7 @@ import (
 func tree(t *testing.T, project string) string {
 	t.Helper()
 	folder := db.ProjectPath(t.TempDir())
-	err := withDocuments(func(d *db.DB) error {
+	err := withDocuments(project, func(d *db.DB) error {
 		return d.AddWorktree(t.Context(), db.Worktree{Folder: folder, Root: folder, Project: project, Branch: "b", Commit: "c"})
 	})
 	if err != nil {
@@ -212,7 +212,7 @@ func TestDocumentsFromBeforeAreFound(t *testing.T) {
 	put(t, other, "plan.zorp", "\x00\x01")
 	call := func(workspace, path string) {
 		t.Helper()
-		err := withDocuments(func(d *db.DB) error {
+		err := withDocuments(project, func(d *db.DB) error {
 			chat, err := d.StartChat(db.Chat{Workspace: workspace, SessionID: filepath.Base(workspace)})
 			if err != nil {
 				return err
@@ -235,7 +235,7 @@ func TestDocumentsFromBeforeAreFound(t *testing.T) {
 		t.Errorf("all documents = %q", got)
 	}
 	wantContent(t, project, otherPage, "-")
-	if err := RemoveDocument(t.Context(), document(t, project, "quux.md").ID); err != nil {
+	if err := RemoveDocument(t.Context(), document(t, project, "quux.md")); err != nil {
 		t.Fatal(err)
 	}
 	if got := documents(t, project); slices.Contains(got, "quux.md") {
@@ -313,7 +313,7 @@ func TestOrganizeDocuments(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	id := document(t, project, "a.md").ID
+	id := document(t, project, "a.md")
 	if err := errors.Join(
 		RenameDocument(t.Context(), id, "  The\n zorp plan "),
 		MoveDocument(t.Context(), id, "plans"),
@@ -367,12 +367,12 @@ func TestOpenDocuments(t *testing.T) {
 	if err := KeepShown(t.Context(), project, one, "s", "plan.md"); err != nil {
 		t.Fatal(err)
 	}
-	ids := map[string]string{"zorp": document(t, project, "zorp").ID, "plan.md": document(t, project, "plan.md").ID}
+	ids := map[string]Document{"zorp": document(t, project, "zorp"), "plan.md": document(t, project, "plan.md")}
 	texts := map[string]string{"zorp": "<title>zorp</title>", "plan.md": "The plan"}
 
 	session := NewSession(SessionOptions{Workspace: two, Worktree: &Worktree{Project: project, Folder: two}})
 	var outside DocumentViewer
-	for what, open := range map[string]func(context.Context, string) (PreviewOpened, error){"session": session.OpenDocument, "outside": outside.OpenDocument} {
+	for what, open := range map[string]func(context.Context, Document) (PreviewOpened, error){"session": session.OpenDocument, "outside": outside.OpenDocument} {
 		for name, id := range ids {
 			page, err := open(t.Context(), id)
 			if err != nil {
@@ -384,7 +384,7 @@ func TestOpenDocuments(t *testing.T) {
 				t.Errorf("%s: %s is shown as %q, %v", what, name, text, err)
 			}
 		}
-		if _, err := open(t.Context(), "nothing"); !errors.Is(err, db.ErrNoDocument) {
+		if _, err := open(t.Context(), Document{ID: "nothing"}); !errors.Is(err, db.ErrNoDocument) {
 			t.Errorf("%s: a document that is gone: %v", what, err)
 		}
 	}
@@ -412,7 +412,7 @@ func TestRemoveMockup(t *testing.T) {
 	one := tree(t, project)
 	put(t, one, zorpPage, "zorp")
 	share(t, project, one)
-	if err := RemoveDocument(t.Context(), document(t, project, "zorp").ID); err != nil {
+	if err := RemoveDocument(t.Context(), document(t, project, "zorp")); err != nil {
 		t.Fatal(err)
 	}
 	if got := documents(t, project); len(got) > 0 {
@@ -456,11 +456,11 @@ func TestOpenNearADocument(t *testing.T) {
 	var outside DocumentViewer
 	defer outside.Close()
 	type opener interface {
-		OpenDocument(context.Context, string) (PreviewOpened, error)
+		OpenDocument(context.Context, Document) (PreviewOpened, error)
 		OpenNear(PreviewOpened, string) (PreviewOpened, error)
 	}
 	for what, open := range map[string]opener{"session": session, "outside": &outside} {
-		page, err := open.OpenDocument(t.Context(), plan.ID)
+		page, err := open.OpenDocument(t.Context(), plan)
 		if err != nil || page.Root() != project {
 			t.Fatalf("%s: %s is in %s, %v", what, page.File, page.Root(), err)
 		}

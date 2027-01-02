@@ -30,7 +30,7 @@ const (
 // documentOpener opens documents: a session those of its project, and [app.DocumentViewer]
 // those of any project.
 type documentOpener interface {
-	OpenDocument(ctx context.Context, id string) (app.PreviewOpened, error)
+	OpenDocument(ctx context.Context, d app.Document) (app.PreviewOpened, error)
 	OpenNear(page app.PreviewOpened, name string) (app.PreviewOpened, error)
 }
 
@@ -194,7 +194,7 @@ func (v *docsView) showList() {
 func (v *docsView) open(d app.Document) {
 	from := v.from
 	v.opening.runIn(v.in, func(ctx context.Context) func() {
-		page, err := from.OpenDocument(ctx, d.ID)
+		page, err := from.OpenDocument(ctx, d)
 		return func() {
 			if err != nil {
 				v.notice.say("“"+d.Name()+"” did not open: "+sentence(err.Error()), false)

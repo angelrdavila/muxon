@@ -398,7 +398,7 @@ func (w *Window) documentActions(d app.Document, folders []string) []menuAction 
 	}
 	move := func(folder string) func() {
 		return func() {
-			w.changeDocuments("Move the document", func(ctx context.Context) error { return app.MoveDocument(ctx, d.ID, folder) })
+			w.changeDocuments("Move the document", func(ctx context.Context) error { return app.MoveDocument(ctx, d, folder) })
 		}
 	}
 	var places []menuAction
@@ -420,7 +420,7 @@ func (w *Window) documentActions(d app.Document, folders []string) []menuAction 
 	return append(actions,
 		menuAction{label: "Rename…", icon: lucide.Pencil, do: func() {
 			w.askText("Rename the document", "Name of the document", d.Name(), "Rename", func(name string) {
-				w.changeDocuments("Rename the document", func(ctx context.Context) error { return app.RenameDocument(ctx, d.ID, name) })
+				w.changeDocuments("Rename the document", func(ctx context.Context) error { return app.RenameDocument(ctx, d, name) })
 			})
 		}},
 		menuAction{label: "Move to a folder", icon: lucide.FolderInput, more: places},
@@ -485,7 +485,7 @@ func (w *Window) askRemoveDocument(d app.Document) {
 		choice{label: "Keep it"},
 		choice{label: "Remove", variant: fluidui.Destructive, do: func() {
 			w.closing.Go(func() {
-				err := app.RemoveDocument(w.ctx, d.ID)
+				err := app.RemoveDocument(w.ctx, d)
 				w.report("Remove the document", err)
 				w.ui.Post(func() {
 					for _, v := range w.docsViews() {
@@ -538,7 +538,7 @@ func (w *Window) exportDocument(d app.Document, format app.ExportFormat) {
 			file += extension
 		}
 		tell("Exporting “" + d.Name() + "”…")
-		if err := app.ExportDocument(w.ctx, d.ID, file); err != nil {
+		if err := app.ExportDocument(w.ctx, d, file); err != nil {
 			tell("")
 			w.report("Export the document", err)
 			return

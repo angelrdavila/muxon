@@ -296,7 +296,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 	if sid == "" {
 		sid = defaultSessionID
 	}
-	database, err := openHistory(cfg.DatabasePath)
+	database, err := openHistory(cfg.DatabasePath, ws.Root())
 	if err != nil {
 		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
 	}
@@ -437,6 +437,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		defer background.Close()
 	}
 	processes := impl.NewProcess(background, cfg.Processes != nil)
+	browserOptions := func() (browser.Options, error) { return BrowserOptions(ws.Root()) }
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
 	reg.Register(impl.NewPatchFormat(editFormat))
@@ -469,12 +470,12 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				web = browser.New(browser.Options{})
 				defer closeBrowser(web)
 			}
-			reg.Register(impl.NewBrowser(web, BrowserOptions))
+			reg.Register(impl.NewBrowser(web, browserOptions))
 		}
 		reg.Register(impl.NewCheckpoint())
 		if !cfg.DisablePreview {
-			reg.Register(impl.NewPreview(BrowserOptions))
-			reg.Register(impl.NewExport(BrowserOptions))
+			reg.Register(impl.NewPreview(browserOptions))
+			reg.Register(impl.NewExport(browserOptions))
 		}
 	}
 	if len(library) > 0 {
@@ -1399,9 +1400,9 @@ func cutOff(resp provider.Response, err error) bool {
 	})
 }
 
-func openHistory(path string) (*db.DB, error) {
+func openHistory(path, workspace string) (*db.DB, error) {
 	if path == "" {
-		return db.Open()
+		return db.OpenFor(workspace)
 	}
 	return db.OpenAt(path)
 }

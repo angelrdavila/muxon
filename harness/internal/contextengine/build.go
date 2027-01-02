@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/angelrdavila/muxon/harness/internal/incognito"
 	"github.com/angelrdavila/muxon/harness/internal/index"
 	"github.com/angelrdavila/muxon/harness/internal/observability"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
@@ -94,6 +95,9 @@ func BuildTurn(in TurnInput) TurnOutput {
 	instructions, about := "", ""
 	if in.NoProject {
 		instructions, about = userInstructions(), noProjectNote
+		if incognito.Of(in.WorkspaceRoot) != "" {
+			about += incognitoNote
+		}
 	} else {
 		instructions, _ = LoadProjectInstructions(in.WorkspaceRoot, in.Trusted)
 	}

@@ -43,6 +43,8 @@ type Options struct {
 	Args []string
 	// Offline keeps every page away from other computers.
 	Offline bool
+	// Temp is the folder for the profile of the browser. Empty means the one of the system.
+	Temp string
 	// ScrubKeys are names of environment variables that the browser must not get, besides
 	// the usual ones.
 	ScrubKeys []string

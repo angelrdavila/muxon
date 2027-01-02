@@ -42,6 +42,23 @@ This holds only for a folder that the database lists as made by muxon, at exactl
 
 Only such a folder is ever deleted, and no link in it is followed.
 
+### Incognito chats
+
+An [incognito chat](./cli.md#incognito) is a chat without a project, with the same rules, whose folder is not below `~/.muxon` but in the system's folder for temporary files:
+
+| Path | Content |
+|------|---------|
+| `<temp>/muxon-incognito-<session>/files` | The workspace, with the trace, the snapshots for undo and pasted pictures in `.muxon` |
+| `<temp>/muxon-incognito-<session>/muxon` | What would be in `~/.muxon` otherwise: a database of its own, copies of mock-ups, the browser profile |
+| `<temp>/muxon-incognito-<session>/owner.json` | The path and a random token, which prove that muxon made the folder |
+| `~/.muxon/incognito/<session>` | The same path and token, while the folder exists |
+
+**One place decides.** `incognito.Home(folder)` and `db.OpenFor(folder)` lead everything about a folder to the right place, by the path alone. After the chat is closed they return an error, so that something that comes late is not written to `~/.muxon` instead. New code that keeps something about a session must use them. A test (`TestIncognitoWriters`) fails for a new use of `config.MuxonHome()` or `db.Open()` that is not explained there, and another one searches every file in the home folder for words of a chat.
+
+**Shared files** that are about the whole program have nothing of the chat: its claim has no title, and the log of the desktop app has only the fixed messages without details while an incognito chat is open. Crash reports are off for that time.
+
+**Clean-up.** The program keeps the record in `~/.muxon/incognito` locked while it runs. Each start of muxon deletes the folders of records that nobody has locked. It deletes a folder only if it has the right name, is a real directory and has the same token. It follows no links. Anything else stays, and only the record goes.
+
 ## Config precedence
 
 Lowest to highest:

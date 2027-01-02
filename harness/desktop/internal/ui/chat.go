@@ -123,8 +123,12 @@ func (c *chatView) post(do func()) {
 }
 
 func (c *chatView) element() fluidui.Element {
+	note := c.archivedNote().BindVisible(c.archived)
+	if c.session.Incognito() {
+		note = c.incognitoNote()
+	}
 	return fluidui.FlexColumn(
-		c.archivedNote().BindVisible(c.archived),
+		note,
 		fluidui.FlexColumn(
 			c.welcome(),
 			c.messages(),
@@ -162,6 +166,9 @@ func (c *chatView) invitation() string {
 
 // describe says what an empty chat is about.
 func (c *chatView) describe() string {
+	if c.session.Incognito() {
+		return "muxon keeps nothing of this chat. Messages still go to the model provider, and changes outside of the folder of this chat stay."
+	}
 	if c.session.NoProject() {
 		return "This chat has no project. Ask anything, or let muxon make something: its files go into a folder of this chat."
 	}

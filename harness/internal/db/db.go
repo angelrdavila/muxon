@@ -25,6 +25,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/incognito"
 	"github.com/angelrdavila/muxon/harness/internal/security"
 )
 
@@ -34,6 +35,7 @@ var schemaSQL string
 const (
 	schemaVersion = 8
 
+	fileName      = "muxon.sqlite"
 	busyTimeout   = 10 * time.Second
 	openRetryWait = 20 * time.Millisecond
 )
@@ -52,7 +54,7 @@ func File() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find muxon home: %w", err)
 	}
-	return filepath.Abs(filepath.Join(home, "muxon.sqlite"))
+	return filepath.Abs(filepath.Join(home, fileName))
 }
 
 // DB is the open database.
@@ -139,6 +141,16 @@ func Open() (*DB, error) {
 		return nil, err
 	}
 	return OpenAt(path)
+}
+
+// OpenFor is Open for what belongs to a workspace or project. An incognito chat has a database of
+// its own, which is deleted with the chat.
+func OpenFor(folder string) (*DB, error) {
+	home, err := incognito.Home(canonicalPath(folder))
+	if err != nil {
+		return nil, fmt.Errorf("find the database: %w", err)
+	}
+	return OpenAt(filepath.Join(home, fileName))
 }
 
 // OpenAt is Open for a database outside the muxon home folder.

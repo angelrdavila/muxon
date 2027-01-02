@@ -19,6 +19,7 @@ func (s *Session) SetConnection(conn Connection) {
 	if conn.ProviderID != s.conn.ProviderID || conn.Model != s.conn.Model {
 		s.escalate = ""
 	}
+	conn.incognito = s.Incognito()
 	s.conn = conn
 }
 

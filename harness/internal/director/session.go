@@ -47,7 +47,7 @@ type PastSession struct {
 // LoadSession reads the conversation of an earlier session, ready to continue. It returns
 // [ErrDeleted] for a session that is only still listed because files of it are left.
 func LoadSession(workspace, sessionID string) (PastSession, error) {
-	database, err := openHistory("")
+	database, err := db.OpenFor(workspace)
 	if err != nil {
 		return PastSession{}, err
 	}
@@ -159,7 +159,7 @@ func Undo(workspace, sessionID string) (UndoResult, error) {
 }
 
 func appendToSession(workspace, sessionID string, msg db.Message) error {
-	database, err := openHistory("")
+	database, err := db.OpenFor(workspace)
 	if err != nil {
 		return err
 	}
