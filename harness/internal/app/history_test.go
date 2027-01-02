@@ -97,6 +97,9 @@ func TestUndoTellsTheModel(t *testing.T) {
 	t.Parallel()
 	s := emptySession(t, SessionOptions{Trusted: true})
 	path := writeNote(t, s)
+	if next, err := s.NextUndo(); err != nil || !slices.Equal(next.Restored, []string{"notes.zz"}) {
+		t.Errorf("NextUndo() = %+v, %v", next, err)
+	}
 	res, err := s.Undo()
 	if err != nil || len(res.Restored) != 1 {
 		t.Fatalf("Undo() = %+v, %v", res, err)
@@ -137,6 +140,9 @@ func TestUndoAndClearWaitForTheGoal(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-stuck.asked
+	if _, err := s.NextUndo(); !errors.Is(err, ErrBusy) {
+		t.Errorf("NextUndo() while running = %v, want ErrBusy", err)
+	}
 	if _, err := s.Undo(); !errors.Is(err, ErrBusy) {
 		t.Errorf("Undo() while running = %v, want ErrBusy", err)
 	}
