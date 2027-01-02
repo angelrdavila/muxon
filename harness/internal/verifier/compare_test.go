@@ -188,3 +188,11 @@ func TestTempPathsNeedsAFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestTempPathsIgnoresAFinalSeparator(t *testing.T) {
+	dir := filepath.Clean(t.TempDir())
+	got := tempPaths(dir + string(filepath.Separator))
+	if want := tempPaths(dir); got == nil || got.String() != want.String() {
+		t.Errorf("tempPaths() = %v, want %v", got, want)
+	}
+}

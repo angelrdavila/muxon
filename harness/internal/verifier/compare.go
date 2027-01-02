@@ -156,8 +156,9 @@ func newOutputLine(raw string, temp *regexp.Regexp) outputLine {
 // relative or the root of the file system.
 func tempPaths(dir string) *regexp.Regexp {
 	const separator = `[/\\]+`
-	parts := strings.FieldsFunc(filepath.Clean(dir), func(r rune) bool { return r == '/' || r == '\\' })
-	if !filepath.IsAbs(dir) || filepath.Dir(dir) == filepath.Clean(dir) {
+	dir = filepath.Clean(dir)
+	parts := strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == '\\' })
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
 		return nil
 	}
 	for i, part := range parts {
