@@ -45,12 +45,8 @@ func quietHome(t *testing.T) (home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := slog.Default()
-	slog.SetDefault(slog.New(incognito.LogHandler(slog.NewTextHandler(mask.Log{To: file}, nil))))
-	t.Cleanup(func() {
-		slog.SetDefault(before)
-		_ = file.Close()
-	})
+	t.Cleanup(func() { _ = file.Close() })
+	testutil.SetLog(t, incognito.LogHandler(slog.NewTextHandler(mask.Log{To: file}, nil)))
 	return home
 }
 

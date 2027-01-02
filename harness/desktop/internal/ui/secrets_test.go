@@ -11,6 +11,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/secret/secrettest"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 func (w *testWindow) secretsPage() {
@@ -35,9 +36,7 @@ func (w *testWindow) wantSecret(want secret.Secret, value string) {
 func openSecrets(t *testing.T, values ...string) (w *testWindow, hidden func()) {
 	t.Helper()
 	var log bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	testutil.SetLog(t, slog.NewTextHandler(&log, nil))
 	t.Cleanup(mask.Forget)
 	w = openSettings(t, "")
 	w.secretsPage()

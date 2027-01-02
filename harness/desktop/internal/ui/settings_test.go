@@ -17,6 +17,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 const goodKey = "good-zorp-key"
@@ -164,9 +165,7 @@ func TestSettingsListTheProvidersOfTheCLI(t *testing.T) {
 func TestConnectInTheSettings(t *testing.T) {
 	useHome(t, zorp(serveModels(t)))
 	var log bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	testutil.SetLog(t, slog.NewTextHandler(&log, nil))
 
 	w := openSettings(t, "zorp")
 	w.press("settings-connect")

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/angelrdavila/muxon/harness/internal/testutil"
 )
 
 // summary writes changes as "added a.txt +2 -0", one per line.
@@ -118,9 +120,7 @@ func TestStoppedSnapshot(t *testing.T) {
 		write(t, root, fmt.Sprintf("%d.txt", i), "x\n")
 	}
 	var logged bytes.Buffer
-	before := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-	defer slog.SetDefault(before)
+	testutil.SetLog(t, slog.NewTextHandler(&logged, nil))
 	s := New(root, "s")
 	must(t, s.shadow.init(t.Context()))
 	ctx, cancel := context.WithCancel(t.Context())
