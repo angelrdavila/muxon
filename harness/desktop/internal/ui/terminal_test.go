@@ -292,7 +292,7 @@ func TestTerminalWaitsForTrust(t *testing.T) {
 		t.Fatal("a shell started without trust")
 	}
 	w.click("terminal-trust")
-	w.layout()
+	w.sent()
 	w.click("ask-1")
 	w.typeLine("echo zorp-$((40+2))")
 	w.expectScreen("zorp-42")
@@ -304,7 +304,7 @@ func TestTerminalWaitsForTrust(t *testing.T) {
 	w.show(app.NewSession(app.SessionOptions{Workspace: folder, Version: "test"}))
 	for answer, started := range []int{1, 2} {
 		w.click(w.tab.open.at.id + "-again")
-		w.layout()
+		w.sent()
 		if w.asking == 0 {
 			t.Fatal("another session of the folder does not ask for trust")
 		}

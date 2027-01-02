@@ -287,12 +287,16 @@ func openRow(button, name fluidui.Element) fluidui.Element {
 }
 
 func (c *chatView) openPage(file string) {
-	page, err := c.session.OpenPreview(file)
-	if err != nil {
-		c.w.report("Show the page", err)
-		return
-	}
-	c.w.showPage(page, true)
+	c.background(func() {
+		page, err := c.session.OpenPreview(file)
+		c.post(func() {
+			if err != nil {
+				c.w.report("Show the page", err)
+				return
+			}
+			c.w.showPage(page, true)
+		})
+	})
 }
 
 func (c *chatView) noteRow(row *state.Row) (fluidui.Element, func(*state.Row)) {

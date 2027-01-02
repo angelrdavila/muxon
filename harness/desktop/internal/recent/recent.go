@@ -3,9 +3,11 @@
 package recent
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/config"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 )
 
 const (
@@ -94,11 +97,13 @@ func read() (file, error) {
 
 // Add puts folder last in the list if it is not there yet, and shows its sessions.
 // Opening a project that is already in the list keeps its place. [app.NoProjectFolder] is no
-// project, so it stays out of the list.
+// project, so it stays out of the list. Add looks at the folders, so it must not run on the UI
+// thread.
 func Add(folder string) error {
+	look(folder)
 	return edit(func(f *file) {
 		f.Collapsed = without(f.Collapsed, folder)
-		if app.IsNoProject(folder) || slices.ContainsFunc(f.Projects, func(other string) bool { return Same(other, folder) }) {
+		if app.KnownNoProject(folder) || slices.ContainsFunc(f.Projects, func(other string) bool { return Same(other, folder) }) {
 			return
 		}
 		if len(f.Projects) >= most {
@@ -131,15 +136,27 @@ func Remove(folder string) error {
 	return edit(func(f *file) { f.Projects = without(f.Projects, folder) })
 }
 
-// Same reports whether a and b are the same folder, also when their names differ,
-// such as in upper and lower case on some systems.
-func Same(a, b string) bool {
-	if a == b {
-		return true
+// Same reports whether a and b are the same folder, as far as muxon knows: see [reach.Same].
+func Same(a, b string) bool { return reach.Same(a, b) }
+
+// look finds out which folders folder and the projects are, for [Same]. It does not wait long for
+// one that does not answer.
+func look(folder string) {
+	editing.Lock()
+	projects, err := Projects()
+	editing.Unlock()
+	if err != nil {
+		slog.Warn("read the recent projects", "err", err)
 	}
-	infoA, errA := os.Stat(a)
-	infoB, errB := os.Stat(b)
-	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+	ctx, cancel := context.WithTimeout(context.Background(), reach.Patience)
+	defer cancel()
+	var looking sync.WaitGroup
+	for _, each := range append(projects, folder) {
+		if _, known := reach.Last(each); !known || each == folder {
+			looking.Go(func() { _, _ = reach.Look(ctx, each) })
+		}
+	}
+	looking.Wait()
 }
 
 // SetCollapsedAll hides the sessions of every project in [Projects] and those of the chats
@@ -175,7 +192,7 @@ func edit(change func(*file)) error {
 		f = file{}
 	}
 	change(&f)
-	f.Collapsed = slices.DeleteFunc(f.Collapsed, func(folder string) bool { return !slices.Contains(f.Projects, folder) && !app.IsNoProject(folder) })
+	f.Collapsed = slices.DeleteFunc(f.Collapsed, func(folder string) bool { return !slices.Contains(f.Projects, folder) && !app.KnownNoProject(folder) })
 	raw, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

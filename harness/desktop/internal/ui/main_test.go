@@ -59,6 +59,7 @@ func open(t *testing.T, opt Options) *testWindow {
 
 func openWindow(t *testing.T, window *Window) *testWindow {
 	t.Helper()
+	check := watchUIThread(t)
 	w := &testWindow{Window: window, t: t, clipboard: &memoryClipboard{}, screen: screen}
 	w.openURL = func(string) error { return errors.New("no browser in tests") }
 	ui := fluidui.NewUI()
@@ -71,6 +72,7 @@ func openWindow(t *testing.T, window *Window) *testWindow {
 	w.attach(ui)
 	t.Cleanup(func() {
 		w.close()
+		check()
 		if err := recent.SavePanel(recent.Panel{}); err != nil {
 			t.Error(err)
 		}

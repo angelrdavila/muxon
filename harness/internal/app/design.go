@@ -1,6 +1,11 @@
 package app
 
-import "github.com/angelrdavila/muxon/harness/internal/contextengine"
+import (
+	"context"
+
+	"github.com/angelrdavila/muxon/harness/internal/contextengine"
+	"github.com/angelrdavila/muxon/harness/internal/director"
+)
 
 // designSkill is the built-in skill that says how to write a design file.
 const designSkill = "design-file"
@@ -31,18 +36,15 @@ func designGoal(path string, exists bool) string {
 // WriteDesign starts the goal that writes or updates the design file. It fails like
 // [Session.Send], and also if the settings name a file that can't be used. A chat without a
 // project has no such file, and gets [ErrNoProject].
-func (s *Session) WriteDesign() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.readyLocked(); err != nil {
-		return err
-	}
-	if s.opt.NoProject != nil {
-		return ErrNoProject
-	}
-	design, err := contextengine.FindDesign(s.opt.Workspace, s.trusted)
-	if err != nil {
-		return err
-	}
-	return s.sendLocked(designGoal(design.Path, design.Exists), []string{designSkill}, nil)
+func (s *Session) WriteDesign() error { return s.WriteDesignContext(context.Background()) }
+
+// WriteDesignContext is WriteDesign with the ctx of [Session.SendPicturesContext].
+func (s *Session) WriteDesignContext(ctx context.Context) error {
+	return s.start(ctx, nil, func(trusted bool, _ director.Outcome) (string, []string, error) {
+		if s.opt.NoProject != nil {
+			return "", nil, ErrNoProject
+		}
+		design, err := contextengine.FindDesign(s.opt.Workspace, trusted)
+		return designGoal(design.Path, design.Exists), []string{designSkill}, err
+	})
 }

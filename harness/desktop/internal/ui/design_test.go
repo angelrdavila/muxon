@@ -85,7 +85,7 @@ func TestDesignButtonWithoutAProvider(t *testing.T) {
 	w.click("attach")
 	w.clickNamed("Write or update the design file")
 	w.wait("error", func() bool { return len(w.problems()) == 1 })
-	if got := w.problems()[0]; !strings.Contains(got, "Write DESIGN.md") {
+	if got := w.problems()[0]; !strings.Contains(got, "Write the design file: no provider") {
 		t.Errorf("error %q", got)
 	}
 }

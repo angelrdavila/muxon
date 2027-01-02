@@ -37,6 +37,8 @@ type liveSession struct {
 	// inWorktree is set when the session gets a worktree with its first goal, and placed once
 	// the user has chosen whether it does. moving is set while the worktree is being made.
 	inWorktree, placed, moving bool
+	// waiting is what waits for the folder, or nil.
+	waiting *waiting
 
 	// draft and pictures are what the user had in the prompt box, and pages are what the model
 	// showed, while the window showed something else.
@@ -132,7 +134,7 @@ func (l *liveSession) activity() state.Activity {
 	switch {
 	case status.Waiting:
 		return state.WaitsForUser
-	case status.Running, l.moving:
+	case status.Running, l.moving, l.waiting != nil && l.waiting.late:
 		return state.Works
 	case l.unseen:
 		return state.HasEnded
@@ -216,6 +218,7 @@ func (w *Window) goBack(l *liveSession) {
 		return
 	}
 	w.opening++
+	w.showOpening()
 	w.show(l.session)
 	w.projects.reveal = true
 	folder := l.session.Project()

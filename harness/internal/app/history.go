@@ -183,12 +183,12 @@ func (s *Session) canContinueLocked() bool {
 
 // Continue takes up a goal that stopped early, with the skills that it had loaded.
 func (s *Session) Continue() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.canContinueLocked() {
+	if !s.CanContinue() {
 		return ErrNothingToContinue
 	}
-	return s.sendLocked(ContinueText, s.unfinishedSkills(), nil)
+	return s.start(context.Background(), nil, func(trusted bool, last director.Outcome) (string, []string, error) {
+		return ContinueText, s.unfinishedSkills(trusted, last), nil
+	})
 }
 
 // NextUndo returns what [Session.Undo] would do now, without the folder that keeps the undone

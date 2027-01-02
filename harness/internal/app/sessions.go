@@ -26,6 +26,9 @@ type SessionFilter struct {
 	// others, or more than Limit, such as those that are open. One is not returned if it is
 	// archived and the filter asks for the others, or the other way round.
 	Include []string
+	// Remembered is for a workspace at which the caller looks with [reach.Look]. Then it is not
+	// asked again where its links lead, which waits if it can't be reached.
+	Remembered bool
 }
 
 // SessionInfo describes a saved session.
@@ -74,7 +77,7 @@ func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 		return SessionList{}, err
 	}
 	defer func() { _ = database.Close() }()
-	query := db.SessionQuery{Workspace: f.Workspace, Archived: f.Archived, Include: f.Include}
+	query := db.SessionQuery{Workspace: f.Workspace, Archived: f.Archived, Include: f.Include, Remembered: f.Remembered}
 	limit := max(f.Limit, len(f.Include))
 	if f.Limit > 0 {
 		query.Limit = limit + 1
@@ -83,7 +86,7 @@ func Sessions(ctx context.Context, f SessionFilter) (SessionList, error) {
 	if err != nil {
 		return SessionList{}, err
 	}
-	archived, err := database.CountArchived(ctx, f.Workspace)
+	archived, err := database.CountArchived(ctx, query)
 	if err != nil {
 		return SessionList{}, err
 	}

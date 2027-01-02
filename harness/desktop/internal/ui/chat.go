@@ -11,7 +11,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 
 	"github.com/angelrdavila/muxon/harness/desktop/internal/state"
-	"github.com/angelrdavila/muxon/harness/internal/app"
 )
 
 const (
@@ -50,6 +49,8 @@ type chatView struct {
 	design   *designAction
 	undo     *undoAction
 	place    *placePicker
+	// waits says what waits for the folder.
+	waits *waitNote
 	// attachments go with the next goal.
 	attachments *attachments
 	// auto is whether commands run and sites open without asking.
@@ -73,7 +74,7 @@ func newChatView(l *liveSession) *chatView {
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.status, c.picker, c.design = newStatusLine(c), newModelPicker(c), newDesignAction(c)
 	c.attachments, c.place = newAttachments(c), newPlacePicker(c)
-	c.context = newContextMeter()
+	c.context, c.waits = newContextMeter(), newWaitNote("waits")
 	c.undo = &undoAction{c: c}
 	c.loaded = state.NewWindow(c.chat)
 	c.planned = fluidui.NewProperty(len(c.chat.Tasks()) > 0)
@@ -135,6 +136,7 @@ func (c *chatView) element() fluidui.Element {
 		).ID("messages-holder").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		fluidui.FlexColumn(
 			fluidui.NewTaskList(fluidui.TaskListProps{Tasks: c.plan(), Active: c.chat.Status().Running}).ID("tasks").Into(&c.tasks).BindVisible(c.planned),
+			c.waits.element(),
 			c.attachments.element(),
 			fluidui.NewPromptInput(fluidui.PromptInputProps{
 				Placeholder: c.invitation(),
@@ -421,24 +423,13 @@ func (c *chatView) send(text string) {
 		c.w.startInWorktree(c, typedGoal())
 		return
 	}
-	err := c.session.SendPictures(text, c.attachments.pictures())
-	if err == nil {
-		c.attachments.clear()
-		c.toNewest()
+	if c.waiting != nil {
+		c.prompt.SetValue(text)
 		return
 	}
-	c.prompt.SetValue(text)
-	if errors.Is(err, app.ErrUntrusted) {
-		c.w.askTrust(c.session, func() {
-			c.prompt.SetValue("")
-			c.send(text)
-		})
-		return
-	}
-	if c.w.offerWorktree(c, err, typedGoal()) {
-		return
-	}
-	c.w.report("Send", err)
+	pictures := c.attachments.items
+	c.attachments.clear()
+	c.submit(text, pictures)
 }
 
 // copySelection copies a selection that includes a table. FluidUI moves the focus to

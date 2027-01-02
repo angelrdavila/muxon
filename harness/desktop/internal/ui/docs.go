@@ -208,13 +208,24 @@ func (v *docsView) open(d app.Document) {
 
 func (v *docsView) step(steps int) {
 	if page, ok := v.pages.Beside(steps); ok {
-		page, err := v.from.OpenNear(page, page.Path)
-		if err != nil {
-			v.w.report("Show the page", err)
-			return
-		}
-		v.show(page, true)
+		v.near(page, page.Path, func(page app.PreviewOpened, err error) {
+			if err != nil {
+				v.w.report("Show the page", err)
+				return
+			}
+			v.show(page, true)
+		})
 	}
+}
+
+// near opens a file in the folder of page away from the UI thread, unless the user wants another
+// page by then.
+func (v *docsView) near(page app.PreviewOpened, name string, then func(app.PreviewOpened, error)) {
+	from := v.from
+	v.opening.runIn(v.in, func(context.Context) func() {
+		found, err := from.OpenNear(page, name)
+		return func() { then(found, err) }
+	})
 }
 
 // load loads the open page, also if it is there already.
@@ -427,15 +438,16 @@ func (v *docsView) follows(link string) {
 		v.notice.say("This link leads out of the project, so muxon does not follow it.", false)
 		return
 	}
-	page, err := v.from.OpenNear(v.page, file)
-	if (err != nil || page.Kind == app.DocumentText) && v.inFiles != nil && v.inFiles(file) {
-		return
-	}
-	if err != nil {
-		v.notice.say("This link leads to nothing that muxon can open: "+shownName(file), false)
-		return
-	}
-	v.show(page, true)
+	v.near(v.page, file, func(page app.PreviewOpened, err error) {
+		if (err != nil || page.Kind == app.DocumentText) && v.inFiles != nil && v.inFiles(file) {
+			return
+		}
+		if err != nil {
+			v.notice.say("This link leads to nothing that muxon can open: "+shownName(file), false)
+			return
+		}
+		v.show(page, true)
+	})
 }
 
 // failed says why the system does not show the page.
@@ -507,12 +519,16 @@ func (v *docsTab) follow(c *chatView) {
 			c.post(v.refresh)
 		}
 	})
-	if page, ok := c.session.LastPreview(); ok {
-		v.pages.Show(page)
-		v.page = page
-	}
 	v.refresh()
 	v.load()
+	v.opening.run(c, func(context.Context) func() {
+		page, ok := c.session.LastPreview()
+		return func() {
+			if ok {
+				v.show(page, false)
+			}
+		}
+	})
 }
 
 // showPage turns the panel to a page of the open session. asked says that the user wants to

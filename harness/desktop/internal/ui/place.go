@@ -68,7 +68,7 @@ func (l *liveSession) isNew() bool {
 }
 
 func (l *liveSession) canMove() bool {
-	return l.isNew() && app.CanHaveWorktree(l.session.Workspace())
+	return l.isNew() && app.CouldHaveWorktree(l.session.Workspace())
 }
 
 // wantsWorktree reports whether the next goal starts in a new worktree.

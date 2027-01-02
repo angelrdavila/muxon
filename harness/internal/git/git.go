@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/angelrdavila/muxon/harness/internal/checkpoint"
+	"github.com/angelrdavila/muxon/harness/internal/reach"
 	"github.com/angelrdavila/muxon/harness/internal/subproc"
 )
 
@@ -46,24 +47,9 @@ var settings = []string{
 // readOnly keeps git from writing the index and from downloading what a partial clone left out.
 var readOnly = []string{"GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1"}
 
-// InRepository reports whether git would find a repository for folder. Git looks for
-// the same name in the folder and in those above it.
-func InRepository(folder string) bool {
-	dir, err := filepath.EvalSymlinks(folder)
-	if err != nil {
-		return false
-	}
-	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return true
-		}
-		above := filepath.Dir(dir)
-		if above == dir {
-			return false
-		}
-		dir = above
-	}
-}
+// InRepository reports whether git would find a repository for folder. It is
+// [reach.InRepository].
+func InRepository(folder string) bool { return reach.InRepository(folder) }
 
 // Command is a git command for [Run].
 type Command struct {

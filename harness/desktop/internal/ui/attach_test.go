@@ -32,9 +32,16 @@ func savePNG(t *testing.T, name string) string {
 	return path
 }
 
+// takes waits for what the window makes of dropped files.
+func (w *testWindow) takes(files ...string) error {
+	done := make(chan error)
+	go func() { done <- w.take(files) }()
+	return <-done
+}
+
 func (w *testWindow) drop(files ...string) {
 	w.t.Helper()
-	if err := w.dropped(files); err != nil {
+	if err := w.takes(files...); err != nil {
 		w.t.Fatal(err)
 	}
 	w.layout()
@@ -99,7 +106,7 @@ func TestDropWhatIsNoPicture(t *testing.T) {
 	if problems := strings.Join(w.problems(), "\n"); !strings.Contains(problems, "notes.zorp: muxon can't read it as a picture") || len(w.chat.attachments.items) != 1 {
 		t.Errorf("the window says %q and has %d pictures", problems, len(w.chat.attachments.items))
 	}
-	if err := w.dropped([]string{good, t.TempDir()}); err == nil {
+	if err := w.takes(good, t.TempDir()); err == nil {
 		t.Error("a picture and a folder were accepted together")
 	}
 	w.drop(slices.Repeat([]string{good}, app.MaxPictures)...)
