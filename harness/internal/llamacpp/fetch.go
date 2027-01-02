@@ -76,9 +76,10 @@ func statusError(resp *http.Response, reason string) error {
 	}
 }
 
-// download puts the files of a model on this computer and returns the first of them.
-func (w web) download(ctx context.Context, d download, report func(Progress)) (string, error) {
-	root, err := folder("models")
+// download puts the files of a model below the folder into, which is one of [folder], and
+// returns the first of them.
+func (w web) download(ctx context.Context, d download, into string, report func(Progress)) (string, error) {
+	root, err := folder(into)
 	if err != nil {
 		return "", err
 	}

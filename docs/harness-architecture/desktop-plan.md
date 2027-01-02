@@ -450,7 +450,7 @@ An older database goes through one upgrade for each version, in order. An upgrad
 
 **Build:** A tab of the panel that shows a web page, mainly the app you are building on a local server. It is the system's web view. The page is untrusted: it has no connection to muxon, the model does not see it, and it ends when it is not on the screen, because even a hidden page can take the keyboard. Only sites that you entered open, by http or https. Each project has its own page, addresses and cookies, and nothing is kept after you quit. "Previous" and "Next" go through the addresses you entered, because FluidUI does not tell which links were followed. The pages of the model are in a tab of their own, Docs ([step 12.6](./design-plan.md#step-126--docs-tab)). It has its own web view, so that neither kind of page may lead to the other and you stay logged in to yours. No other part of muxon has a web view.
 
-**Tests:** Addresses in every form that people type, a server that is down and then starts, a system without a web view, a change of project, and no address in the log. On a packaged macOS app, check that pages without https load, because the system blocks them unless `Info.plist` allows them.
+**Tests:** Addresses in every form that people type, a server that is down and then starts, a system without a web view, a change of project, and no address in the log. On a packaged macOS app, check that pages without https load, because the system blocks them unless `Info.plist` allows them. Dictation needs `NSMicrophoneUsageDescription` there too.
 
 ### Step 3.15 — Archive sessions
 **Depends on:** 3.8

@@ -205,6 +205,7 @@ Parsed only in the input line (not passed to the model). Unknown `/foo` is sent 
 | `/docs [number\|name]` | List the [documents](./documents.md) of the project, also those of its other sessions, or open one: in the user's browser, or in its own program if a browser can't show it. |
 | `/picture [name]` | Open the picture that the model took last of a page, or the one with that name, in the user's program for pictures, also after `muxon resume` ([browser](./tools/browser.md#screenshots)). Also `/screenshot`. |
 | `/paste` | Add the copied picture, or the copied picture files, to the next goal. `/paste drop` takes all of them back, and `/paste drop <name>` one ([pasting](#pasting-pictures)). |
+| `/dictate` | Listen to the user, and write what they say into the prompt ([dictation](#dictation)). Also `/voice`. `/dictate download` gets the speech model. |
 | `/permission read-only\|edit\|full` | Lower or raise tier within user cap (raising may prompt). |
 
 To show the model a picture, drop it on the terminal, which writes its path, or type the whole path in the goal. The transcript names each picture that goes with it ([pictures](./context-engine.md#pictures)).
@@ -221,6 +222,10 @@ A terminal pastes only text, so muxon reads a copied picture from the clipboard 
 | The paste key of the terminal | Pastes text as before. Some terminals send an empty text when there is only a picture, and muxon then takes the picture. |
 
 Over SSH the clipboard is on the other computer, so muxon says that instead of reading the wrong one. With X11 forwarding it works. On Linux it needs `wl-clipboard` on Wayland or `xclip` on X11, and names what is missing.
+
+#### Dictation
+
+Ctrl+R does the same as `/dictate`. While muxon listens, Ctrl+R or Enter ends the recording and Esc or Ctrl+C drops it. The text goes after what is in the prompt and is never sent on its own. A goal can't be sent while the text is being written. Without the speech model, muxon says what it would download and waits for `/dictate download`, which `/abort` stops. Over SSH the microphone is on the other computer, and muxon says so. See [how it works](./providers.md#dictation).
 
 When the model shows a page, its address is a line of its own in the chat. It ends with muxon.
 

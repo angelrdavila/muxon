@@ -43,10 +43,19 @@ Global flags: `-C` / `--directory`, `--json`, `-q` / `--quiet`, `-v` / `--verbos
 | `/docs` | List the [documents](#documents) of the project and open one |
 | `/picture` | Open the last screenshot that the model took of a page |
 | `/paste`, Alt+V or Ctrl+V | Show the model a copied picture. Some terminals keep Ctrl+V for themselves. On Linux it needs `wl-clipboard` or `xclip` |
+| `/dictate` or Ctrl+R | [Speak](#dictation) instead of typing |
 
 You can also drop a picture on the session, or write its full path in a goal. The model must be one that sees pictures.
 
 `/help` lists the commands, and [the CLI reference](harness-architecture/cli.md#slash-commands-interactive) explains each one.
+
+### Dictation
+
+Press Ctrl+R and speak, then press Ctrl+R or Enter. muxon writes what you said into the prompt, where you can change it before you send it. Esc cancels. In the desktop app, use the microphone beside the prompt.
+
+Your voice never leaves your computer and is not saved. The first time, muxon asks before it downloads a speech model of about 1 GB, and llama.cpp if you don't have it. In the CLI, `/dictate download` does that.
+
+On macOS, recording needs SoX or `ffmpeg`. On Linux it needs `parec`, `arecord` or SoX. To use another model or recorder, see [the details](harness-architecture/providers.md#dictation).
 
 ## `muxon run`
 

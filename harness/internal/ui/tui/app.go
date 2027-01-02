@@ -47,6 +47,9 @@ type Options struct {
 	Worktree *app.Worktree
 	// Clipboard is for [app.SessionOptions].
 	Clipboard func(context.Context) (clipboard.Content, error)
+	// Dictation writes down what the user says. Nil means the microphone and a model on this
+	// computer.
+	Dictation *app.Dictation
 }
 
 // Model is the Bubble Tea session UI.
@@ -113,6 +116,9 @@ type Model struct {
 	// counts the reads of the clipboard that still run.
 	attached []app.Attachment
 	pasting  int
+	// dictation listens to the user, and dictating is what it does now, or nil.
+	dictation *app.Dictation
+	dictating *dictating
 }
 
 // quitWait bounds how long muxon waits at exit for the running goal, the processes and
@@ -123,6 +129,7 @@ const quitWait = 8 * time.Second
 // that no command outlives muxon.
 func (m Model) shutdown() {
 	m.stopAdding()
+	m.stopDictating()
 	closed := make(chan struct{})
 	go func() {
 		m.session.Close()
@@ -277,6 +284,10 @@ func NewModel(opt Options) Model {
 		height:      24,
 		session:     sess,
 		processes:   watchProcesses(sess),
+		dictation:   opt.Dictation,
+	}
+	if m.dictation == nil {
+		m.dictation = app.NewDictation(app.DictationOptions{})
 	}
 	m.layout()
 	m.showWorktree()
@@ -358,6 +369,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pasted:
 		cmd := m.finishPaste(msg)
 		return m, cmd
+	case dictationOffered, dictationNote, dictationEnded, dictationReady, dictated:
+		cmd := m.updateDictation(msg)
+		return m, cmd
 	case textCopied:
 		m.appendLine(m.sessionText(msg.err))
 		return m, nil
@@ -413,6 +427,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.String() == "ctrl+c" {
+			if m.dictationPhase() == listening {
+				m.stopDictating()
+				return m, nil
+			}
 			m.Interrupt(time.Now())
 			return m, nil
 		}
@@ -435,6 +453,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.inputBusy() {
 			return m, nil
+		}
+		if cmd, ok := m.dictationPress(msg.String()); ok {
+			return m, cmd
 		}
 		if cmd := m.pasteKey(msg); cmd != nil {
 			return m, cmd
@@ -666,7 +687,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			cmd := m.modelCommand(slash.Rest)
 			return m, cmd
 		case "abort":
-			if !m.session.Running() && m.stopAdding() {
+			if !m.session.Running() && (m.stopAdding() || m.stopDictating()) {
 				break
 			}
 			m.appendLine("cancelled")
@@ -712,6 +733,8 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			return m, m.pictureCommand(slash.Rest)
 		case "paste":
 			return m, m.pasteCommand(slash.Rest)
+		case "dictate":
+			return m, m.dictateCommand(strings.TrimSpace(slash.Rest))
 		}
 		return m, nil
 	}
@@ -725,6 +748,11 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 	if m.pasting > 0 {
 		m.input.SetValue(line)
 		m.appendLine("[error] not sent: muxon still reads the clipboard · press enter again in a moment")
+		return m, nil
+	}
+	if m.dictationPhase() == writingDown {
+		m.input.SetValue(line)
+		m.appendLine("[error] not sent: muxon still writes down what you said · press enter again in a moment")
 		return m, nil
 	}
 	m.appendLine("> " + line)
@@ -1047,6 +1075,9 @@ func (m Model) activityView() string {
 	}
 	if m.inputBusy() {
 		return accentStyle.Render("● ") + textStyle.Render(cmp.Or(app.DescribeReply(m.reply), m.state)+"…") + mutedStyle.Render("   ctrl+c interrupt · "+m.scrollHint())
+	}
+	if view := m.dictationView(); view != "" {
+		return view
 	}
 	if m.adding != nil {
 		const stop = "   /abort stop"

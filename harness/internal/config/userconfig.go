@@ -35,12 +35,27 @@ type UserConfig struct {
 		// MaxEscalations is nil when unset. Zero turns escalation off.
 		MaxEscalations *int `toml:"max_escalations"`
 	} `toml:"session"`
-	Browser  BrowserConfig  `toml:"browser"`
-	LlamaCpp LlamaCppConfig `toml:"llamacpp"`
-	Worktree struct {
+	Browser   BrowserConfig   `toml:"browser"`
+	LlamaCpp  LlamaCppConfig  `toml:"llamacpp"`
+	Dictation DictationConfig `toml:"dictation"`
+	Worktree  struct {
 		// Always gives every new chat a git worktree of its own, where there can be one.
 		Always bool `toml:"always"`
 	} `toml:"worktree"`
+}
+
+// DictationConfig says how muxon turns speech into text, which it does only on this computer. A
+// project can't set it, because Recorder is a program that muxon runs.
+type DictationConfig struct {
+	// Model is a speech model for llama.cpp: a link, a file, or owner/model:precision. Empty
+	// means the one that muxon suggests.
+	Model string `toml:"model"`
+	// Prompt goes to the model with each recording. Models that only write down speech need
+	// none, and others have to be told.
+	Prompt string `toml:"prompt"`
+	// Recorder is a program with its arguments that records instead of muxon. It writes raw
+	// samples to its output: 16 kHz, mono, signed 16-bit, little-endian.
+	Recorder []string `toml:"recorder"`
 }
 
 // LlamaCppConfig says which llama-server runs the models on this computer, and how. A

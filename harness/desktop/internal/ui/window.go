@@ -61,6 +61,8 @@ type Window struct {
 	stop context.CancelFunc
 	// panel is beside the chat.
 	panel *panel
+	// dictation writes what the user says into the prompt.
+	dictation *dictation
 	// asking is the number of the question on the screen, or 0. questions counts them.
 	asking, questions int
 
@@ -95,7 +97,7 @@ func NewWindow(opt Options) *Window {
 	w.ctx, w.stop = context.WithCancel(context.Background())
 	w.models = newModels(w)
 	w.settings, w.documents, w.projects = newSettingsView(w.models), newDocumentsView(w), newProjectsView(w)
-	w.panel = newPanel(w, panelTabs(w))
+	w.panel, w.dictation = newPanel(w, panelTabs(w)), newDictation(w)
 	return w
 }
 
@@ -188,6 +190,7 @@ func (w *Window) attach(ui *fluidui.UI) {
 // close ends every session, all at the same time.
 func (w *Window) close() {
 	w.stop()
+	w.dictation.Cancel()
 	w.models.close()
 	w.panel.close()
 	for _, l := range w.live {
