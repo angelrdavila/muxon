@@ -116,6 +116,16 @@ CREATE TABLE IF NOT EXISTS worktrees (
 
 CREATE INDEX IF NOT EXISTS worktrees_project ON worktrees (project);
 
+-- Folders that muxon made for sessions without a project. Each belongs to the session that works in it.
+CREATE TABLE IF NOT EXISTS chat_folders (
+    folder TEXT PRIMARY KEY,
+    -- The folder that all of them are in. The sessions are listed for it, like those of a project.
+    parent TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS chat_folders_parent ON chat_folders (parent);
+
 -- Files that the model showed to the user, or that the user added. The files are elsewhere.
 CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,

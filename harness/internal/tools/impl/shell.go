@@ -158,7 +158,7 @@ func fetchesWeb(argv []string) bool {
 }
 
 func commandOptions(env *tools.Env, dir string, output io.Writer) subproc.Options {
-	return subproc.Options{Dir: dir, ScrubKeys: env.ScrubKeys, Env: []string{"TERM=dumb", "NO_COLOR=1"}, Output: output, Yield: true}
+	return subproc.Options{Dir: dir, ScrubKeys: env.ScrubKeys, Env: append([]string{"TERM=dumb", "NO_COLOR=1"}, env.CommandEnv...), Output: output, Yield: true}
 }
 
 func startError(argv []string, err error) string {

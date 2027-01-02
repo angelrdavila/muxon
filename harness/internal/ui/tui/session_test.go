@@ -108,7 +108,7 @@ func TestWarnAboutASharedFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	_, release := app.WorkIn(dir, "other", "Paint it blue")
+	_, release := app.WorkIn(app.SessionOptions{Workspace: dir, ID: "other"}, "Paint it blue")
 	defer release()
 	m := NewModel(Options{Workspace: dir, Trusted: true, Connection: app.Connection{
 		Model: "m0", Manifest: manifest, Provider: scripted.New([]provider.Response{{Text: "Hi."}}),

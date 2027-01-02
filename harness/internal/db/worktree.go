@@ -95,12 +95,12 @@ func (d *DB) RemoveWorktree(ctx context.Context, folder string) error {
 }
 
 // SessionFolder returns the workspace of a session that [DB.Sessions] lists for a project: the
-// project itself, or one of its worktrees. It returns [ErrNoSession] when there is none.
+// project itself, one of its worktrees, or one from [DB.ChatFolders]. It returns [ErrNoSession] when there is none.
 func (d *DB) SessionFolder(ctx context.Context, project, sessionID string) (string, error) {
 	var folder string
 	at := canonicalPath(project)
 	err := d.sql.QueryRowContext(ctx, `SELECT workspace FROM chats WHERE session_id = ? AND `+ofProject+` ORDER BY workspace = ? DESC LIMIT 1`,
-		sessionID, at, at, at).Scan(&folder)
+		sessionID, at, at, at, at).Scan(&folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("%w: %s in %s", ErrNoSession, sessionID, project)
 	}

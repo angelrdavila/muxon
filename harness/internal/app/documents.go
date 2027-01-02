@@ -123,6 +123,8 @@ type DocumentList struct {
 	Documents []Document
 	// Folders has the names of the folders of each project, also the empty ones.
 	Folders map[string][]string
+	// Chats has the titles of those Documents.Project that are chats without a project.
+	Chats map[string]string
 }
 
 // DocumentGroup is a part of a list that belongs together.
@@ -140,9 +142,9 @@ func (l DocumentList) Search(text string) DocumentList {
 	if len(words) == 0 {
 		return l
 	}
-	found := DocumentList{}
+	found := DocumentList{Chats: l.Chats}
 	for _, d := range l.Documents {
-		in := strings.ToLower(strings.Join([]string{d.Name(), d.Path, d.Folder, filepath.Base(d.Project)}, "\n"))
+		in := strings.ToLower(strings.Join([]string{d.Name(), d.Path, d.Folder, ProjectName(d.Project), l.Chats[d.Project]}, "\n"))
 		if !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(in, word) }) {
 			found.Documents = append(found.Documents, d)
 		}
@@ -189,7 +191,7 @@ type AmbiguousError struct {
 func (e *AmbiguousError) Error() string {
 	var fit []string
 	for _, d := range e.Documents[:min(len(e.Documents), 5)] {
-		fit = append(fit, fmt.Sprintf("%s (%s in %s)", d.Name(), d.Path, filepath.Base(d.Project)))
+		fit = append(fit, fmt.Sprintf("%s (%s in %s)", d.Name(), d.Path, ProjectName(d.Project)))
 	}
 	return fmt.Sprintf("%q can be more than one document, such as %s. Give the path or the id", e.Ref, strings.Join(fit, " and "))
 }
@@ -263,6 +265,9 @@ func Documents(ctx context.Context, project string) (DocumentList, error) {
 	for _, doc := range saved {
 		in[doc.Project] = true
 		list.Documents = append(list.Documents, documentOf(doc))
+	}
+	if list.Chats, err = chatTitles(ctx, database, in); err != nil {
+		return DocumentList{}, err
 	}
 	for project := range in {
 		if list.Folders[project], err = database.DocumentFolders(ctx, project); err != nil {
@@ -733,14 +738,14 @@ func (s *Session) hasCopy(doc Document) bool {
 // syncMockups shares the mock-ups of the session with the others of the project. A goal also
 // runs without them.
 func (s *Session) syncMockups(ctx context.Context) {
-	if err := syncMockups(ctx, s.Project(), s.opt.Workspace); err != nil {
+	if err := syncMockups(ctx, s.DocumentsFolder(), s.opt.Workspace); err != nil {
 		slog.Warn("the mock-ups of the project are not up to date", "workspace", s.opt.Workspace, "err", err)
 	}
 }
 
 // keepShown makes a document of a file that the model shows.
 func (s *Session) keepShown(ctx context.Context, file string) error {
-	return KeepShown(ctx, s.Project(), s.opt.Workspace, s.opt.ID, file)
+	return KeepShown(ctx, s.DocumentsFolder(), s.opt.Workspace, s.opt.ID, file)
 }
 
 // ProjectOf returns the project that a folder belongs to: the folder itself, unless it is a

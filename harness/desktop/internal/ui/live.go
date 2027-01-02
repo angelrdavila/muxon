@@ -147,7 +147,7 @@ func (l *liveSession) mark() {
 	}
 	l.told = now
 	if now == state.WaitsForUser && l.view() == nil {
-		l.w.ui.AnnounceAccessibility("“"+l.session.Title()+"” in "+l.session.Project()+" waits for you", true)
+		l.w.ui.AnnounceAccessibility("“"+l.session.Title()+"” in "+l.where()+" waits for you", true)
 	}
 	l.w.projects.draw()
 }

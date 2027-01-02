@@ -24,12 +24,12 @@ import (
 func projectNames(folders []string) []string {
 	uses := map[string]int{}
 	for _, folder := range folders {
-		uses[filepath.Base(folder)]++
+		uses[app.ProjectName(folder)]++
 	}
 	names := make([]string, len(folders))
 	for i, folder := range folders {
-		names[i] = filepath.Base(folder)
-		if uses[names[i]] > 1 {
+		names[i] = app.ProjectName(folder)
+		if uses[names[i]] > 1 && !app.IsNoProject(folder) {
 			names[i] = filepath.Join(filepath.Base(filepath.Dir(folder)), names[i])
 		}
 	}
@@ -101,6 +101,20 @@ func (w *Window) openProject(folder string) {
 	w.load(target{folder: folder}, nil)
 }
 
+// worksIn reports whether the session works in the folder itself and not in a worktree of it, or
+// has no project like all chats that folder stands for.
+func (l *liveSession) worksIn(folder string) bool {
+	return recent.Same(folder, l.session.Workspace()) || l.session.NoProject() && folder == l.session.Project()
+}
+
+// where says for a sentence where a session works.
+func (l *liveSession) where() string {
+	if l.session.NoProject() {
+		return "a chat without a project"
+	}
+	return l.session.Project()
+}
+
 // newSession starts another session in folder, unless the open one there has no goal
 // yet.
 func (w *Window) newSession(folder string) { w.startNew(folder, func() {}) }
@@ -112,7 +126,7 @@ func (w *Window) newInWorktree(folder string) {
 
 // startNew calls then once the new session is on the screen.
 func (w *Window) startNew(folder string, then func()) {
-	if c := w.chat; c != nil && recent.Same(folder, c.session.Workspace()) && c.isNew() && !c.moving {
+	if c := w.chat; c != nil && c.worksIn(folder) && c.isNew() && !c.moving {
 		w.showChat()
 		then()
 		return
@@ -148,7 +162,7 @@ func (w *Window) stopFirst(stop string, do func(), from ...*liveSession) {
 	var working, names []string
 	folder := ""
 	for _, l := range from {
-		folder = l.session.Project()
+		folder = l.where()
 		if l.session.Running() {
 			working = append(working, "“"+l.session.Title()+"”")
 		}
@@ -211,6 +225,9 @@ func (w *Window) load(to target, then func(shown bool)) {
 			action := "Open the session"
 			if to.session == "" {
 				action = "Open the project"
+				if app.IsNoProject(to.folder) {
+					action = "Start a chat without a project"
+				}
 			}
 			w.report(action, err)
 		}
@@ -249,10 +266,29 @@ func (w *Window) restore(on target) {
 }
 
 // remove deletes a saved session for good when the user agrees. If it is on the screen, a new
-// session of its project takes its place. The question also says what that stops.
+// session of its project takes its place. The question also says what that stops, and which files
+// go with a chat that has no project.
 func (w *Window) remove(from target, saved state.Session) {
-	text := "“" + saved.Title + "”\n\nThe conversation is deleted for good, and changes that muxon made in this session can't be undone any more. " +
-		"The files of the project stay as they are."
+	if !app.IsNoProject(from.folder) {
+		w.askRemove(from, saved, "The files of the project stay as they are.")
+		return
+	}
+	w.closing.Go(func() {
+		lost := "The chat has no files."
+		files, err := app.ChatFiles(w.projects.ctx, from.folder, from.session)
+		switch {
+		case err != nil:
+			lost = "The folder of the chat is deleted too, and muxon can't tell what is in it: " + err.Error()
+		case files != "":
+			lost = "This also deletes " + files + ": " + filepath.Join(from.folder, from.session) + "\n\nCopy what you want to keep first."
+		}
+		w.ui.Post(func() { w.askRemove(from, saved, lost) })
+	})
+}
+
+// askRemove asks for [Window.remove]. files says what happens to the files.
+func (w *Window) askRemove(from target, saved state.Session, files string) {
+	text := "“" + saved.Title + "”\n\nThe conversation is deleted for good, and changes that muxon made in this session can't be undone any more. " + files
 	if saved.Branch != "" {
 		text += "\n\nIts worktree stays too, with everything that changed there. It is on the branch " + saved.Branch + " in " + saved.Worktree
 	}
@@ -276,7 +312,12 @@ func (w *Window) remove(from target, saved state.Session) {
 // erase deletes a saved session, or what is left of one, without a question. One that is
 // already gone is fine. When files can't be deleted, it asks what to do about them.
 func (w *Window) erase(on target) {
+	closed := func() {}
+	if app.IsNoProject(on.folder) {
+		closed = w.closeTerminals(filepath.Join(on.folder, on.session))
+	}
 	w.change("Delete the session", on, func(ctx context.Context, workspace, id string) error {
+		closed()
 		err := app.Delete(ctx, workspace, id)
 		if errors.Is(err, db.ErrNoSession) {
 			return nil
@@ -362,12 +403,14 @@ func (w *Window) hold(on target, work func()) {
 
 // openFolder opens a session and puts its folder first in the list of projects.
 func (w *Window) openFolder(opt app.OpenOptions) (*app.Session, app.Start, error) {
-	info, err := os.Stat(opt.Workspace)
-	if err == nil && !info.IsDir() {
-		err = fmt.Errorf("%s is a file, not a folder", opt.Workspace)
-	}
-	if err != nil {
-		return nil, app.Start{}, err
+	if !app.IsNoProject(opt.Workspace) {
+		info, err := os.Stat(opt.Workspace)
+		if err == nil && !info.IsDir() {
+			err = fmt.Errorf("%s is a file, not a folder", opt.Workspace)
+		}
+		if err != nil {
+			return nil, app.Start{}, err
+		}
 	}
 	session, start, err := w.openSession(opt)
 	if err != nil {

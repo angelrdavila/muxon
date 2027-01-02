@@ -52,9 +52,18 @@ var runCmd = &cobra.Command{
 		if prompt == "" {
 			return exitError{code: 3, msg: "missing -p/--prompt"}
 		}
+		noProject, err := withoutProject(cmd, nil)
+		if err != nil {
+			return err
+		}
 		dir, err := workspaceDir(cmd)
 		if err != nil {
 			return err
+		}
+		if !noProject {
+			if err := app.CheckProject(dir); err != nil {
+				return exitError{code: 3, msg: err.Error() + ". Use --no-project for such a chat"}
+			}
 		}
 
 		mode := headless.ModeHuman
@@ -75,7 +84,20 @@ var runCmd = &cobra.Command{
 			return exitError{code: 3, msg: err.Error()}
 		}
 
-		eff, _ := config.LoadEffective(dir)
+		at := app.SessionOptions{Workspace: dir, ID: session.NewID()}
+		if noProject {
+			if at, err = chatPlace(cmd.Context()); err != nil {
+				return exitError{code: 3, msg: err.Error()}
+			}
+			defer func() {
+				if err := at.NoProject.Discard(context.WithoutCancel(cmd.Context())); err != nil {
+					fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+err.Error())
+				}
+			}()
+			dir, trust = at.Workspace, true
+			fmt.Fprintln(cmd.ErrOrStderr(), "No project: working in "+dir)
+		}
+		eff, _ := at.Settings()
 		perm := eff.Permission
 		if permission != "" {
 			perm = config.CapPermission(permission, eff.MaxPermission)
@@ -96,8 +118,8 @@ var runCmd = &cobra.Command{
 		defer stop()
 
 		start := time.Now()
-		sid := session.NewID()
-		shared, release := app.WorkIn(dir, sid, prompt)
+		sid := at.ID
+		shared, release := app.WorkIn(at, prompt)
 		defer release()
 		if shared != nil {
 			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+shared.Describe())
@@ -114,6 +136,7 @@ var runCmd = &cobra.Command{
 			Goal:                prompt,
 			Workspace:           dir,
 			Trusted:             trust,
+			NoProject:           at.NoProject != nil,
 			MuxonVersion:        version,
 			Provider:            prov,
 			Manifest:            manifest,
@@ -160,6 +183,7 @@ var runCmd = &cobra.Command{
 
 func init() {
 	runCmd.Flags().StringP("prompt", "p", "", "Goal prompt")
+	noProjectFlag(runCmd, "Run without a project, in an empty folder of its own in ~/.muxon/chats")
 	runCmd.Flags().Bool("trust", false, "Trust workspace for verify")
 	runCmd.Flags().String("verify-cmd", "", "Override verify command (argv string)")
 	runCmd.Flags().String("permission", "", "Permission tier: read-only, edit, full")

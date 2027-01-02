@@ -229,7 +229,7 @@ func TestUnusedWorktreeIsRemoved(t *testing.T) {
 		t.Errorf("WorktreeOf() = %+v, %v", w, err)
 	}
 	kept, edited := open(), open()
-	kept.KeepWorktree()
+	kept.KeepFolder()
 	put(t, edited.Workspace(), "mine.zz", "mine")
 	kept.Close()
 	edited.Close()

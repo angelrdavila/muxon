@@ -36,6 +36,9 @@ func (m Model) sessionText(copyErr error) string {
 	if w := m.session.Worktree(); w != nil {
 		text += "\nbranch " + w.Branch + "\nworktree " + w.Folder
 	}
+	if m.session.NoProject() {
+		text += "\nno project · files are in " + m.session.Workspace()
+	}
 	if !m.hasTrace() {
 		return text + "\nno trace yet · it is written when a goal runs"
 	}
@@ -51,6 +54,9 @@ func (m Model) exitText() string {
 		if _, err := os.Stat(w.Folder); err == nil {
 			lines = append(lines, "Branch  "+w.Branch, "Folder  "+w.Folder)
 		}
+	}
+	if m.session.NoProject() && m.hasTrace() {
+		lines = append(lines, "Folder  "+m.session.Workspace(), "Resume  muxon resume --no-project "+m.opt.SessionID)
 	}
 	return strings.Join(lines, "\n")
 }

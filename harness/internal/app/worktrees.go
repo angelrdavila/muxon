@@ -56,7 +56,11 @@ type WorktreeList struct {
 // unless the user trusts the folder, for now as trusted says or for good, because the settings
 // of a repository can name programs that git runs. [git.ErrNoRepository] and
 // [git.ErrNotInstalled] say that there can't be any.
+// It returns [ErrNoProject] for the folder of a chat without a project.
 func Worktrees(ctx context.Context, folder string, trusted bool) (WorktreeList, error) {
+	if IsNoProject(folder) {
+		return WorktreeList{}, ErrNoProject
+	}
 	if !git.InRepository(folder) {
 		return WorktreeList{}, git.ErrNoRepository
 	}
@@ -324,6 +328,8 @@ func DescribeWorktreesError(err error) string {
 	switch {
 	case errors.Is(err, ErrUntrusted):
 		return "A repository can make git run programs, so muxon uses git only in a folder that you trust."
+	case errors.Is(err, ErrNoProject):
+		return "This chat has no project, so it has no git repository and no worktrees."
 	case errors.Is(err, git.ErrNoRepository):
 		return "This folder is not in a git repository, so it has no worktrees."
 	case errors.Is(err, git.ErrNotInstalled):

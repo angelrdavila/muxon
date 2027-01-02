@@ -30,7 +30,7 @@ func (m *Model) docsCommand(arg string) tea.Cmd {
 	session, arg := m.session, strings.TrimSpace(arg)
 	if arg == "" {
 		return func() tea.Msg {
-			list, err := app.Documents(context.Background(), session.Project())
+			list, err := session.Documents(context.Background())
 			return docsListed{list: list, err: err}
 		}
 	}
@@ -41,7 +41,7 @@ func (m *Model) docsCommand(arg string) tea.Cmd {
 	return func() tea.Msg {
 		ctx := context.Background()
 		if id == "" {
-			list, err := app.Documents(ctx, session.Project())
+			list, err := session.Documents(ctx)
 			if err != nil {
 				return docFailed{err}
 			}

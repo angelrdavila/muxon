@@ -8,7 +8,10 @@ const designSkill = "design-file"
 // DesignFile returns the path of the project's design file, relative to the workspace, and
 // whether it exists.
 func (s *Session) DesignFile() (path string, exists bool) {
-	design, _ := contextengine.FindDesign(s.opt.Workspace, s.Trusted())
+	s.mu.Lock()
+	trusted := s.projectTrustedLocked()
+	s.mu.Unlock()
+	design, _ := contextengine.FindDesign(s.opt.Workspace, trusted)
 	return design.Path, design.Exists
 }
 
@@ -26,12 +29,16 @@ func designGoal(path string, exists bool) string {
 }
 
 // WriteDesign starts the goal that writes or updates the design file. It fails like
-// [Session.Send], and also if the settings name a file that can't be used.
+// [Session.Send], and also if the settings name a file that can't be used. A chat without a
+// project has no such file, and gets [ErrNoProject].
 func (s *Session) WriteDesign() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.readyLocked(); err != nil {
 		return err
+	}
+	if s.opt.NoProject != nil {
+		return ErrNoProject
 	}
 	design, err := contextengine.FindDesign(s.opt.Workspace, s.trusted)
 	if err != nil {

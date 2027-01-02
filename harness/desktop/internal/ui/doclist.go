@@ -143,6 +143,11 @@ func (v *docsView) listRows() []docRow {
 		}
 	}
 	names := projectNames(projects)
+	for i, project := range projects {
+		if title := v.found.Chats[project]; title != "" {
+			names[i] = app.NoProject + " · " + title
+		}
+	}
 	now, left := time.Now(), v.limit
 	var rows []docRow
 	last := ""

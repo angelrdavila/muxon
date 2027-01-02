@@ -32,7 +32,7 @@ import (
 var schemaSQL string
 
 const (
-	schemaVersion = 7
+	schemaVersion = 8
 
 	busyTimeout   = 10 * time.Second
 	openRetryWait = 20 * time.Millisecond
@@ -321,6 +321,12 @@ var upgrades = [schemaVersion - 1]string{
 			digest TEXT NOT NULL,
 			PRIMARY KEY (workspace, name)
 	)`,
+	`CREATE TABLE IF NOT EXISTS chat_folders (
+			folder TEXT PRIMARY KEY,
+			parent TEXT NOT NULL,
+			created_at TEXT NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS chat_folders_parent ON chat_folders (parent)`,
 }
 
 // rowQuerier is the database or a transaction.
@@ -480,20 +486,22 @@ type SavedSession struct {
 // goalStart is how many characters of a goal [DB.Sessions] returns.
 const goalStart = 200
 
-// ofProject is a condition for the chats of a project, also those in its worktrees. It takes
-// the folder of the project twice.
-const ofProject = `(workspace = ? OR workspace IN (SELECT folder FROM worktrees WHERE project = ?))`
+// ofProject is a condition for the chats of a project, also those in its worktrees. For the
+// folder of [DB.ChatFolders], it is one for the chats without a project. It takes the folder
+// three times.
+const ofProject = `(workspace = ? OR workspace IN (SELECT folder FROM worktrees WHERE project = ? UNION ALL SELECT folder FROM chat_folders WHERE parent = ?))`
 
 // Sessions returns the stored sessions of a workspace and its worktrees, the last used one
 // first.
 func (d *DB) Sessions(ctx context.Context, q SessionQuery) ([]SavedSession, error) {
 	project := canonicalPath(q.Workspace)
-	return d.sessions(ctx, q, ofProject, project, project)
+	return d.sessions(ctx, q, ofProject, project, project, project)
 }
 
 // below is a condition for the chats that work in one of several folders, or in a folder
-// inside of it. It takes the folders as JSON and the separator of paths.
-const below = `EXISTS (SELECT 1 FROM json_each(?) WHERE workspace = value OR substr(workspace, 1, length(value) + 1) = value || ?)`
+// inside of it, without those that have no project. It takes the folders as JSON and the
+// separator of paths.
+const below = `workspace NOT IN (SELECT folder FROM chat_folders) AND EXISTS (SELECT 1 FROM json_each(?) WHERE workspace = value OR substr(workspace, 1, length(value) + 1) = value || ?)`
 
 // SessionsIn returns the stored sessions that work in each of these folders or below it: the
 // last used one first, and those that are archived at the end. One that works below several of
@@ -549,8 +557,8 @@ func (d *DB) sessions(ctx context.Context, q SessionQuery, condition string, val
 			SELECT substr(content, 1, ?) FROM messages
 			WHERE chat_id = listed.id AND role = 'user' AND name IS NULL
 				AND seq > (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE chat_id = listed.id AND role = ?)
-			ORDER BY seq LIMIT 1), ''), COALESCE(folder, ''), COALESCE(branch, ''), COALESCE(project, workspace)
-		FROM listed LEFT JOIN worktrees ON folder = workspace ORDER BY active DESC, session_id DESC`,
+			ORDER BY seq LIMIT 1), ''), COALESCE(w.folder, ''), COALESCE(w.branch, ''), COALESCE(w.project, c.parent, workspace)
+		FROM listed LEFT JOIN worktrees w ON w.folder = workspace LEFT JOIN chat_folders c ON c.folder = workspace ORDER BY active DESC, session_id DESC`,
 		slices.Concat([]any{DeletedOutcome}, values, []any{q.Archived, string(include), limit, goalStart, ClearedRole})...)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
@@ -579,7 +587,7 @@ func (d *DB) CountArchived(ctx context.Context, workspace string) (int, error) {
 	var count int
 	project := canonicalPath(workspace)
 	err := d.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM chats WHERE `+ofProject+` AND archived_at IS NOT NULL`,
-		project, project).Scan(&count)
+		project, project, project).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count archived sessions: %w", err)
 	}

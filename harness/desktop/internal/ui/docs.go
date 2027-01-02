@@ -493,7 +493,7 @@ func (v *docsTab) follow(c *chatView) {
 		return
 	}
 	v.reset(c.session, c.scope())
-	v.list(c.session.Project(), true)
+	v.list(c.session.DocumentsFolder(), true)
 	v.inFiles = func(file string) bool {
 		if !c.session.InWorkspace(v.page) {
 			return false

@@ -141,6 +141,28 @@ func (v *terminalTab) follow(c *chatView) {
 	v.draw()
 }
 
+// closeTerminals closes the terminals of the user in a folder that is about to be deleted. It
+// returns what waits until their programs have ended.
+func (w *Window) closeTerminals(folder string) (wait func()) {
+	wait = func() {}
+	for _, tab := range w.panel.tabs {
+		v, ok := tab.(*terminalTab)
+		if !ok {
+			continue
+		}
+		at := slices.IndexFunc(v.projects, func(p *terminalProject) bool { return recent.Same(p.folder, folder) })
+		if at < 0 {
+			continue
+		}
+		for _, t := range slices.Clone(v.projects[at].all) {
+			v.drop(t)
+		}
+		v.draw()
+		wait = v.closing.Wait
+	}
+	return wait
+}
+
 // project returns the terminals of a folder.
 func (v *terminalTab) project(folder string) *terminalProject {
 	for _, p := range v.projects {
@@ -183,7 +205,7 @@ func (v *terminalTab) add() {
 		number = max(number, t.number+1)
 	}
 	v.made++
-	v.c.session.KeepWorktree()
+	v.c.session.KeepFolder()
 	if t := newTerminalView(v, v.open, fmt.Sprintf("terminal-%d", v.made), number); v.put(t) {
 		v.open.at = t
 		v.draw()

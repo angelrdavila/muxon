@@ -15,15 +15,24 @@ var projectInstructionFiles = []string{
 	".cursorrules",
 }
 
+// noProjectNote tells the model what its tools work on when there is no project.
+const noProjectNote = "This chat has no project. Your tools work in a folder of its own, which started empty and which the user can open. Do not look for a repository or for project files. Just answer when that is enough, and write files there when the user wants something made.\n\n"
+
+// userInstructions returns the guidance that the user wrote for all projects, or "".
+func userInstructions() string {
+	home, err := config.MuxonHome()
+	if err != nil {
+		return ""
+	}
+	text, _ := os.ReadFile(filepath.Join(home, "AGENTS.md"))
+	return string(text)
+}
+
 // LoadProjectInstructions loads root project guidance per spec precedence.
 func LoadProjectInstructions(workspaceRoot string, trusted bool) (string, error) {
 	var parts []string
-	home, err := config.MuxonHome()
-	if err == nil {
-		user := filepath.Join(home, "AGENTS.md")
-		if b, err := os.ReadFile(user); err == nil {
-			parts = append(parts, string(b))
-		}
+	if text := userInstructions(); text != "" {
+		parts = append(parts, text)
 	}
 	for _, name := range projectInstructionFiles {
 		p := filepath.Join(workspaceRoot, name)

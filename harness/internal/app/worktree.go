@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/angelrdavila/muxon/harness/internal/chatdir"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/contextengine"
 	"github.com/angelrdavila/muxon/harness/internal/db"
@@ -105,7 +106,10 @@ func NewWorktree(ctx context.Context, opt WorktreeOptions) (*Worktree, error) {
 }
 
 // CanHaveWorktree reports whether the project is in a git repository, which [NewWorktree] needs.
-func CanHaveWorktree(project string) bool { return git.InRepository(project) }
+// A chat without a project is in none, also if muxon's home folder is.
+func CanHaveWorktree(project string) bool {
+	return !chatdir.Contains(project) && git.InRepository(project)
+}
 
 // StartsInWorktree reports whether a new chat of the project gets a worktree if the user does not
 // say where it works. That is so when the user wants one for every new chat and the project can
@@ -212,8 +216,13 @@ func inWorktrees(folder string) bool {
 }
 
 // LoadDotEnv is [config.LoadDotEnv]. A worktree of muxon without a file of its own gets the
-// keys of its project, because git ignores the file and it was not copied.
+// keys of its project, because git ignores the file and it was not copied. Nothing is read for
+// the folder of a chat without a project, where the file would be one of the model or belong to
+// what muxon's home folder is in.
 func LoadDotEnv(ctx context.Context, folder string) error {
+	if chatdir.Contains(folder) {
+		return nil
+	}
 	file, err := config.LoadDotEnv(folder)
 	if err != nil || file != "" {
 		return err
@@ -313,32 +322,39 @@ func (e WorktreeSetup) Describe() string {
 func (s *Session) Worktree() *Worktree { return s.opt.Worktree }
 
 // Project is the folder of the project that lists the session. It is [Session.Workspace] unless
-// the session works in a worktree.
+// the session works in a worktree, or has no project and is listed for [NoProjectFolder].
 func (s *Session) Project() string {
+	if s.opt.NoProject != nil {
+		return filepath.Dir(s.opt.Workspace)
+	}
 	if s.opt.Worktree != nil {
 		return s.opt.Worktree.Project
 	}
 	return s.opt.Workspace
 }
 
-// KeepWorktree keeps [Session.Close] from removing the worktree if no goal ran in it. It is for
-// an interface that uses the folder for something else, such as a terminal.
-func (s *Session) KeepWorktree() {
+// KeepFolder keeps [Session.Close] from removing the worktree, or the folder of a chat without a
+// project, if no goal ran in it. It is for an interface that uses the folder for something else,
+// such as a terminal.
+func (s *Session) KeepFolder() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.keepWorktree = true
+	s.keepFolder = true
 }
 
-// discardWorktree removes the worktree of a session that ends without a goal.
-func (s *Session) discardWorktree() {
+// discardUnused removes the folder that muxon made for a session that ends without a goal.
+func (s *Session) discardUnused() {
 	s.mu.Lock()
-	unused := s.goals == 0 && s.opt.Past == nil && !s.keepWorktree
+	unused := s.goals == 0 && s.opt.Past == nil && !s.keepFolder
 	s.mu.Unlock()
 	if !unused {
 		return
 	}
 	if err := s.opt.Worktree.Discard(context.Background()); err != nil {
 		slog.Warn("an unused worktree is left", "err", err)
+	}
+	if err := s.opt.NoProject.Discard(context.Background()); err != nil {
+		slog.Warn("an unused folder of a chat is left", "err", err)
 	}
 }
 
@@ -403,10 +419,12 @@ type SavedSession struct {
 	Workspace string
 	// Worktree is nil if the session works in the project itself.
 	Worktree *Worktree
+	// NoProject is set if the session is a chat without a project.
+	NoProject *ChatFolder
 }
 
-// FindSession finds a saved session of a project, also one that works in a worktree. An empty id
-// means the newest one. A session that muxon does not know is looked for in the folder itself,
+// FindSession finds a saved session of a project, also one that works in a worktree, or a chat
+// without a project if project is [NoProjectFolder]. An empty id means the newest one. A session that muxon does not know is looked for in the folder itself,
 // so that [LoadPast] can say what is wrong with it.
 func FindSession(ctx context.Context, project, id string) (SavedSession, error) {
 	database, err := db.Open()
@@ -414,6 +432,9 @@ func FindSession(ctx context.Context, project, id string) (SavedSession, error) 
 		return SavedSession{}, err
 	}
 	defer func() { _ = database.Close() }()
+	if IsNoProject(project) {
+		return findChat(ctx, database, project, id)
+	}
 	if id == "" {
 		return newestIn(ctx, database, project)
 	}
@@ -474,11 +495,48 @@ func sameFolder(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
+// findChat is [FindSession] for a chat without a project.
+func findChat(ctx context.Context, database *db.DB, root, id string) (SavedSession, error) {
+	if id == "" {
+		for _, archived := range []bool{false, true} {
+			newest, err := database.Sessions(ctx, db.SessionQuery{Workspace: root, Archived: archived, Limit: 1})
+			if err != nil {
+				return SavedSession{}, err
+			}
+			if len(newest) > 0 {
+				id = newest[0].SessionID
+				break
+			}
+		}
+		if id == "" {
+			return SavedSession{}, errors.New("no chat without a project is saved")
+		}
+	}
+	folder, err := database.SessionFolder(ctx, root, id)
+	if errors.Is(err, db.ErrNoSession) {
+		return SavedSession{}, fmt.Errorf("no chat without a project has the id %q", id)
+	}
+	if err != nil {
+		return SavedSession{}, err
+	}
+	at, err := chatFolderAt(ctx, database, folder)
+	if err != nil {
+		return SavedSession{}, err
+	}
+	if at == nil {
+		return SavedSession{}, fmt.Errorf("muxon did not make the folder %s of this chat", folder)
+	}
+	return SavedSession{ID: id, Workspace: at.Folder, NoProject: at}, nil
+}
+
 // workspaceOf returns the folder in which a session of a project works.
 func workspaceOf(ctx context.Context, database *db.DB, project, id string) (string, error) {
 	folder, err := database.SessionFolder(ctx, project, id)
 	if err != nil {
 		return "", err
+	}
+	if chat, err := database.IsChatFolder(ctx, folder); err != nil || chat {
+		return folder, err
 	}
 	if _, err := database.Worktree(ctx, folder); errors.Is(err, db.ErrNoWorktree) {
 		return project, nil
