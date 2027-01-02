@@ -26,14 +26,27 @@ func bigRepoMap(t *testing.T) *index.Map {
 	return RepoMap(dir, "", nil, nil)
 }
 
+func TestLongInstructionsLeaveTheRepoMapItsShare(t *testing.T) {
+	t.Parallel()
+	for window, want := range map[int]int{8192: 1146, 32768: 7111, 65536: 15368, 200_000: repoCeilBytes} {
+		agents, repoMap, note := PrefixBudget{TurnInputBudget: TurnInputBudget(window)}.Apply(strings.Repeat("A", 5000))
+		if len(agents) < agentsFloorBytes || note == "" {
+			t.Errorf("window %d: AGENTS.md has %d bytes and the note %q, want its share and a note", window, len(agents), note)
+		}
+		if repoMap < want-1 || repoMap > want+1 {
+			t.Errorf("window %d: the repo map gets %d bytes, want its share of %d", window, repoMap, want)
+		}
+	}
+}
+
 func TestSmallWindowTrimsRepoMapFirst(t *testing.T) {
 	t.Parallel()
-	agents, repoMap, note := PrefixBudget{TurnInputBudget: 32768}.Apply(strings.Repeat("A", 5000))
-	if len(agents) < agentsCeilBytes || note == "" {
-		t.Errorf("AGENTS.md has %d bytes and the note %q, want its full share and a note", len(agents), note)
+	agents, repoMap, note := PrefixBudget{TurnInputBudget: 1500}.Apply(strings.Repeat("A", 1000))
+	if len(agents) != 1000 || note != "" {
+		t.Errorf("AGENTS.md has %d bytes and the note %q, want all of it", len(agents), note)
 	}
-	if whole := 9175; repoMap >= whole || repoMap > len(agents) {
-		t.Errorf("the repo map gets %d bytes, want less than its share of %d and than AGENTS.md", repoMap, whole)
+	if repoMap <= 0 || repoMap >= repoFloorBytes {
+		t.Errorf("the repo map gets %d bytes, want what AGENTS.md leaves", repoMap)
 	}
 }
 
@@ -42,7 +55,7 @@ func TestPrefixBudgetInTinyWindows(t *testing.T) {
 	for budget := 1; budget < 200_000; budget = budget*3/2 + 1 {
 		for _, size := range []int{0, 900, 2000, 5000} {
 			agents, repoMap, _ := PrefixBudget{TurnInputBudget: budget}.Apply(strings.Repeat("A", size))
-			if repoMap < 0 || repoMap > repoCeilBytes || repoMap > 0 && len(agents)+repoMap > int(float64(budget)*prefixMaxShare) {
+			if repoMap < 0 || repoMap > repoCeilBytes || repoMap > 0 && len(agents)+repoMap > int(float64(budget)*approxCharsPerToken*prefixMaxShare) {
 				t.Errorf("budget %d, AGENTS.md of %d bytes: %d bytes stay and the map gets %d", budget, size, len(agents), repoMap)
 			}
 		}
