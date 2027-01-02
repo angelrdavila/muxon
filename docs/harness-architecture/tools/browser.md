@@ -4,7 +4,7 @@ Use a web page the way a person does: open it, read it, click, type. This is mai
 
 | | |
 |--|--|
-| **Args** | action, and what it needs of url, ref, text, key |
+| **Args** | action, and what it needs of url, ref, text, key, secret |
 | **Limit** | 16 KiB of page text per call, 30 seconds per action |
 | **Permission** | `edit`: the user approves each site. `full` (auto mode): runs without asking. Headless: only with `--yolo`. Never in `read-only` or in evals. Rules: [site approval](../security-and-policy.md#site-approval). |
 
@@ -14,7 +14,7 @@ Use a web page the way a person does: open it, read it, click, type. This is mai
 | `read` | Return the page, or the part below a ref. When nothing is below it, go on from there |
 | `find` | Return the lines of the page that contain a text, each with a ref |
 | `click` | Click a ref |
-| `type` | Replace the text of a field; with `key` it then presses that key, such as `Enter` |
+| `type` | Replace the text of a field; with `key` it then presses that key, such as `Enter`. `secret` instead of `text` enters a [secret of the user](../secret-store.md#use-on-a-website) by its name, after the user allowed it |
 | `select` | Choose an option of a list by its text |
 | `press` | Press a key, on a ref or on the page |
 | `wait` | Wait until a text is on the page |
@@ -96,13 +96,15 @@ A service worker could answer for its site without a request that muxon sees. So
 
 What muxon can't see: connections between browsers (WebRTC), and data that a page from outside stored for a local site in an earlier page of the same browser.
 
-**What is typed.** Neither interface shows the text that the model types, only the field, because it can be a password. The kind of the field is not known before the call, so this holds for every field. The outline shows the value of a password field as dots. The arguments of the call are stored in the database of the user like those of every tool, because the conversation needs them.
+**What is typed.** Neither interface shows the text that the model types, only the field and the name of a secret, because it can be a password. The kind of the field is not known before the call, so this holds for every field. The outline shows the value of a password field as dots. The arguments of the call are stored in the database of the user like those of every tool, because the conversation needs them.
 
 Using the browser is not verification. It never sets the verified flag ([verifier.md](../verifier.md)).
 
 **Repeating a call.** `read`, `find`, `wait` and `screenshot` are never answered from the result cache, because the page can change without a call. When they succeed they don't count for [loop detection](../session-director.md#loop-detection). The other actions don't count either when the page looks different afterwards than the last time the model saw it: clicking *+* three times is no loop. A click that changes nothing counts, and so does every call that fails.
 
 ## Screenshots
+
+**Secrets.** No picture is taken of a page that shows the value of one of the [user's secrets](../secret-store.md#use-on-a-website).
 
 `screenshot` shows what the outline does not: overlaps, sizes, colors, what is cut off. It takes a picture of what is visible in the browser. With a ref, the page scrolls there first. The result has the path of the PNG, its size and the title and address of the page, but no outline.
 

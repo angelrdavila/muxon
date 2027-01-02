@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/angelrdavila/muxon/harness/internal/browser"
 	"github.com/angelrdavila/muxon/harness/internal/clipboard"
 	"github.com/angelrdavila/muxon/harness/internal/config"
 	"github.com/angelrdavila/muxon/harness/internal/db"
@@ -21,6 +22,7 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/mask"
 	"github.com/angelrdavila/muxon/harness/internal/provider"
 	"github.com/angelrdavila/muxon/harness/internal/provider/scripted"
+	"github.com/angelrdavila/muxon/harness/internal/secret"
 	"github.com/angelrdavila/muxon/harness/internal/secret/secrettest"
 	"github.com/angelrdavila/muxon/harness/internal/testutil"
 	"github.com/angelrdavila/muxon/harness/internal/testutil/testsession"
@@ -208,6 +210,46 @@ func TestSecretInIncognitoChat(t *testing.T) {
 	}
 	if after, err := os.ReadFile(saved); err != nil || !bytes.Equal(after, before) || exists(t, lock) {
 		t.Errorf("the chat changed what the user saved about secrets, or locked it: %v", err)
+	}
+}
+
+// TestSecretTypedInIncognitoChat is [TestSecretInIncognitoChat] for a secret that goes to a website.
+func TestSecretTypedInIncognitoChat(t *testing.T) {
+	testutil.NeedBrowser(t, browser.Find)
+	const name, value = "ZORP_LOGIN", "incognito-login-zq24"
+	home := quietHome(t)
+	config.SetSecretStore(config.NewMemoryKeyring())
+	t.Cleanup(func() {
+		config.SetSecretStore(nil)
+		mask.Forget()
+	})
+	page := testutil.NewLivePage(t, `<input aria-label="Word">`)
+	site := strings.TrimSuffix(page.URL, "/")
+	if err := secret.Add(secret.Secret{Name: name, Sites: []string{site}}, value); err != nil {
+		t.Fatal(err)
+	}
+	s := incognitoChat(t)
+	if err := s.SetAuto(true); err != nil {
+		t.Fatal(err)
+	}
+	events := watch(t, s)
+	model := scripted.New([]provider.Response{
+		toolCall(t, "browser", map[string]any{"action": "open", "url": page.URL}),
+		toolCall(t, "browser", map[string]any{"action": "type", "ref": "e1", "secret": name}),
+		{Text: "Done."},
+	})
+	if err := send(t, s, "sign in", model); err != nil {
+		t.Fatal(err)
+	}
+	allowSite(t, s, events, name, site)
+	if !strings.Contains(requests(t, model), mask.Label(name)) {
+		t.Error("the page did not get the secret")
+	}
+	checkSecretHome(t, home, name, value)
+	s.Close()
+	checkSecretHome(t, home, name, value)
+	if found := testutil.FilesWith(t, os.TempDir(), name, value, s.ID()); len(found) > 0 {
+		t.Errorf("after the end, the folder for temporary files has it in %q", found)
 	}
 }
 

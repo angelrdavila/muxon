@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/angelrdavila/muxon/harness/internal/mask"
@@ -67,6 +68,9 @@ func (a *Approval) forSecrets(names []string) {
 
 // Describe puts the request in words.
 func (r SiteAsked) Describe() Approval {
+	if r.Secret != "" {
+		return r.describeSecret()
+	}
 	a := Approval{
 		ID: r.ID, Site: true, Question: "Open this site?", Detail: mask.Text(r.Address.String()), Place: "site: " + r.Address.Site(),
 		Choices: choices("Allow this site for the session", "Don't open it", r.MayAllowAll),
@@ -76,6 +80,29 @@ func (r SiteAsked) Describe() Approval {
 	}
 	if r.WebContent {
 		a.Warnings = append(a.Warnings, "The model has read content from the web, so check this address carefully.")
+	}
+	return a
+}
+
+// describeSecret puts the question in words whether a secret may be typed on a site. It offers no
+// answer for the session where that would not keep muxon from asking again.
+func (r SiteAsked) describeSecret() Approval {
+	site := r.Address.Site()
+	a := Approval{
+		ID: r.ID, Site: true, Question: "Type your secret " + r.Secret + " into this website?",
+		Detail: mask.Text(r.Field), Place: "site: " + site,
+		Choices:  choices("Allow "+r.Secret+" on this site for the session", "Don't type it", false),
+		Warnings: []string{"The website gets the real value. Check that this is the field for it."},
+	}
+	if r.Page != "" {
+		a.Warnings = append(a.Warnings, "The field belongs to this site, but is shown inside a page of "+r.Page+".")
+	}
+	if name := r.Address.SpecialName(); name != "" {
+		a.Warnings = append(a.Warnings, "The name of this site has special letters and may look like another one: "+name)
+	}
+	if r.WebContent {
+		a.Choices = slices.DeleteFunc(a.Choices, func(c ApprovalChoice) bool { return c.Decision == tools.AllowSession })
+		a.Warnings = append(a.Warnings, "The model has read content from the web, which can have told it to do this.")
 	}
 	return a
 }

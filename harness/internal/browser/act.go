@@ -48,6 +48,8 @@ type outcome struct {
 		Tag  string `json:"tag"`
 		Text string `json:"text"`
 	} `json:"by"`
+	// Origin is the site of the document that answered.
+	Origin  string   `json:"origin"`
 	Done    bool     `json:"done"`
 	Empty   bool     `json:"empty"`
 	Kind    string   `json:"kind"`
@@ -128,7 +130,7 @@ func (a *action) ask(doc *document, object runtime.RemoteObjectID, function stri
 	names := []string{"on"}
 	params := runtime.CallFunctionOnParams{ObjectID: object, ReturnByValue: yes(), AwaitPromise: yes()}
 	// In a sandboxed frame a field takes the focus only when a person wants it to.
-	if slices.Contains([]string{"focus", "field", "choose"}, function) {
+	if slices.Contains([]string{"focus", "field", "enter", "choose"}, function) {
 		params.UserGesture = yes()
 	}
 	for i, arg := range args {
@@ -188,6 +190,8 @@ func (o outcome) explain() string {
 		return "asks for a file. Choosing files is not possible"
 	case "format":
 		return "does not take this text. It is a field for a " + plainWord(o.Kind) + ", in the form " + example(o.Kind)
+	case "not taken":
+		return "did not take the secret"
 	case "no list":
 		return "is not a list of the browser. Click it, and then click the option"
 	case "option disabled":

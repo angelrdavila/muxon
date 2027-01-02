@@ -52,10 +52,11 @@ var secretsCmd = &cobra.Command{
 }
 
 var secretsAddCmd = &cobra.Command{
-	Use:     "add <name>",
-	Short:   "Save a secret in the keychain of the system",
-	Example: "  muxon secrets add GH_TOKEN --description \"GitHub, only reads\"",
-	Args:    cobra.ExactArgs(1),
+	Use:   "add <name>",
+	Short: "Save a secret in the keychain of the system",
+	Example: "  muxon secrets add GH_TOKEN --description \"GitHub, only reads\"\n" +
+		"  muxon secrets add STAGING_LOGIN --site https://staging.example.com",
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := onlyByUser(); err != nil {
 			return err
@@ -69,8 +70,7 @@ var secretsAddCmd = &cobra.Command{
 		if err := app.AddSecret(s, value); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "saved %s\n", s.Name)
-		return err
+		return printSecret(cmd, "saved ", s.Name)
 	},
 }
 
@@ -110,13 +110,12 @@ var secretsEditCmd = &cobra.Command{
 			return err
 		}
 		if !readSecretFlags(cmd, &s, false) {
-			return errors.New("say what to change, such as --description or --commands=false")
+			return errors.New("say what to change, such as --description, --site or --commands=false")
 		}
 		if err := app.ChangeSecret(s, ""); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", s.Name, app.SecretUse(s))
-		return err
+		return printSecret(cmd, "", s.Name)
 	},
 }
 
@@ -141,14 +140,28 @@ var secretsRemoveCmd = &cobra.Command{
 // there were any.
 func readSecretFlags(cmd *cobra.Command, s *secret.Secret, all bool) bool {
 	flags := cmd.Flags()
-	about, commands := flags.Changed("description"), flags.Changed("commands")
+	about, commands, sites := flags.Changed("description"), flags.Changed("commands"), flags.Changed("site")
 	if about || all {
 		s.Description, _ = flags.GetString("description")
 	}
 	if commands || all {
 		s.Commands, _ = flags.GetBool("commands")
+		s.Commands = s.Commands && (commands || !sites)
 	}
-	return about || commands
+	if sites {
+		s.Sites, _ = flags.GetStringSlice("site")
+	}
+	return about || commands || sites
+}
+
+// printSecret says what was saved and where it may be used.
+func printSecret(cmd *cobra.Command, before, name string) error {
+	s, err := app.FindSecret(name)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s%s: %s\n", before, s.Name, app.SecretUse(s))
+	return err
 }
 
 // onlyByUser refuses changes by a command of the model. It is no protection against a program
@@ -214,7 +227,8 @@ func hiddenLine(ctx context.Context, in io.Reader) (string, error) {
 func init() {
 	for _, c := range []*cobra.Command{secretsAddCmd, secretsEditCmd} {
 		c.Flags().String("description", "", "What the secret is for. The model reads it")
-		c.Flags().Bool("commands", true, "Let commands use it, each after you allowed it")
+		c.Flags().Bool("commands", true, "Let commands use it, each after you allowed it. A new secret with --site is not for commands unless you set this")
+		c.Flags().StringSlice("site", nil, "Website in whose fields it may be typed, each time after you allowed it, such as https://example.com. Repeat it for more. An empty one removes them")
 	}
 	secretsCmd.AddCommand(secretsAddCmd, secretsReplaceCmd, secretsEditCmd, secretsRemoveCmd)
 	rootCmd.AddCommand(secretsCmd)

@@ -14,7 +14,7 @@ func runScript(t *testing.T, b *Browser, script string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	tab, _ := b.engine.current()
-	answer, err := call(ctx, b.engine.conn, tab.session, runtime.Evaluate, runtime.EvaluateParams{Expression: script})
+	answer, err := call(ctx, b.engine.conn, tab.session, runtime.Evaluate, runtime.EvaluateParams{Expression: script, AwaitPromise: yes()})
 	if err != nil || answer.ExceptionDetails != nil {
 		t.Fatal(err, answer.ExceptionDetails)
 	}

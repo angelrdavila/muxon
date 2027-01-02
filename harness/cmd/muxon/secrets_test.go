@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/angelrdavila/muxon/harness/internal/app"
 	"github.com/angelrdavila/muxon/harness/internal/secret"
@@ -30,6 +31,11 @@ func runSecrets(t *testing.T, in string, args ...string) (string, error) {
 		rootCmd.SetOut(nil)
 		rootCmd.SetErr(nil)
 		for _, c := range []*cobra.Command{secretsAddCmd, secretsEditCmd} {
+			sites := c.Flags().Lookup("site")
+			if err := sites.Value.(pflag.SliceValue).Replace(nil); err != nil {
+				t.Error(err)
+			}
+			sites.Changed = false
 			for _, name := range []string{"description", "commands"} {
 				flag := c.Flags().Lookup(name)
 				if err := flag.Value.Set(flag.DefValue); err != nil {
@@ -73,6 +79,13 @@ func TestSecretsCommands(t *testing.T) {
 		{"", "", "ZORP_TOKEN   Nowhere, turned off   reads", false},
 		{second + "\r\n", "replace zorp_token", "replaced the value", false},
 		{second, "replace OTHER", "no secret named", true},
+		{first, "add WEB --site example.com --site http://localhost:3000", "saved WEB: https://example.com, http://localhost:3000", false},
+		{first, "add BOTH --site example.com --commands", "saved BOTH: Commands that you allow, and https://example.com", false},
+		{"", "edit WEB --description login", "WEB: https://example.com, http://localhost:3000", false},
+		{"", "edit WEB --site=", "WEB: Nowhere, turned off", false},
+		{"", "edit WEB --site *.example.com", "can't be used", true},
+		{"", "remove WEB", "removed WEB", false},
+		{"", "remove BOTH", "removed BOTH", false},
 	} {
 		out, err := runSecrets(t, step.in, strings.Fields(step.args)...)
 		if err != nil {

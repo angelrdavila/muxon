@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -25,7 +26,7 @@ func (w *testWindow) wantSecret(want secret.Secret, value string) {
 		w.t.Fatal(err)
 	}
 	opened, err := secret.Open(got)
-	if got.Entry = ""; got != want || err != nil || opened.Reveal() != value {
+	if got.Entry = ""; !reflect.DeepEqual(got, want) || err != nil || opened.Reveal() != value {
 		w.t.Errorf("saved %+v, %v, want %+v with the value that was typed", got, err, want)
 	}
 }
@@ -101,14 +102,31 @@ func TestChangeASecretInTheSettings(t *testing.T) {
 	}
 	want := secret.Secret{Name: "ZORP_TOKEN", Description: "for the test of ZORP_TOKEN"}
 	w.click("settings-secret-commands")
+	w.fill("settings-secret-sites", "nothing://x")
 	w.press("settings-save")
+	if got := w.said(); !strings.Contains(got, "can't be used") {
+		t.Errorf("for a wrong website it says %q", got)
+	}
+	w.settings.input("sites", "").Set("")
+	w.fill("settings-secret-sites", "example.com, http://localhost:3000")
+	w.press("settings-save")
+	want.Sites = []string{"https://example.com", "http://localhost:3000"}
 	w.wantSecret(want, first)
+	if text := w.text(); !strings.Contains(text, "https://example.com, http://localhost:3000") {
+		t.Errorf("the page does not list the websites:\n%s", text)
+	}
 	w.click("settings-secret-edit-0")
 	w.layout()
 	w.fill("settings-key", second)
 	w.press("settings-save")
 	w.wantSecret(want, second)
 	hidden()
+	w.click("settings-secret-edit-0")
+	w.layout()
+	w.settings.input("sites", "").Set("")
+	w.press("settings-save")
+	want.Sites = nil
+	w.wantSecret(want, second)
 
 	w.click("settings-secret-remove-0")
 	w.press("ask-1")

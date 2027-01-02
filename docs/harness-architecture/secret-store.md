@@ -2,7 +2,7 @@
 
 The user can save passwords and tokens that the model uses by name without seeing the value. What a model sees goes to its provider, into the [trace and the chat history](./observability.md), and can be lured out of it by a web page or a file that talks to the model. Keys of model providers are something else, see [providers.md](./providers.md#secrets).
 
-**The approval is the protection.** A command that gets a secret runs as the user and can send it anywhere, print it in a changed form or write it to a file. muxon can't see that. Hiding the value in what comes back is only a safety net for the program that prints it by accident.
+**The approval is the protection.** A command that gets a secret runs as the user and can send it anywhere, print it in a changed form or write it to a file. A website that gets one can do the same. muxon can't see that. Hiding the value in what comes back is only a safety net for the program that prints it by accident.
 
 ## Storage
 
@@ -26,9 +26,12 @@ In the desktop app on the page Secrets of the settings, or in a terminal:
 muxon secrets                                  # list them, without values
 muxon secrets add GH_TOKEN --description "GitHub, only reads"
 muxon secrets replace GH_TOKEN                 # another value
+muxon secrets add SHOP_LOGIN --site https://shop.example   # only for the fields of this website
 muxon secrets edit GH_TOKEN --commands=false   # keep it, but no command can use it
 muxon secrets remove GH_TOKEN
 ```
+
+A new secret is for commands, unless `--site` names websites and `--commands` is not set. In the desktop app the switch for commands and the field for websites are both on the page.
 
 The value comes from a prompt that does not show it, or from the standard input (`muxon secrets add DEPLOY_KEY < key.pem`). There is no flag for it, because a command line ends up in the history of the shell and in the list of processes. Nobody can read a value back. Commands that the model runs can't change secrets this way.
 
@@ -38,9 +41,20 @@ The value comes from a prompt that does not show it, or from the standard input 
 
 The argument and the list of names with their descriptions are in the tool only if the user has secrets for commands and can approve their use. The user's own descriptions are the only text about secrets that the model reads.
 
+## Use on a website
+
+The `type` action of [browser](./tools/browser.md) takes `secret`, one name, instead of `text`. The argument and the names are in the tool only if the user has secrets with websites and can approve their use. `select`, `press` and the other actions take none.
+
+- **Sites.** Each secret has a list of exact sites: scheme, name and port. Another name below the same domain is another site, and there are no wildcards. Without `http://` or `https://` it means the latter. The list is the user's. The model learns it, but an answer to a question never adds to it.
+- **Checked where the field is.** At the moment of typing, the browser says which site the document of the field is from. That can be a frame, and it is not the address that was opened, so a redirect or a frame of another site doesn't get the value. A document without a site of its own, such as a sandboxed frame, never gets one. When the document has gone elsewhere while the user decided, the call fails.
+- **Only into that field.** muxon puts the value into the field in that document. It sends no keys, because those go to whatever has the focus, and another frame can take that.
+- **What the site does then** is not in muxon's hands. Scripts on the page can read the field at once, also those that the site loads from others. With `key`, the form is sent as by a person. Going to a new site by that still needs [its own approval](./security-and-policy.md#site-approval).
+
+**Pictures.** A screenshot is refused while the text of the page has the value of a secret, such as in a field that shows what is typed, or when the page can't be checked. A password field shows dots, so it is no problem. What muxon can't see: a value that a page draws as a picture, writes in a changed form or shows in a frame that can't be read.
+
 ## Who decides
 
-The question names the secrets and shows the command. What an answer covers:
+The question names the secrets and shows the command, or the field with its site. It says when that field is in a frame of a page from elsewhere. What an answer covers:
 
 | Mode | A command that gets a secret |
 |------|------------------------------|
@@ -50,6 +64,8 @@ The question names the secrets and shows the command. What an answer covers:
 | After [web content](./security-and-policy.md#prompt-injection) | Always asks, also if it was allowed for the session |
 | Headless (`muxon run`, also with `--yolo`), evals | No secrets. They are not offered, and a call that names one is refused |
 | `read-only` tier, project not trusted | No commands at all |
+
+For a website the same holds, with *Allow NAME on this site for the session*. Having allowed the site itself, or another secret there, doesn't count. Every page that is not from this computer is web content, so on those muxon asks each time and doesn't offer the answer for the session. A page can't be trusted to name its own fields, and the model may have been told by what it read there to type a password into a public comment.
 
 A project can't change any of this. There is no lasting permission for a command, because the model can change a script that the command runs. That also holds within a session, which the question says.
 
@@ -64,6 +80,7 @@ At the start of a goal muxon reads all values, also those that the goal doesn't 
 - the output of commands, processes, tests and checks, as it arrives, also if a value comes in several pieces
 - everything that goes to a provider, and the reply while the model writes it
 - traces, the chat history, logs and errors
+- the outline, the errors and the addresses of pages in the browser, before long ones are cut, so that `find` can't be used to guess a value either
 - what both interfaces show, such as questions, tool calls and the output of a process
 
 While the end of a text can be the start of a value, muxon keeps it back until more text comes or the program ends. So the last characters of a program that waits can be missing.
@@ -74,7 +91,7 @@ What it can't find:
 
 - Other forms, such as a value that is reversed, encrypted, broken into lines or split by other text. Base64 that is wrapped after 76 characters is one of them
 - A part of a value, such as its first characters
-- A value in a picture
+- A value in a picture, see [pictures](#use-on-a-website)
 - Files that a command writes. Only what muxon reads from them is masked. [Checkpoints](./tools/checkpoint.md) keep them as they are
 - Values that the user typed into the chat before they became secrets. The history keeps them, but providers don't get them any longer
 
@@ -89,6 +106,7 @@ muxon has no [sandbox](./security-and-policy.md#sandboxing) yet. A program of th
 | Other tool | What it does | What muxon took from it |
 |---|---|---|
 | [1Password CLI](https://developer.1password.com/docs/cli/secrets-environment-variables) `op run` | Gives a program the values of references in its environment, and conceals them in its output | The environment of one program, and masking of its output by default |
+| Password managers with a browser extension | Fill in a login only on the site that it was saved for | Exact sites, checked against the document of the field |
 | CI systems such as GitHub Actions | A step gets a secret that it names. The log hides the exact value, not a changed one | Naming secrets per use, and encodings in the masking |
 
 Not chosen: placeholders in the argv (visible in the list of processes), secrets for every command of a session (the user can't tell who gets them), a tool for secrets (small models pick tools badly), and a flag for headless runs (nobody is there to decide, and a CI system has its own secrets).

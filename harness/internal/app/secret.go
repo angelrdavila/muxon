@@ -10,9 +10,9 @@ import (
 const (
 	// AboutSecrets tells the user what secrets are, and what they are not.
 	AboutSecrets = "The model can use a secret by its name and doesn't see the value, which is only in the keychain of your system. " +
-		"muxon asks you each time before a command gets one, also in auto mode, unless you allowed the same command for the session. " +
-		"A command that gets a secret can do anything with it, so allow only those that you trust. " +
-		"muxon hides the value where a program prints it, but not if the program changes it first."
+		"muxon asks you each time before a command gets one or it is typed into a website, also in auto mode, unless you allowed the same for the session. " +
+		"A command or website that gets a secret can do anything with it, so allow only those that you trust. " +
+		"muxon hides the value where a program or a page shows it, but not if it was changed first."
 
 	// SecretsUnread is the start of what the user learns when a goal runs without some secrets.
 	SecretsUnread = "Some secrets can't be used, and muxon can't hide them in what programs print: "
@@ -51,8 +51,14 @@ func cleanValue(value string) string { return strings.TrimRight(value, "\r\n") }
 
 // SecretUse says where a secret may be used.
 func SecretUse(s secret.Secret) string {
-	if s.Commands {
+	sites := strings.Join(s.Sites, ", ")
+	switch {
+	case s.Commands && sites != "":
+		return "Commands that you allow, and " + sites
+	case s.Commands:
 		return "Commands that you allow"
+	case sites != "":
+		return sites
 	}
 	return "Nowhere, turned off"
 }

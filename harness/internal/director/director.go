@@ -302,10 +302,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		sid = defaultSessionID
 	}
 	secrets, secretsErr := secret.Load()
-	usable := forCommands(secrets)
-	if !secretsOffered(cfg) {
-		usable = nil
-	}
+	commandSecrets, siteSecrets := usableSecrets(cfg, secrets)
 	database, err := openHistory(cfg.DatabasePath, ws.Root())
 	if err != nil {
 		return Outcome{State: StateFailed, Reason: "setup", ExitCode: 3}, err
@@ -450,7 +447,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		background = process.NewSet()
 		defer background.Close()
 	}
-	processes := impl.NewProcess(background, cfg.Processes != nil, usable...)
+	processes := impl.NewProcess(background, cfg.Processes != nil, commandSecrets...)
 	browserOptions := func() (browser.Options, error) { return BrowserOptions(ws.Root()) }
 	reg := tools.NewRegistry()
 	reg.Register(impl.NewRead())
@@ -474,7 +471,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 			reg.Register(impl.NewTest())
 		}
 		if commandsOffered(cfg) {
-			reg.Register(impl.NewShell(usable...))
+			reg.Register(impl.NewShell(commandSecrets...))
 			reg.Register(processes)
 		}
 		if sitesOffered(cfg) {
@@ -484,7 +481,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 				web = browser.New(browser.Options{})
 				defer closeBrowser(web)
 			}
-			reg.Register(impl.NewBrowser(web, browserOptions))
+			reg.Register(impl.NewBrowser(web, browserOptions, siteSecrets...))
 		}
 		reg.Register(impl.NewCheckpoint())
 		if !cfg.DisablePreview {
@@ -514,7 +511,7 @@ func run(ctx context.Context, cfg Config) (Outcome, error) {
 		TestPaths:       verifier.NewTestPaths(eff.TestFiles),
 		AutoApprove:     cfg.Approvals == nil && cfg.Permission == permissionFull,
 		Approvals:       approvals,
-		UseSecrets:      secretsOffered(cfg),
+		UseSecrets:      cfg.Interactive,
 		ScrubKeys:       providerKeyNames(manifest),
 		AskUser:         cfg.AskUser,
 		AskCommand:      cfg.AskCommand,

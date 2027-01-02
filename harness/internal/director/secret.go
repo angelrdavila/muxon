@@ -12,15 +12,21 @@ import (
 	"github.com/angelrdavila/muxon/harness/internal/tools"
 )
 
-// secretsOffered reports whether commands can get the user's secrets. Only a user can allow
-// that, so a headless goal gets none, whatever its tier.
-func secretsOffered(cfg Config) bool {
-	return commandsOffered(cfg) && cfg.Interactive && cfg.AskCommand != nil
-}
-
-// forCommands returns the secrets that the user lets commands use.
-func forCommands(all []secret.Secret) []secret.Secret {
-	return slices.DeleteFunc(slices.Clone(all), func(s secret.Secret) bool { return !s.Commands })
+// usableSecrets returns which of the user's secrets commands and websites can get in a goal.
+// Only a user can allow that, so a headless goal gets none, whatever its tier.
+func usableSecrets(cfg Config, all []secret.Secret) (commands, sites []secret.Secret) {
+	if !cfg.Interactive {
+		return nil, nil
+	}
+	for _, s := range all {
+		if s.Commands && commandsOffered(cfg) && cfg.AskCommand != nil {
+			commands = append(commands, s)
+		}
+		if len(s.Sites) > 0 && sitesOffered(cfg) && cfg.AskSite != nil {
+			sites = append(sites, s)
+		}
+	}
+	return commands, sites
 }
 
 // maskedError is an error without the values of the user's secrets, such as one in which a
