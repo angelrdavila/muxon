@@ -37,7 +37,7 @@ func TestDocsCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		if name == "plan.md" {
-			if err := app.MoveDocument(t.Context(), d.ID, "Plans"); err != nil {
+			if err := app.MoveDocument(t.Context(), d, "Plans"); err != nil {
 				t.Fatal(err)
 			}
 		}

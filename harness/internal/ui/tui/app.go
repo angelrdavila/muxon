@@ -45,6 +45,8 @@ type Options struct {
 	Claim *claims.Held
 	// Worktree is set when Workspace is the folder of one. See [app.SessionOptions].
 	Worktree *app.Worktree
+	// NoProject is set for a chat without a project. See [app.SessionOptions].
+	NoProject *app.ChatFolder
 	// Clipboard is for [app.SessionOptions].
 	Clipboard func(context.Context) (clipboard.Content, error)
 	// Dictation writes down what the user says. Nil means the microphone and a model on this
@@ -110,7 +112,7 @@ type Model struct {
 	height        int
 	session       *app.Session
 	// docs are the ids of the documents that /docs listed last.
-	docs      []string
+	docs      []app.Document
 	events    <-chan tea.Msg
 	processes *processWatch
 	// attached are the pictures from the clipboard that go with the next goal, and pasting
@@ -247,7 +249,7 @@ func NewModel(opt Options) Model {
 	sess := app.NewSession(app.SessionOptions{
 		Workspace: opt.Workspace, ID: opt.SessionID, Past: opt.Resumed, Version: opt.Version,
 		Connection: opt.Connection, Trusted: opt.Trusted, Permission: opt.Permission, MaxPermission: opt.MaxPermission,
-		Claim: opt.Claim, Worktree: opt.Worktree, ShareFolder: true,
+		Claim: opt.Claim, Worktree: opt.Worktree, NoProject: opt.NoProject, ShareFolder: true,
 		Clipboard: opt.Clipboard,
 	})
 	opt.SessionID = sess.ID()
@@ -308,8 +310,11 @@ func NewModel(opt Options) Model {
 	return m
 }
 
-// showWorktree says in which worktree the session works, if it does.
+// showWorktree says in which folder of muxon the session works, if it does.
 func (m *Model) showWorktree() {
+	if m.session.NoProject() {
+		m.appendLine("[harness] " + m.session.DescribeNoProject())
+	}
 	if w := m.session.Worktree(); w != nil {
 		m.appendLine("[harness] " + w.Describe())
 	}
@@ -602,6 +607,9 @@ func (m *Model) applyModal() tea.Cmd {
 	m.notice = decision
 	m.modal = nil
 	switch decision {
+	case closeChat:
+		m.session.Cancel()
+		return tea.Quit
 	case "trust":
 		if err := m.session.Trust(); err != nil {
 			m.appendLine("[error] trusted for this session only; could not save trust: " + err.Error())
@@ -697,8 +705,7 @@ func (m Model) submit(line string) (tea.Model, tea.Cmd) {
 			m.state = director.StateCancelled
 			m.session.Cancel()
 		case "exit":
-			m.session.Cancel()
-			return m, func() tea.Msg { return tea.Quit() }
+			return m, m.quit()
 		case "undo":
 			m.undo()
 		case "escalate":
@@ -1144,6 +1151,9 @@ func (m Model) inputView(width int) string {
 
 func (m Model) footerView(width int) string {
 	brand := accentStyle.Bold(true).Render("muxon") + " " + mutedStyle.Render(displayVersion(m.opt.Version)) + "  "
+	if m.session.Incognito() {
+		brand += warnStyle.Bold(true).Render(app.Incognito) + "  "
+	}
 	model := m.conn().Model
 	if model == "" {
 		model = "no model"
@@ -1179,8 +1189,24 @@ func (m Model) footerView(width int) string {
 	return left + strings.Repeat(" ", max(gap, 2)) + right
 }
 
+// quit ends the program, or asks first when that deletes files that the user may want.
+func (m *Model) quit() tea.Cmd {
+	if lost := m.session.Closing(context.Background()); lost != "" {
+		m.modal = NewCloseModal(lost)
+		return nil
+	}
+	m.session.Cancel()
+	return tea.Quit
+}
+
 // place says which project the session works on, and on which branch if it has a worktree.
 func (m Model) place() string {
+	if m.session.Incognito() {
+		return "nothing is kept"
+	}
+	if m.session.NoProject() {
+		return app.NoProject
+	}
 	text := shortPath(m.session.Project())
 	if w := m.session.Worktree(); w != nil {
 		text += " · " + w.Branch

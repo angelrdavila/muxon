@@ -36,8 +36,11 @@ type ApprovalChoice struct {
 // Describe puts the request in words.
 func (r CommandAsked) Describe() Approval {
 	place := "in the project folder"
-	if r.Dir != "." {
+	switch {
+	case r.Dir != ".":
 		place = "in " + tools.FormatCommand([]string{r.Dir})
+	case r.NoProject:
+		place = "in the folder of this chat"
 	}
 	a := Approval{
 		ID: r.ID, Question: "Run this command?", Detail: mask.Text(tools.FormatCommand(r.Argv)), Place: place,
@@ -60,7 +63,7 @@ func (a *Approval) forSecrets(names []string) {
 	}
 	a.Question = "Run this command with " + what + "?"
 	a.Choices = choices("Allow this command with "+strings.Join(names, ", ")+" for the session", "Don't run it", false)
-	a.Warnings = append(a.Warnings, "The command gets the real value and can send it anywhere. If it runs a script of the project, the model may have written that.")
+	a.Warnings = append(a.Warnings, "The command gets the real value and can send it anywhere. If it runs a script from its folder, the model may have written that.")
 }
 
 // Describe puts the request in words.

@@ -147,7 +147,7 @@ func (v *filesTab) follow(c *chatView) {
 		v.root = root
 		v.forget()
 		v.closeFile()
-		v.project.Set(shownName(filepath.Base(root)))
+		v.project.Set(shownName(app.ProjectName(root)))
 		v.hasProject.Set(c != nil)
 		v.hasAbout.Set(c == nil)
 		v.draw()

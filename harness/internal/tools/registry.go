@@ -88,6 +88,8 @@ type Env struct {
 	UseSecrets bool
 	// ScrubKeys names environment variables that hold provider keys.
 	ScrubKeys []string
+	// CommandEnv are variables that the commands of the model get in addition, as "NAME=value".
+	CommandEnv []string
 	// Checkpoints makes changes undoable. Nil when the caller doesn't need that.
 	Checkpoints Checkpoints
 	// Skills are what the goal can load and has loaded. Nil when there are none.

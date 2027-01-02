@@ -40,6 +40,8 @@ var (
 	schemaV5SQL string
 	//go:embed testdata/schema_v6.sql
 	schemaV6SQL string
+	//go:embed testdata/schema_v7.sql
+	schemaV7SQL string
 )
 
 func TestMain(m *testing.M) {

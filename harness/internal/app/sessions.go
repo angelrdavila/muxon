@@ -141,7 +141,9 @@ func (e *LeftError) Unwrap() error { return e.Err }
 // Delete removes a saved session for good: its conversation, and what it has in the
 // project, such as its trace and undo history. The other files of the project stay as
 // they are, and so does the worktree that the session works in, with its branch. A session that
-// runs a goal should be closed first.
+// runs a goal should be closed first. A chat without a project goes with its folder and every
+// file in it: [ChatFiles] says for a question what that is. One that another program has open is
+// refused with [claims.ErrOpen].
 //
 // The files go first and the conversation last, so that a session of which something is
 // left is still listed. When files can't be removed, the conversation is deleted all the
@@ -161,9 +163,24 @@ func Delete(ctx context.Context, workspace, id string) error {
 	if err != nil {
 		return err
 	}
-	left := session.Delete(ctx, workspace, id)
+	chat, err := database.IsChatFolder(ctx, workspace)
+	if err != nil {
+		return err
+	}
+	remove, forget := func() error { return session.Delete(ctx, workspace, id) }, func() error { return nil }
+	if chat {
+		claim, err := ClaimSession(workspace, id)
+		if err != nil {
+			return err
+		}
+		defer claim.Release()
+		folder := &ChatFolder{Folder: workspace, id: id}
+		remove = func() error { return folder.removeFiles(ctx, database) }
+		forget = func() error { return database.RemoveChatFolder(ctx, workspace) }
+	}
+	left := remove()
 	if left == nil {
-		return database.Delete(ctx, workspace, id)
+		return errors.Join(database.Delete(ctx, workspace, id), forget())
 	}
 	if err := database.Empty(ctx, workspace, id); err != nil {
 		return errors.Join(err, left)

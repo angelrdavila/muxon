@@ -90,12 +90,15 @@ type Window struct {
 	pickModel func(folder bool) (string, error)
 	// openSession is [app.Open], except in tests.
 	openSession func(app.OpenOptions) (*app.Session, app.Start, error)
+	// quit ends the app. agreed is set once it may end without another question.
+	quit   func()
+	agreed atomic.Bool
 }
 
 // NewWindow returns a window that is not on screen yet.
 func NewWindow(opt Options) *Window {
 	w := &Window{
-		opt: opt, openSession: app.Open, openProgram: app.OpenInProgram, uncovered: fluidui.NewProperty(true), goals: app.NewGoals(app.MaxGoals),
+		opt: opt, openSession: app.Open, openProgram: app.OpenInProgram, quit: func() {}, uncovered: fluidui.NewProperty(true), goals: app.NewGoals(app.MaxGoals),
 		loading: map[target]int{}, leaving: map[string]<-chan struct{}{},
 	}
 	w.ctx, w.stop = context.WithCancel(context.Background())
@@ -109,19 +112,27 @@ func NewWindow(opt Options) *Window {
 // Run shows the window and returns when the user closes it or the system asks muxon to
 // end.
 func Run(opt Options) error {
+	app.SweepIncognito()
 	w := NewWindow(opt)
+	var attached atomic.Pointer[fluidui.UI]
+	mayClose := func() bool { return attached.Load() == nil || w.mayClose() }
 	desktop := application.New(application.Options{
 		Name:       "muxon",
 		Icon:       logoIcon,
 		Logger:     slog.Default(),
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		ShouldQuit: mayClose,
 		OnShutdown: w.close,
 
 		DisableDefaultSignalHandler: true,
 	})
 	ctx, stop := app.UntilQuit(context.Background())
 	defer stop()
-	defer context.AfterFunc(ctx, desktop.Quit)()
+	w.quit = desktop.Quit
+	defer context.AfterFunc(ctx, func() {
+		w.agreed.Store(true)
+		desktop.Quit()
+	})()
 	w.openURL = desktop.Browser.OpenURL
 	w.showFile = func(file string) error { return desktop.Env.OpenFileManager(file, true) }
 	w.pickFolder = desktop.Dialog.OpenFile().SetTitle("Open a project").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection
@@ -140,7 +151,6 @@ func Run(opt Options) error {
 		}
 		return dialog.PromptForSingleSelection()
 	}
-	var attached atomic.Pointer[fluidui.UI]
 	shown := desktop.Window.NewFluidUIWindow(application.FluidUIWindowOptions{
 		Title: "muxon", Width: 1280, Height: 820, MinWidth: minWindow, MinHeight: 480, EnableFileDrop: true,
 		Content: window.Content(w.content, window.WithView(func(v *window.View) {
@@ -152,6 +162,11 @@ func Run(opt Options) error {
 	shown.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
 		if ui := attached.Load(); ui != nil {
 			ui.Post(w.focused)
+		}
+	})
+	shown.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if !mayClose() {
+			event.Cancel()
 		}
 	})
 	return desktop.Run()
@@ -250,6 +265,8 @@ func (w *Window) sidebar() fluidui.Element {
 			fluidui.Text(w.opt.Version).FontSize(12).Muted(),
 		).Gap(8).Align(fluidui.AlignCenter),
 		fluidui.Button("Open a project").Icon("folder-open").ID("open").Variant(fluidui.Outline).OnClick(w.chooseProject),
+		fluidui.Button("Incognito").Icon(incognitoIcon).ID("incognito").AccessibleName(newIncognito).
+			WithTooltip("Chat without a project, and keep nothing of it").WithTooltipOptions(besideRow()).Variant(fluidui.Outline).OnClick(w.newIncognito),
 		fluidui.NewScrollArea(fluidui.ScrollAreaProps{}, w.projects.element()).ID("projects").Fluid().Grow(1).Basis(fluidui.Px(0)).MinHeight(fluidui.Px(0)),
 		atStart(fluidui.Button("Documents").Icon("library").ID("documents-open").AccessibleName("Documents of all projects").Variant(fluidui.Ghost).OnClick(w.documents.show)),
 		atStart(fluidui.Button("Settings").Icon("settings").ID("settings-open").Variant(fluidui.Ghost).OnClick(w.settings.show)),
@@ -260,7 +277,18 @@ func (w *Window) sidebar() fluidui.Element {
 func (w *Window) welcome() fluidui.Element {
 	return fluidui.FlexColumn(
 		fluidui.NewEmpty("Open a project", fluidui.EmptyProps{Description: "Choose a folder, or drop one here. muxon reads and changes the files in it.", Icon: "folder-open"}),
+		fluidui.Button("Chat without a project").Icon("message-circle").ID("welcome-chat").Variant(fluidui.Outline).OnClick(w.newChat),
 	).ID("welcome").Fluid().Grow(1).Center()
+}
+
+// newChat starts a chat without a project.
+func (w *Window) newChat() {
+	folder, err := app.NoProjectFolder()
+	if err != nil {
+		w.report("Start a chat without a project", err)
+		return
+	}
+	w.newSession(folder)
 }
 
 // show replaces the main area with the chat of session, which may be a live one.
@@ -307,7 +335,9 @@ func (c *chatView) focus() {
 // closeChat goes back to the window without a session.
 func (w *Window) closeChat() {
 	w.closeQuestion()
-	w.models.conn = w.chat.session.Connection()
+	if !w.chat.session.Incognito() {
+		w.models.conn = w.chat.session.Connection()
+	}
 	w.leave(w.chat)
 	w.chat = nil
 	w.report("Close the chat", w.ui.RemoveTree("session"))

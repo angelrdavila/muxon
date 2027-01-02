@@ -234,7 +234,7 @@ func (d *DB) ShownBefore(ctx context.Context, project string) ([]ShownFile, erro
 		WHERE `+ofProject+` AND t.name = 'preview' AND t.ok = 1
 			AND json_type(t.arguments_json, '$.path') = 'text'
 			AND NOT EXISTS (SELECT 1 FROM document_projects WHERE project = ?)
-		ORDER BY t.id`, at, at, at)
+		ORDER BY t.id`, at, at, at, at)
 	if err != nil {
 		return nil, fmt.Errorf("find shown files: %w", err)
 	}

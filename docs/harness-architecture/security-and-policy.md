@@ -34,6 +34,33 @@ Trust is per workspace root and stored in `~/.muxon/trust.json` with a hash of t
 
 A git worktree that muxon makes for a session is trusted with its project if both have the same `muxon.toml` and check command, and the worktree has no other instructions or skills than the project. Otherwise muxon asks, and names what differs. A worktree is made only of a trusted project, because git runs programs that the settings of a repository name.
 
+### Chats without a project
+
+A chat [without a project](./cli.md#without-a-project) works in a folder that muxon made, empty, below `~/.muxon/chats`. There is no trust question. The folder is not trusted in the sense of the table above, because later its files come from the model: its `muxon.toml`, hooks, skills, design file and `AGENTS.md` never count, not even in a later session, and nothing is written to `trust.json`.
+
+This holds only for a folder that the database lists as made by muxon, at exactly that path, and that is a real directory and not a link. It is checked at the start and before each goal. Otherwise the session does not start. Such a folder, or one inside it, can't be opened as a project either. Permissions, approvals, the deny list and the protection of muxon's own files are the same as in a project.
+
+Only such a folder is ever deleted, and no link in it is followed.
+
+### Incognito chats
+
+An [incognito chat](./cli.md#incognito) is a chat without a project, with the same rules, whose folder is not below `~/.muxon` but in the system's folder for temporary files:
+
+| Path | Content |
+|------|---------|
+| `<temp>/muxon-incognito-<session>/files` | The workspace, with the trace, the snapshots for undo and pasted pictures in `.muxon` |
+| `<temp>/muxon-incognito-<session>/muxon` | What would be in `~/.muxon` otherwise: a database of its own, copies of mock-ups, the browser profile |
+| `<temp>/muxon-incognito-<session>/owner.json` | The path and a random token, which prove that muxon made the folder |
+| `~/.muxon/incognito/<session>` | The same path and token, while the folder exists |
+
+**One place decides.** `incognito.Home(folder)` and `db.OpenFor(folder)` lead everything about a folder to the right place, by the path alone. After the chat is closed they return an error, so that something that comes late is not written to `~/.muxon` instead. New code that keeps something about a session must use them. A test (`TestIncognitoWriters`) fails for a new use of `config.MuxonHome()` or `db.Open()` that is not explained there, and another one searches every file in the home folder for words of a chat.
+
+**Shared files** that are about the whole program have nothing of the chat: its claim has no title, and the log of the desktop app has only the fixed messages without details while an incognito chat is open. Crash reports are off for that time.
+
+**What the user saves stays.** Keys, sign-ins, settings and the [user's secrets](./secret-store.md) are not part of a chat, also if they are saved while one is open. A chat only reads `~/.muxon/secrets.json`. That it used a secret, and what the user allowed for it, is only in the memory of muxon and in the folder of the chat.
+
+**Clean-up.** The program keeps the record in `~/.muxon/incognito` locked while it runs. Each start of muxon deletes the folders of records that nobody has locked. It deletes a folder only if it has the right name, is a real directory and has the same token. It follows no links. Anything else stays, and only the record goes.
+
 ## Config precedence
 
 Lowest to highest:

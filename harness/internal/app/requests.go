@@ -26,6 +26,8 @@ type QuestionAsked struct {
 type CommandAsked struct {
 	ID string
 	tools.CommandRequest
+	// NoProject is set in a chat without a project, whose folder muxon made.
+	NoProject bool
 }
 
 // SiteAsked is sent when the goal waits for a decision about a site that the model
@@ -74,7 +76,7 @@ func (s *Session) askUser(ctx context.Context, text string, choices []string) (s
 
 func (s *Session) askCommand(ctx context.Context, req tools.CommandRequest) (tools.Answer, error) {
 	return ask(ctx, s, s.decisions, autoAnswer(req.MayAllowAll), func(id string) Event {
-		return CommandAsked{ID: id, CommandRequest: req}
+		return CommandAsked{ID: id, CommandRequest: req, NoProject: s.NoProject()}
 	})
 }
 

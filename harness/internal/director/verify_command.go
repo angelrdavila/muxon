@@ -27,6 +27,10 @@ const (
 	// the project does not cover.
 	ReasonOnlyMockups = "only_mockups"
 
+	// ReasonNothingToCheck ends a goal that changed files in a chat without a project, where
+	// no command checks them.
+	ReasonNothingToCheck = "nothing_to_check"
+
 	// PreexistingFailuresDetail tells the user what such a run did not prove.
 	PreexistingFailuresDetail = "the check still fails; the model says that these failures are older than its change, and muxon did not check that"
 

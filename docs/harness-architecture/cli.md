@@ -39,6 +39,8 @@ Flags of `muxon` and `muxon chat`:
 | Flag | Effect |
 |------|--------|
 | `--worktree` | Start in a new git worktree on a branch of its own ([below](#two-sessions-in-one-folder)). `--worktree=false` works in the folder itself, also with `[worktree] always`. |
+| `--no-project` | Chat without a project, in a folder of its own ([below](#without-a-project)). Also on `muxon run` and `muxon resume`. |
+| `--incognito` | Chat without a project and keep nothing of it ([below](#incognito)). |
 | `--uncommitted` | With `--worktree` or `[worktree] always`: take the uncommitted changes along, without the files that git ignores. |
 
 Environment mirrors flags where noted: `MUXON_TRUST`, `MUXON_*` per [security-and-policy.md](./security-and-policy.md#config-precedence).
@@ -53,6 +55,7 @@ muxon chat [path]
 
 muxon run -p PROMPT [flags]    # headless goal
 muxon resume [session-id]      # interactive; latest in cwd or its worktrees if id omitted
+muxon resume --list            # the saved sessions instead; --json for scripts
 
 muxon doctor                   # keys, providers, rg, optional LSP, tool-parser hints
 muxon cost [--last]            # session totals from trace
@@ -101,12 +104,28 @@ Project development tasks live in a separate binary, `harness/cmd/muxdev`. With 
 | `--model` | Force worker SKU, by its id or as `provider/model` from `muxon models list --all` (still uses router for classify unless `--no-router`). |
 | `--no-plan` | Skip planning phase. |
 | `--no-skills` | Don't offer [skills](./tools/skills.md) to the model. `--eval` implies it. |
+| `--no-project` | Work without a project ([below](#without-a-project)). Prints the folder to stderr. |
 | `--eval PATH` | Task file; append row to `.muxon/eval/results.jsonl`. |
 | `--max-tool-rounds`, `--cost-budget-usd`, … | Override `[session]` caps for this run. |
 
 Exit codes: [session-director.md](./session-director.md#exit-codes).
 
 Interactive session inherits the same caps from `muxon.toml` and `~/.muxon/config.toml`; headless denies anything that would enter `blocked` except where the table allows `ask_user` to continue.
+
+### Without a project
+
+`muxon --no-project` starts a chat in a new, empty folder `~/.muxon/chats/<session>`. It shares no files with another session. `muxon resume --no-project` lists and continues these chats, also from the desktop app. They are not among the sessions of the current directory. The flag does not go with a path, `-C`, `--worktree`, `--uncommitted` or `--eval`, and ends with exit code 3 then. `[worktree] always` has no effect, and the `.env` of the current directory is not read. Such a folder can't be opened as a project. What the session knows is in [context-engine.md](./context-engine.md#no-project), and why it is trusted in [security-and-policy.md](./security-and-policy.md#chats-without-a-project).
+
+A goal ends with "nothing to check" and exit code 0, unless `--verify-cmd` names a check. When the chat closes and no goal ran, its folder is removed.
+
+### Incognito
+
+`muxon --incognito` starts a chat without a project that leaves nothing behind in `~/.muxon`. Everything about it is in one folder for temporary files, which is deleted at the end ([storage and clean-up](./security-and-policy.md#incognito-chats)). The line at the bottom says "Incognito" all the time.
+
+- `/exit` asks first if there are files in the folder: **k** keeps the chat open, **x** deletes them and closes. When the system ends muxon (SIGTERM, SIGHUP), nobody can be asked, and the folder is deleted.
+- The flag does not go with a path, `-C`, `--worktree` or `--uncommitted`. With `--no-project` it changes nothing, because an incognito chat has no project anyway.
+- `muxon resume --incognito` and `muxon run --incognito` are refused with a reason and exit code 3. There is nothing to resume, and a run has nobody to ask before its files are deleted.
+- A model that is chosen in the chat is not the one that the next session starts with.
 
 ### Two sessions in one folder
 

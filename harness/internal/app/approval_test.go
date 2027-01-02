@@ -34,6 +34,10 @@ func TestDescribeApprovals(t *testing.T) {
 			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp", "a\n"}, Dir: ".", MayAllowAll: true}},
 			Approval{ID: "1", Question: "Run this command?", Detail: `zorp "a\n"`, Place: "in the project folder", Choices: append(command[:3:3], all)},
 		},
+		"command in a chat without a project": {
+			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp"}, Dir: "."}, NoProject: true},
+			Approval{ID: "1", Question: "Run this command?", Detail: "zorp", Place: "in the folder of this chat", Choices: command},
+		},
 		"command after web content": {
 			CommandAsked{ID: "1", CommandRequest: tools.CommandRequest{Argv: []string{"zorp"}, Dir: "a b", WebContent: true}},
 			Approval{
@@ -48,7 +52,7 @@ func TestDescribeApprovals(t *testing.T) {
 				Choices: []ApprovalChoice{
 					{"Allow once", tools.AllowOnce}, {"Allow this command with A, B for the session", tools.AllowSession}, {"Don't run it", tools.Deny},
 				},
-				Warnings: []string{"The command gets the real value and can send it anywhere. If it runs a script of the project, the model may have written that."},
+				Warnings: []string{"The command gets the real value and can send it anywhere. If it runs a script from its folder, the model may have written that."},
 			},
 		},
 		"site": {
